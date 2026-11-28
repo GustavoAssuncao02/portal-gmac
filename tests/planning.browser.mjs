@@ -20,6 +20,8 @@ try {
   const sectors = {}
   for (const name of ['Usinagem', 'Caldeiraria']) sectors[name] = (await fixture.adminRequest('/sectors', 'POST', { name })).data.item
   await fixture.mutateStore((store) => {
+    // The suggestions keep to the working hours; the test, which runs on any day and at any time, uses the whole day.
+    store.planningWorkHours = { start: 0, end: 1440, days: [0, 1, 2, 3, 4, 5, 6] }
     store.machines = [
       { id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 },
       { id: 'fresa', name: 'Fresa 02', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 90, maintenance: { since: new Date().toISOString(), reason: 'Troca de correia', startedBy: 'Gustavo' } },

@@ -16,7 +16,8 @@ const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 await mkdir('test-results/planning', { recursive: true })
 try {
-  await fixture.mutateStore((store) => { store.machines = [{ id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }] })
+  // The suggestions keep to the working hours; the test, which runs on any day and at any time, uses the whole day.
+  await fixture.mutateStore((store) => { store.machines = [{ id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }]; store.planningWorkHours = { start: 0, end: 1440, days: [0, 1, 2, 3, 4, 5, 6] } })
   const worker = (await fixture.adminRequest('/employees', 'POST', { name: 'Ataildo Teste', cpf: '00000000001' })).data.item
   const order = async (service, stageTimes) => {
     const offer = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, service, quantity: 10 })).data.item
@@ -62,8 +63,11 @@ try {
   await turning.getByText(new RegExp(`Horário indisponível\\. A máquina Torno 01 está em uso pela ${old.code} \\(etapa Tornearia\\): Ataildo Teste está trabalhando nela desde ${localDay(Date.now()).split('-').reverse().slice(0, 2).join('/')} às \\d\\d:\\d\\d, com 0 de 10 peças prontas\\. Pelo que falta, ela só fica livre às ${suggested}`)).waitFor()
   await page.screenshot({ path: 'test-results/planning/maquina-em-uso.png' })
   // One click goes to the first free time again.
-  await turning.getByRole('button', { name: `Usar o primeiro horário livre (${suggested})` }).click()
-  assert.equal(await startField.inputValue(), suggested)
+  // The free time moves on with the clock: crossing a quarter during the test, it is the next one.
+  const free = () => [suggested, clockTime(freeAt())]
+  const freeText = () => `(?:${free().join('|')})`
+  await turning.getByRole('button', { name: new RegExp(`^Usar o primeiro horário livre \\(${freeText()}(?: de \\d\\d/\\d\\d)?\\)$`) }).click()
+  assert.ok(free().includes(await startField.inputValue()))
   assert.equal(await turning.locator('.planning-warning--clash').count(), 0)
   await modal.getByRole('button', { name: 'Cancelar' }).click()
   await modal.waitFor({ state: 'detached' })
@@ -71,9 +75,9 @@ try {
   // The day of the agenda shows the Torno held from now until it is free; a click on the Torno row at a time it is in
   // use opens Planejar OS already on the first free time, and the server takes it.
   const tornoRow = page.getByRole('region', { name: 'Agenda por máquina' }).getByLabel('Agenda de Torno 01')
-  if (localDay(before) === localDay(Date.now())) assert.match(await tornoRow.locator('.planning-held').innerText(), new RegExp(`Em uso · ${old.code} · livre às ${suggested}`))
+  if (localDay(before) === localDay(Date.now())) assert.match(await tornoRow.locator('.planning-held').innerText(), new RegExp(`Em uso · ${old.code} · livre às ${freeText()}`))
   // The panel of the moment says the same: the Torno is busy (in use) and when it is free.
-  if (localDay(before) === localDay(Date.now())) assert.match(await page.locator('.planning-snapshot').innerText(), new RegExp(`Ocupadas \\(1 de 1\\)[\\s\\S]*TORNO 01[\\s\\S]*${old.code} · Tornearia · em uso, livre às ${suggested}`))
+  if (localDay(before) === localDay(Date.now())) assert.match(await page.locator('.planning-snapshot').innerText(), new RegExp(`Ocupadas \\(1 de 1\\)[\\s\\S]*TORNO 01[\\s\\S]*${old.code} · Tornearia · em uso, livre às ${freeText()}`))
   await page.screenshot({ path: 'test-results/planning/agenda-em-uso.png' })
   // The band opens the stage that holds the Torno (to move it, or see who is on it).
   await tornoRow.locator('.planning-held').click()
@@ -86,8 +90,7 @@ try {
   await tornoRow.click({ position: { x: band.x - row.x - 20, y: band.y - row.y + band.height / 2 } })
   await startField.waitFor()
   await page.waitForFunction(() => document.querySelector('[aria-label="Início da etapa Tornearia"]')?.value !== '00:00')
-  assert.ok([before, freeAt()].some((time) => clockTime(time) === suggested), 'the Torno is still free at the same time')
-  assert.equal(await startField.inputValue(), suggested, 'picked at a time the Torno is in use: the first free time')
+  assert.ok(free().includes(await startField.inputValue()), 'picked at a time the Torno is in use: the first free time')
   assert.equal(await turning.locator('.planning-warning--clash').count(), 0)
   await modal.getByRole('button', { name: 'Cancelar' }).click()
   await modal.waitFor({ state: 'detached' })

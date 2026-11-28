@@ -101,6 +101,55 @@ export function holdReason(machine, block, held, at) {
   return `A máquina ${machine} está reservada para a ${what} das ${clockTime(held.start)} às ${clockTime(held.end)}${on(held.start)}.`
 }
 
+// The working hours of the factory, for the suggestions of Planejar OS (2026-11-28): Monday to Friday, 07:30 to 17:30,
+// no break (`start`/`end` in minutes of the day, `days` 0 = Sunday). Times set by hand are not limited by them. A
+// different setting can be kept in the store (planningWorkHours); the tests use the whole day.
+export const WORK_HOURS = { start: 7 * 60 + 30, end: 17 * 60 + 30, days: [1, 2, 3, 4, 5] }
+export const ALL_DAY = { start: 0, end: 24 * 60, days: [0, 1, 2, 3, 4, 5, 6] }
+const allDay = (hours) => !hours || (hours.start <= 0 && hours.end >= 24 * 60 && ALL_DAY.days.every((day) => hours.days?.includes(day)))
+const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+const dayNames = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
+// The working hours in words: "segunda a sexta, das 07:30 às 17:30" (empty when it is the whole day, every day).
+export function workHoursText(hours = WORK_HOURS) {
+  if (allDay(hours)) return ''
+  const days = [...hours.days].sort((left, right) => left - right)
+  const run = days.every((day, index) => index === 0 || day === days[index - 1] + 1)
+  const named = run && days.length > 1 ? `${dayNames[days[0]]} a ${dayNames[days.at(-1)]}` : days.map((day) => dayNames[day]).join(', ')
+  return `${named}, das ${hhmm(hours.start)} às ${hhmm(hours.end)}`
+}
+// The working time of the day of `time`, or of the next working day once it is over (null without any working day).
+function workWindow(time, hours) {
+  let day = localDay(time)
+  for (let guard = 0; guard < 14; guard += 1) {
+    const base = dayStart(day), window = { start: base + hours.start * 60000, end: base + hours.end * 60000 }
+    if (hours.days.includes(new Date(`${day}T12:00:00Z`).getUTCDay()) && time < window.end && window.start < window.end) return window
+    day = addDays(day, 1)
+  }
+  return null
+}
+// Where Planejar OS suggests a stage of `minutes` from `from` on (2026-11-28): within the working hours, at the first
+// free time of the machine (`busy`), each piece running until the stage is done or the working day ends, with no other
+// block in the way; what is left goes on the next working day from the start of the hours. The pieces, in order. With
+// the whole day as working hours it is one piece at the first free time.
+export function workPieces(busy, from, minutes, hours = WORK_HOURS) {
+  if (allDay(hours)) { const start = firstFree(busy, from, minutes); return [{ start, end: start + minutes * 60000 }] }
+  const pieces = []
+  let left = minutes * 60000, at = Math.ceil(from / SLOT_MS) * SLOT_MS
+  for (let guard = 0; left > 0 && guard < 2000; guard += 1) {
+    const window = workWindow(at, hours)
+    if (!window) break
+    at = Math.max(at, window.start)
+    const length = Math.min(left, window.end - at)
+    const clash = busy.find((item) => item.start < at + length && at < item.end)
+    if (clash) { at = Math.ceil(clash.end / SLOT_MS) * SLOT_MS; continue }
+    pieces.push({ start: at, end: at + length })
+    left -= length
+    at += length
+  }
+  if (left > 0) { const start = firstFree(busy, at, left / 60000); pieces.push({ start, end: start + left }) }
+  return pieces
+}
+
 // The first start on the 15-minute grid, from `from` on, when nothing in `busy` ({ start, end }) overlaps `minutes`: a
 // gap before a busy time is used when the stage fits in it whole; otherwise it goes after it. Planejar OS suggests with
 // it and the server tells it when it refuses a time.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
-import { DAY_MS, LATE_GRACE_MS, SLOT_MS, addDays, blockOccupancy, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, orderForecast, planningBacklog } from '../server/planningRules.js'
+import { ALL_DAY, DAY_MS, LATE_GRACE_MS, SLOT_MS, WORK_HOURS, addDays, blockOccupancy, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, orderForecast, planningBacklog, workHoursText, workPieces } from '../server/planningRules.js'
 
 const at = (date, time) => new Date(Date.parse(`${date}T${time}:00-03:00`)).toISOString()
 
@@ -9,7 +9,8 @@ test('planning: blocks per machine on the 15-minute grid, what is left to plan, 
   const fixture = await createWorkflowFixture()
   t.after(() => fixture.close())
   const operator = { Authorization: `Bearer ${fixture.operatorToken}` }
-  await fixture.mutateStore((store) => { store.machines = [{ id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }, { id: 'plasma', name: 'Plasma 01', sectors: ['Caldeiraria'], sector: 'Caldeiraria', hourlyRate: 90 }] })
+  // The suggestions keep to the working hours; the test, which runs on any day and at any time, uses the whole day.
+  await fixture.mutateStore((store) => { store.machines = [{ id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }, { id: 'plasma', name: 'Plasma 01', sectors: ['Caldeiraria'], sector: 'Caldeiraria', hourlyRate: 90 }]; store.planningWorkHours = ALL_DAY })
   const usinagem = (await fixture.adminRequest('/sectors', 'POST', { name: 'Usinagem' })).data.item
   const ana = (await fixture.adminRequest('/employees', 'POST', { name: 'Ana Teste', cpf: '00000000001', sectorIds: [usinagem.id] })).data.item
   const bruno = (await fixture.adminRequest('/employees', 'POST', { name: 'Bruno Teste', cpf: '00000000002' })).data.item
@@ -75,6 +76,20 @@ test('planning: blocks per machine on the 15-minute grid, what is left to plan, 
   assert.deepEqual([after.status, after.data.items?.[0].start], [201, at(later, '11:00')], 'the Torno is busy until 11:00 (Tornearia, then Pintura)')
   for (const item of [...accepted.data.items, ...after.data.items]) assert.equal((await fixture.adminRequest(`/planning/blocks/${item.id}`, 'DELETE')).status, 204)
 
+  // With the working hours of the factory (Monday to Friday, 07:30 to 17:30): the 2 hours of Tornearia suggested on a
+  // Friday at 16:30 go 1 hour until 17:30 and 1 hour on Monday from 07:30, and the Pintura after it on Monday. A time
+  // set by hand out of the hours is taken as it is.
+  await fixture.mutateStore((store) => { store.planningWorkHours = null })
+  assert.deepEqual((await fixture.adminRequest(`/planning?from=${today}`)).data.workHours, WORK_HOURS)
+  const friday = '2027-03-05', monday = '2027-03-08'
+  const split = await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: [{ ...block({ start: at(friday, '16:30') }), suggested: true }, { ...block({ stageCode: 'painting', start: at(friday, '18:30'), minutes: 60 }), suggested: true }] })
+  assert.equal(split.status, 201, split.data?.message)
+  assert.deepEqual(split.data.items.map((item) => [item.stageCode, item.start, item.minutes]), [['turning', at(friday, '16:30'), 60], ['turning', at(monday, '07:30'), 60], ['painting', at(monday, '08:30'), 60]])
+  const night = await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: [block({ start: at(friday, '19:00'), minutes: 120 })] })
+  assert.deepEqual([night.status, night.data.items?.map((item) => [item.start, item.minutes])], [201, [[at(friday, '19:00'), 120]]], 'a time set by hand is not limited')
+  for (const item of [...split.data.items, ...night.data.items]) assert.equal((await fixture.adminRequest(`/planning/blocks/${item.id}`, 'DELETE')).status, 204)
+  await fixture.mutateStore((store) => { store.planningWorkHours = ALL_DAY })
+
   // Now: a block covering this moment with nobody on the stage is late; once Ana starts, it runs; all pieces make it done.
   const slot = Math.floor(Date.now() / SLOT_MS) * SLOT_MS
   const live = (await fixture.adminRequest('/planning/blocks', 'POST', block({ start: new Date(slot).toISOString(), minutes: 60 }))).data.item
@@ -111,6 +126,31 @@ test('planning: blocks per machine on the 15-minute grid, what is left to plan, 
 // minutes less the share of the pieces registered), a block done early frees the rest, a block late for more than 7
 // days holds nothing and its stage needs a new plan. The forecast end of an OS chains its stages: a late stage pushes
 // the ones after it, without moving the blocks of the plan.
+test('planning rules: the suggestions keep to the working hours, Monday to Friday from 07:30 to 17:30', () => {
+  const at = (day, time) => Date.parse(`${day}T${time}:00-03:00`), hour = 3600000
+  const pieces = (busy, from, minutes, hours) => workPieces(busy, from, minutes, hours).map(({ start, end }) => `${localDay(start)} ${clockTime(start)}-${clockTime(end)}`)
+  // 2 hours from Friday 16:30: 1 hour until 17:30, the other on Monday from 07:30 (no Saturday or Sunday).
+  assert.deepEqual(pieces([], at('2026-12-04', '16:30'), 120), ['2026-12-04 16:30-17:30', '2026-12-07 07:30-08:30'])
+  // Before the hours, it starts at 07:30; after them, or on the weekend, on the next working day; off the grid, at the next slot.
+  assert.deepEqual(pieces([], at('2026-12-02', '06:00'), 60), ['2026-12-02 07:30-08:30'])
+  assert.deepEqual(pieces([], at('2026-12-02', '17:30'), 60), ['2026-12-03 07:30-08:30'])
+  assert.deepEqual(pieces([], at('2026-12-05', '10:00'), 60), ['2026-12-07 07:30-08:30'])
+  assert.deepEqual(pieces([], at('2026-12-02', '10:05'), 30), ['2026-12-02 10:15-10:45'])
+  // A busy time of the machine in the way: the piece goes after it, never across it; it does not cut a piece in two.
+  const busy = [{ start: at('2026-12-02', '09:00'), end: at('2026-12-02', '10:00') }]
+  assert.deepEqual(pieces(busy, at('2026-12-02', '08:00'), 120), ['2026-12-02 10:00-12:00'])
+  assert.deepEqual(pieces(busy, at('2026-12-02', '08:00'), 60), ['2026-12-02 08:00-09:00'])
+  assert.deepEqual(pieces([{ start: at('2026-12-02', '07:30'), end: at('2026-12-03', '17:30') }], at('2026-12-02', '08:00'), 60), ['2026-12-04 07:30-08:30'], 'busy until the end of Thursday')
+  // Longer than a day: whole working days in a row (25 hours: Monday to Wednesday, 10 + 10 + 5).
+  assert.deepEqual(pieces([], at('2026-12-07', '07:30'), 25 * 60), ['2026-12-07 07:30-17:30', '2026-12-08 07:30-17:30', '2026-12-09 07:30-12:30'])
+  // The whole day as working hours: one piece at the first free time, as before.
+  assert.deepEqual(pieces(busy, at('2026-12-02', '08:00'), 120, ALL_DAY), ['2026-12-02 10:00-12:00'])
+  assert.deepEqual(pieces([], at('2026-12-04', '16:30'), 120, ALL_DAY), ['2026-12-04 16:30-18:30'])
+  assert.equal(workPieces([], at('2026-12-04', '16:30'), 120).reduce((sum, item) => sum + item.end - item.start, 0), 2 * hour)
+  assert.equal(workHoursText(WORK_HOURS), 'segunda a sexta, das 07:30 às 17:30')
+  assert.equal(workHoursText(ALL_DAY), '')
+})
+
 test('planning rules: real occupancy of the blocks, what is left to plan and the forecast end of an OS', () => {
   const now = Date.parse('2026-12-01T12:00:00-03:00'), at = (time, day = '2026-12-01') => new Date(Date.parse(`${day}T${time}:00-03:00`)).toISOString()
   const hour = 3600000
@@ -178,7 +218,7 @@ test('planning: a late block keeps its machine busy, a block done early frees it
   const fixture = await createWorkflowFixture()
   t.after(() => fixture.close())
   const operator = { Authorization: `Bearer ${fixture.operatorToken}` }
-  await fixture.mutateStore((store) => { store.machines = [{ id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }] })
+  await fixture.mutateStore((store) => { store.machines = [{ id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }]; store.planningWorkHours = ALL_DAY })
   const ana = (await fixture.adminRequest('/employees', 'POST', { name: 'Ana Teste', cpf: '00000000001' })).data.item
   const offer = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, quantity: 10 })).data.item
   await fixture.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { materials: [], laborEntries: [], kind: 'service', stages: ['turning', 'painting'], stageTimes: { turning: 60, painting: 60 } })

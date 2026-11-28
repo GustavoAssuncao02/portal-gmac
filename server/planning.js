@@ -8,7 +8,7 @@ import { sectorRows } from './registries.js'
 import { machineSectors } from './machines.js'
 import { sortedByName } from './byName.js'
 import { activeSessions } from './operationSessions.js'
-import { DAY_MS, SLOT_MS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderForecast, orderStages, planningBacklog } from './planningRules.js'
+import { DAY_MS, SLOT_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderForecast, orderStages, planningBacklog, workPieces } from './planningRules.js'
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(dayStart(value)) && localDay(dayStart(value)) === value
@@ -40,6 +40,9 @@ function decorate(blocks, orders, resources, now) {
   })
 }
 
+// The working hours the suggestions keep to (planningRules WORK_HOURS, or the setting kept in the store).
+const workHoursOf = (store) => store.planningWorkHours?.days ? store.planningWorkHours : WORK_HOURS
+
 export default function createPlanningRouter(requireAdmin, pool) {
   const router = express.Router()
   const handle = (task) => async (request, response, next) => {
@@ -62,6 +65,7 @@ export default function createPlanningRouter(requireAdmin, pool) {
       .map((item) => ({ resourceType: item.machineId != null ? 'machine' : 'labor-service', resourceId: String(item.machineId ?? item.laborServiceId), orderCode: item.orderCode, employeeName: item.employeeName || 'Operador não identificado', start: item.start, end: item.end, active: item.active }))
     response.set('Cache-Control', 'no-store').json({
       now, from, to,
+      workHours: workHoursOf(store),
       resources,
       sectors: (await sectorRows()).map((sector) => sector.name),
       blocks: decorate(blocks.filter(inPeriod), orders, resources, now),
@@ -133,7 +137,9 @@ export default function createPlanningRouter(requireAdmin, pool) {
   // Several stages of an OS at once (Planejar OS): all are saved or none, each one also checked against the others.
   // A stage at the time Planejar OS suggested (`suggested`, not changed by hand) goes to the first free time of its
   // machine from there, and after the stage before it: accepting the suggestion always works, even when the agenda
-  // changed after the screen read it (2026-11-28). A time set by hand is checked as it is, and refused with the reason.
+  // changed after the screen read it (2026-11-28). It keeps to the working hours: what does not fit by the end of the
+  // day is another block on the next working day (workPieces). A time set by hand is checked as it is, and refused with
+  // the reason.
   router.post('/planning/blocks/batch', requireAdmin, handle(async (request, response) => {
     const items = request.body?.items
     if (!Array.isArray(items) || !items.length || items.length > 30) fail(400, 'Escolha as etapas para planejar.')
@@ -142,19 +148,20 @@ export default function createPlanningRouter(requireAdmin, pool) {
     const at = new Date().toISOString(), by = request.adminName || 'Administrador'
     const created = await mutateStore((store) => {
       store.planningBlocks ||= []
-      const orderOf = new Map(loaded.orders.map((order) => [order.code, order])), now = Date.now()
+      const orderOf = new Map(loaded.orders.map((order) => [order.code, order])), now = Date.now(), hours = workHoursOf(store)
       let previousEnd = 0
-      return prepared.map(({ block, resource }, index) => {
-        if (items[index]?.suggested === true) {
-          const from = Math.max(blockStart(block), previousEnd)
-          const start = block.resourceType === 'machine' ? firstFree(holdsOn(store.planningBlocks, block.resourceId, orderOf, now), from, block.minutes) : Math.ceil(from / SLOT_MS) * SLOT_MS
-          block.start = new Date(start).toISOString()
-        }
-        assertFree(store.planningBlocks, block, resource, null, loaded, now)
-        const item = { id: randomUUID(), ...block, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by }
-        store.planningBlocks.push(item)
-        previousEnd = blockEnd(item)
-        return item
+      return prepared.flatMap(({ block, resource }, index) => {
+        const pieces = items[index]?.suggested === true
+          ? workPieces(block.resourceType === 'machine' ? holdsOn(store.planningBlocks, block.resourceId, orderOf, now) : [], Math.max(blockStart(block), previousEnd), block.minutes, hours)
+          : [{ start: blockStart(block), end: blockEnd(block) }]
+        return pieces.map((piece) => {
+          const part = { ...block, start: new Date(piece.start).toISOString(), minutes: Math.round((piece.end - piece.start) / 60000) }
+          assertFree(store.planningBlocks, part, resource, null, loaded, now)
+          const item = { id: randomUUID(), ...part, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by }
+          store.planningBlocks.push(item)
+          previousEnd = blockEnd(item)
+          return item
+        })
       })
     })
     response.status(201).json({ items: created })
