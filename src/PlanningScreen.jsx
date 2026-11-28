@@ -303,23 +303,36 @@ function MonthCalendar({ from, month, sectors, resources, blocks, today, onOpen 
 // Entregas (2026-11-24): the open OS on the day each one has to be delivered, month by month, to see how much the month
 // (and the next ones) will have to deliver. A click on an OS opens it; on a day (or "+N mais"), the list of that day below
 // the calendar, with the state of each OS (the colors of Serviços em andamento).
-// 2026-11-28: the calendar also shows when each OS should be ready if everything goes as planned (/planning/forecasts):
-// the delivery deadline in red, the forecast in green, or orange when it ends after the deadline.
+// 2026-11-28: each OS once, on its delivery day, in the color of its situation (red only for a late OS), with when it
+// should be ready if everything goes as planned (/planning/forecasts); the late ones also above the calendar, any month.
 const operationLabels = { waiting: 'Aguardando', running: 'Em execução', paused: 'Pausado', stage_done: 'Etapa concluída', finalizing: 'Finalizando' }
-const calendarTones = [['deadline', 'Prazo de entrega'], ['forecast', 'Previsão de término'], ['forecast-late', 'Previsão depois do prazo (vai atrasar)']]
+const calendarTones = [['late', 'Atrasada (o prazo já passou)'], ['at-deadline', 'Vai atrasar (a previsão passa do prazo)'], ['on-time', 'No prazo (a previsão termina antes da entrega)'], ['unknown', 'Sem previsão (falta planejar)']]
 const UPCOMING_MONTHS = 6
 // The forecast of an OS: when it should be ready (late: after the delivery deadline), or why there is none.
 function forecastOf(forecast, row) {
   if (!forecast) return null
   if (forecast.end) {
-    const end = Date.parse(forecast.end), late = Number.isFinite(row.deliveryAt) && end > row.deliveryAt
-    return { tone: late ? 'forecast-late' : 'forecast', end, late, text: `Previsão de término: ${fullDate(localDay(end))} às ${clockTime(end)}${late ? ' · vai atrasar' : ''}` }
+    // An OS already late is not "vai atrasar": it is late (its delivery day says so).
+    const end = Date.parse(forecast.end), overdue = row.due.key === 'late', late = !overdue && Number.isFinite(row.deliveryAt) && end > row.deliveryAt
+    return { tone: overdue ? 'late' : late ? 'forecast-late' : 'forecast', end, late, text: `Previsão de término: ${fullDate(localDay(end))} às ${clockTime(end)}${late ? ' · vai atrasar' : ''}` }
   }
   if (forecast.finished) return { tone: 'forecast', text: 'Etapas concluídas' }
   if (!forecast.total) return { tone: 'none', text: 'Sem etapas para planejar' }
   if (forecast.replan) return { tone: 'replan', text: `Precisa replanejar · ${forecast.planned} de ${forecast.total} etapas planejadas` }
   return { tone: 'none', text: forecast.planned ? `Planejamento incompleto (${forecast.planned} de ${forecast.total})` : `Ainda não planejada (0 de ${forecast.total} etapas)` }
 }
+// The situation of an OS on the calendar: red when the deadline passed ("atrasada 24 dias"), orange when the forecast ends
+// after it ("vai atrasar · pronta 05/12"), green when it ends within it ("pronta 28/11"), gray without a forecast.
+const lateFor = (row) => row.due.remaining.replace(/ de atraso$/, '')
+function situationOf(row) {
+  const forecast = row.forecast, ready = forecast?.end ? `pronta ${shortDate(localDay(forecast.end))}` : forecast?.tone === 'forecast' ? 'pronta' : ''
+  if (row.due.key === 'late') return { tone: 'late', label: `atrasada ${lateFor(row)}`, ready }
+  if (forecast?.late) return { tone: 'at-deadline', label: `vai atrasar · ${ready}`, ready }
+  if (ready) return { tone: 'on-time', label: ready, ready }
+  return { tone: 'unknown', label: 'sem previsão', ready }
+}
+// The whole story of an OS, on hover.
+const situationTitle = (row) => `${row.code} · ${upper(row.service)} · ${upper(row.company)} · ${quantityLabel(row.quantity, row.unit)} · ${row.day ? `Entrega ${fullDate(row.day)}` : 'Sem prazo de entrega'}${row.due.key === 'late' ? ` · atrasada, ${row.due.remaining}` : ''} · ${row.forecast?.text || 'Sem previsão de término'}`
 function Deliveries({ orders, loading, kind, month, today, now, onMonth, onOpen }) {
   const [selected, setSelected] = useState(null)
   const [forecasts, setForecasts] = useState(null)
@@ -331,10 +344,8 @@ function Deliveries({ orders, loading, kind, month, today, now, onMonth, onOpen 
     const stop = pollWhileVisible(read, 30000)
     return () => { active = false; stop() }
   }, [])
-  const rows = useMemo(() => openDeliveries(orders, now).filter((row) => !kind || row.kind === kind).map((row) => ({ ...row, forecast: forecastOf(forecasts?.get(row.code), row) })), [orders, now, kind, forecasts])
+  const rows = useMemo(() => openDeliveries(orders, now).filter((row) => !kind || row.kind === kind).map((row) => { const item = { ...row, forecast: forecastOf(forecasts?.get(row.code), row) }; return { ...item, situation: situationOf(item) } }), [orders, now, kind, forecasts])
   const days = useMemo(() => byDeliveryDay(rows), [rows])
-  // The OS by the day of their forecast end.
-  const ends = useMemo(() => { const map = new Map(); for (const row of rows) if (row.forecast?.end) { const day = localDay(row.forecast.end); map.set(day, [...(map.get(day) || []), row]) } return map }, [rows])
   const dated = rows.filter((row) => row.day)
   const inMonth = dated.filter((row) => row.day.slice(0, 7) === month)
   const late = rows.filter((row) => row.due.key === 'late')
@@ -343,10 +354,8 @@ function Deliveries({ orders, loading, kind, month, today, now, onMonth, onOpen 
   const totals = deliveryTotals(inMonth)
   const upcoming = Array.from({ length: UPCOMING_MONTHS }, (_, index) => shiftMonth(month, index + 1))
   const later = dated.filter((row) => row.day.slice(0, 7) > upcoming.at(-1))
-  // A day lists the OS delivered on it and the ones that should be ready on it.
-  const endingOnly = selected?.length === 10 ? (ends.get(selected) || []).filter((row) => row.day !== selected) : []
-  const list = selected === 'late' ? late : selected === 'undated' ? undated : selected ? [...(days.get(selected) || []), ...endingOnly] : null
-  const title = selected === 'late' ? `Atrasadas (${late.length})` : selected === 'undated' ? `Sem prazo de entrega (${undated.length})` : selected ? `${endingOnly.length ? 'Entregas e previsões' : 'Entregas'} de ${dayTitle(selected)}` : 'Escolha um dia'
+  const list = selected === 'late' ? late : selected === 'undated' ? undated : selected ? days.get(selected) || [] : null
+  const title = selected === 'late' ? `Atrasadas (${late.length})` : selected === 'undated' ? `Sem prazo de entrega (${undated.length})` : selected ? `Entregas de ${dayTitle(selected)}` : 'Escolha um dia'
   const shortcuts = [['late', `Ver atrasadas (${late.length})`, late.length], ['undated', `Ver sem prazo (${undated.length})`, undated.length]].filter(([key, , count]) => count && key !== selected)
   return <>
     <section className="planning-indicators" aria-label="Indicadores das entregas">
@@ -356,20 +365,23 @@ function Deliveries({ orders, loading, kind, month, today, now, onMonth, onOpen 
       <article><CalendarClock size={22} aria-hidden="true" /><div><span>Próximos 7 dias</span><strong>{week.length} OS</strong><small>{week.length ? amountsText(deliveryTotals(week).amounts) : 'Nenhuma entrega'}</small></div></article>
     </section>
     <section className="planning-agenda planning-deliveries" aria-labelledby="planning-deliveries-title">
-      <header><h2 id="planning-deliveries-title">Calendário de entregas</h2><p>OS em aberto no dia da entrega (o prazo da proposta aceita ou, sem ele, o prazo pedido pelo cliente) e no dia em que o planejamento prevê que fiquem prontas. Clique numa OS para abrir, ou num dia para ver a lista.</p></header>
+      <header><h2 id="planning-deliveries-title">Calendário de entregas</h2><p>Cada OS em aberto aparece no dia da entrega (o prazo da proposta aceita ou, sem ele, o prazo pedido pelo cliente), na cor da situação dela, com o dia em que o planejamento prevê que fique pronta. Clique numa OS para abrir, ou num dia para ver a lista.</p></header>
       {loading && !orders.length ? <p className="planning-loading">Carregando OS...</p> : <div className="planning-deliveries-body">
-        <CalendarGrid days={monthDays(month)} month={month} today={today} selected={selected?.length === 10 ? selected : null} words={['item', 'itens']} label={`Entregas de ${monthTitle(month)}`} onSelectDay={setSelected}
-          entriesFor={(day) => [
-            ...(days.get(day) || []).map((row) => ({ key: row.code, time: row.code, label: upper(row.company), title: `${row.code} · ${upper(row.service)} · ${upper(row.company)} · ${quantityLabel(row.quantity, row.unit)} · Prazo de entrega · ${row.due.label}`, tone: 'deadline', onOpen: onOpen ? () => onOpen(row.code) : () => setSelected(day) })),
-            ...(ends.get(day) || []).map((row) => ({ key: `${row.code}-forecast`, time: row.code, label: `${row.forecast.late ? 'Vai atrasar' : 'Previsão'} · ${clockTime(row.forecast.end)}`, title: `${row.code} · ${upper(row.service)} · ${upper(row.company)} · Previsão de término ${fullDate(day)} às ${clockTime(row.forecast.end)}${row.forecast.late ? ` · vai atrasar (entrega ${fullDate(row.day)})` : row.day ? ` · entrega ${fullDate(row.day)}` : ''}`, tone: row.forecast.tone, onOpen: onOpen ? () => onOpen(row.code) : () => setSelected(day) })),
-          ]}
+        {/* The late OS, in any month: how late each one is and when it should be ready (or that it still has to be planned). */}
+        {late.length > 0 && <div className="planning-late-strip" role="group" aria-label={`OS atrasadas (${late.length})`}>
+          <span className="planning-late-strip-title"><AlertTriangle size={16} aria-hidden="true" />Atrasadas ({late.length})</span>
+          {late.map((row) => <button key={row.code} type="button" className="calendar-chip calendar-chip--late" title={situationTitle(row)} onClick={() => onOpen ? onOpen(row.code) : setSelected('late')}><b>{row.code}</b><span>{lateFor(row)} · {row.situation.ready || 'sem previsão'}</span></button>)}
+          {selected !== 'late' && <button type="button" className="planning-link" onClick={() => setSelected('late')}>Ver lista</button>}
+        </div>}
+        <CalendarGrid days={monthDays(month)} month={month} today={today} selected={selected?.length === 10 ? selected : null} words={['entrega', 'entregas']} label={`Entregas de ${monthTitle(month)}`} onSelectDay={setSelected}
+          entriesFor={(day) => (days.get(day) || []).map((row) => ({ key: row.code, time: row.code, label: row.situation.label, title: situationTitle(row), tone: row.situation.tone, onOpen: onOpen ? () => onOpen(row.code) : () => setSelected(day) }))}
           summaryFor={(day) => days.has(day) ? amountsText(deliveryTotals(days.get(day)).amounts, { short: true }) : ''} />
         <ul className="planning-delivery-legend" aria-label="Legenda">{calendarTones.map(([key, label]) => <li key={key}><i className={`calendar-dot calendar-dot--${key}`} aria-hidden="true" />{label}</li>)}</ul>
         <div className="planning-delivery-panel" aria-live="polite">
           <header><h3>{title}</h3>{shortcuts.map(([key, label]) => <button key={key} type="button" className="planning-link" onClick={() => setSelected(key)}>{label}</button>)}</header>
           {list == null ? <p className="planning-muted">Clique num dia do calendário para ver as OS que vencem nele.</p>
             : list.length ? <ul className="planning-delivery-list">{list.map((row) => <li key={row.code}>
-              <i className={`calendar-dot calendar-dot--${row.due.key}`} aria-hidden="true" />
+              <i className={`calendar-dot calendar-dot--${row.situation.tone}`} aria-hidden="true" />
               <div><strong>{row.code} · {upper(row.service)}{row.urgent && <span className="planning-emergency">Emergência</span>}</strong><small>{upper(row.company)} · {row.kind === 'product' ? 'Produto' : 'Serviço'} · {quantityLabel(row.quantity, row.unit)} · Prontas: {row.done} de {row.quantity} · {operationLabels[row.status] || 'Aguardando'}</small>{row.forecast && <span className={`planning-forecast planning-forecast--${row.forecast.tone}`}>{row.forecast.text}</span>}</div>
               <div className="planning-delivery-when"><span className={`planning-due planning-due--${row.due.key}`}>{row.due.label}</span><small>{row.day ? `Entrega ${fullDate(row.day)}${row.due.key === 'unknown' ? '' : ` · ${row.due.remaining}`}` : 'Sem prazo de entrega'}</small></div>
               {onOpen && <button className="admin-tool-button" type="button" onClick={() => onOpen(row.code)}><FileText size={16} aria-hidden="true" />Ver OS</button>}

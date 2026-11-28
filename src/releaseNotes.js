@@ -9,7 +9,7 @@ export const releaseNotes = [
     notes: [
       'Melhorias no sistema de planejamento: o Planejar OS sugere os horários pela ocupação real das máquinas (contando os serviços em atraso) e a barra azul de cada etapa pode ser arrastada para mudar o horário',
       'Planejar OS: sugestão sempre em horário livre, avisos mais claros quando a máquina está ocupada e sugestões no horário de trabalho (segunda a sexta, das 07:30 às 17:30)',
-      'Planejamento › Entregas: além do prazo de entrega (vermelho), o calendário mostra a previsão de término de cada OS planejada (verde no prazo, laranja quando vai atrasar)',
+      'Planejamento › Entregas: cada OS na cor da sua situação (atrasada, vai atrasar, no prazo ou sem previsão), com a previsão de término e as atrasadas em destaque no topo',
       'Melhorias gerais: correções de problemas e maior estabilidade do sistema',
     ],
   },

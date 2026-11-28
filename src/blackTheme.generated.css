@@ -3737,6 +3737,10 @@
 :root[data-theme="dark"][data-tone="black"] .planning-remove {
     border-color: #303133
 }
+:root[data-theme="dark"][data-tone="black"] .planning-late-strip {
+    border: 1px solid #303133;
+    background: #301a1d
+}
 :root[data-theme="dark"][data-tone="black"] .planning-delivery-legend {
     color: #bfc2c5
 }
@@ -3852,6 +3856,9 @@
 }
 :root[data-theme="dark"][data-tone="black"] .planning-forecast--forecast-late {
     background: #30241a
+}
+:root[data-theme="dark"][data-tone="black"] .planning-forecast--late {
+    background: #301a1c
 }
 :root[data-theme="dark"][data-tone="black"] .planning-forecast--replan {
     background: #302a1a
@@ -4840,15 +4847,6 @@
     border-left-color: #303133;
     background: #232425;
     color: #bec1c5
-}
-:root[data-theme="dark"][data-tone="black"] .calendar-chip--deadline {
-    background: #301a1c
-}
-:root[data-theme="dark"][data-tone="black"] .calendar-chip--forecast {
-    background: #1a3023
-}
-:root[data-theme="dark"][data-tone="black"] .calendar-chip--forecast-late {
-    background: #30241a
 }
 :root[data-theme="dark"][data-tone="black"] .calendar-chip--projected {
     border-left-color: #303133;

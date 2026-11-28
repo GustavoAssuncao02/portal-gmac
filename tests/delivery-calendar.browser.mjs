@@ -10,8 +10,9 @@ import { monthTitle, shiftDay, shiftMonth, sundayOf } from '../src/calendarDays.
 // month from Sunday: what the month has to deliver (OS, services and products, quantities by measure), the late ones,
 // the list of a day, the OS opened from the calendar, the type filter and the next months; light, dark, black and phone;
 // and the month of the machines, also from Sunday.
-// 2026-11-28: the delivery deadline in red and, when every stage is planned, the forecast end of the OS in green (orange
-// when it ends after the deadline); the list of a day tells the forecast, or how much of the OS is planned.
+// 2026-11-28: each OS once, on its delivery day, in the color of its situation: red late, orange "vai atrasar" (the
+// forecast end is after the deadline), green "pronta dd/mm" (within it), gray "sem previsão"; the late ones also above
+// the calendar in any month; the list of a day tells the forecast, or how much of the OS is planned.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 const browser = await chromium.launch({ headless: true })
@@ -72,16 +73,25 @@ try {
   assert.match(await indicators.innerText(), new RegExp(`Atrasadas\\s+1 OS\\s+${flange}`))
   for (const code of [shaft, support]) await cell(day).locator('.calendar-chip').filter({ hasText: code }).first().waitFor()
   assert.match(await cell(day).locator('.calendar-day-summary').innerText(), /10 un · 4 pares/)
-  // The delivery deadline is always red.
-  assert.match(await cell(day).locator('.calendar-chip').filter({ hasText: shaft }).first().getAttribute('class'), /calendar-chip--deadline/)
-  if (lateDay.slice(0, 7) === month) assert.match(await cell(lateDay).locator('.calendar-chip').filter({ hasText: flange }).getAttribute('class'), /calendar-chip--deadline/)
-  // The forecast end: green within the deadline, orange ("Vai atrasar") after it.
-  if (localDay(shaftEnd).slice(0, 7) === month) {
-    const chip = cell(localDay(shaftEnd)).locator(`.calendar-chip--${shaftTone}`).filter({ hasText: shaft })
-    assert.match(await chip.innerText(), new RegExp(`${shaftTone === 'forecast' ? 'Previsão' : 'Vai atrasar'} · ${clockTime(shaftEnd)}`))
+  // Each OS once, on its delivery day, in the color of its situation: the shaft is planned (green "pronta dd/mm", or
+  // orange "vai atrasar" when it ends after its day), the support has no forecast (gray), the flange is late (red).
+  const dayMonth = (time) => localDay(time).split('-').reverse().slice(0, 2).join('/')
+  const shaftChip = cell(day).locator('.calendar-chip').filter({ hasText: shaft })
+  assert.match(await shaftChip.getAttribute('class'), shaftTone === 'forecast' ? /calendar-chip--on-time/ : /calendar-chip--at-deadline/)
+  assert.match(await shaftChip.innerText(), new RegExp(`${shaftTone === 'forecast' ? '' : 'vai atrasar · '}pronta ${dayMonth(shaftEnd)}`))
+  assert.equal(await grid.locator('.calendar-chip').filter({ hasText: shaft }).count(), 1, 'the forecast is in the chip, not in another one')
+  const supportChip = cell(day).locator('.calendar-chip').filter({ hasText: support })
+  assert.match(await supportChip.getAttribute('class'), /calendar-chip--unknown/)
+  assert.match(await supportChip.innerText(), /sem previsão/)
+  if (await cell(lateDay).count()) {
+    const flangeChip = cell(lateDay).locator('.calendar-chip').filter({ hasText: flange })
+    assert.match(await flangeChip.getAttribute('class'), /calendar-chip--late/)
+    assert.match(await flangeChip.innerText(), /atrasada \d+ (h|min)/)
   }
-  if (localDay(flangeEnd).slice(0, 7) === month) assert.match(await cell(localDay(flangeEnd)).locator('.calendar-chip--forecast-late').filter({ hasText: flange }).innerText(), new RegExp(`Vai atrasar · ${clockTime(flangeEnd)}`))
-  assert.match(await calendar.locator('.planning-delivery-legend').innerText(), /Prazo de entrega[\s\S]*Previsão de término[\s\S]*vai atrasar/)
+  // The late ones above the calendar: how late and when it should be ready.
+  const strip = calendar.getByRole('group', { name: 'OS atrasadas (1)' })
+  assert.match(await strip.innerText(), new RegExp(`Atrasadas \\(1\\)[\\s\\S]*${flange}[\\s\\S]*pronta ${dayMonth(flangeEnd)}`))
+  assert.match(await calendar.locator('.planning-delivery-legend').innerText(), /Atrasada[\s\S]*Vai atrasar[\s\S]*No prazo[\s\S]*Sem previsão/)
   await shot('mes', { fullPage: true })
 
   // A click on an OS opens it whole, without leaving the planning.
@@ -100,22 +110,28 @@ try {
   const shaftRow = panel.locator('.planning-delivery-list li').filter({ hasText: shaft })
   assert.match(await shaftRow.locator('.planning-forecast').innerText(), new RegExp(`Previsão de término: ${localDay(shaftEnd).split('-').reverse().join('/')} às ${clockTime(shaftEnd)}`))
   assert.match(await shaftRow.locator('.planning-forecast').getAttribute('class'), new RegExp(`planning-forecast--${shaftTone}$`))
-  // The flange ends on this day too when the day is today: the list brings it with the deliveries.
-  assert.equal(await panel.locator('.planning-delivery-list li').count(), localDay(flangeEnd) === day ? 3 : 2)
+  // Only the deliveries of the day (the forecast of another OS ending on it is in its own chip).
+  assert.equal(await panel.locator('.planning-delivery-list li').count(), 2)
   await panel.getByRole('button', { name: 'Ver atrasadas (1)' }).click()
   await panel.locator('.planning-delivery-list li').filter({ hasText: flange }).waitFor()
-  assert.match(await panel.locator('.planning-delivery-list li').innerText(), /vai atrasar[\s\S]*Atrasado/)
+  // Late already: the forecast in red, never "vai atrasar".
+  const flangeRow = panel.locator('.planning-delivery-list li').filter({ hasText: flange })
+  assert.match(await flangeRow.innerText(), /Previsão de término[\s\S]*Atrasado/)
+  assert.doesNotMatch(await flangeRow.innerText(), /vai atrasar/)
+  assert.match(await flangeRow.locator('.planning-forecast').getAttribute('class'), /planning-forecast--late$/)
+  assert.match(await flangeRow.locator('.calendar-dot').getAttribute('class'), /calendar-dot--late/)
   await shot('atrasadas', { fullPage: true })
   const next = calendar.getByRole('group', { name: 'Próximos meses' }).getByRole('button').first()
   assert.match(await next.innerText(), /1 OS · 100 un/)
   await next.click()
   await calendar.getByRole('group', { name: `Entregas de ${monthTitle(shiftMonth(month, 1))}` }).locator(`.calendar-day[data-day="${nextDay}"] .calendar-chip`).filter({ hasText: plate }).waitFor()
+  assert.match(await strip.innerText(), new RegExp(flange), 'the late ones stay above the calendar in another month')
   await page.getByRole('button', { name: 'Hoje', exact: true }).click()
   await grid.waitFor()
 
   // Only products.
   await page.getByLabel('Tipo', { exact: true }).selectOption('product')
-  await page.waitForFunction(() => document.querySelectorAll('.planning-deliveries .calendar-chip').length === 1)
+  await page.waitForFunction(() => document.querySelectorAll('.planning-deliveries .calendar-grid .calendar-chip').length === 1)
   assert.match(await indicators.innerText(), /1 OS\s+1 produto/)
   await page.getByLabel('Tipo', { exact: true }).selectOption('')
 

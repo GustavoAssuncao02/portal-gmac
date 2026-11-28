@@ -763,6 +763,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-form label { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-form select, :root:is([data-font-size="small"], [data-font-size="large"]) .planning-form input { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-form-summary { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-late-strip-title { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-delivery-legend { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-delivery-panel h3 { font-size: calc(15px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-delivery-list strong { font-size: calc(14px * var(--account-font-scale)); }

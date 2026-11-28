@@ -167,6 +167,13 @@
    next months. */
 .planning-views .planning-view-deliveries { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .planning-deliveries-body { display: grid; gap: 14px; padding: 12px; }
+/* The late OS above the calendar (2026-11-28). */
+.planning-late-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid #f3c4c8; border-radius: 8px; background: #fff7f8; }
+.planning-late-strip-title { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; color: #a8303b; font-size: 13px; font-weight: 700; }
+.planning-late-strip .calendar-chip { width: auto; max-width: 100%; }
+/* A chip of the calendar of deliveries: the situation goes under the OS when both do not fit on one line. */
+.planning-deliveries .calendar-grid .calendar-chip { flex-wrap: wrap; row-gap: 0; }
+.planning-deliveries .calendar-grid .calendar-chip span { flex: 1 0 auto; max-width: 100%; }
 .planning-delivery-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; color: #5d738b; font-size: 12px; list-style: none; }
 .planning-delivery-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .planning-delivery-legend .calendar-dot { width: 9px; height: 9px; }
@@ -268,6 +275,7 @@
 .planning-forecast { justify-self: start; margin-top: 2px; padding: 2px 8px; border-radius: 999px; background: #eef2f6; color: #4f6680; font-size: 12px; font-weight: 700; }
 .planning-forecast--forecast { background: #eaf6ef; color: #1d6f43; }
 .planning-forecast--forecast-late { background: #fff0e2; color: #8f4c0e; }
+.planning-forecast--late { background: #ffedef; color: #a8303b; }
 .planning-forecast--replan { background: #fff5dd; color: #75560f; }
 .planning-strip-ruler { position: relative; height: 8px; margin-top: -1px; border-bottom: 1px solid #8ea2b7; }
 .planning-strip-tick { position: absolute; bottom: 0; width: 1px; height: 3px; background: #8ea2b7; }
