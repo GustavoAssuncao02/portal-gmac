@@ -7,7 +7,8 @@ import { employeeRecords } from './employeeAccess.js'
 import { sectorRows } from './registries.js'
 import { machineSectors } from './machines.js'
 import { sortedByName } from './byName.js'
-import { DAY_MS, SLOT_MS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clockTime, dayStart, localDay, operatorQueue, orderForecast, orderStages, planningBacklog } from './planningRules.js'
+import { activeSessions } from './operationSessions.js'
+import { DAY_MS, SLOT_MS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderForecast, orderStages, planningBacklog } from './planningRules.js'
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(dayStart(value)) && localDay(dayStart(value)) === value
@@ -31,7 +32,11 @@ function decorate(blocks, orders, resources, now) {
     // in the OS (Planejar OS starts a stage after the blocks of the stages before it).
     const stages = orderStages(order), index = stages.findIndex((item) => item.code === block.stageCode)
     const stageResource = stages[index]?.resource || null
-    return [{ ...block, end: new Date(blockEnd(block)).toISOString(), ...blockState(block, order, now), stageResource, position: index + 1, service: order.service, company: order.company, deadline: order.deadline, urgency: order.resources?.urgency === 'emergency' ? 'emergency' : 'normal', quantityTotal: Number(order.quantity) || 0, resourceName: resource?.name || 'Fora do cadastro' }]
+    // Who is working on the stage right now and since when (a block in use past its time tells it).
+    const working = stages[index]?.key ? activeSessions(order.operation).filter((session) => session.stageKey === stages[index].key) : []
+    const workers = [...new Set(working.map((session) => session.employeeName).filter(Boolean))].join(', ')
+    const workingSince = working.map((session) => session.startedAt).filter(Boolean).sort()[0] || null
+    return [{ ...block, end: new Date(blockEnd(block)).toISOString(), ...blockState(block, order, now), stageResource, position: index + 1, workers, workingSince, service: order.service, company: order.company, deadline: order.deadline, urgency: order.resources?.urgency === 'emergency' ? 'emergency' : 'normal', quantityTotal: Number(order.quantity) || 0, resourceName: resource?.name || 'Fora do cadastro' }]
   })
 }
 
@@ -52,13 +57,18 @@ export default function createPlanningRouter(requireAdmin, pool) {
     const start = dayStart(from), end = dayStart(addDays(to, 1)), now = Date.now()
     const { store, orders, resources } = await load()
     const blocks = store.planningBlocks || []
+    const inPeriod = (block) => blockStart(block) < end && blockEnd(block) > start
     const actual = workIntervals(orders, now).filter((item) => item.start < end && item.end > start && (item.machineId != null || item.laborServiceId != null))
       .map((item) => ({ resourceType: item.machineId != null ? 'machine' : 'labor-service', resourceId: String(item.machineId ?? item.laborServiceId), orderCode: item.orderCode, employeeName: item.employeeName || 'Operador não identificado', start: item.start, end: item.end, active: item.active }))
     response.set('Cache-Control', 'no-store').json({
       now, from, to,
       resources,
       sectors: (await sectorRows()).map((sector) => sector.name),
-      blocks: decorate(blocks.filter((block) => blockStart(block) < end && blockEnd(block) > start), orders, resources, now),
+      blocks: decorate(blocks.filter(inPeriod), orders, resources, now),
+      // Blocks planned before the period that still hold their machine in it (late, or in use past their time): the
+      // screens suggest and check the times against them too, as the server does (2026-11-28).
+      holding: decorate(blocks.filter((block) => block.resourceType === 'machine' && blockStart(block) < start && !inPeriod(block)), orders, resources, now)
+        .filter((block) => { const held = blockOccupancy(block, block, now); return held && held.end > start && held.start < end }),
       actual,
       backlog: planningBacklog(orders, blocks, now),
     })
@@ -86,16 +96,24 @@ export default function createPlanningRouter(requireAdmin, pool) {
   }
   // A machine is held by its blocks as they really go (blockOccupancy, 2026-11-28): a late block until now plus what is
   // left of it, a block done early only until it was done, a block late for more than 7 days not at all; the blocks of an
-  // OS no longer in the portal do not hold it (the screens do not show them).
-  const assertFree = (blocks, block, resource, id, orders, now = Date.now()) => {
+  // OS no longer in the portal do not hold it (the screens do not show them). The slide of a late block of the last 2
+  // minutes is forgiven (clashWith): the time Planejar OS has just suggested is accepted. The refusal tells the stage, why
+  // the machine is not free (holdReason) and the first time it is (firstFree).
+  // What holds a machine now, block by block, as it really goes (blockOccupancy): to find its first free time.
+  const holdsOn = (blocks, resourceId, orderOf, now, exceptId = null) => blocks.filter((other) => other.id !== exceptId && other.resourceType === 'machine' && String(other.resourceId) === String(resourceId) && orderOf.has(other.orderCode))
+    .map((other) => blockOccupancy(other, blockState(other, orderOf.get(other.orderCode), now), now)).filter(Boolean)
+  const assertFree = (blocks, block, resource, id, { orders, resources }, now = Date.now()) => {
     if (block.resourceType !== 'machine') return
     const orderOf = new Map(orders.map((order) => [order.code, order]))
     for (const item of blocks) {
       if (item.id === id || item.resourceType !== 'machine' || String(item.resourceId) !== String(block.resourceId) || !orderOf.has(item.orderCode)) continue
-      const busy = blockOccupancy(item, blockState(item, orderOf.get(item.orderCode), now), now)
-      if (!busy || !(busy.start < blockEnd(block) && blockStart(block) < busy.end)) continue
-      const day = localDay(busy.start) !== localDay(blockStart(block)) ? ` de ${localDay(busy.start).split('-').reverse().join('/')}` : ''
-      fail(409, busy.end > blockEnd(item) ? `${resource.name} ainda está com a ${item.orderCode}, em atraso, até ${clockTime(busy.end)}${localDay(busy.end) !== localDay(blockStart(block)) ? ` de ${localDay(busy.end).split('-').reverse().join('/')}` : ''}.` : `${resource.name} já tem a ${item.orderCode} das ${clockTime(busy.start)} às ${clockTime(busy.end)}${day}.`)
+      const busy = clashWith(item, blockState(item, orderOf.get(item.orderCode), now), now, blockStart(block), blockEnd(block))
+      if (!busy) continue
+      const at = blockStart(block), stage = orderStages(orderOf.get(block.orderCode)).find((entry) => entry.code === block.stageCode)
+      const [shown] = decorate([item], orders, resources, now)
+      const free = firstFree(holdsOn(blocks, block.resourceId, orderOf, now, id), at, block.minutes)
+      const when = (time) => `${clockTime(time)}${localDay(time) !== localDay(now) ? ` de ${localDay(time).split('-').reverse().slice(0, 2).join('/')}` : ''}`
+      fail(409, `Horário indisponível para a etapa ${stage?.name || block.stageCode} da ${block.orderCode} às ${when(at)}. ${holdReason(resource.name, shown, busy, at)} Primeiro horário livre da máquina ${resource.name} para essa etapa: ${when(free)}.`)
     }
   }
 
@@ -105,7 +123,7 @@ export default function createPlanningRouter(requireAdmin, pool) {
     const at = new Date().toISOString(), by = request.adminName || 'Administrador'
     const item = await mutateStore((store) => {
       store.planningBlocks ||= []
-      assertFree(store.planningBlocks, block, resource, null, loaded.orders)
+      assertFree(store.planningBlocks, block, resource, null, loaded)
       const created = { id: randomUUID(), ...block, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by }
       store.planningBlocks.push(created)
       return created
@@ -113,6 +131,9 @@ export default function createPlanningRouter(requireAdmin, pool) {
     response.status(201).json({ item })
   }))
   // Several stages of an OS at once (Planejar OS): all are saved or none, each one also checked against the others.
+  // A stage at the time Planejar OS suggested (`suggested`, not changed by hand) goes to the first free time of its
+  // machine from there, and after the stage before it: accepting the suggestion always works, even when the agenda
+  // changed after the screen read it (2026-11-28). A time set by hand is checked as it is, and refused with the reason.
   router.post('/planning/blocks/batch', requireAdmin, handle(async (request, response) => {
     const items = request.body?.items
     if (!Array.isArray(items) || !items.length || items.length > 30) fail(400, 'Escolha as etapas para planejar.')
@@ -121,10 +142,18 @@ export default function createPlanningRouter(requireAdmin, pool) {
     const at = new Date().toISOString(), by = request.adminName || 'Administrador'
     const created = await mutateStore((store) => {
       store.planningBlocks ||= []
-      return prepared.map(({ block, resource }) => {
-        assertFree(store.planningBlocks, block, resource, null, loaded.orders)
+      const orderOf = new Map(loaded.orders.map((order) => [order.code, order])), now = Date.now()
+      let previousEnd = 0
+      return prepared.map(({ block, resource }, index) => {
+        if (items[index]?.suggested === true) {
+          const from = Math.max(blockStart(block), previousEnd)
+          const start = block.resourceType === 'machine' ? firstFree(holdsOn(store.planningBlocks, block.resourceId, orderOf, now), from, block.minutes) : Math.ceil(from / SLOT_MS) * SLOT_MS
+          block.start = new Date(start).toISOString()
+        }
+        assertFree(store.planningBlocks, block, resource, null, loaded, now)
         const item = { id: randomUUID(), ...block, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by }
         store.planningBlocks.push(item)
+        previousEnd = blockEnd(item)
         return item
       })
     })
@@ -136,7 +165,7 @@ export default function createPlanningRouter(requireAdmin, pool) {
     const item = await mutateStore((store) => {
       const current = (store.planningBlocks || []).find((entry) => entry.id === request.params.id)
       if (!current) fail(404, 'Bloco do planejamento não encontrado.')
-      assertFree(store.planningBlocks, block, resource, current.id, loaded.orders)
+      assertFree(store.planningBlocks, block, resource, current.id, loaded)
       return Object.assign(current, block, { updatedAt: new Date().toISOString(), updatedBy: request.adminName || 'Administrador' })
     })
     response.json({ item })

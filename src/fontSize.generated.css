@@ -737,6 +737,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-block strong { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-block span, :root:is([data-font-size="small"], [data-font-size="large"]) .planning-block small { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-flag { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-held b { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-empty { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-agenda table, :root:is([data-font-size="small"], [data-font-size="large"]) .planning-backlog table { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-agenda thead th, :root:is([data-font-size="small"], [data-font-size="large"]) .planning-backlog thead th { font-size: calc(12px * var(--account-font-scale)); }

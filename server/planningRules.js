@@ -46,7 +46,7 @@ export function blockState(block, order, now) {
   const running = Boolean(stage?.key) && activeSessions(order?.operation).some((session) => session.stageKey === stage.key)
   const status = done ? 'done' : now < start ? 'planned' : running ? (now > end ? 'late' : 'running') : 'late'
   const doneAt = done ? stageDoneAt(order, stage, quantity) : null
-  return { status, running, progress: quantity ? Math.min(100, Math.round(100 * (stage?.done || 0) / quantity)) : 0, delayMinutes: status === 'late' ? Math.floor((now - (running ? end : start)) / 60000) : 0,
+  return { status, running, progress: quantity ? Math.min(100, Math.round(100 * (stage?.done || 0) / quantity)) : 0, stageDone: stage?.done || 0, delayMinutes: status === 'late' ? Math.floor((now - (running ? end : start)) / 60000) : 0,
     doneAt: doneAt == null ? null : new Date(doneAt).toISOString(), earlyMinutes: doneAt != null && doneAt < end ? Math.floor((end - doneAt) / 60000) : 0, stageName: stage?.name || block.stageCode,
     // Late for more than 7 days after its end, with nobody on it: it no longer holds the machine ("precisa replanejar").
     stale: status === 'late' && !running && now - end > STALE_MS }
@@ -60,7 +60,8 @@ const lateRest = (block, state) => Math.max(SLOT_MS, Math.round(Number(block.min
 
 // The time a block really holds its machine (2026-11-28), `state` being blockState (the blocks of /planning carry it):
 // a planned or running block, its own interval; a done one, until the stage was finished (an early finish frees the
-// rest); a late one, from its start until now plus what is left of it; a stale one, nothing. Null when it holds nothing.
+// rest); a late one, from its start until now plus what is left of it, up to the next quarter (where the next block
+// can start); a stale one, nothing. Null when it holds nothing.
 export function blockOccupancy(block, state, now) {
   const start = blockStart(block), end = blockEnd(block)
   if (state.status === 'done') {
@@ -69,7 +70,48 @@ export function blockOccupancy(block, state, now) {
     return until > start ? { start, end: until } : null
   }
   if (state.status !== 'late') return { start, end }
-  return state.stale ? null : { start, end: Math.max(end, now + lateRest(block, state)) }
+  return state.stale ? null : { start, end: Math.max(end, Math.ceil((now + lateRest(block, state)) / SLOT_MS) * SLOT_MS) }
+}
+
+// The hold of a late block moves on with the clock, and a screen suggests a time from what it read a moment before: a
+// new block is checked against the hold of LATE_GRACE_MS ago, so a time just suggested is still accepted (2026-11-28).
+export const LATE_GRACE_MS = 2 * 60000
+// Whether `start`–`end` clashes with what `block` holds now. Returns the hold of now (for the message), or null.
+export function clashWith(block, state, now, start, end) {
+  const held = blockOccupancy(block, state, now - LATE_GRACE_MS)
+  if (!held || !(held.start < end && start < held.end)) return null
+  return blockOccupancy(block, state, now) || held
+}
+
+const dayMonth = (time) => localDay(time).split('-').reverse().slice(0, 2).join('/')
+// Why a machine is not free for a new stage, in plain words, the same on the screens and from the server (2026-11-28):
+// another stage has it reserved at that time; or it was reserved, nobody started and the stage is late; or somebody is
+// working on it right now. `block` is a block of /planning (with its state, `quantityTotal`, `workers` and
+// `workingSince`), `held` what it holds now and `at` the start of the new stage.
+export function holdReason(machine, block, held, at) {
+  const on = (time) => localDay(time) !== localDay(at) ? ` de ${dayMonth(time)}` : ''
+  const what = `${block.orderCode} (etapa ${block.stageName})`
+  const free = `só fica livre às ${clockTime(held.end)}${on(held.end)}`
+  if (block.status === 'late' && block.running) {
+    const since = Date.parse(block.workingSince), many = String(block.workers || '').includes(', ')
+    const who = block.workers ? `${block.workers} ${many ? 'estão' : 'está'} trabalhando nela` : 'há gente trabalhando nela'
+    return `A máquina ${machine} está em uso pela ${what}: ${who}${Number.isFinite(since) ? ` desde ${dayMonth(since)} às ${clockTime(since)}` : ''}${block.quantityTotal ? `, com ${block.stageDone || 0} de ${block.quantityTotal} peças prontas` : ''}. Pelo que falta, ela ${free}.`
+  }
+  if (block.status === 'late') return `A máquina ${machine} estava reservada para a ${what} a partir de ${dayMonth(blockStart(block))} às ${clockTime(blockStart(block))}, mas ninguém começou. Contando o que falta, ela ${free}.`
+  return `A máquina ${machine} está reservada para a ${what} das ${clockTime(held.start)} às ${clockTime(held.end)}${on(held.start)}.`
+}
+
+// The first start on the 15-minute grid, from `from` on, when nothing in `busy` ({ start, end }) overlaps `minutes`: a
+// gap before a busy time is used when the stage fits in it whole; otherwise it goes after it. Planejar OS suggests with
+// it and the server tells it when it refuses a time.
+export function firstFree(busy, from, minutes) {
+  let start = Math.ceil(from / SLOT_MS) * SLOT_MS
+  for (let guard = 0; guard < 500; guard += 1) {
+    const clash = busy.find((item) => item.start < start + minutes * 60000 && start < item.end)
+    if (!clash) return start
+    start = Math.ceil(clash.end / SLOT_MS) * SLOT_MS
+  }
+  return start
 }
 
 // When the work of a block should happen from now on: a late one runs from now for what is left of it.
@@ -136,13 +178,17 @@ export function orderForecast(order, blocks, now) {
 
 // The plan at one moment, resource by resource: busy (a block covers it), idle (with the free interval around it) or
 // unavailable (maintenance). Up to now it also tells what really happened (who worked there at that moment).
+// A block of /planning (it carries its state) holds its machine as it really goes (blockOccupancy, 2026-11-28): a late
+// stage until the machine should be free, one done early only until it was done. `until`: when the busy machine is free.
 export function planningSnapshot(resources, blocks, actual, at, now) {
+  const span = (item) => item.status ? blockOccupancy(item, item, now) : { start: blockStart(item), end: blockEnd(item) }
   return resources.map((resource) => {
-    const own = blocks.filter((block) => block.resourceType === resource.type && String(block.resourceId) === String(resource.id)).sort((left, right) => blockStart(left) - blockStart(right))
-    const block = own.find((item) => blockStart(item) <= at && at < blockEnd(item)) || null
-    const previous = own.filter((item) => blockEnd(item) <= at).at(-1), next = own.find((item) => blockStart(item) > at)
+    const own = blocks.filter((block) => block.resourceType === resource.type && String(block.resourceId) === String(resource.id))
+      .flatMap((item) => { const held = span(item); return held ? [{ item, ...held }] : [] }).sort((left, right) => left.start - right.start)
+    const current = own.find((entry) => entry.start <= at && at < entry.end) || null
+    const previous = Math.max(0, ...own.filter((entry) => entry.end <= at).map((entry) => entry.end)) || null, next = own.find((entry) => entry.start > at)
     const real = at <= now ? actual.filter((item) => item.resourceType === resource.type && String(item.resourceId) === String(resource.id) && item.start <= at && at < item.end) : []
-    return { resource, state: resource.maintenance ? 'unavailable' : block ? 'busy' : 'idle', block, freeFrom: block ? null : previous ? blockEnd(previous) : null, freeUntil: block ? null : next ? blockStart(next) : null, real }
+    return { resource, state: resource.maintenance ? 'unavailable' : current ? 'busy' : 'idle', block: current?.item || null, until: current?.end ?? null, freeFrom: current ? null : previous, freeUntil: current ? null : next ? next.start : null, real }
   })
 }
 

@@ -87,6 +87,9 @@
 .planning-overrun .planning-flag { border: 1px solid var(--overrun); background: var(--overrun-flag); color: var(--overrun-flag-ink); }
 .planning-early .planning-flag { border: 1px solid var(--early); background: var(--early-flag); color: var(--early-flag-ink); }
 .planning-overrun:hover .planning-flag, .planning-block:is(:hover, :focus-visible) + :is(.planning-overrun, .planning-early) .planning-flag { opacity: 1; transform: none; }
+/* A machine still held by a late stage from now until it should be free (2026-11-28): in use, or nobody started it. */
+.planning-held { position: absolute; top: 7px; bottom: 13px; z-index: 1; display: flex; align-items: center; min-width: 4px; overflow: hidden; padding: 0 4px; border-radius: 6px; background: repeating-linear-gradient(45deg, #e3a35b 0 4px, #f3cf9f 4px 7px); box-shadow: 0 0 0 1px #c97f2e; cursor: pointer; }
+.planning-held b { overflow: hidden; padding: 1px 5px; border-radius: 4px; background: rgb(255 255 255 / .88); color: #6b3a00; font-size: 11px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
 .planning-now, .planning-selected { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2px; pointer-events: none; }
 .planning-now { background: #c62f3a; }
 .planning-selected { background: #0c4c91; opacity: .7; }

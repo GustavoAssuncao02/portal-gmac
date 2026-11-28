@@ -79,6 +79,13 @@ try {
   assert.equal(await modal.getByLabel('Máquina ou serviço da etapa Tornearia').count(), 0, 'the machine of a planned stage is not chosen again')
   assert.equal(await modal.getByLabel('Início da etapa Tornearia').inputValue(), clockTime(heldUntil))
   assert.match(await stages.nth(0).locator('.planning-strip-wrap').innerText(), new RegExp(`Torno 01 em .*: ocupada ${clockTime(slot)}`))
+  // While the modal is open the agenda is read again: a block planned meanwhile on that time pushes the suggestion of a
+  // stage not changed by hand, and taking it out brings it back (2026-11-28).
+  const startIs = (time) => page.waitForFunction((value) => document.querySelector('[aria-label="Início da etapa Tornearia"]')?.value === value, time, { timeout: 45000 })
+  const meanwhile = (await fixture.adminRequest('/planning/blocks', 'POST', { orderCode: order.code, stageCode: 'turning', resourceType: 'machine', resourceId: 'torno', start: new Date(heldUntil).toISOString(), minutes: 60 })).data.item
+  await startIs(clockTime(heldUntil + 3600000))
+  assert.equal((await fixture.adminRequest(`/planning/blocks/${meanwhile.id}`, 'DELETE')).status, 204)
+  await startIs(clockTime(heldUntil))
   // The Corte a plasma has no machine in this older OS: it is chosen here, and on the same Torno it follows the Tornearia.
   await modal.getByLabel('Máquina ou serviço da etapa Corte a plasma').selectOption('machine:torno')
   assert.equal(await modal.getByLabel('Início da etapa Corte a plasma').inputValue(), clockTime(heldUntil + 2 * 3600000))
@@ -87,12 +94,12 @@ try {
   // Put over the late block of the Torno, the clash shows at once and the server refuses it too.
   await modal.getByLabel('Dia da etapa Corte a plasma').fill(today)
   await modal.getByLabel('Início da etapa Corte a plasma').selectOption(clockTime(slot))
-  await stages.nth(1).getByText(/Torno 01 ainda está com a .*, em atraso, até/).waitFor()
+  await stages.nth(1).getByText(/Horário indisponível\. A máquina Torno 01 estava reservada para a .*, mas ninguém começou\. Contando o que falta, ela só fica livre às/).waitFor()
   assert.equal(await stages.nth(1).locator('.planning-strip-new--clash').count(), 1)
   assert.match(await stages.nth(1).locator('.planning-strip').getAttribute('aria-label'), /em atraso/)
   await page.screenshot({ path: 'test-results/planning/planejar.png' })
   await modal.getByRole('button', { name: 'Planejar etapa', exact: true }).click()
-  await modal.getByRole('alert').getByText(/Torno 01 ainda está com a .*, em atraso, até/).waitFor()
+  await modal.getByRole('alert').getByText(/Horário indisponível para a etapa Corte a plasma da .* A máquina Torno 01 estava reservada .* Primeiro horário livre da máquina Torno 01 para essa etapa/).waitFor()
   // The blue bar moves with the arrow keys (15 minutes): onto a time the Torno is busy, it jumps to the next free time.
   await stages.nth(1).getByRole('button', { name: /Horário da etapa Corte a plasma/ }).press('ArrowRight')
   assert.equal(await modal.getByLabel('Início da etapa Corte a plasma').inputValue(), clockTime(heldUntil))
@@ -159,7 +166,7 @@ try {
     const count = (request) => { if (request.url().includes('/api/planning/blocks/') && request.method() === 'PUT') sent += 1 }
     page.on('request', count)
     await dragBy(88)
-    await page.getByRole('alert').getByText(new RegExp(`Torno 01 já tem a ${order.code} · Tornearia das ${clockTime(slot + 3 * 3600000)}`)).waitFor()
+    await page.getByRole('alert').getByText(new RegExp(`A máquina Torno 01 está reservada para a ${order.code} \\(etapa Tornearia\\) das ${clockTime(slot + 3 * 3600000)}`)).waitFor()
     await blockTime(clockTime(slot + 3600000))
     page.off('request', count)
     assert.equal(sent, 0, 'a clash seen on the screen does not reach the server')

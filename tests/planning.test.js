@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
-import { DAY_MS, SLOT_MS, addDays, blockOccupancy, blockState, dayStart, localDay, orderForecast, planningBacklog } from '../server/planningRules.js'
+import { DAY_MS, LATE_GRACE_MS, SLOT_MS, addDays, blockOccupancy, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, orderForecast, planningBacklog } from '../server/planningRules.js'
 
 const at = (date, time) => new Date(Date.parse(`${date}T${time}:00-03:00`)).toISOString()
 
@@ -40,7 +40,8 @@ test('planning: blocks per machine on the 15-minute grid, what is left to plan, 
   assert.ok(first.id && first.createdBy)
   const clash = await fixture.adminRequest('/planning/blocks', 'POST', block({ start: at(tomorrow, '09:30'), stageCode: 'painting' }))
   assert.equal(clash.status, 409)
-  assert.match(clash.data.message, new RegExp(`Torno 01 já tem a ${order.code} das 08:00 às 10:00`))
+  const dayOf = (day) => day.split('-').reverse().slice(0, 2).join('/')
+  assert.equal(clash.data.message, `Horário indisponível para a etapa Pintura da ${order.code} às 09:30 de ${dayOf(tomorrow)}. A máquina Torno 01 está reservada para a ${order.code} (etapa Tornearia) das 08:00 às 10:00. Primeiro horário livre da máquina Torno 01 para essa etapa: 10:00 de ${dayOf(tomorrow)}.`)
   assert.equal((await fixture.adminRequest('/planning/blocks', 'POST', block({ start: at(tomorrow, '10:00'), stageCode: 'painting', minutes: 30 }))).status, 201, 'right after the previous one')
   // Labor services are people: blocks may overlap.
   for (let index = 0; index < 2; index += 1) assert.equal((await fixture.adminRequest('/planning/blocks', 'POST', block({ resourceType: 'labor-service', resourceId: service.id, stageCode: 'painting', minutes: 15 }))).status, 201)
@@ -58,13 +59,21 @@ test('planning: blocks per machine on the 15-minute grid, what is left to plan, 
   const both = (paintingAt) => ({ items: [block({ start: at(later, '08:00') }), block({ stageCode: 'painting', start: at(later, paintingAt), minutes: 60 })] })
   const crossed = await fixture.adminRequest('/planning/blocks/batch', 'POST', both('09:00'))
   assert.equal(crossed.status, 409)
-  assert.match(crossed.data.message, /Torno 01 já tem a/)
+  assert.match(crossed.data.message, /A máquina Torno 01 está reservada para a/)
   assert.equal((await fixture.adminRequest(`/planning?from=${later}`)).data.blocks.length, 0, 'nothing of a refused batch is kept')
   assert.equal((await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: [] })).status, 400)
   const batch = await fixture.adminRequest('/planning/blocks/batch', 'POST', both('10:00'))
   assert.equal(batch.status, 201)
   assert.deepEqual(batch.data.items.map((item) => [item.stageCode, item.start]), [['turning', at(later, '08:00')], ['painting', at(later, '10:00')]])
   for (const item of batch.data.items) assert.equal((await fixture.adminRequest(`/planning/blocks/${item.id}`, 'DELETE')).status, 204)
+  // The time Planejar OS suggested (not changed by hand) is accepted even when it is busy now: the stage goes to the
+  // first free time from there, after the stage before it. A time set by hand stays refused (above).
+  const accepted = await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: both('09:00').items.map((item) => ({ ...item, suggested: true })) })
+  assert.equal(accepted.status, 201, accepted.data?.message)
+  assert.deepEqual(accepted.data.items.map((item) => [item.stageCode, item.start]), [['turning', at(later, '08:00')], ['painting', at(later, '10:00')]])
+  const after = await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: [{ ...block({ start: at(later, '09:00'), minutes: 30 }), suggested: true }] })
+  assert.deepEqual([after.status, after.data.items?.[0].start], [201, at(later, '11:00')], 'the Torno is busy until 11:00 (Tornearia, then Pintura)')
+  for (const item of [...accepted.data.items, ...after.data.items]) assert.equal((await fixture.adminRequest(`/planning/blocks/${item.id}`, 'DELETE')).status, 204)
 
   // Now: a block covering this moment with nobody on the stage is late; once Ana starts, it runs; all pieces make it done.
   const slot = Math.floor(Date.now() / SLOT_MS) * SLOT_MS
@@ -113,6 +122,30 @@ test('planning rules: real occupancy of the blocks, what is left to plan and the
   assert.deepEqual(held(block('painting', at('14:00'), 60)), { start: Date.parse(at('14:00')), end: Date.parse(at('15:00')) })
   assert.deepEqual(held(block('turning', at('08:00'), 120)), { start: Date.parse(at('08:00')), end: now + 2 * hour })
   assert.deepEqual(held(block('turning', at('08:00'), 120), order({ s1: 5 })), { start: Date.parse(at('08:00')), end: now + hour }, 'half the pieces made: half of the block is left')
+  // The hold goes up to the next quarter, where the next block can start: at 12:07, 2 hours left hold it until 14:15.
+  const late = block('turning', at('08:00'), 120), minute = 60000
+  assert.equal(blockOccupancy(late, blockState(late, order(), now + 7 * minute), now + 7 * minute).end, Date.parse(at('14:15')))
+  // The hold moves on with the clock: Planejar OS read it at 12:00 (until 14:00) and suggested 14:00; sent at 12:01 the
+  // hold is 14:15, but the slide of the last 2 minutes is forgiven. Over it, the clash tells the hold of now.
+  const sentAt = now + minute, lateState = blockState(late, order(), sentAt)
+  assert.equal(LATE_GRACE_MS, 2 * minute)
+  assert.equal(clashWith(late, lateState, sentAt, Date.parse(at('14:00')), Date.parse(at('15:00'))), null)
+  assert.deepEqual(clashWith(late, lateState, sentAt, Date.parse(at('13:45')), Date.parse(at('15:00'))), { start: Date.parse(at('08:00')), end: Date.parse(at('14:15')) })
+  assert.deepEqual(clashWith(late, blockState(late, order(), now + 3 * minute), now + 3 * minute, Date.parse(at('14:00')), Date.parse(at('15:00'))), { start: Date.parse(at('08:00')), end: Date.parse(at('14:15')) }, 'read 3 minutes before: it clashes')
+  assert.equal(clashWith(block('painting', at('14:00'), 60), blockState(block('painting', at('14:00'), 60), order(), now), now, Date.parse(at('15:00')), Date.parse(at('16:00'))), null, 'a planned block only holds its own time')
+  // Why the machine is not free, in plain words: reserved, late with nobody on it, or in use past its time.
+  const shown = (item, state, fields = {}) => ({ ...item, ...state, stageName: 'Tornearia', quantityTotal: 10, workers: '', workingSince: null, ...fields })
+  const painting = block('painting', at('14:00'), 60)
+  assert.equal(holdReason('Torno 01', shown(painting, blockState(painting, order(), now)), held(painting), Date.parse(at('14:30'))), 'A máquina Torno 01 está reservada para a OS-1 (etapa Tornearia) das 14:00 às 15:00.')
+  assert.equal(holdReason('Torno 01', shown(late, blockState(late, order(), now)), held(late), Date.parse(at('13:00'))), 'A máquina Torno 01 estava reservada para a OS-1 (etapa Tornearia) a partir de 01/12 às 08:00, mas ninguém começou. Contando o que falta, ela só fica livre às 14:00.')
+  const inUse = shown(late, { ...blockState(late, order({ s1: 4 }), now), status: 'late', running: true }, { workers: 'Ana Teste', workingSince: at('07:50', '2026-11-29') })
+  assert.equal(holdReason('Torno 01', inUse, { start: Date.parse(at('08:00')), end: Date.parse(at('13:15')) }, Date.parse(at('12:00'))), 'A máquina Torno 01 está em uso pela OS-1 (etapa Tornearia): Ana Teste está trabalhando nela desde 29/11 às 07:50, com 4 de 10 peças prontas. Pelo que falta, ela só fica livre às 13:15.')
+  assert.match(holdReason('Torno 01', { ...inUse, workers: 'Ana Teste, Bruno' }, { start: 0, end: Date.parse(at('09:00', '2026-12-02')) }, Date.parse(at('12:00'))), /Ana Teste, Bruno estão trabalhando nela .* só fica livre às 09:00 de 02\/12\.$/)
+  // The first free start: a gap where the stage fits whole, otherwise after what holds the machine.
+  const hold = (from, to) => ({ start: Date.parse(at(from)), end: Date.parse(at(to)) })
+  assert.equal(firstFree([hold('13:00', '14:00'), hold('15:00', '18:20')], Date.parse(at('12:10')), 45), Date.parse(at('12:15')))
+  assert.equal(firstFree([hold('13:00', '14:00'), hold('15:00', '18:20')], Date.parse(at('12:30')), 60), Date.parse(at('14:00')))
+  assert.equal(firstFree([hold('13:00', '14:00'), hold('15:00', '18:20')], Date.parse(at('13:30')), 120), Date.parse(at('18:30')), 'after the end, on the grid')
   // Late for more than 7 days: it holds nothing and its stage is to plan again.
   const stale = block('turning', at('08:00', '2026-11-23'), 120)
   assert.equal(blockState(stale, order(), now).stale, true)
@@ -153,18 +186,36 @@ test('planning: a late block keeps its machine busy, a block done early frees it
   const order = (await fixture.adminRequest(`/offers/${offer.id}/accept`, 'POST')).data.item
   const block = (fields) => ({ orderCode: order.code, stageCode: 'turning', resourceType: 'machine', resourceId: 'torno', minutes: 60, ...fields })
 
-  // The Tornearia from the current quarter, nobody on it: late. Right after its planned end the Torno is still busy.
-  const slot = Math.floor(Date.now() / SLOT_MS) * SLOT_MS
-  const live = (await fixture.adminRequest('/planning/blocks', 'POST', block({ start: new Date(slot).toISOString() }))).data.item
-  const busy = await fixture.adminRequest('/planning/blocks', 'POST', block({ stageCode: 'painting', start: new Date(slot + 3600000).toISOString() }))
+  // Two hours of Tornearia planned 3 days ago, nobody on it: late. It still holds the Torno now, for the 2 hours.
+  const slot = Math.floor(Date.now() / SLOT_MS) * SLOT_MS, today = localDay(Date.now())
+  const live = (await fixture.adminRequest('/planning/blocks', 'POST', block({ start: new Date(slot - 3 * DAY_MS).toISOString(), minutes: 120 }))).data.item
+  const paintingAt = slot + 3600000
+  const busy = await fixture.adminRequest('/planning/blocks', 'POST', block({ stageCode: 'painting', start: new Date(paintingAt).toISOString() }))
   assert.equal(busy.status, 409)
-  assert.match(busy.data.message, new RegExp(`Torno 01 ainda está com a ${order.code}, em atraso, até`))
+  assert.match(busy.data.message, new RegExp(`^Horário indisponível para a etapa Pintura da ${order.code} às ${clockTime(paintingAt)}.*\\. A máquina Torno 01 estava reservada para a ${order.code} \\(etapa Tornearia\\) a partir de .*, mas ninguém começou\\. Contando o que falta, ela só fica livre às (\\d\\d:\\d\\d).*\\. Primeiro horário livre da máquina Torno 01 para essa etapa: \\1`))
+  // The screens get it too, though it was planned before the period they read: they suggest and check against it.
+  // Sent as the suggestion of Planejar OS, the same time goes to when the Torno is free: after what is left of it.
+  const placed = await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: [{ ...block({ stageCode: 'painting', start: new Date(paintingAt).toISOString() }), suggested: true }] })
+  assert.equal(placed.status, 201, placed.data?.message)
+  const placedAt = Date.parse(placed.data.items[0].start)
+  assert.ok(placedAt >= slot + 2 * 3600000 && placedAt % SLOT_MS === 0, 'after the 2 hours left of the late Tornearia, on the grid')
+  assert.equal((await fixture.adminRequest(`/planning/blocks/${placed.data.items[0].id}`, 'DELETE')).status, 204)
+  let plan = (await fixture.adminRequest(`/planning?from=${today}`)).data
+  assert.equal(plan.blocks.some((item) => item.id === live.id), false)
+  assert.deepEqual(plan.holding.map((item) => [item.id, item.status, item.workers]), [[live.id, 'late', '']])
   let forecast = (await fixture.adminRequest('/planning/forecasts')).data.items.find((item) => item.orderCode === order.code)
   assert.deepEqual([forecast.planned, forecast.total, forecast.end], [1, 2, null], 'the Pintura is not planned yet')
 
-  // Ana makes the 10 pieces of the Tornearia now: the rest of its block is free again.
+  // Ana starts the Tornearia: the Torno is in use, and the refusal says who is on it and since when.
   const started = await fixture.request(`/operations/orders/${order.code}/start`, 'POST', { employeeId: ana.id, machineId: 'torno' }, operator)
   assert.equal(started.status, 200, started.data?.message)
+  const inUse = await fixture.adminRequest('/planning/blocks', 'POST', block({ stageCode: 'painting', start: new Date(paintingAt).toISOString() }))
+  assert.equal(inUse.status, 409)
+  assert.match(inUse.data.message, new RegExp(`A máquina Torno 01 está em uso pela ${order.code} \\(etapa Tornearia\\): Ana Teste está trabalhando nela desde .*, com 0 de 10 peças prontas\\. Pelo que falta, ela só fica livre às`))
+  plan = (await fixture.adminRequest(`/planning?from=${today}`)).data
+  assert.deepEqual(plan.holding.map((item) => [item.id, item.running, item.workers]), [[live.id, true, 'Ana Teste']])
+
+  // She makes the 10 pieces now: the rest of its block is free again.
   const stageKey = (await fixture.adminRequest('/operations/orders')).data.items.find((item) => item.code === order.code).operation.stages[0].key
   assert.equal((await fixture.request(`/operations/orders/${order.code}/stages/${stageKey}`, 'POST', { quantity: 10, sessionId: started.data.session.id, sessionToken: started.data.sessionToken }, operator)).status, 200)
   const next = Math.ceil(Date.now() / SLOT_MS) * SLOT_MS

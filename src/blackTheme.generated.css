@@ -3613,6 +3613,10 @@
 :root[data-theme="dark"][data-tone="black"] .planning-actual--outside {
     background: repeating-linear-gradient(135deg, #98621b 0 4px, #30261a 4px 8px)
 }
+:root[data-theme="dark"][data-tone="black"] .planning-held {
+    background: repeating-linear-gradient(45deg, #985d1b 0 4px, #30261a 4px 7px);
+    box-shadow: 0 0 0 1px #0a0a0b
+}
 :root[data-theme="dark"][data-tone="black"] .planning-empty {
     color: #bec2c5
 }
