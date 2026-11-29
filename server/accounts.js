@@ -19,18 +19,23 @@ const sessions = new Map()
 const safe = ({ id, name, birthDate, cpf, email, createdAt, role }) => ({ id, name, birthDate, cpf, email, createdAt, role: role || 'admin' })
 const digits = (value) => String(value || '').replace(/\D/g, '')
 const fail = (status, message) => { const error = new Error(message); error.status = status; throw error }
-// Prazo para enviar a proposta (TCK-0012): its notices come off for everybody and on for the CPFs listed in
-// PROPOSAL_DEADLINE_NOTICE_CPFS (comma separated, server environment only: the repository is public).
-export const proposalNoticesOnByDefault = (account, env = process.env) => {
+// Notices that come off for everybody and on for the CPFs of a list in the server environment (comma separated: the
+// repository is public): the Prazo para enviar a proposta (TCK-0012, PROPOSAL_DEADLINE_NOTICE_CPFS) and Ofertas recusadas
+// (2026-11-29, OPEN_OFFER_DEFAULT_CPFS: whoever registers the offers for the team passes the refusals on to the clients).
+const listedCpf = (account, list) => {
   const own = digits(account?.cpf)
-  return own.length === 11 && String(env.PROPOSAL_DEADLINE_NOTICE_CPFS || '').split(',').map((item) => digits(item)).includes(own)
+  return own.length === 11 && String(list || '').split(',').map((item) => digits(item)).includes(own)
 }
+export const proposalNoticesOnByDefault = (account, env = process.env) => listedCpf(account, env.PROPOSAL_DEADLINE_NOTICE_CPFS)
+export const rejectedOffersOnByDefault = (account, env = process.env) => listedCpf(account, env.OPEN_OFFER_DEFAULT_CPFS)
+const cpfDefaultSwitches = (account) => [...(proposalNoticesOnByDefault(account) ? proposalNoticeSwitches : []), ...(rejectedOffersOnByDefault(account) ? ['rejectedOffers'] : [])]
 // Those accounts keep the switches they never touched written as on, so every reading of their settings (the bell
 // included, which knows only the id) sees them on. Returns whether something was written.
 const unseeded = (store, account) => {
-  if (!proposalNoticesOnByDefault(account)) return []
+  const keys = cpfDefaultSwitches(account)
+  if (!keys.length) return []
   const preference = store.adminNotificationPreferences?.find((item) => String(item.userId) === String(account.id))
-  return proposalNoticeSwitches.filter((key) => preference?.[key] === undefined)
+  return keys.filter((key) => preference?.[key] === undefined)
 }
 export const proposalNoticeSeedNeeded = (store, persons) => persons.some((person) => unseeded(store, person).length > 0)
 export function seedProposalNoticeDefaults(store, persons) {
@@ -50,6 +55,8 @@ export function seedProposalNoticeDefaults(store, persons) {
 export function notificationSettings(store, userId, account = null) {
   const preference = store.adminNotificationPreferences?.find((item) => String(item.userId) === String(userId))
   return { payableReminderDays: preference?.payableReminderDays ?? 3, receivableReminderDays: preference?.receivableReminderDays ?? 3, sound: validNotificationSound(preference?.sound) ? preference.sound : notificationSoundDefault, emailNotifications: preference?.emailNotifications !== false, ...Object.fromEntries(notificationOptions.map(([key]) => [key,preference?.[key] ?? notificationDefaults[key]])), ...Object.fromEntries(['notesButton', 'notesNotifications', 'notesDueReminder'].map((key) => [key, preference?.[key] ?? notesPreferenceDefaults[key]])), notesDueDays: dueNoticeDays.includes(preference?.notesDueDays) ? preference.notesDueDays : notesPreferenceDefaults.notesDueDays,
+    // Ofertas recusadas: on for the CPFs of OPEN_OFFER_DEFAULT_CPFS until the person changes it.
+    ...(preference?.rejectedOffers === undefined && rejectedOffersOnByDefault(account) ? { rejectedOffers: true } : {}),
     // Prazo para enviar a proposta (TCK-0012): 1º e 2º aviso (dias antes) e o aviso no dia do vencimento.
     ...proposalSettings(preference, proposalNoticeDefaults(proposalNoticesOnByDefault(account))) }
 }

@@ -73,7 +73,9 @@ try {
     const badge = row.locator('.offer-creating-badge')
     await badge.getByText('Em aberto').waitFor()
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Em aberto')
-    assert.equal(await row.getByRole('button').count(), 1, 'no other action while it is being created')
+    // While it is being created only "Recusar" (since 2026-11-29) sits beside the box.
+    assert.equal(await row.getByRole('button').count(), 2, 'no other action while it is being created')
+    assert.equal(await row.getByRole('button', { name: 'Recusar', exact: true }).count(), 1)
     const reviewing = (await fixture.adminRequest('/offers')).data.items.filter((item) => item.status === 'review').length
     assert.equal(await page.locator('.offer-filter--review strong').innerText(), String(reviewing), 'it is not counted in "Em análise"')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)

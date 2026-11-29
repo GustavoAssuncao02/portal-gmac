@@ -96,6 +96,7 @@ export function TakeOverOfferModal({ offer, onConfirm, onClose }) {
 export function DiscardOfferModal({ offer, onConfirm, onClose }) {
   return <ConfirmDialog title="Descartar oferta?" subtitle={`${offer.code} · ${upper(offer.service)}`} tone="discard" icon={<Trash2 size={16} />} confirmLabel="Descartar oferta" busyLabel="Descartando..." onConfirm={onConfirm} onClose={onClose}>
     <p>A oferta e os anexos dela serão apagados. O número {offer.code} não será usado de novo.</p>
+    <p className="offer-creating-note">Se a GMAC não vai fazer o serviço, use <strong>Recusar oferta</strong>: a oferta fica registrada com a justificativa para avisar o cliente.</p>
     {offer.siteRequest?.preRegisteredClientId != null && <p>O pré-cadastro de <strong>{offer.company}</strong> também será apagado se ninguém o tiver editado.</p>}
   </ConfirmDialog>
 }

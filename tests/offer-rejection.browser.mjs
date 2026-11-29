@@ -4,6 +4,8 @@ import { chromium } from 'playwright'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
+// Ofertas recusadas (2026-11-29) comes on by default for the CPFs of OPEN_OFFER_DEFAULT_CPFS: Marina, at the end.
+process.env.OPEN_OFFER_DEFAULT_CPFS = '12345678902'
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 const browser = await chromium.launch()
 await mkdir('test-results', { recursive: true })
@@ -11,7 +13,7 @@ try {
   const online = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, service: 'Oferta do cliente' })).data.item
   await fixture.mutateStore((store) => { store.offers.find((row) => row.id === online.id).origin = 'Portal do cliente' })
   for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 393, height: 852 }]) {
-    const page = await browser.newPage({ viewport })
+    const page = await browser.newPage({ viewport, permissions: ['clipboard-read', 'clipboard-write'] })
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto(fixture.url)
@@ -40,7 +42,8 @@ try {
     const row = page.locator('.offers-table-row').filter({ hasText: service })
     await row.locator('.offer-creating-badge').getByText('Gustavo', { exact: true }).waitFor()
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Criando oferta')
-    assert.equal(await row.getByRole('button', { name: 'Recusar', exact: true }).count(), 0, 'no refusal while it is being created')
+    // Since 2026-11-29 an offer being created can be refused too (the GMAC will not do it).
+    assert.equal(await row.getByRole('button', { name: 'Recusar', exact: true }).count(), 1, 'refusal also while it is being created')
     // "Fazer proposta" finishes it (offer-creating.test.js); here it is finished on the server and the list is read again.
     await fixture.mutateStore((store) => { const item = store.offers.find((entry) => entry.service === service); item.status = 'review'; delete item.editingBy })
     await page.reload()
@@ -56,7 +59,10 @@ try {
     await reject.click()
     const modal = page.getByRole('dialog', { name: 'Recusar oferta?' })
     await modal.waitFor()
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Cancelar')
+    // The justification is optional and gets the focus; the hint says what it is for.
+    const justification = modal.getByLabel('Justificativa (opcional)')
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'TEXTAREA')
+    await modal.getByText('Esta justificativa será usada para avisar o cliente.', { exact: true }).waitFor()
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Em an\u00e1lise')
     await reject.click()
@@ -68,12 +74,32 @@ try {
     await modal.getByRole('alert').waitFor()
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Em an\u00e1lise')
     await page.unroute('**/offers/*/reject')
+    const why = 'Não temos a máquina para usinar esta peça.\nSugerir outra empresa.'
+    await justification.fill(why)
     await page.screenshot({ path: `test-results/offer-refusal-modal-${viewport.width}.png` })
     await modal.getByRole('button', { name: 'Recusar oferta', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Recusada')
-    // TCK-0006: the only action left is undoing the refusal.
-    assert.deepEqual(await row.getByRole('button').allInnerTexts(), ['Desfazer recusa'])
+    // TCK-0006: the actions left are undoing the refusal and, since 2026-11-29, "Ver motivo".
+    assert.deepEqual(await row.getByRole('button').allInnerTexts(), ['Desfazer recusa', 'Ver motivo'])
+    const code = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service).code
+    await row.getByRole('button', { name: 'Ver motivo', exact: true }).click()
+    const reason = page.getByRole('dialog', { name: `Motivo da recusa · ${code}` })
+    await reason.waitFor()
+    assert.match(await reason.innerText(), /Recusada pela GMAC[\s\S]*por Gustavo em[\s\S]*Não temos a máquina para usinar esta peça\.\nSugerir outra empresa\./)
+    await page.screenshot({ path: `test-results/offer-refusal-reason-${viewport.width}.png` })
+    await reason.getByRole('button', { name: 'Copiar justificativa', exact: true }).click()
+    await reason.getByRole('button', { name: 'Copiada', exact: true }).waitFor()
+    // Windows keeps the line break as \r\n on the clipboard.
+    assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), why)
+    await reason.getByRole('button', { name: 'Editar justificativa', exact: true }).click()
+    await reason.getByLabel(/^Justificativa/).fill('Peça fora da capacidade do torno.')
+    await reason.getByRole('button', { name: 'Salvar justificativa', exact: true }).click()
+    await reason.getByText(/Editada por Gustavo em/).waitFor()
+    assert.match(await reason.innerText(), /Peça fora da capacidade do torno\./)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+    await reason.getByRole('button', { name: 'Fechar', exact: true }).click()
+    await reason.waitFor({ state: 'detached' })
     await page.getByRole('button', { name: /^Recusadas/ }).click()
     assert.equal(await page.locator('.offers-table-row').filter({ hasText: 'Oferta do cliente' }).count(), 0)
     assert.equal(await row.count(), 1)
@@ -81,7 +107,6 @@ try {
     await row.waitFor()
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Recusada')
     // "Desfazer recusa" asks first; then the offer leaves "Recusadas" and is "Em análise" again, also after a reload.
-    const code = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service).code
     // The filter chosen is kept, also after reloading (2026-11-27): still on Recusadas.
     assert.match(await page.getByRole('button', { name: /^Recusadas/ }).getAttribute('class'), /offer-filter--selected/)
     const undo = row.getByRole('button', { name: 'Desfazer recusa', exact: true })
@@ -106,5 +131,31 @@ try {
     assert.deepEqual(errors, [])
     await page.close()
   }
-  console.log('Manual offer refusal passed at 1920, 1440 and iPhone 15: manual insertion, adjacent red action, cancel/Escape, server error, confirmation, rejected filter, reload persistence and Desfazer recusa back to Em análise.')
+  // Marina (OPEN_OFFER_DEFAULT_CPFS) is told in the bell; the notice opens "Ver motivo" from any screen.
+  await fixture.adminRequest('/admins', 'POST', { name: 'Marina', birthDate: '1990-01-01', cpf: '12345678902', email: 'marina@example.invalid', password: env.DEMO_ADMIN_PASSWORD })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto(fixture.url)
+  await page.getByLabel('CPF', { exact: true }).fill('12345678902')
+  await page.getByLabel('Senha', { exact: true }).fill(env.DEMO_ADMIN_PASSWORD)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await page.locator('.admin-home-main').waitFor()
+  const told = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, service: 'Oferta avisada' })).data.item
+  const gustavo = { Authorization: `Bearer ${(await fixture.request('/auth/login', 'POST', { cpf: env.DEMO_ADMIN_CPF, password: env.DEMO_ADMIN_PASSWORD })).data.token}` }
+  await fixture.request(`/offers/${told.id}/reject`, 'POST', { justification: 'Prazo do cliente impossível para a GMAC.' }, gustavo)
+  await page.reload()
+  await page.locator('.admin-home-main').waitFor()
+  await page.getByRole('button', { name: 'Notificações', exact: true }).click()
+  const notice = page.locator('.notifications-payables button').filter({ hasText: 'Oferta recusada' }).filter({ hasText: told.code })
+  await notice.waitFor()
+  assert.match(await notice.innerText(), new RegExp(`${told.code} · ${offerDraft.company} · recusada por Gustavo: Prazo do cliente impossível para a GMAC\.`))
+  await page.locator('.notifications-popup').screenshot({ path: 'test-results/offer-refusal-notice.png' })
+  await notice.click()
+  const opened = page.getByRole('dialog', { name: `Motivo da recusa · ${told.code}` })
+  await opened.waitFor()
+  assert.match(await opened.innerText(), /Prazo do cliente impossível para a GMAC\./)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('Manual offer refusal passed at 1920, 1440 and iPhone 15: manual insertion, adjacent red action, cancel/Escape, server error, confirmation, rejected filter, reload persistence and Desfazer recusa back to Em análise; justification, Ver motivo (copy, edit) and the bell notice of Ofertas recusadas.')
 } finally { await browser.close(); await fixture.close() }

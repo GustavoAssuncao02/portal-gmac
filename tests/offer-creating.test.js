@@ -25,7 +25,6 @@ test('a manual offer is created as "Criando oferta", can be taken over or discar
   const saved = await f.adminRequest(`/offers/${offer.id}/resources`, 'PUT', resources)
   assert.equal(saved.status, 200)
   assert.equal(saved.data.item.status, 'creating')
-  assert.equal((await f.adminRequest(`/offers/${offer.id}/reject`, 'POST', {})).status, 409, 'it cannot be refused')
   const proposal = await f.adminRequest(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', serviceValue: 100, deadline: offerDraft.deadline } })
   assert.equal(proposal.status, 409)
   assert.match(proposal.data.message, /ainda está sendo criada/)

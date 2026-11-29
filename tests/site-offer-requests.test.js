@@ -213,7 +213,8 @@ test('Ofertar Serviço do site: cliente, Receita, pré-cadastro e ações no por
     assert.equal(fixture.siteOffers.mail.length, mails)
   })
 
-  await t.test('recusar vale para oferta do site em criação; a manual em criação continua bloqueada', async () => {
+  // Since 2026-11-29 (recusa com justificativa) a manual offer being created can be refused too.
+  await t.test('recusar vale para oferta do site e para a manual em criação', async () => {
     const { offer } = await site.submit({ requestId: randomUUID(), document: cnpjOf('90111222') })
     const rejected = await fixture.adminRequest(`/offers/${offer.id}/reject`, 'POST', {})
     assert.equal(rejected.status, 200)
@@ -221,7 +222,8 @@ test('Ofertar Serviço do site: cliente, Receita, pré-cadastro e ações no por
     fixture.finishCreatedOffers = false
     const manual = await fixture.adminRequest('/offers', 'POST', { cnpj: cnpjOf('90111333'), company: 'Manual em criação', deadline: futureDay(), service: 'Peça', quantity: 1, description: 'Teste' })
     fixture.finishCreatedOffers = true
-    assert.equal((await fixture.adminRequest(`/offers/${manual.data.item.id}/reject`, 'POST', {})).status, 409)
+    const refused = await fixture.adminRequest(`/offers/${manual.data.item.id}/reject`, 'POST', {})
+    assert.deepEqual([refused.status, refused.data.item.status, refused.data.item.rejection.fromStatus], [200, 'rejected', 'creating'])
   })
 
   await t.test('a Observação é editada com as informações do serviço, sem descartar nada', async () => {

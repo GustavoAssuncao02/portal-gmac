@@ -9,6 +9,8 @@ export const releaseNotes = [
     notes: [
       'Contas a Pagar: no Editar de um parcelamento, o valor de cada parcela pode mudar e o total e as classificações acompanham, com confirmação das alterações antes de salvar',
       'Contas a Pagar: com parcela já paga, as parcelas em aberto continuam podendo mudar de valor e de vencimento',
+      'Ofertas: ao recusar uma oferta (também durante a criação), dá para escrever uma justificativa opcional, e o botão "Ver motivo", ao lado de "Desfazer recusa", mostra, copia e edita essa justificativa; "Cliente recusou" também tem a justificativa',
+      'Notificações: nova opção "Ofertas recusadas" avisa no sininho quando uma oferta é recusada, quando a justificativa muda e quando a recusa é desfeita',
     ],
   },
   {

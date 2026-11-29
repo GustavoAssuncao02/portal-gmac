@@ -7967,6 +7967,50 @@
     border: 2px solid #ae8e47;
     color: #ecc989
 }
+:root[data-theme="dark"] .offer-reason-button {
+    border: 2px solid #477aae;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .offer-reject-justification {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-reject-justification textarea, :root[data-theme="dark"] .rejection-reason-edit textarea {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-reject-justification small, :root[data-theme="dark"] .rejection-reason-edit small {
+    color: #b6c1cd
+}
+:root[data-theme="dark"] .rejection-reason-offer span {
+    color: #b6c1cd
+}
+:root[data-theme="dark"] .rejection-reason-facts dt {
+    color: #b6c1cd
+}
+:root[data-theme="dark"] .rejection-reason-facts dd {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .rejection-reason-text {
+    border: 1px solid #36516f;
+    border-left: 3px solid #ae474e;
+    background: #203c59
+}
+:root[data-theme="dark"] .rejection-reason-text h3 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .rejection-reason-text p {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .rejection-reason-text .rejection-reason-empty {
+    color: #c1cfde
+}
+:root[data-theme="dark"] .rejection-reason-text small {
+    color: #b7c2cd
+}
+:root[data-theme="dark"] .rejection-reason-edit label {
+    color: #e1ebf6
+}
 :root[data-theme="dark"] .offer-table-actions button:hover {
     background: #203c59
 }

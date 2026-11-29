@@ -12,7 +12,7 @@ import { productionStages, stageLabel, stageActive, stageContract, serviceDetail
 import { consumeOrderMaterials } from './orderMaterials.js'
 import { addNotification, workflowSnapshot, recordWorkflowNotifications } from './notificationEvents.js'
 import { assignMaterialRequestCodes } from './materialRequestCodes.js'
-import { adminIdentity } from './accounts.js'
+import { adminIdentity, seedProposalNoticeDefaults } from './accounts.js'
 import { recordOrderEvent } from './orderHistory.js'
 import { cleanStageResources, cleanStagePerPiece, cleanStageTimes, pieceTracking } from './pieces.js'
 import { migrateSheetLabor, migrateStageLabor, stageLaborEntries } from './stageLabor.js'
@@ -31,6 +31,7 @@ import { todayBahia } from './payableRules.js'
 import { requestDay, retroactiveOrderDay } from './retroactiveEntry.js'
 import { parseProposalDeadline, proposalDeadlineMessage } from './proposalDeadlineRules.js'
 import { createOfferPresence } from './offerPresence.js'
+import { REJECTION_TEXT_MAX, justificationNotice, rejectableStatuses, rejectedFrom, rejectedNotice, unrejectedNotice } from './offerRejection.js'
 import { contractModelFor, contractOf, contractTitles } from './contractTables.js'
 import { etiquetaMaterials, nestleMaterials } from './proposalDefaults.js'
 
@@ -791,7 +792,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         item.status = 'rejected'
         item.rejectedAt = at
         item.rejectedBy = request.adminId
-        item.proposalDecline = { key: item.proposal.key, margin: Number(item.proposal.margin) || 0, reason, note: clean(request.body?.note, 1000), at, by: request.adminId, byName: request.adminName || 'Administrador' }
+        item.proposalDecline = { key: item.proposal.key, margin: Number(item.proposal.margin) || 0, reason, note: clean(request.body?.note, REJECTION_TEXT_MAX), at, by: request.adminId, byName: request.adminName || 'Administrador' }
         return item
       })
       response.json({ item: offer })
@@ -815,20 +816,56 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       response.json({ item: offer })
     } catch (error) { handleError(response, error) }
   })
+  // The accounts of the portal, for the notices that come on by CPF (Ofertas recusadas) before the first one goes out.
+  const people = async () => (accounts?.people ? accounts.people() : [])
+  // "Recusar": the GMAC will not do the service. Manual and site offers being created, open for the team (2026-11-29) or
+  // in analysis. The justification is optional; it goes to "Ver motivo" and, with the notice "Oferta recusada", to whoever
+  // has Ofertas recusadas on (not to the person refusing). The status it had is kept for "Desfazer recusa".
   configured.post('/offers/:id/reject', requireAdmin, async (request, response) => {
     try {
+      const persons = await people()
       const offer = await mutateStore((store) => {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
-        // Ofertas manuais em análise e, desde o formulário do site, também as ofertas do site ainda em criação.
-        const allowed = item.origin === 'Inserida Manualmente' ? ['review', 'rejected'] : item.origin === 'Site' ? ['creating', 'review', 'rejected'] : []
-        if (item.orderCode || !allowed.includes(item.status)) throw Object.assign(new Error('Somente ofertas manuais em análise ou ofertas do site podem ser recusadas.'), { status: 409 })
+        if (item.orderCode || !rejectableStatuses(item).includes(item.status)) throw Object.assign(new Error('Somente ofertas em criação, em aberto ou em análise podem ser recusadas.'), { status: 409 })
         if (item.status === 'rejected') return item
+        const at = new Date().toISOString(), name = request.adminName || 'Administrador', justification = clean(request.body?.justification, REJECTION_TEXT_MAX)
+        // Whoever was creating it is kept, so undoing the refusal shows the offer "Em aberto" with that name again.
+        item.rejection = { justification, at, by: request.adminId ?? null, byName: name, fromStatus: item.status, ...(item.editingBy ? { editingBy: item.editingBy } : {}) }
         item.status = 'rejected'
-        item.rejectedAt = new Date().toISOString()
+        item.rejectedAt = at
         item.rejectedBy = request.adminId
-        // Uma oferta do site recusada ainda em criação deixa de estar "sendo criada".
+        // Uma oferta recusada ainda em criação deixa de estar "sendo criada".
         delete item.editingBy
+        seedProposalNoticeDefaults(store, persons)
+        addNotification(store, { type: 'offer-rejected', offerId: item.id, authorId: request.adminId ?? null, title: 'Oferta recusada', description: rejectedNotice(item, name, justification) })
+        return item
+      })
+      response.json({ item: offer })
+    } catch (error) { handleError(response, error) }
+  })
+  // "Ver motivo" › Editar justificativa: written or completed after the refusal. The GMAC's refusal tells Ofertas recusadas
+  // again when there is text; the client's refusal of a proposal ("Cliente recusou") notifies nobody.
+  configured.put('/offers/:id/rejection', requireAdmin, async (request, response) => {
+    try {
+      const persons = await people()
+      const offer = await mutateStore((store) => {
+        const item = store.offers.find((entry) => entry.id === request.params.id)
+        if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
+        if (item.status !== 'rejected') throw Object.assign(new Error('Esta oferta não está recusada.'), { status: 409 })
+        const text = clean(request.body?.justification, REJECTION_TEXT_MAX), name = request.adminName || 'Administrador'
+        const edited = { editedAt: new Date().toISOString(), editedBy: request.adminId ?? null, editedByName: name }
+        if (item.proposalDecline) {
+          if (text !== (item.proposalDecline.note || '')) Object.assign(item.proposalDecline, { note: text }, edited)
+          return item
+        }
+        if (text === (item.rejection?.justification || '')) return item
+        // A refusal from before the justification gets its record now, with what the offer knows of it.
+        item.rejection = { ...(item.rejection || { at: item.rejectedAt || null, by: item.rejectedBy ?? null, byName: null }), justification: text, ...edited }
+        if (text) {
+          seedProposalNoticeDefaults(store, persons)
+          addNotification(store, { type: 'offer-rejection-updated', offerId: item.id, authorId: request.adminId ?? null, title: 'Justificativa da recusa atualizada', description: justificationNotice(item, name, text) })
+        }
         return item
       })
       response.json({ item: offer })
@@ -837,16 +874,24 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   // TCK-0006: undoes a "Recusar" clicked by mistake. The offer goes back to "Em análise" with everything it had (draft,
   // e-mails, attachments, resources); a site offer refused while still being created goes back to "Criando oferta".
   // The refusal undone stays on the offer in rejectionHistory, like declineHistory.
+  // Since 2026-11-29 it goes back to the status it had (an offer refused while being created goes back to creation, "Em
+  // aberto" with whoever was creating it) and Ofertas recusadas is told, so nobody passes on a refusal that no longer holds.
   configured.post('/offers/:id/unreject', requireAdmin, async (request, response) => {
     try {
+      const persons = await people()
       const offer = await mutateStore((store) => {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
         if (item.status !== 'rejected' || item.proposalDecline || item.orderCode) throw Object.assign(new Error('Esta oferta não tem uma recusa para desfazer.'), { status: 409 })
-        item.rejectionHistory = [...(item.rejectionHistory || []), { rejectedAt: item.rejectedAt || null, rejectedBy: item.rejectedBy ?? null, undoneAt: new Date().toISOString(), undoneBy: request.adminId ?? null, undoneByName: request.adminName || 'Administrador' }]
-        item.status = item.origin === 'Site' && !item.creationFinishedAt ? 'creating' : 'review'
+        const name = request.adminName || 'Administrador', back = rejectedFrom(item), rejection = item.rejection
+        item.rejectionHistory = [...(item.rejectionHistory || []), { rejectedAt: item.rejectedAt || null, rejectedBy: item.rejectedBy ?? null, ...(rejection ? { rejectedByName: rejection.byName ?? null, justification: rejection.justification || '', fromStatus: back } : {}), undoneAt: new Date().toISOString(), undoneBy: request.adminId ?? null, undoneByName: name }]
+        item.status = back
+        if (back === 'creating' && rejection?.editingBy) item.editingBy = { ...rejection.editingBy, active: false }
+        delete item.rejection
         delete item.rejectedAt
         delete item.rejectedBy
+        seedProposalNoticeDefaults(store, persons)
+        addNotification(store, { type: 'offer-unrejected', offerId: item.id, authorId: request.adminId ?? null, title: 'Recusa desfeita', description: unrejectedNotice(item, name, back) })
         return item
       })
       response.json({ item: offer })

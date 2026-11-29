@@ -7,6 +7,7 @@ import { upper } from './displayCase.js'
 import { quantityLabel } from '../server/quantityUnits.js'
 import { retroactiveOrderDay } from '../server/retroactiveEntry.js'
 import { uploadPurchaseOrders } from './purchaseOrders.js'
+import { REJECTION_TEXT_MAX } from '../server/offerRejection.js'
 
 // The customer said no to the proposal sent. The offer is closed as declined and the option counts in its acceptance rate.
 export default function DeclineProposalModal({ offer, onConfirm, onClose }) {
@@ -21,7 +22,7 @@ export default function DeclineProposalModal({ offer, onConfirm, onClose }) {
       <p><strong>{offer.code} · {upper(offer.service)} · Proposta {offer.proposal?.key}</strong></p>
       <p>O cliente recusou esta proposta. A oferta vai para "Recusadas" e não poderá gerar uma OS enquanto estiver recusada. A recusa entra na taxa de aceite da opção {offer.proposal?.key}. Se for um engano, dá para desfazer depois.</p>
       <label>Motivo (opcional)<select value={reason} onChange={(event) => setReason(event.target.value)}><option value="">Não informado</option>{declineReasons.map((item) => <option key={item}>{item}</option>)}</select></label>
-      <label>Observação (opcional)<textarea rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+      <label>Justificativa (opcional)<textarea rows={3} maxLength={REJECTION_TEXT_MAX} placeholder="O que o cliente disse sobre a proposta?" value={note} onChange={(event) => setNote(event.target.value)} /><small className="payable-hint">Fica em "Ver motivo", na lista de ofertas.</small></label>
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
     </fieldset></form>
   </PayableModal>

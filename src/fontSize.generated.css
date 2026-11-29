@@ -1315,6 +1315,13 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-table-status strong { font-size: calc(15px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-table-status span { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-table-actions button { font-size: calc(15px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-reject-justification { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-reject-justification textarea, :root:is([data-font-size="small"], [data-font-size="large"]) .rejection-reason-edit textarea { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-reject-justification small, :root:is([data-font-size="small"], [data-font-size="large"]) .rejection-reason-edit small { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .rejection-reason { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .rejection-reason-offer span { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .rejection-reason-text h3 { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .rejection-reason-text small { font-size: calc(12.5px * var(--account-font-scale)); }
 @media (min-width: 761px) and (max-width: 1600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .offers-header h1 { font-size: calc(29px * var(--account-font-scale)); } }
 @media (min-width: 761px) and (max-width: 1600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .offers-header p { font-size: calc(14px * var(--account-font-scale)); } }
 @media (min-width: 761px) and (max-width: 1600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .offers-date { font-size: calc(12px * var(--account-font-scale)); } }
