@@ -3196,6 +3196,28 @@
     color: #c1cfde;
     background: #112239
 }
+:root[data-theme="dark"] .payable-installment-paid {
+    color: #89ecb7
+}
+:root[data-theme="dark"] .plan-changes-question {
+    color: #ecc989
+}
+:root[data-theme="dark"] .plan-changes-question svg {
+    color: #ebc389
+}
+:root[data-theme="dark"] .plan-changes h3 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .plan-changes li {
+    border: 1px solid #36516f;
+    background: #203c59
+}
+:root[data-theme="dark"] .plan-changes li small {
+    color: #b7c2cd
+}
+:root[data-theme="dark"] .plan-changes-name {
+    color: #e1ebf6
+}
 :root[data-theme="dark"] .payable-mode {
     border: 1px solid #36516f;
     background: #162b43

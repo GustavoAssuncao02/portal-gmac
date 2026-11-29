@@ -4,6 +4,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.30',
+    date: '2026-11-29',
+    notes: [
+      'Contas a Pagar: no Editar de um parcelamento, o valor de cada parcela pode mudar e o total e as classificações acompanham, com confirmação das alterações antes de salvar',
+      'Contas a Pagar: com parcela já paga, as parcelas em aberto continuam podendo mudar de valor e de vencimento',
+    ],
+  },
+  {
     version: '1.0.29',
     date: '2026-11-28',
     notes: [

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Save, Plus, Trash2 } from 'lucide-react'
 import { PayableModal, FilePicker } from './PayableModal.jsx'
 import MoneyInput from './MoneyInput.jsx'
@@ -10,6 +10,8 @@ import { byName } from './byName.js'
 import { DuplicateWarning, DuplicateConfirm, duplicateOf } from './DuplicateAccount.jsx'
 import InstallmentNumbering, { installmentNumbers, installmentTotal, numberingDraft, numberingPayload } from './InstallmentNumbering.jsx'
 import { upper } from './displayCase.js'
+import PlanChangesConfirm from './PlanChangesConfirm.jsx'
+import { planChanges } from './planChanges.js'
 
 const empty = () => ({ supplierId: '', description: '', classificationId: '', split: [], documentNumber: '', issueDate: todayBahia(), value: '', dueDate: '', kind: 'normal', recurrence: 'monthly', ahead: 11, orderCode: '', count: 1, installments: [], date: todayBahia(), method: 'pix', installmentStart: '1', installmentTotal: '' })
 const safeCents = (value) => { try { return cents(value) } catch { return null } }
@@ -33,18 +35,25 @@ function SupplierQuickForm({ onClose, onCreated }) {
 }
 
 // The division of an account among classifications, as typed in the form: the parts of an installment are shown for
-// the whole agreement, which is what the form edits.
-function splitDraft(source) {
-  const total = source.groupId ? source.originalTotalCents : source.valueCents
-  return (scaleSplit(source.classificationSplit, total, source.valueCents) || []).map((part) => ({ classificationId: part.classificationId, value: decimal(part.valueCents) }))
+// the whole agreement (`total`), which is what the form edits.
+function splitDraft(source, total = source.groupId ? source.originalTotalCents : source.valueCents) {
+  return (scaleSplit(source.classificationSplit, total) || []).map((part) => ({ classificationId: part.classificationId, value: decimal(part.valueCents) }))
 }
+const sumCents = (installments) => installments.reduce((sum, r) => sum + cents(r.value), 0)
 
 // `treasury` posts a payment that already happened (Tesouraria): the same account data, with the payment date and
 // the way of paying in place of due date and type. `prefill` starts a new account from another screen.
 export default function PayableForm({ suppliers, classifications, orders = [], items = [], source, edit = false, siblings = [], structureLocked, treasury: asTreasury = false, prefill, single = false, onClose, onSaved, onSupplierCreated }) {
   const formId = useId()
   const treasury = asTreasury || Boolean(edit && treasuryEntry(source))
-  const initial = source ? { ...empty(), ...source, ...numberingDraft(edit ? source : null, siblings), orderCode: source.orderCode || '', ahead: 0, previousId: source.nextRecurrence ? source.id : edit ? source.previousId : undefined, value: decimal(source.groupId ? source.originalTotalCents : source.fullValueCents ?? source.valueCents), count: source.kind === 'installment' ? (edit && siblings.length ? siblings.length : source.installmentCount) || 1 : 1, kind: source.kind, installments: edit ? siblings.map((r) => ({ value: decimal(r.fullValueCents ?? r.valueCents), dueDate: r.dueDate })) : [], date: edit && source.payment ? source.payment.date : todayBahia(), method: edit && source.payment ? source.payment.method : 'pix', bankId: edit && source.payment ? source.payment.bankId || '' : '', split: splitDraft(source) } : { ...empty(), ...prefill }
+  // Editing an installment plan (2026-11-29): its total is the sum of the installments, so changing one installment (a loan
+  // charges a different value each month) changes the total and, in proportion, the division among classifications. The
+  // installments in the order of the plan; a paid one stays as it is.
+  const editingPlan = edit && Boolean(source?.groupId) && siblings.length > 0
+  const ordered = [...siblings].sort((a, b) => a.installmentNumber - b.installmentNumber)
+  const planCents = ordered.reduce((sum, r) => sum + (r.fullValueCents ?? r.valueCents), 0)
+  const settledAt = (index) => editingPlan && structureLocked && Boolean(ordered[index]?.payment || ordered[index]?.partialPaidCents)
+  const initial = source ? { ...empty(), ...source, ...numberingDraft(edit ? source : null, ordered), orderCode: source.orderCode || '', ahead: 0, previousId: source.nextRecurrence ? source.id : edit ? source.previousId : undefined, value: decimal(editingPlan ? planCents : source.groupId ? source.originalTotalCents : source.fullValueCents ?? source.valueCents), count: source.kind === 'installment' ? (edit && siblings.length ? siblings.length : source.installmentCount) || 1 : 1, kind: source.kind, installments: edit ? ordered.map((r) => ({ value: decimal(r.fullValueCents ?? r.valueCents), dueDate: r.dueDate })) : [], date: edit && source.payment ? source.payment.date : todayBahia(), method: edit && source.payment ? source.payment.method : 'pix', bankId: edit && source.payment ? source.payment.bankId || '' : '', split: editingPlan ? splitDraft(source, planCents) : splitDraft(source) } : { ...empty(), ...prefill }
   const [draft, setDraft] = useState(initial), [files, setFiles] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [creatingSupplier, setCreatingSupplier] = useState(false), [newSuppliers, setNewSuppliers] = useState([]), [suggested, setSuggested] = useState(false)
   // A supplier registered here joins the list in its alphabetical place right away.
@@ -55,6 +64,21 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
     setDraft(next)
   }
   function change(key, value) { const next = { ...draft, [key]: value }; if (['count', 'value', 'dueDate', 'kind'].includes(key) && next.kind === 'installment') recalculate(next); else setDraft(next) }
+  // The division follows the total from the one opened or the one last typed (`splitBase`), so typing an installment
+  // value digit by digit, or going back to the old value, never drifts the classifications by rounding.
+  const splitBase = useRef(initial.split.map((part) => safeCents(part.value)))
+  function followTotal(next) {
+    let total
+    try { total = sumCents(next.installments) } catch { return next }
+    if (!total) return next
+    const base = splitBase.current, follows = next.split.length > 1 && base.length === next.split.length && base.every(Boolean)
+    const split = follows ? scaleSplit(base.map((valueCents) => ({ valueCents })), total).map((part, index) => ({ ...next.split[index], value: decimal(part.valueCents) })) : next.split
+    return { ...next, value: decimal(total), split }
+  }
+  function changeInstallment(index, key, value) {
+    const next = { ...draft, installments: draft.installments.map((part, i) => i === index ? { ...part, [key]: value } : part) }
+    setDraft(editingPlan ? followTotal(next) : next)
+  }
   // The classification last used with a supplier is suggested, never forced over a manual choice.
   function chooseSupplier(supplierId) {
     const last = edit ? null : [...items].filter((row) => String(row.supplierId) === String(supplierId)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).find((row) => classifications.some((item) => item.id === row.classificationId && !item.inactive))
@@ -71,14 +95,25 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
     await onSaved(result.items, !another)
     if (another) { setDraft(empty()); setFiles([]); setSuggested(false) }
   }
+  // A plan whose values change is saved only after "Confirmar alterações" (`review`): the new total, the classifications
+  // and the installments changed are shown first, so nothing changes by mistake.
+  const [review, setReview] = useState(null)
+  const planOf = (state, labels) => ({ totalCents: safeCents(state.value), classifications: state.split.length > 1 ? state.split.map((part) => ({ classificationId: part.classificationId, valueCents: safeCents(part.value) })) : [{ classificationId: state.classificationId, valueCents: safeCents(state.value) }], installments: state.installments.map((r, index) => ({ label: labels[index], valueCents: safeCents(r.value), dueDate: r.dueDate })) })
   async function save(event) {
-    event.preventDefault(); setError(''); setDuplicate(null); setBusy(true)
-    const another = event.nativeEvent.submitter?.value === 'another'
+    event.preventDefault()
+    await submit(event.nativeEvent.submitter?.value === 'another')
+  }
+  async function submit(another, confirmed = false) {
+    setError(''); setDuplicate(null); setBusy(true)
     let payload
     try {
       if (treasury && draft.date > todayBahia()) throw new Error('O pagamento não pode ter data futura.')
-      if (!treasury && draft.kind === 'installment' && draft.installments.reduce((sum, r) => sum + cents(r.value), 0) !== cents(draft.value)) throw new Error('A soma das parcelas deve ser exatamente igual ao valor total.')
+      if (!treasury && draft.kind === 'installment' && sumCents(draft.installments) !== cents(draft.value)) throw new Error('A soma das parcelas deve ser exatamente igual ao valor total.')
       if (divided && splitCents !== cents(draft.value)) throw new Error('A soma da divisão entre classificações deve ser igual ao valor da conta.')
+      if (editingPlan && !treasury && !confirmed) {
+        const changes = planChanges(planOf(initial, ordered.map((r) => `${r.installmentNumber}/${r.installmentCount}`)), planOf(draft, numbers.map((number) => `${number}/${planTotal}`)))
+        if (changes) { setReview(changes); return }
+      }
       const fileIds = await uploadPayableFiles(files)
       const { split, ...fields } = draft
       const classification = divided ? { classificationId: split[0].classificationId, classificationSplit: split.map((part) => ({ classificationId: part.classificationId, value: part.value })) } : { classificationSplit: null }
@@ -96,7 +131,7 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
   const splitCents = draft.split.reduce((sum, part) => sum + safeCents(part.value), 0)
   // Expense classifications (and the ones outside the result); an account being edited keeps the ones it has.
   const kept = edit ? [source.classificationId, ...(source.classificationSplit || []).map((part) => part.classificationId)] : []
-  const setSplit = (split) => setDraft({ ...draft, split })
+  const setSplit = (split, patch = {}) => { splitBase.current = split.map((part) => safeCents(part.value)); setDraft({ ...draft, ...patch, split }) }
   const changePart = (index, key, value) => setSplit(draft.split.map((part, i) => i === index ? { ...part, [key]: value } : part))
   const remaining = () => Math.max(0, safeCents(draft.value) - splitCents)
   function startSplit() {
@@ -107,13 +142,13 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
   function removePart(index) {
     const split = draft.split.filter((_, i) => i !== index)
     // With a single classification left, the account goes back to the normal field.
-    if (split.length < 2) setDraft({ ...draft, split: [], classificationId: split[0]?.classificationId || draft.classificationId })
+    if (split.length < 2) setSplit([], { classificationId: split[0]?.classificationId || draft.classificationId })
     else setSplit(split)
   }
   // The numbers of the installments (numeração real: "parcela 54 de 188").
-  const numbers = installmentNumbers(draft, draft.installments.length || Number(draft.count) || 0, edit ? siblings : []), planTotal = installmentTotal(draft, numbers)
+  const numbers = installmentNumbers(draft, draft.installments.length || Number(draft.count) || 0, edit ? ordered : []), planTotal = installmentTotal(draft, numbers)
   let installmentSum = null
-  try { installmentSum = draft.installments.reduce((sum, r) => sum + cents(r.value), 0) } catch { /* Incomplete currency input is validated on submit. */ }
+  try { installmentSum = sumCents(draft.installments) } catch { /* Incomplete currency input is validated on submit. */ }
   const aheadCount = Number(draft.ahead) || 0, step = draft.recurrence === 'yearly' ? 12 : 1, valueCents = safeCents(draft.value)
   const lastDue = draft.dueDate && aheadCount ? shiftMonth(draft.dueDate, aheadCount * step) : null
   return <PayableModal title={edit ? `Editar ${source.id}` : treasury ? 'Nova saída' : 'Nova conta a pagar'} className="payable-modal--form" wide busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" form={formId} type="submit" disabled={busy}><Save size={16} />{busy ? 'Salvando...' : treasury ? 'Salvar saída' : 'Salvar conta'}</button>{!edit && !single && <button className="admin-tool-button" form={formId} type="submit" value="another" disabled={busy}><Plus size={16} />Salvar e criar outra</button>}</>}>
@@ -132,7 +167,7 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
       : <div className="payable-supplier-field"><label>Classificação<ClassificationSelect classifications={classifications} use="payable" keep={kept} value={draft.classificationId} onChange={(id) => { setSuggested(false); change('classificationId', id) }} />{suggested && <small className="payable-hint">Sugerida pelo último lançamento deste fornecedor.</small>}</label><button type="button" className="payable-link" onClick={startSplit}>Dividir entre classificações</button></div>}
       <label>Número do documento / boleto / nota fiscal<input value={draft.documentNumber} maxLength={160} onChange={(event) => change('documentNumber', event.target.value)} /></label>
       {!treasury && <label>Data de emissão<input type="date" required value={draft.issueDate} onChange={(event) => change('issueDate', event.target.value)} /></label>}
-      <label>{edit && source.groupId ? 'Valor total original' : 'Valor'}<MoneyInput aria-label={edit && source.groupId ? 'Valor total original' : 'Valor'} required positive value={draft.value} disabled={edit && Boolean(source.groupId)} onChange={(value) => change('value', value)} /></label>
+      <label>{editingPlan ? 'Valor total do parcelamento' : 'Valor'}<MoneyInput aria-label={editingPlan ? 'Valor total do parcelamento' : 'Valor'} required positive value={draft.value} disabled={editingPlan} onChange={(value) => change('value', value)} />{editingPlan && <small className="payable-hint">Soma das parcelas: muda sozinho quando o valor de uma parcela muda.</small>}</label>
       {treasury && <><label>Data do pagamento<input type="date" aria-label="Data do pagamento" required max={todayBahia()} value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label>
         <label>Forma de pagamento<select aria-label="Forma de pagamento" value={draft.method} onChange={(event) => setDraft({ ...draft, method: event.target.value })}>{Object.entries(settlementMethods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><small className="payable-hint">A saída já entra como paga, sem precisar dar baixa.</small></label>
         <BankSelect value={draft.bankId} onChange={(bankId) => setDraft({ ...draft, bankId })} /></>}
@@ -141,10 +176,11 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
       {draft.kind === 'recurring' && <><label>Recorrência<select aria-label="Recorrência" value={draft.recurrence} onChange={(event) => setDraft({ ...draft, recurrence: event.target.value, ahead: event.target.value === 'yearly' ? 1 : 11 })}><option value="monthly">Mensal</option><option value="yearly">Anual</option></select></label>
         {!edit && <label>Ocorrências futuras geradas agora<input type="number" aria-label="Ocorrências futuras geradas agora" aria-describedby={`${formId}-ahead`} min={0} required value={draft.ahead} onChange={(event) => change('ahead', event.target.value)} /><small id={`${formId}-ahead`} className="payable-hint">{aheadCount ? `Serão criadas ${aheadCount + 1} contas${valueCents ? ` de ${money(valueCents)}` : ''}${lastDue ? `, até ${dateLabel(lastDue)}` : ''}. Cada uma pode ser editada ou paga separadamente.` : 'Só esta conta; a próxima é oferecida após o pagamento.'}</small></label>}
       </>}
-      {draft.kind === 'installment' && <section className="payable-installments"><label>Quantidade de parcelas<input type="number" min={1} required disabled={structureLocked} value={draft.count} onChange={(event) => change('count', Number(event.target.value))} /></label><InstallmentNumbering draft={draft} numbers={numbers} onChange={(patch) => setDraft({ ...draft, ...patch })} />{draft.installments.map((r, index) => <div className="payable-installment" key={index}><strong>{numbers[index]}/{planTotal}</strong><label>Valor da parcela {numbers[index]}<MoneyInput aria-label={`Valor da parcela ${numbers[index]}`} required positive value={r.value} disabled={structureLocked} onChange={(value) => setDraft({ ...draft, installments: draft.installments.map((part, i) => i === index ? { ...part, value } : part) })} /></label><label>Vencimento da parcela {numbers[index]}<input type="date" required value={r.dueDate} disabled={structureLocked} onChange={(event) => setDraft({ ...draft, installments: draft.installments.map((part, i) => i === index ? { ...part, dueDate: event.target.value } : part) })} /></label></div>)}<p className="payable-sum">Soma das parcelas: {installmentSum === null ? '—' : money(installmentSum)}</p>{structureLocked && <p>Existe parcela paga. A estrutura está bloqueada.</p>}</section>}</>}
+      {draft.kind === 'installment' && <section className="payable-installments"><label>Quantidade de parcelas<input type="number" min={1} required disabled={structureLocked} value={draft.count} onChange={(event) => change('count', Number(event.target.value))} /></label><InstallmentNumbering draft={draft} numbers={numbers} onChange={(patch) => setDraft({ ...draft, ...patch })} />{draft.installments.map((r, index) => <div className="payable-installment" key={index}><strong>{numbers[index]}/{planTotal}{settledAt(index) && <small className="payable-installment-paid">{ordered[index].payment ? 'Paga' : 'Baixa parcial'}</small>}</strong><label>Valor da parcela {numbers[index]}<MoneyInput aria-label={`Valor da parcela ${numbers[index]}`} required positive value={r.value} disabled={structureLocked && (!editingPlan || settledAt(index))} onChange={(value) => changeInstallment(index, 'value', value)} /></label><label>Vencimento da parcela {numbers[index]}<input type="date" required value={r.dueDate} disabled={structureLocked && (!editingPlan || settledAt(index))} onChange={(event) => changeInstallment(index, 'dueDate', event.target.value)} /></label></div>)}<p className="payable-sum">Soma das parcelas: {installmentSum === null ? '—' : money(installmentSum)}</p>{structureLocked && <p className="payable-hint">Há parcela paga: ela continua como está. As parcelas em aberto podem mudar de valor e de vencimento; a quantidade de parcelas não muda.</p>}</section>}</>}
       <FilePicker files={files} setFiles={setFiles} disabled={busy} />{error && <p className="admin-tool-error" role="alert">{error}</p>}
       {duplicate && <DuplicateWarning duplicate={duplicate} edit={edit} onProceed={() => setConfirmingDuplicate(true)} />}
     </fieldset></form>
+    {review && <PlanChangesConfirm changes={review} classifications={classifications} paidKept={structureLocked} onClose={() => setReview(null)} onConfirm={() => { setReview(null); submit(false, true) }} />}
     {confirmingDuplicate && duplicate && <DuplicateConfirm duplicate={duplicate} kind="payable" edit={edit} onClose={() => setConfirmingDuplicate(false)} onConfirm={confirmDuplicate} />}
     {creatingSupplier &&<SupplierQuickForm onClose={() => setCreatingSupplier(false)} onCreated={async (supplier) => { setNewSuppliers((rows) => [...rows, supplier]); setCreatingSupplier(false); chooseSupplier(supplier.id); await onSupplierCreated?.() }} />}
   </PayableModal>

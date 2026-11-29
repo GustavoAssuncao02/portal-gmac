@@ -394,7 +394,7 @@ export default function createPayablesRouter(accounts, requireAdmin) {
       return rows
     }); res.json({ items: result })
   }))
-  router.get('/payables/:id', handle(async (req, res) => { const store = await sweep(), row = find(store, req.params.id); const siblings = row.groupId ? store.payables.filter((r) => r.groupId === row.groupId) : []; res.json({ item: view(row, store), siblings: siblings.map((r) => view(r, store)), structureLocked: siblings.some((r) => r.payment || r.partialPaidCents), partials: (row.partialIds || []).map((id) => store.payables.find((item) => item.id === id)).filter(Boolean).map((item) => view(item, store)), canDelete: !payableDeleteBlock(store, row), deleteBlock: payableDeleteBlock(store, row), deleteOthers: deletablePayables(store, row).filter((r) => r.id !== row.id).length, history: store.payableEvents.filter((e) => e.accountId === row.id).reverse() }) }))
+  router.get('/payables/:id', handle(async (req, res) => { const store = await sweep(), row = find(store, req.params.id); const siblings = row.groupId ? store.payables.filter((r) => r.groupId === row.groupId).sort((a, b) => a.installmentNumber - b.installmentNumber) : []; res.json({ item: view(row, store), siblings: siblings.map((r) => view(r, store)), structureLocked: siblings.some((r) => r.payment || r.partialPaidCents), partials: (row.partialIds || []).map((id) => store.payables.find((item) => item.id === id)).filter(Boolean).map((item) => view(item, store)), canDelete: !payableDeleteBlock(store, row), deleteBlock: payableDeleteBlock(store, row), deleteOthers: deletablePayables(store, row).filter((r) => r.id !== row.id).length, history: store.payableEvents.filter((e) => e.accountId === row.id).reverse() }) }))
   router.post('/payables', handle(async (req, res) => {
     const result = await mutateStore((store) => {
       init(store)
@@ -448,22 +448,33 @@ export default function createPayablesRouter(accounts, requireAdmin) {
       }
       if (row.kind === 'installment') {
         const siblings = store.payables.filter((r) => r.groupId === row.groupId).sort((a, b) => a.installmentNumber - b.installmentNumber)
-        if (common.kind !== 'installment' || common.valueCents !== row.originalTotalCents) fail('Preserve o parcelamento e o valor total original.')
-        const parts = installments(req.body, row.originalTotalCents, common.dueDate)
+        // The total of a plan is the sum of its installments (2026-11-29): a loan charges a different value each month, so
+        // changing one installment changes the total, and the division among classifications comes with the new total.
+        if (common.kind !== 'installment') fail('Preserve o parcelamento.')
+        const parts = installments(req.body, common.valueCents, common.dueDate)
         const plan = checked(() => planNumbers(parts.length, numberingAsked(req.body, parts.length, siblings), siblings))
-        if (siblings.some((r) => r.payment || r.partialPaidCents)) {
-          if (parts.length !== siblings.length || parts.some((p, i) => p.valueCents !== siblings[i].valueCents + (siblings[i].partialPaidCents || 0) || p.dueDate !== siblings[i].dueDate) || common.dueDate !== row.dueDate) fail('Existe parcela paga. A estrutura do parcelamento está bloqueada.', 409)
-          const before = { ...row }; Object.assign(row, common, { valueCents: row.valueCents, originalTotalCents: row.originalTotalCents })
-          // Values and dates stay, but the numbering of the whole plan can still be set (a plan already in progress).
+        const settled = (r) => Boolean(r.payment || r.partialPaidCents)
+        if (siblings.some(settled)) {
+          // A paid installment stays as it is; the open ones follow the form like a plan without payments (value, due date,
+          // data and the division among classifications in proportion to their value). The number of installments stays.
+          if (parts.length !== siblings.length) fail('Existe parcela paga: a quantidade de parcelas não pode mudar.', 409)
+          const paid = siblings.find((r, i) => settled(r) && (parts[i].valueCents !== r.valueCents + (r.partialPaidCents || 0) || parts[i].dueDate !== r.dueDate))
+          if (paid) fail(`A parcela ${paid.installmentNumber} já foi paga: o valor e o vencimento dela não mudam.`, 409)
+          const division = (valueCents) => common.classificationSplit ? applyDivision({}, scaleSplit(common.classificationSplit, valueCents, common.valueCents)) : { classificationId: common.classificationId, classificationName: common.classificationName, classificationSplit: null }
+          const proposed = siblings.map((sibling, index) => settled(sibling) ? sibling : { ...sibling, ...common, ...parts[index], ...division(parts[index].valueCents) })
+          const accepted = duplicates(store, proposed, siblings.map((r) => r.id), req.body.allowDuplicate === true)
           for (const [index, sibling] of siblings.entries()) {
-            const previous = { ...sibling }
-            Object.assign(sibling, { installmentNumber: plan.numbers[index], installmentCount: plan.total, realNumbering: plan.real })
-            if (sibling !== row && (previous.installmentNumber !== sibling.installmentNumber || previous.installmentCount !== sibling.installmentCount)) event(store, req.actor, 'edited', sibling.id, { changes: { before: previous, after: { ...sibling } }, details: { text: `Numeração do parcelamento alterada em ${row.id}` } })
+            const previous = { ...sibling }, numbering = { installmentNumber: plan.numbers[index], installmentCount: plan.total, realNumbering: plan.real, originalTotalCents: common.valueCents }
+            if (settled(sibling)) Object.assign(sibling, numbering)
+            else Object.assign(sibling, proposed[index], numbering, { lastStatus: payableStatus({ ...proposed[index] }) })
+            const details = acceptedDetails(accepted[index], sibling === row ? {} : { text: `${settled(sibling) ? 'Numeração do parcelamento alterada' : 'Parcelamento alterado'} em ${row.id}` })
+            const { originalTotalCents: _, ...shown } = previous, { originalTotalCents: __, ...now } = sibling
+            if (sibling === row || JSON.stringify(shown) !== JSON.stringify(now)) event(store, req.actor, 'edited', sibling.id, { changes: { before: previous, after: { ...sibling } }, ...(Object.keys(details).length ? { details } : {}) })
           }
-          event(store, req.actor, 'edited', row.id, { changes: { before, after: { ...row } } }); addAttachments(row); return [row, ...siblings.filter((sibling) => sibling !== row)]
+          addAttachments(row); return [row, ...siblings.filter((sibling) => sibling !== row)]
         }
         const splits = splitInstallments(common.classificationSplit, parts.map((part) => part.valueCents))
-        const proposed = parts.map((part, index) => ({ ...(siblings[index] || row), ...common, ...part, classificationSplit: splits[index], originalTotalCents: row.originalTotalCents, installmentNumber: plan.numbers[index], installmentCount: plan.total, realNumbering: plan.real, attachments: siblings[index]?.attachments || [], id: siblings[index]?.id }))
+        const proposed = parts.map((part, index) => ({ ...(siblings[index] || row), ...common, ...part, classificationSplit: splits[index], originalTotalCents: common.valueCents, installmentNumber: plan.numbers[index], installmentCount: plan.total, realNumbering: plan.real, attachments: siblings[index]?.attachments || [], id: siblings[index]?.id }))
         const accepted = duplicates(store, proposed, siblings.map((r) => r.id), req.body.allowDuplicate === true)
         if (siblings.slice(parts.length).some((r) => r.attachments.length || store.payables.some((p) => p.previousId === r.id) || store.payableEvents.some((e) => e.accountId === r.id && ['paid', 'reversed'].includes(e.type)))) fail('Não é possível remover parcelas com anexos, pagamentos anteriores ou vínculos.', 409)
         store.payables = store.payables.filter((r) => r.groupId !== row.groupId)

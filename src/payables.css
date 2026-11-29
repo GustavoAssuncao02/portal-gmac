@@ -354,6 +354,20 @@
 .duplicate-status--overdue { color:#b42c3c; background:#fcecef; }
 .duplicate-status--inactive { color:#6a7480; background:#edf0f3; }
 
+/* Editar parcelamento (2026-11-29): the paid installment marked in the list, and the confirmation of the new total, the
+   classifications and the installments changed before saving. */
+.payable-installment-paid { display:block; margin-top:2px; color:#137b44; font-size:11px; font-weight:600; }
+.plan-changes { display:grid; gap:14px; font-size:14px; line-height:1.5; }
+.plan-changes p { margin:0; }
+.plan-changes-question { display:flex; align-items:center; gap:8px; font-weight:600; color:#6b4500; }
+.plan-changes-question svg { flex:none; color:#b7791f; }
+.plan-changes h3 { margin:0 0 6px; color:#31516d; font-size:13px; }
+.plan-changes ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+.plan-changes li { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; min-width:0; padding:8px 12px; border:1px solid #d9e4ef; border-radius:5px; background:#f7fafd; overflow-wrap:anywhere; }
+.plan-changes li small { color:#5f7489; font-size:12.5px; }
+.plan-changes-name { color:#31516d; font-weight:600; }
+.plan-changes-values { display:grid; gap:2px; text-align:right; }
+
 /* Baixa parcial (TCK-0011): total or partial in the settlement forms, the choice of the ISS and the mark next to the status. */
 .payable-mode { display:inline-flex; width:fit-content; border:1px solid #cddce9; border-radius:8px; overflow:hidden; background:#fff; }
 .payable-mode button { min-height:36px; padding:6px 16px; border:0; background:transparent; color:#31516d; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }

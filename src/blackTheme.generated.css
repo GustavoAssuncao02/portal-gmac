@@ -2694,6 +2694,19 @@
     color: #cdcfd2;
     background: #161617
 }
+:root[data-theme="dark"][data-tone="black"] .plan-changes h3 {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .plan-changes li {
+    border: 1px solid #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .plan-changes li small {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .plan-changes-name {
+    color: #ebebec
+}
 :root[data-theme="dark"][data-tone="black"] .payable-mode {
     border: 1px solid #303133;
     background: #1a1b1c
