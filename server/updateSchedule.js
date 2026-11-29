@@ -64,6 +64,19 @@ function noticeDevelopers(store, row, kind, title, description, at, developerIds
   addNotification(store, { id: `update:${row.id}:${kind}`, type: 'system-update', developer: true, at: new Date(at).toISOString(), scheduleId: row.id, recipientIds: developerIds, title, description })
 }
 
+const completedScheduleIds = (store) => new Set((store.updateSchedules || []).filter((row) => row.status === 'done').map((row) => row.id))
+
+function isUpdateReminder(notice, scheduleIds) {
+  if (notice.type !== 'system-update' || !scheduleIds.has(notice.scheduleId)) return false
+  const prefix = `update:${notice.scheduleId}:`
+  return notice.id === `${prefix}scheduled` || notice.id?.startsWith(`${prefix}warning-`)
+}
+
+function clearUpdateReminders(store, scheduleIds) {
+  if (!scheduleIds.size || !store.operationalNotifications) return
+  store.operationalNotifications = store.operationalNotifications.filter((notice) => !isUpdateReminder(notice, scheduleIds))
+}
+
 // What the screens need for the countdown: the update in progress or the next one, without who scheduled it.
 export function nextUpdateView(store) {
   const row = activeSchedule(store)
@@ -143,6 +156,7 @@ export function createUpdateScheduler({ readStore, mutateStore, developerIds = a
       const row = find(store, id)
       if (row.status !== 'started') fail('Só uma atualização em andamento pode ser marcada como concluída.', 409)
       Object.assign(row, { status: 'done', doneAt: new Date(at).toISOString(), doneBy: actorOf(actor), versionAfter: version })
+      clearUpdateReminders(store, new Set([row.id]))
       return scheduleView(row)
     })
   }
@@ -152,8 +166,12 @@ export function createUpdateScheduler({ readStore, mutateStore, developerIds = a
   // server was down is not run anymore.
   async function boot() {
     const at = now(), snapshot = await readStore()
-    const rows = (snapshot.updateSchedules || []).filter((row) => activeStatuses.has(row.status))
-    if (!rows.length) return 0
+    const hasActive = (snapshot.updateSchedules || []).some((row) => activeStatuses.has(row.status))
+    if (!hasActive) {
+      // Older completions can still have reminders even when there is no active update.
+      const completed = completedScheduleIds(snapshot)
+      if (!(snapshot.operationalNotifications || []).some((notice) => isUpdateReminder(notice, completed))) return 0
+    }
     const developers = await developerIds().catch(() => [])
     let changed = 0
     await mutateStore((store) => {
@@ -168,6 +186,7 @@ export function createUpdateScheduler({ readStore, mutateStore, developerIds = a
           changed += 1
         }
       }
+      clearUpdateReminders(store, completedScheduleIds(store))
     })
     return changed
   }

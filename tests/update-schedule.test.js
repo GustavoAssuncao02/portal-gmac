@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createUpdateScheduler, scheduleMoment, momentLabel, deployConfig, requestDeploy, nextUpdateView} from '../server/updateSchedule.js'
+import { announceRelease } from '../server/notificationEvents.js'
 import { alwaysShownNotices } from '../server/notificationRules.js'
 
 const MINUTE = 60000
@@ -92,6 +93,7 @@ test('without the SaveInCloud token, the hour tells the developers to update by 
   assert.equal(notices(memory).filter((notice) => /5 minutos/.test(notice.title)).length, 0, 'no 5-minute notice once the hour has come')
   const done = await scheduler.finish(item.id, developer)
   assert.equal(done.status, 'done')
+  assert.deepEqual(notices(memory).map((notice) => notice.id), [manual.id])
 })
 
 test('with the token, the server asks the SaveInCloud for the update once; a refusal warns the developers', async () => {
@@ -120,15 +122,21 @@ test('with the token, the server asks the SaveInCloud for the update once; a ref
 
 test('the restart after the hour closes the update; an hour missed while the server was down is not run later', async () => {
   const { scheduler, memory, clock } = setup()
-  await scheduler.create({ date: '2026-11-26', time: '19:00' }, developer)
+  const item = await scheduler.create({ date: '2026-11-26', time: '19:00' }, developer)
+  clock.now = AT - 5 * MINUTE
+  await scheduler.sweep()
   clock.now = AT
   await scheduler.sweep()
+  const manualId = `update:${item.id}:manual`
+  assert.deepEqual(notices(memory).map((notice) => notice.id), [`update:${item.id}:scheduled`, `update:${item.id}:warning-0`, manualId])
+  await memory.mutateStore((store) => announceRelease(store, { version: '1.0.25' }))
   const restarted = createUpdateScheduler({ ...memory, version: '1.0.25', now: () => AT + 3 * MINUTE, developerIds: async () => [7] })
   await restarted.boot()
   const done = memory.current().updateSchedules[0]
   assert.equal(done.status, 'done')
   assert.equal(done.versionBefore, '1.0.24')
   assert.equal(done.versionAfter, '1.0.25')
+  assert.deepEqual(notices(memory).map((notice) => notice.id), [manualId, 'release:1.0.25'])
 
   const missed = setup({ env: { SAVEINCLOUD_TOKEN: 't', SAVEINCLOUD_ENV: 'e' } })
   await missed.scheduler.create({ date: '2026-11-26', time: '19:00' }, developer)
@@ -145,6 +153,21 @@ test('the restart after the hour closes the update; an hour missed while the ser
   const newer = createUpdateScheduler({ ...early.memory, version: '1.0.25', now: () => AT - 3 * MINUTE, developerIds: async () => [] })
   await newer.boot()
   assert.equal(early.memory.current().updateSchedules[0].status, 'done')
+})
+
+test('startup clears old reminders only for completed schedules', async () => {
+  const updateNotice = (scheduleId, kind) => ({ id: `update:${scheduleId}:${kind}`, type: 'system-update', scheduleId })
+  const retained = [updateNotice('done', 'rescheduled-1'), updateNotice('canceled', 'scheduled'), { id: 'release:1.0.25', type: 'release' }]
+  const initial = {
+    updateSchedules: [{ id: 'done', status: 'done' }, { id: 'canceled', status: 'canceled' }],
+    operationalNotifications: [updateNotice('done', 'scheduled'), updateNotice('done', 'warning-0'), updateNotice('done', 'warning-1'), ...retained],
+  }
+  const { scheduler, memory } = setup({ initial })
+  await scheduler.boot()
+  assert.deepEqual(notices(memory), retained)
+  assert.deepEqual(memory.current().updateSchedules, initial.updateSchedules)
+  await scheduler.boot()
+  assert.deepEqual(notices(memory), retained)
 })
 
 test('the SaveInCloud request: the configuration, the call and its refusals', async () => {
