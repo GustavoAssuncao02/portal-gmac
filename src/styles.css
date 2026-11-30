@@ -1632,6 +1632,7 @@ button {
 .offer-form-grid textarea {
   min-height: 88px;
   padding: 11px 12px;
+  font-family: inherit;
   resize: vertical;
 }
 

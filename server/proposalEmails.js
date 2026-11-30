@@ -13,6 +13,7 @@ import { accountJobTitle, emailTemplates, fillTemplate } from './emailTemplates.
 import { signatureAttachments, signatureHtml, signatureText } from './emailSignature.js'
 import { offerRequesters } from './offerRequesters.js'
 import { quantityLabel } from './quantityUnits.js'
+import { sentenceText } from './workText.js'
 
 // "Enviar E-mail" on the proposal screen: once the proposal PDF is generated, it goes from the commercial account of the
 // portal (MAIL_FROM, the same SMTP of the site quotes) to the client and the buyer registered for the offer. The text comes
@@ -43,12 +44,20 @@ function issuerOf(store, offer) {
   return issuers.find((issuer) => issuer.id === offer.proposal?.document?.issuerId) || issuers[0]
 }
 
+// The peça/serviço of the e-mail is the one of the proposal sent with it, as it was reviewed (2026-11-30): the Objeto of
+// the letter models, the Nome do componente of the Etiqueta sheet. Otherwise the offer's, written for the client (first
+// letter in capital, server/workText.js), as it is kept in capitals.
+export const proposalService = (offer) => {
+  const document = offer.proposal?.document
+  return String(document?.subject || document?.componentName || '').trim() || sentenceText(offer.service)
+}
+
 // The {campos} of the templates for this offer.
 export function templateValues(store, offer) {
   const issuer = issuerOf(store, offer)
   const document = offer.proposal?.document
   const name = firstName(offer.buyer) || firstName(offerRequesters(offer)[0]?.name)
-  return { saudacao: name ? `Olá, ${name}!` : 'Olá!', nome: name, numero: document?.quoteNumber || document?.number || document?.labelNumber || offer.code, etiqueta: offer.labelNumber || document?.labelNumber || '', servico: offer.service, cliente: offer.company, quantidade: quantityLabel(offer.quantity, offer.quantityUnit), empresa: issuer.label, oferta: offer.code, os: offer.orderCode || '' }
+  return { saudacao: name ? `Olá, ${name}!` : 'Olá!', nome: name, numero: document?.quoteNumber || document?.number || document?.labelNumber || offer.code, etiqueta: offer.labelNumber || document?.labelNumber || '', servico: proposalService(offer), cliente: offer.company, quantidade: quantityLabel(offer.quantity, offer.quantityUnit), empresa: issuer.label, oferta: offer.code, os: offer.orderCode || '' }
 }
 const unique = (list) => list.map((item) => String(item || '').trim().toLowerCase()).filter((item, index, all) => item && emailPattern.test(item) && all.indexOf(item) === index)
 

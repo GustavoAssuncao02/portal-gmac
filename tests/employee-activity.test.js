@@ -48,7 +48,7 @@ test('employee history filters across OS, excludes other employees and preserves
   assert.equal((await fixture.adminRequest(route + '?period=toString')).status, 400)
   assert.equal((await fixture.adminRequest('/employees/unknown/activities')).status, 404)
   const history = (await fixture.adminRequest(route)).data.items
-  assert.equal(history.find((item) => item.id === 'today').service, 'Estrutura B')
+  assert.equal(history.find((item) => item.id === 'today').service, 'ESTRUTURA B')
   assert.equal(history.find((item) => item.id === 'midnight').company, 'Cliente A')
   assert.equal(history.find((item) => item.id === 'midnight').targetQuantity, 10)
 })
@@ -79,7 +79,7 @@ test('history includes actual persisted starts, progress, pauses, resumes, admin
   const history = (await fixture.adminRequest(`/employees/${employee.id}/activities?period=all`)).data.items
   assert.equal(history.length, 7)
   assert.deepEqual(history.map((item) => item.type).sort(), ['started', 'stage_progress', 'paused', 'resumed', 'admin_interrupted', 'resumed', 'completed'].sort())
-  assert.ok(history.every((item) => item.orderCode === order.code && item.service === offerDraft.service))
+  assert.ok(history.every((item) => item.orderCode === order.code && item.service === offerDraft.service.toUpperCase()))
   assert.equal(history.find((item) => item.type === 'paused').reason, 'Descanso')
   assert.equal(history.find((item) => item.type === 'stage_progress').stageTotal, 10)
   assert.ok(history.find((item) => item.type === 'completed').durationMs >= 0)
@@ -98,7 +98,7 @@ test('MySQL history binds employee and date parameters, and links legacy admin e
   await fixture.mutateStore((store) => { store.orders = [{ code: 'OS-DB', service: 'Peca DB', quantity: 10 }] })
   const response = await fixture.adminRequest('/employees/12/activities?period=date&date=2026-10-03')
   assert.equal(response.status, 200)
-  assert.equal(response.data.items[0].service, 'Peca DB')
+  assert.equal(response.data.items[0].service, 'PECA DB', 'peça/serviço is kept in capitals')
   assert.deepEqual(queries[0].params, ['12', '12', new Date('2026-10-03T03:00:00Z'), new Date('2026-10-04T03:00:00Z')])
   assert.match(queries[0].sql, /admin_interrupted/)
   assert.match(queries[0].sql, /sessionId/)

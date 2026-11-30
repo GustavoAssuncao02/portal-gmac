@@ -52,3 +52,33 @@ test('the service information of an offer is corrected without creating it again
     assert.match(accepted.data.message, /OS-2026-0001/)
   } finally { await f.close() }
 })
+
+// 2026-11-30 (OF-2026-0135): the description is corrected in Editar too, not only in Etapas do serviço. It goes printed in
+// the proposal: a different text discards it, the same text in other letters does not.
+test('Editar also corrects the description of the service, the same text of the details screen', async () => {
+  const f = await createWorkflowFixture()
+  try {
+    const offer = (await f.adminRequest('/offers', 'POST', { ...offerDraft, service: 'Fabricação de prensa da garra do robô linha de CPW', description: 'PRENSA LATERAL DIREITA- QUANTIDADE 02 UNIDADES PRENSA LATERAL ESQUERDA- QUANTIDADE 02 UNIDADES', quantity: 4 })).data.item
+    const edit = (body) => f.adminRequest(`/offers/${offer.id}`, 'PUT', { cnpj: offer.cnpj, company: offer.company, requesters: [], buyer: '', service: offer.service, labelNumber: '', deadline: offer.deadline, requestedAt: offer.requestedAt.slice(0, 10), quantity: 4, ...body })
+
+    // A screen of the previous version does not send it: the description stays.
+    assert.equal((await edit({})).data.item.description, offer.description)
+    assert.equal((await edit({ description: '   ' })).status, 400, 'a description cannot be erased')
+    assert.equal((await edit({ description: 12 })).status, 400)
+    let item = (await edit({ description: 'Prensa lateral direita - 02 unidades\nPrensa lateral esquerda - 02 unidades' })).data.item
+    assert.equal(item.description, 'PRENSA LATERAL DIREITA - 02 UNIDADES\nPRENSA LATERAL ESQUERDA - 02 UNIDADES', 'saved in capitals')
+
+    // With a proposal: the same text in small letters keeps it; another text discards it, like in the details screen.
+    await f.mutateStore((store) => { Object.assign(store.offers.find((entry) => entry.id === offer.id), { status: 'proposed', proposal: { key: 'A', title: 'Proposta A', deadline: offer.deadline, serviceValue: 100, generatedAt: '2026-11-30T12:00:00.000Z' } }) })
+    let saved = await edit({ description: 'prensa lateral direita - 02 unidades\n\nprensa lateral esquerda - 02 unidades' })
+    assert.deepEqual([saved.data.proposalDiscarded, saved.data.item.status, saved.data.item.description], [false, 'proposed', item.description])
+    saved = await edit({ description: 'Prensa lateral direita - 02 unidades\nPrensa lateral esquerda - 02 unidades\nPintura epóxi' })
+    assert.deepEqual([saved.data.proposalDiscarded, saved.data.item.status, saved.data.item.proposal], [true, 'review', null])
+
+    // An older offer kept a second text (Detalhes do serviço): Editar shows it at the end of the description and, once
+    // saved, it is one text, as the details screen saves it.
+    await f.mutateStore((store) => { const row = store.offers.find((entry) => entry.id === offer.id); row.description = 'FABRICAR PRENSA'; row.resources = { ...row.resources, serviceDescription: 'CONFORME AMOSTRA' } })
+    item = (await edit({ description: 'Fabricar prensa\n\nConforme amostra enviada' })).data.item
+    assert.deepEqual([item.description, item.resources.serviceDescription], ['FABRICAR PRENSA\n\nCONFORME AMOSTRA ENVIADA', ''])
+  } finally { await f.close() }
+})

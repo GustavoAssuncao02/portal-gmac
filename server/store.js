@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, rename, mkdir } from 'node:fs/promises'
 import path from 'node:path'
+import { upperWorkTexts } from './workText.js'
 
 // Offers, OS, finance, registrations and settings live in MySQL. The business code still works on one object (the
 // "store") read and changed as a whole; this module maps it to tables:
@@ -104,6 +105,9 @@ async function loadFrom(connection) {
   }
   const [rows] = await connection.query('SELECT name, data FROM portal_values')
   for (const row of rows) { data[row.name] = JSON.parse(row.data); values.set(row.name, row.data) }
+  // Peça/serviço and descrição of offers and OS are read in capitals even when the row still has them as typed (saved
+  // before 2026-11-30 or changed by hand): the next write rewrites those rows (server/workText.js).
+  upperWorkTexts(data)
   return { revision: Number(state.revision), data, collections, values }
 }
 
@@ -261,6 +265,8 @@ export function mutateStore(change, { commit, rollback } = {}) {
       const base = cache?.revision === Number(state.revision) ? cache : await loadFrom(connection)
       const draft = withDefaults(structuredClone(base.data))
       const result = await change(draft)
+      // Whatever the change wrote, peça/serviço and descrição are saved in capitals.
+      upperWorkTexts(draft)
       const writes = plan(base, draft)
       if (writes.changed) {
         await apply(connection, writes)

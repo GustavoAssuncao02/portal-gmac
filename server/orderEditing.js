@@ -8,6 +8,7 @@ import { activeSessions } from './operationSessions.js'
 import { isClientDocument } from './clientDocument.js'
 import { invalidUnitMessage, materialUnit, unitPriceLabel, validMaterialUnit, validQuantityFor } from './materialUnits.js'
 import { quantityUnitMessage, quantityUnitOf, validQuantityUnit } from './quantityUnits.js'
+import { upperText } from './workText.js'
 
 // `logDetails`: what the refusal involved, for the system logs (never shown on the screen).
 const fail = (status, message, logDetails) => { const error = new Error(message); error.status = status; if (logDetails) error.logDetails = logDetails; throw error }
@@ -57,6 +58,9 @@ export function editOrder(order, state, body, catalog = {}) {
   const fields = Object.fromEntries([['company', 160], ['service', 160], ['description', 5000], ['labelNumber', 80]].map(([key, limit]) => [key, text(source[key], limit)]))
   // The label number is optional.
   if (['company', 'service', 'description'].some((key) => !fields[key])) fail(400, 'Preencha cliente, serviço e descrição.')
+  // Peça/serviço and descrição are kept in capitals (server/workText.js): the history only lists real changes.
+  fields.service = upperText(fields.service)
+  fields.description = upperText(fields.description)
   fields.cnpj = text(source.cnpj, 18).replace(/\D/g, '')
   if (!isClientDocument(fields.cnpj)) fail(400, 'Informe o CNPJ (14 dígitos) ou o CPF (11 dígitos) do cliente.')
   // The same document keeps the way it was written.
@@ -111,7 +115,7 @@ export function editOrder(order, state, body, catalog = {}) {
       return { ...(unchangedMaterial ? previous : {}), id: previous && !unchangedMaterial ? randomUUID() : id, name, detail, unit, quantity, unitPrice: numeric(item.unitPrice, unitPriceLabel(unit)), ...(unchangedMaterial && previous.stockAvailable != null ? { purchaseQuantity: Math.max(0, Number((quantity - covered).toFixed(3))), stockStatus: previous.inventoryId == null ? 'unknown' : covered <= 0 ? 'missing' : covered < quantity ? 'partial' : 'available' } : {}) }
     })
   }
-  fields.resources = { ...order.resources, materials: rows(resources.materials), laborEntries: rows(resources.laborEntries, true), stages: [...resources.stages], stageLayout: readStageLayout(resources, contractOf(order)), kind: resources.kind, ...serviceDetails(resources), serviceLocation: serviceDetails(order.resources).serviceLocation, paintColor: text(resources.paintColor || ''), serviceDescription: text(resources.serviceDescription || '', 5000), stageTimes: cleanStageTimes(resources.stageTimes ?? order.resources?.stageTimes, resources.stages) }
+  fields.resources = { ...order.resources, materials: rows(resources.materials), laborEntries: rows(resources.laborEntries, true), stages: [...resources.stages], stageLayout: readStageLayout(resources, contractOf(order)), kind: resources.kind, ...serviceDetails(resources), serviceLocation: serviceDetails(order.resources).serviceLocation, paintColor: text(resources.paintColor || ''), serviceDescription: upperText(text(resources.serviceDescription || '', 5000)), stageTimes: cleanStageTimes(resources.stageTimes ?? order.resources?.stageTimes, resources.stages) }
   delete fields.resources.entryMode
   delete fields.resources.stageTimesPerPiece
   if (entryMode) fields.resources.entryMode = entryMode

@@ -27,7 +27,7 @@ test('an operator works on one OS at a time: starting another asks first and, on
   const asked = await start(second.code, employee)
   assert.equal(asked.status, 409)
   assert.equal(asked.data.code, 'WORKING_ELSEWHERE')
-  assert.deepEqual(asked.data.busyOrder, { code: first.code, service: 'Eixo da primeira OS' })
+  assert.deepEqual(asked.data.busyOrder, { code: first.code, service: 'EIXO DA PRIMEIRA OS' })
   assert.match(asked.data.message, new RegExp(`Ana Teste já está trabalhando na OS ${first.code}`))
   assert.equal((await start(second.code, employee, { switchFrom: 'OS-OUTRA' })).status, 409, 'the confirmation names the OS being left')
 

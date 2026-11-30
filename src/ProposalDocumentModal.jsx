@@ -8,6 +8,7 @@ import { payableRequest } from './payablesApi.js'
 import { itemTotal, LABOR_SITUATIONS, laborHours, laborParts, laborRowTotal, letterTotal, PRICE_LIST_MODELS, rateFor, round2, situationLabels, situationNames, tableTotals } from '../server/proposalMath.js'
 import { PAYMENT_DAYS_MAX, paymentDaysText } from '../server/clientPaymentTerm.js'
 import { upper } from './displayCase.js'
+import { sameWorkText } from '../server/workText.js'
 import './proposalDocuments.css'
 
 export const proposalModels = [
@@ -71,6 +72,9 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient }
   const issuer = settings.issuers.find((item) => item.id === draft.issuerId)
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
   const setItem = (index, field, value) => setDraft((current) => ({ ...current, items: current.items.map((item, position) => position === index ? { ...item, [field]: value } : item) }))
+  // An item written like the Objeto follows it (2026-11-30): the correction of the Objeto reaches the 3.1 line too. An
+  // item changed on its own stops following.
+  const setSubject = (value) => setDraft((current) => ({ ...current, subject: value, items: current.items.map((item) => sameWorkText(item.description, current.subject) ? { ...item, description: value } : item) }))
   const total = letterTotal({ items: draft.items.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) || 0 })) })
   const registered = (code) => catalog?.companies?.find((company) => company.cnpj === issuer?.cnpj.replace(/\D/g, ''))?.activities?.some((row) => row.code === code)
   const scopeText = draft.scope.join('\n')
@@ -95,7 +99,7 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient }
       <p className={`proposal-fiscal-rule${missingCode ? ' proposal-fiscal-rule--missing' : ''}`}>Obrigatório: o CNAE e <strong>ao menos um</strong> entre NBS (serviço) e NCM (produto). Pode informar os dois.</p>
     </section>
     <section className="proposal-doc-section"><h3>1. Refere-se e 2. Escopo</h3>
-      <label>Objeto da proposta<span className="proposal-doc-prefix">Submetemos à apreciação de V.S.ª a presente proposta para</span><input required maxLength={300} value={draft.subject} onChange={(event) => set('subject', event.target.value)} /></label>
+      <label>Objeto da proposta<span className="proposal-doc-prefix">Submetemos à apreciação de V.S.ª a presente proposta para</span><input required maxLength={300} value={draft.subject} onChange={(event) => setSubject(event.target.value)} /></label>
       <label>Escopo (um tópico por linha){model === 'model-b' ? ' · numerado' : ' · em tópicos'}<textarea rows={Math.min(10, Math.max(3, draft.scope.length + 1))} value={scopeText} onChange={(event) => set('scope', event.target.value.split('\n'))} /></label>
     </section>
     <section className="proposal-doc-section"><div className="proposal-doc-heading"><h3>3. Composição e preço global</h3>{model === 'model-b' && <div className="proposal-doc-tools"><button type="button" className="admin-tool-button" onClick={() => set('items', [...draft.items, { description: '', quantity: 1, unit: 'Un', unitPrice: '', group: draft.items.at(-1)?.group || '' }])}><Plus size={16} />Adicionar item</button></div>}</div>

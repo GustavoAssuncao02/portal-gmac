@@ -68,6 +68,24 @@ test('a change written by another process is seen on the next read', async () =>
   assert.equal((await readStore()).receivables[0].valueCents, 251)
 })
 
+// 2026-11-30: peça/serviço and descrição of offers and OS are saved in capitals, whoever writes them; a row saved before
+// (or changed by hand in the database) is read in capitals and rewritten on the next change. Proposals keep their text.
+test('peça/serviço and descrição are written and read in capitals; old rows are rewritten on the next change', async () => {
+  await mutateStore((store) => { store.offers = [{ id: 'of-case', service: 'Rosca do percolado de pena', description: 'Fabricar uma rosca\nconforme desenho', proposal: { document: { subject: 'Rosca do percolado de pena' } } }]; store.orders = [{ code: 'OS-CASE', service: 'eixo', description: 'recuperar eixo', resources: { serviceDescription: 'detalhe' } }] })
+  const saved = Object.fromEntries((await rows('portal_offers')).filter(([id]) => id === 'of-case'))['of-case']
+  assert.deepEqual([saved.service, saved.description, saved.proposal.document.subject], ['ROSCA DO PERCOLADO DE PENA', 'FABRICAR UMA ROSCA\nCONFORME DESENHO', 'Rosca do percolado de pena'])
+  const order = Object.fromEntries(await rows('portal_orders'))['OS-CASE']
+  assert.deepEqual([order.service, order.description, order.resources.serviceDescription], ['EIXO', 'RECUPERAR EIXO', 'DETALHE'])
+
+  // A row changed by hand (as an old row): read in capitals right away, saved in capitals at the next change.
+  await database.pool.query("UPDATE portal_offers SET data = ? WHERE record_key = 'of-case'", [JSON.stringify({ ...saved, service: 'tampa da moega' })])
+  await database.pool.query('UPDATE portal_store SET revision = revision + 1 WHERE id = 1')
+  assert.equal((await readStore()).offers.find((item) => item.id === 'of-case').service, 'TAMPA DA MOEGA')
+  await mutateStore((store) => { store.payableSequence = (store.payableSequence || 0) + 1 })
+  assert.equal(Object.fromEntries(await rows('portal_offers'))['of-case'].service, 'TAMPA DA MOEGA')
+  await mutateStore((store) => { store.offers = store.offers.filter((item) => item.id !== 'of-case'); store.orders = store.orders.filter((item) => item.code !== 'OS-CASE') })
+})
+
 test('the old offers.json is imported once into an empty database and moved to backups', async () => {
   const other = await createTestDatabase('gmac_test_store')
   const directory = await mkdtemp(path.join(root, 'test-results', 'store-import-'))

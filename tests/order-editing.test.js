@@ -61,8 +61,8 @@ test('order editing is admin-only, persists every business field and audit snaps
   const event = (await fixture.request(`${url}/events`, 'GET', undefined, { Authorization: `Bearer ${fixture.adminToken}` })).data.items.at(-1)
   assert.equal(event.type, 'order_edited')
   assert.equal(event.changes.before.service, order.service)
-  assert.equal(event.changes.after.service, 'Servico alterado')
-  assert.ok(event.lines.includes('Serviço: '+order.service+' → Servico alterado'))
+  assert.equal(event.changes.after.service, 'SERVICO ALTERADO')
+  assert.ok(event.lines.includes('Serviço: '+order.service+' → SERVICO ALTERADO'))
   assert.match(event.details, /Justificativa do novo prazo: Cliente pediu mais prazo/)
   const linked = (await fixture.adminRequest('/offers', 'GET', undefined, fixture.admin)).data.items[0]
   assert.equal(linked.service, saved.service)
@@ -185,9 +185,9 @@ test('SQL management rolls back metadata when commit fails, and persists state/h
   draft.order.service = 'Nome SQL atualizado'
   const headers = { Authorization: `Bearer ${fixture.adminToken}` }
   assert.equal((await fixture.request('/operations/orders/OS-SQL', 'PUT', draft, headers)).status, 503)
-  assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items[0].service, offerDraft.service)
+  assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items[0].service, offerDraft.service.toUpperCase())
   failCommit = false
   assert.equal((await fixture.request('/operations/orders/OS-SQL', 'PUT', draft, headers)).status, 200)
-  assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items[0].service, 'Nome SQL atualizado')
+  assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items[0].service, 'NOME SQL ATUALIZADO')
   assert.equal(locks, 2)
 })

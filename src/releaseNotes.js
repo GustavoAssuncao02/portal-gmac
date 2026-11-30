@@ -4,6 +4,18 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.31',
+    date: '2026-11-30',
+    notes: [
+      'Ofertas e serviços: a peça/serviço e a descrição passam a ser gravadas sempre em letras maiúsculas, inclusive as que já estavam lançadas',
+      'Proposta: o formulário já abre com o texto como o cliente vai ler (primeira letra maiúscula e o resto minúsculo, com siglas e códigos em maiúsculo e medidas como 7500mm em minúsculo), e o PDF e o e-mail saem desse jeito',
+      'Proposta: o item 3.1 acompanha o Objeto da proposta, então a correção feita no objeto também vale para a linha do preço',
+      'Proposta: o que for corrigido no Objeto e no Escopo passa a valer também para a peça/serviço e a descrição da oferta (e da OS); uma proposta refeita já vem corrigida',
+      'E-mail da proposta: o assunto e a mensagem usam o objeto da proposta gerada, com as correções, e não mais o nome original da oferta',
+      'Detalhes da oferta: o Editar das informações do serviço passa a ter a Descrição do serviço, logo abaixo da peça/serviço (a mesma descrição de Etapas do serviço)',
+    ],
+  },
+  {
     version: '1.0.30',
     date: '2026-11-29',
     notes: [

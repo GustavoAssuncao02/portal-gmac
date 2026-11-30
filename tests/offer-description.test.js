@@ -23,25 +23,25 @@ test('the service description is a single text: the details of the offer edit th
 
   // Details saved without the description keep the one typed at creation.
   let saved = (await fixture.adminRequest(`${route}/resources`, 'PUT', resources)).data.item
-  assert.equal(saved.description, 'Bolinho de banana')
+  assert.equal(saved.description, 'BOLINHO DE BANANA', 'kept in capitals')
   assert.equal(saved.resources.serviceDescription, '')
 
   // The details screen edits that same text.
   saved = (await fixture.adminRequest(`${route}/resources`, 'PUT', { ...resources, description: '  Bolinho de banana com canela  ' })).data.item
-  assert.equal(saved.description, 'Bolinho de banana com canela')
-  assert.equal((await stored()).description, 'Bolinho de banana com canela')
+  assert.equal(saved.description, 'BOLINHO DE BANANA COM CANELA')
+  assert.equal((await stored()).description, 'BOLINHO DE BANANA COM CANELA')
 
   // Erasing it is refused and nothing of that save is kept.
   const blank = await fixture.adminRequest(`${route}/resources`, 'PUT', { ...resources, stages: ['turning'], description: '   ' })
   assert.equal(blank.status, 400)
   assert.equal(blank.data.message, 'Preencha a descrição do serviço.')
-  assert.equal((await stored()).description, 'Bolinho de banana com canela')
+  assert.equal((await stored()).description, 'BOLINHO DE BANANA COM CANELA')
   assert.deepEqual((await stored()).resources.stages, ['painting'])
   assert.equal((await fixture.adminRequest(`${route}/resources`, 'PUT', { ...resources, description: 42 })).status, 400)
 
   // A caller that still sends the separate text has it joined to the description.
   saved = (await fixture.adminRequest(`${route}/resources`, 'PUT', { ...resources, serviceDescription: 'Sem rebarbas' })).data.item
-  assert.equal(saved.description, 'Bolinho de banana com canela\n\nSem rebarbas')
+  assert.equal(saved.description, 'BOLINHO DE BANANA COM CANELA\n\nSEM REBARBAS')
   assert.equal(saved.resources.serviceDescription, '')
 })
 
@@ -59,14 +59,14 @@ test('an older offer with a separate details text joins it to the description wi
   // The details screen opens with both texts in the description; saving it as it is keeps the proposal.
   const joined = `${offerDraft.description}\n\nAcabamento conforme desenho.`
   const kept = (await fixture.adminRequest(`${route}/resources`, 'PUT', { ...current.resources, description: joined })).data.item
-  assert.equal(kept.description, joined)
+  assert.equal(kept.description, joined.toUpperCase())
   assert.equal(kept.resources.serviceDescription, '')
   assert.equal(kept.status, 'proposed')
   assert.ok(kept.proposal)
 
   // A different text goes in the proposal, so it discards it like any other change in the details.
   const changed = (await fixture.adminRequest(`${route}/resources`, 'PUT', { ...kept.resources, description: 'Bolinho de banana' })).data.item
-  assert.equal(changed.description, 'Bolinho de banana')
+  assert.equal(changed.description, 'BOLINHO DE BANANA')
   assert.equal(changed.status, 'review')
   assert.equal(changed.proposal, null)
 })

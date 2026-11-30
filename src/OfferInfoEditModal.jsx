@@ -11,12 +11,15 @@ import { quantityUnitOf } from '../server/quantityUnits.js'
 import { ProposalDeadlineField } from './ProposalDeadline.jsx'
 import { requestDay } from '../server/retroactiveEntry.js'
 import { contractModelFor, contractOf, contractTitles } from '../server/contractTables.js'
+import { serviceDescriptionText } from '../server/serviceStages.js'
+import { sameWorkText } from '../server/workText.js'
 
-// Informações do serviço of an offer not yet accepted: corrects the client, requester, buyer, piece, request date, requested
+// Informações do serviço of an offer not yet accepted: corrects the client, requester, buyer, piece, description, request date, requested
 // deadline, quantity and label without creating the offer again (PUT /api/offers/:id). What goes printed on the proposal
 // discards a generated one: the screen says so before saving.
-const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'labelNumber', 'deadline', 'quantity', 'quantityUnit']
-const formOf = (offer) => ({ proposalDeadline: offer.proposalDeadline || '', cnpj: maskClientDocument(offer.cnpj || ''), company: offer.company || '', requesters: offerRequesterNames(offer).length ? offerRequesterNames(offer) : [''], buyer: offer.buyer || '', service: offer.service || '', requestedAt: requestDay(offer.requestedAt), deadline: offer.deadline || '', quantity: offer.quantityPending ? '' : String(offer.quantity ?? ''), quantityPending: Boolean(offer.quantityPending), quantityUnit: quantityUnitOf(offer.quantityUnit), labelNumber: offer.labelNumber || '', notes: offer.notes || '' })
+const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'description', 'labelNumber', 'deadline', 'quantity', 'quantityUnit']
+// The description (2026-11-30) is the same text of Etapas do serviço › Descrição do serviço, in the details screen.
+const formOf = (offer) => ({ proposalDeadline: offer.proposalDeadline || '', cnpj: maskClientDocument(offer.cnpj || ''), company: offer.company || '', requesters: offerRequesterNames(offer).length ? offerRequesterNames(offer) : [''], buyer: offer.buyer || '', service: offer.service || '', description: serviceDescriptionText(offer.description, offer.resources?.serviceDescription), requestedAt: requestDay(offer.requestedAt), deadline: offer.deadline || '', quantity: offer.quantityPending ? '' : String(offer.quantity ?? ''), quantityPending: Boolean(offer.quantityPending), quantityUnit: quantityUnitOf(offer.quantityUnit), labelNumber: offer.labelNumber || '', notes: offer.notes || '' })
 
 export default function OfferInfoEditModal({ offer, onClose, onSaved }) {
   const [form, setForm] = useState(() => formOf(offer)), [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -37,7 +40,9 @@ export default function OfferInfoEditModal({ offer, onClose, onSaved }) {
   const original = formOf(offer)
   // Several requesters go printed joined by ", ", as the server saves them.
   const printedValue = (values, key) => (key === 'requester' ? values.requesters.map((name) => name.trim()).filter(Boolean).join(requesterSeparator) : String(values[key]).trim())
-  const changesProposal = Boolean(offer.proposal) && printed.some((key) => (key === 'cnpj' ? documentDigits(form.cnpj) !== documentDigits(original.cnpj) : printedValue(form, key) !== printedValue(original, key)))
+  // The description is saved in capitals: another letter case or spacing is the same text.
+  const changesProposal = Boolean(offer.proposal) && printed.some((key) => (key === 'cnpj' ? documentDigits(form.cnpj) !== documentDigits(original.cnpj) : key === 'description' ? !sameWorkText(form.description, original.description) : printedValue(form, key) !== printedValue(original, key)))
+  const described = !sameWorkText(form.description, original.description)
   // Nestlé and etiquetas of the Belgo (server/contractTables.js): another sheet (or none) clears the stages and materials
   // chosen for the previous one. Offers from before the sheets keep the normal flow.
   const nextSheet = contractModelFor({ cnpj: form.cnpj, labelNumber: form.labelNumber })
@@ -51,7 +56,7 @@ export default function OfferInfoEditModal({ offer, onClose, onSaved }) {
     setBusy(true); setError('')
     try {
       const result = await payableRequest(`/offers/${offer.id}`, 'PUT', { ...form, quantity: form.quantityPending ? null : Number(form.quantity) })
-      await onSaved(result, { resized })
+      await onSaved(result, { resized, described })
     } catch (caught) { setError(caught.message); setBusy(false) }
   }
   return <div className="modal-backdrop offer-modal-layer" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
@@ -64,6 +69,8 @@ export default function OfferInfoEditModal({ offer, onClose, onSaved }) {
         <label>Comprador<RequesterNameInput label="Comprador" kind={contactKinds.buyers} who="quem compra o serviço" value={form.buyer} client={client} requesters={buyers} onChange={(value) => update('buyer', value)} /></label>
         <label>Peça/Serviço *<PieceNameInput label="Peça/Serviço *" value={form.service} onChange={(value) => update('service', value)} pieces={pieces} historyHint={false} required upperCase /></label>
         <label>Data da solicitação *<input type="date" value={form.requestedAt} onChange={(event) => update('requestedAt', event.target.value)} required /></label>
+        {/* An offer that came without a description (older site offers) still saves the other fields without one. */}
+        <label className="offer-form-field--full">{original.description ? 'Descrição do serviço *' : 'Descrição do serviço'}<textarea className="upper-input" rows={4} maxLength={5000} value={form.description} onChange={(event) => update('description', event.target.value)} required={Boolean(original.description)} /></label>
         {/* Optional until the proposal PDF, which asks for it; after the PDF it can be changed but not left empty. */}
         <label>{offer.proposal ? 'Prazo solicitado *' : 'Prazo solicitado'}<input type="date" value={form.deadline} onChange={(event) => update('deadline', event.target.value)} required={Boolean(offer.proposal)} /></label>
         <div className="offer-quantity-cell">

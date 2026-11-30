@@ -14,6 +14,7 @@ import { refreshStageCatalog, syncContractStages } from './stageCatalog.js'
 import { documentDigits } from './clientDocument.js'
 import { actorOf } from './registryHistory.js'
 import { legacyPaymentDays, paymentDaysValue } from './clientPaymentTerm.js'
+import { sameWorkText, sentenceLines, sentenceText, upperText } from './workText.js'
 
 export const documentModels = ['model-a', 'model-b', 'nestle', 'etiqueta']
 const tableModels = ['nestle', 'etiqueta']
@@ -214,6 +215,8 @@ export function claimNestleNumber(store, document, offerId) {
 }
 
 // `client`: the registered client of the offer (Cadastros › Clientes); its payment term fills the letter models.
+// Peça/serviço and descrição are kept in capitals; the form opens with them as the client will read them, first letter in
+// capital and the rest in small letters (server/workText.js), and the PDF prints what the form has.
 export async function buildDraft({ model, store, offer, value, deadline, client = null }) {
   if (!documentModels.includes(model)) fail('Modelo de proposta inválido.')
   const settings = proposalSettings(store)
@@ -227,9 +230,9 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
     const total = Number(value) > 0 ? round2(value) : 0
     const quantityValue = Number(source?.quantity) > 0 ? Number(source.quantity) : 1
     return {
-      ...base, quoteNumber: nextQuoteNumber(store, settings), customer: source?.company || '', customerDocument: formatDocument(source?.cnpj), requester: String(source?.requester || '').slice(0, requesterLimit), attention: String(source?.buyer || '').slice(0, 80), subject: String(source?.service || '').trim(),
-      scope: String(source?.description || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
-      items: [{ description: source?.service || 'Serviço', quantity: quantityValue, unit: quantityUnitPdf(source?.quantityUnit), unitPrice: round2(total / quantityValue) }],
+      ...base, quoteNumber: nextQuoteNumber(store, settings), customer: source?.company || '', customerDocument: formatDocument(source?.cnpj), requester: String(source?.requester || '').slice(0, requesterLimit), attention: String(source?.buyer || '').slice(0, 80), subject: sentenceText(source?.service),
+      scope: sentenceLines(source?.description),
+      items: [{ description: sentenceText(source?.service) || 'Serviço', quantity: quantityValue, unit: quantityUnitPdf(source?.quantityUnit), unitPrice: round2(total / quantityValue) }],
       deliveryTerm: /^\d{4}-\d{2}-\d{2}$/.test(String(deadline || '').trim()) ? String(deadline).trim().split('-').reverse().join('/') : String(deadline || '').trim(), paymentDays: client?.paymentDays || null, validityDays: settings.validityDays, important: settings.important,
       fiscal: { cnae: asList(previous?.cnae).length ? asList(previous.cnae) : asList(suggestedActivity(source, catalog, issuer.cnpj)), nbs: asList(previous?.nbs), ncm: asList(previous?.ncm) },
       technician: issuerTechnician(issuer),
@@ -241,7 +244,7 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
   const usage = systemUsage(offer).map((item) => ({ ...item, rowId: item.contractRow && rowsOf(item).some((row) => row.id === item.contractRow) ? item.contractRow : matchRow(item.name, rowsOf(item), settings.aliases[model]) }))
   const totalOf = (rowId) => round2(usage.filter((item) => item.rowId === rowId).reduce((total, item) => total + item.quantity, 0))
   return {
-    ...base, number: model === 'nestle' ? nextNestleNumber(store, settings) : source?.labelNumber || '', labelNumber: source?.labelNumber || '', componentName: source?.service || '', description: source?.description || '', quantity: source?.quantity || 1, quantityUnit: quantityUnitPdf(source?.quantityUnit),
+    ...base, number: model === 'nestle' ? nextNestleNumber(store, settings) : source?.labelNumber || '', labelNumber: source?.labelNumber || '', componentName: sentenceText(source?.service), description: sentenceText(source?.description), quantity: source?.quantity || 1, quantityUnit: quantityUnitPdf(source?.quantityUnit),
     requester: String(source?.requester || '').slice(0, requesterLimit), responsible: '', equipment: '', component: '', contact: issuer.contact,
     labor: table.labor.map((row) => ({ id: row.id, quantity: totalOf(row.id) || null, situation: 'normal' })),
     materials: table.materials.map((row) => ({ id: row.id, quantity: totalOf(row.id) || null })),
@@ -385,6 +388,23 @@ export function documentProposal({ item, option = {}, document, model, stages, g
     stages, kind: item.resources?.kind ?? 'service', layout: model, document, generatedAt: new Date().toISOString(), generatedBy,
   }
 }
+// What was corrected in the proposal becomes the offer's own text (2026-11-30): the Objeto is its peça/serviço and the
+// Escopo its descrição (in the sheets, the Nome do componente and the Descrição do serviço). Saved in capitals like every
+// peça/serviço and descrição, so the screens, the OS and a proposal made again come corrected. Only a different text
+// counts: letter case, spaces and blank lines are not a correction. An Objeto longer than the peça/serviço allows (160)
+// stays only in the proposal.
+export function proposalTextCorrections(offer, document) {
+  const texts = document.model === 'nestle' ? { description: document.description }
+    : document.model === 'etiqueta' ? { service: document.componentName, description: document.description }
+      : { service: document.subject, description: (document.scope || []).join('\n') }
+  const changes = {}
+  const service = upperText(texts.service).replace(/\s+/g, ' ').trim()
+  if (service && service.length <= 160 && !sameWorkText(service, offer.service)) changes.service = service
+  const description = upperText(texts.description).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join('\n')
+  if (description && description.length <= 5000 && !sameWorkText(description, offer.description)) changes.description = description
+  return changes
+}
+
 // The registered client of an offer, by its CNPJ/CPF (as the proposal e-mail finds it).
 export async function clientOfOffer(accounts, offer) {
   const digits = documentDigits(offer?.cnpj)
@@ -468,6 +488,8 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       const agreed = chosen.deadline == null || String(chosen.deadline).trim() === '' ? { ...chosen, deadline: item.deadline } : chosen
       item.proposal = documentProposal({ item, option: agreed, document, model, stages, generatedBy: request.adminName || null })
       item.status = 'proposed'
+      // Generated together with the proposal, the correction does not discard it (as a change in Informações would).
+      Object.assign(item, proposalTextCorrections(item, document))
       remember(store, model, document, assignments)
       return item
     })

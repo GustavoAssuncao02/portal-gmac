@@ -39,7 +39,7 @@ test('operator project data includes technical details and files but excludes fi
   assert.equal(result.status, 200)
   const item = result.data.items[0]
   assertOperationalData(item)
-  assert.equal(item.description, offerDraft.description)
+  assert.equal(item.description, offerDraft.description.toUpperCase())
   assert.equal(item.cnpj, offerDraft.cnpj)
   assert.equal(item.kind, 'product')
   assert.equal(item.deliveryDeadline, offerDraft.deadline)

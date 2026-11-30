@@ -94,7 +94,7 @@ test('stage times follow the operator, and new offers of the piece come with the
     assert.equal(item.samples, 0, 'an atypical OS leaves the average entirely')
     assert.equal(item.resources.materials[0].quantity, 60, 'without history, the last time in proportion')
     const pieces = (await fixture.request('/pieces', 'GET', undefined, admin)).data.items
-    assert.deepEqual(pieces.map((row) => row.name), ['Porca Sextavada M48'])
+    assert.deepEqual(pieces.map((row) => row.name), ['PORCA SEXTAVADA M48'])
     const history = (await fixture.request(`${route}/events`, 'GET', undefined, admin)).data.items
     assert.ok(history.some((event) => event.type === 'marked_atypical'))
   } finally { await fixture.close() }

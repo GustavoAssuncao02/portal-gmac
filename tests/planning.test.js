@@ -49,7 +49,7 @@ test('planning: blocks per machine on the 15-minute grid, what is left to plan, 
 
   plan = (await fixture.adminRequest(`/planning?from=${tomorrow}`)).data
   assert.equal(plan.blocks.length, 4)
-  assert.ok(plan.blocks.every((item) => item.status === 'planned' && item.service === offerDraft.service && item.stageName))
+  assert.ok(plan.blocks.every((item) => item.status === 'planned' && item.service === offerDraft.service.toUpperCase() && item.stageName))
   assert.deepEqual(plan.backlog.map((row) => row.stageCode), [], 'turning (120 min) and painting (60 min) are fully planned')
   assert.equal((await fixture.adminRequest(`/planning/blocks/${first.id}`, 'PUT', block({ start: at(tomorrow, '09:45') }))).status, 409, 'moving onto the next block')
   assert.equal((await fixture.adminRequest(`/planning/blocks/${first.id}`, 'PUT', block({ start: at(tomorrow, '06:00') }))).status, 200)

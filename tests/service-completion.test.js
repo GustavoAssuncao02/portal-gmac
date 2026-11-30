@@ -45,7 +45,7 @@ test('completion remains unacknowledged until explicit confirmation, preserving 
   assert.equal(items.length, 1)
   assert.equal(items[0].operation.completionAcknowledgedAt, at)
   assert.equal(items[0].offerId, offer.id)
-  assert.equal(items[0].description, offerDraft.description)
+  assert.equal(items[0].description, offerDraft.description.toUpperCase())
   assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items.length, 1)
 })
 
