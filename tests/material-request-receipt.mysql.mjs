@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import net from 'node:net'
 import { spawn } from 'node:child_process'
@@ -23,13 +23,12 @@ try {
   const schema = await readFile('database/schema.sql', 'utf8')
   await pool.query(schema.slice(schema.indexOf('CREATE TABLE')))
   await pool.execute('INSERT INTO users (name,birth_date,cpf,email,password_hash,role) VALUES (?,?,?,?,?,?)', ['Teste', '1990-01-01', '12345678901', 'teste@example.invalid', await bcrypt.hash('teste123', 4), 'admin'])
-  for (const file of await readdir('server')) if (file.endsWith('.js')) await copyFile(path.join('server', file), path.join(directory, file))
   const listener = net.createServer().listen(0, '127.0.0.1')
   await once(listener, 'listening')
   const port = listener.address().port
   await new Promise((resolve) => listener.close(resolve))
   const url = `http://127.0.0.1:${port}/api`
-  child = spawn(process.execPath, [path.join(directory, 'index.js')], { windowsHide: true, env: { ...process.env, DB_NAME: database, API_HOST: '127.0.0.1', PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  child = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, DATA_DIR: directory, DB_NAME: database, API_HOST: '127.0.0.1', PORT: String(port), FISCAL_CATALOG_SYNC: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] })
   child.stdout.on('data', (chunk) => { logs += chunk })
   child.stderr.on('data', (chunk) => { logs += chunk })
   let ready = false
@@ -49,8 +48,11 @@ try {
   const existing = (await request('/inventory', { name: 'Inox', quantity: 0, minimum: 0, unitPrice: 20 })).data.id
   const offer = (await request('/offers', offerDraft)).data.item
   const materials = [{ id: 'inox', name: 'Inox', inventoryId: existing, quantity: 10, purchaseQuantity: 10 }, { id: 'new', name: 'Titanio', quantity: 5, purchaseQuantity: 5 }]
-  const resources = await fetch(`${url}/offers/${offer.id}/resources`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ materials, laborEntries: [], stages: ['painting'], kind: 'service' }) })
+  const labor = (await request('/labor-services')).data.items[0]
+  const plan = { entryMode: 'total', stageTimes: { painting: 60 }, stageResources: { painting: { type: 'labor-service', id: labor.id } } }
+  const resources = await fetch(`${url}/offers/${offer.id}/resources`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...plan, materials, laborEntries: [], stages: ['painting'], kind: 'service' }) })
   assert.equal(resources.status, 200)
+  assert.equal((await request(`/offers/${offer.id}/finish`, {})).status, 200)
   assert.equal((await request(`/offers/${offer.id}/proposal`, { layout: 'classic', proposal: { key: 'A', serviceValue: 500, deadline: offer.deadline } })).status, 200)
   const order = (await request(`/offers/${offer.id}/accept`, {})).data.item
   assert.ok(order.code)
@@ -86,7 +88,8 @@ try {
   assert.ok(newHistory.every((movement) => movement.order_code === order.code))
 
   const partialOffer = (await request('/offers', offerDraft)).data.item
-  assert.equal((await fetch(`${url}/offers/${partialOffer.id}/resources`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ materials: [materials[0]], laborEntries: [], stages: ['painting'], kind: 'service' }) })).status, 200)
+  assert.equal((await fetch(`${url}/offers/${partialOffer.id}/resources`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...plan, materials: [materials[0]], laborEntries: [], stages: ['painting'], kind: 'service' }) })).status, 200)
+  assert.equal((await request(`/offers/${partialOffer.id}/finish`, {})).status, 200)
   await request(`/offers/${partialOffer.id}/proposal`, { layout: 'classic', proposal: { key: 'A', serviceValue: 100, deadline: partialOffer.deadline } })
   const partialOrder = (await request(`/offers/${partialOffer.id}/accept`, {})).data.item
   const partialEntry = { ...entry, materialRequestId: `${partialOffer.id}-inox`, materialReceiptId: randomUUID(), quantityKg: 3 }

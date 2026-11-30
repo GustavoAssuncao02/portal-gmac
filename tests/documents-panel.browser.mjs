@@ -9,7 +9,7 @@ import { exportPdf, exportWorkbook } from '../server/documentExports.js'
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 const browser = await chromium.launch()
-const directory = 'test-results/document-review'
+const directory = process.env.DOCUMENT_REVIEW_DIR || 'test-results/document-review'
 await mkdir(directory, { recursive: true })
 const errors = []
 try {

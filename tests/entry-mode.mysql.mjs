@@ -70,6 +70,8 @@ try {
     const offer = (await request('/offers', { ...offerDraft, quantity })).data.item
     const saved = await request(`/offers/${offer.id}/resources`, { laborEntries: [], kind: 'service', stages: ['turning'], stageResources: plan, ...resources }, 'PUT')
     assert.equal(saved.status, 200, JSON.stringify(saved.data))
+    const finished = await request(`/offers/${offer.id}/finish`, {})
+    assert.equal(finished.status, 200, JSON.stringify(finished.data))
     const proposal = await request(`/offers/${offer.id}/proposal`, { layout: 'classic', proposal: { key: 'A', serviceValue: 500, deadline: offerDraft.deadline } })
     assert.equal(proposal.status, 200, JSON.stringify(proposal.data))
     return { offer, saved: saved.data.item }

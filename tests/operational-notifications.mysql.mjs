@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { applyTestSchema } from './full/schema.mjs'
 import mysql from 'mysql2/promise'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
@@ -13,9 +13,7 @@ let pool, fixture
 try {
   await admin.query(`CREATE DATABASE \`${database}\``)
   pool = mysql.createPool({ ...options, database, multipleStatements: true })
-  const schema = await readFile(new URL('../database/schema.sql', import.meta.url), 'utf8')
-  await pool.query(schema.slice(schema.indexOf('CREATE TABLE IF NOT EXISTS inventory_materials')))
-  await pool.query(await readFile(new URL('../database/migrations/003_operator_workflow.sql', import.meta.url), 'utf8'))
+  await applyTestSchema(pool, database)
   await pool.execute('INSERT INTO inventory_materials (name, quantity_kg, minimum_kg, unit_price) VALUES (?, ?, ?, ?)', ['Inox', 24, 5, 38.4])
   fixture = await createWorkflowFixture({ pool, notificationInventory: async () => (await pool.execute('SELECT id, name, quantity_kg AS quantity, minimum_kg AS minimum FROM inventory_materials'))[0] })
   const auth = { Authorization: `Bearer ${fixture.adminToken}` }

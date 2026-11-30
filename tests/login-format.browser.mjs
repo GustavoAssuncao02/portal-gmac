@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url'
 const modulePath = process.env.PLAYWRIGHT_MODULE
 const { chromium } = await import(modulePath ? pathToFileURL(modulePath).href : 'playwright')
 const browser = await chromium.launch({ headless: true })
-const frontend = 'http://localhost:5174'
-const api = 'http://localhost:3002'
+const frontend = process.env.TEST_BASE_URL || 'http://localhost:5174'
+const api = process.env.TEST_BASE_URL || 'http://localhost:3002'
 const errors = []
 await mkdir('test-results', { recursive: true })
 

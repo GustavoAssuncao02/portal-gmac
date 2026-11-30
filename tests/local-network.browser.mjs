@@ -6,11 +6,12 @@ import { chromium } from 'playwright'
 
 const base = process.env.LAN_URL
 if (!base || !process.env.DEMO_ADMIN_CPF || !process.env.DEMO_ADMIN_PASSWORD) throw new Error('Informe LAN_URL e as credenciais locais no .env.')
-const materialName = `TESTE-REDE-${randomUUID()}`
+const materialName = `TESTE-REDE-${randomUUID()}`.toUpperCase()
+const importedName = materialName + '-IMPORT Importacao temporaria'
 const browser = await chromium.launch({ headless: true })
 const errors = []
 const tokens = []
-const request = async (path, method = 'GET', body, token) => {
+const request = async (path, method = 'GET', body, token = tokens[0]) => {
   const response = await fetch(`${base}/api${path}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
   const data = response.status === 204 ? {} : await response.json()
   assert.ok(response.ok, `${path}: ${response.status}`)
@@ -30,7 +31,8 @@ try {
       ] }] }
       const imports = await Promise.all([request('/inventory/import', 'POST', body, token), request('/inventory/import', 'POST', body, token)])
       assert.deepEqual(imports.map((result) => result.imported).sort(), [0, 1])
-      const imported = (await request('/inventory')).items.find((item) => item.name === `${materialName}-IMPORT`)
+      const imported = (await request('/inventory')).items.find((item) => item.name === importedName)
+      assert.ok(imported, 'o estoque conserva a especificação importada no nome')
       assert.equal(Number(imported.quantity), 8)
       assert.equal(Number(imported.unitPrice), 23.75)
       assert.equal(imported.history.length, 2)
@@ -43,16 +45,17 @@ try {
     }, { token, user })
     const page = await context.newPage()
     page.on('pageerror', (error) => errors.push(error.message))
-    await page.goto(base)
+    await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/api/inventory') && response.ok()),
+      page.goto(base),
+    ])
     await page.getByRole('heading', { name: 'Estoque', exact: true }).waitFor()
-    await page.waitForResponse((response) => response.url().endsWith('/api/inventory') && response.ok())
     pages.push(page)
   }
   const [first, second] = pages
   await first.getByRole('button', { name: 'Adicionar material', exact: true }).click()
   const dialog = first.getByRole('dialog')
   await dialog.getByLabel('Nome do material').fill(materialName)
-  await dialog.getByLabel('Especifica\u00e7\u00e3o', { exact: true }).fill('Material temporario de verificacao')
   await dialog.getByLabel('Quantidade dispon\u00edvel').fill('5')
   await dialog.getByLabel('Valor por kg').fill('20')
   await dialog.getByRole('button', { name: 'Adicionar material', exact: true }).click()
@@ -95,8 +98,8 @@ try {
   console.log('LAN/MySQL: two independent clients share stock, weighted entry/history, OS and employees; reload keeps the session.')
 } finally {
   try {
-    const inventory = (await request('/inventory')).items
-    for (const item of inventory.filter((item) => item.name === materialName || item.name === `${materialName}-IMPORT`)) await request(`/inventory/${item.id}`, 'DELETE', undefined, tokens[0])
+    const inventory = tokens.length ? (await request('/inventory')).items : []
+    for (const item of inventory.filter((item) => item.name === materialName || item.name === importedName)) await request(`/inventory/${item.id}`, 'DELETE', undefined, tokens[0])
     for (const token of tokens) await request('/auth/logout', 'POST', undefined, token)
   } finally { await browser.close() }
 }

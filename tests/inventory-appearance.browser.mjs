@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
@@ -28,12 +28,11 @@ try {
   await connection.query('ALTER TABLE inventory_materials DROP COLUMN icon, DROP COLUMN photo')
   await connection.execute("INSERT INTO users (name, birth_date, cpf, email, password_hash, role) VALUES ('Admin Teste', '1990-01-01', '12345678901', 'admin@test.invalid', ?, 'admin')", [await bcrypt.hash('teste123', 4)])
   await connection.execute("INSERT INTO inventory_materials (name, detail, quantity_kg, minimum_kg, unit_price) VALUES ('Chapa de teste', 'Aco 1020', 10, 2, 20)")
-  for (const name of (await readdir(path.join(root, 'server'))).filter((name) => name.endsWith('.js'))) await copyFile(path.join(root, 'server', name), path.join(directory, name))
   const probe = express().listen(0, '127.0.0.1')
   await new Promise((resolve) => probe.once('listening', resolve))
   const port = probe.address().port
   await new Promise((resolve) => probe.close(resolve))
-  api = spawn(process.execPath, [path.join(directory, 'index.js')], { cwd: root, env: { ...process.env, DB_NAME: database, PORT: String(port), API_HOST: '127.0.0.1' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  api = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, DATA_DIR: directory, DB_NAME: database, PORT: String(port), API_HOST: '127.0.0.1', FISCAL_CATALOG_SYNC: 'off' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   api.stdout.on('data', (chunk) => { logs += chunk })
   api.stderr.on('data', (chunk) => { logs += chunk })
   const apiUrl = `http://127.0.0.1:${port}`

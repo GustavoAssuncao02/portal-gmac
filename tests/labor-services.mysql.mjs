@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { applyTestSchema } from './full/schema.mjs'
 import mysql from 'mysql2/promise'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { localDate } from '../server/reportData.js'
@@ -14,7 +14,7 @@ let pool, fixture
 try {
   await admin.query(`CREATE DATABASE \`${database}\``)
   pool = mysql.createPool({ ...options, database, multipleStatements: true })
-  await pool.query(await readFile(new URL('../database/migrations/003_operator_workflow.sql', import.meta.url), 'utf8'))
+  await applyTestSchema(pool, database)
   fixture = await createWorkflowFixture({ pool })
   const auth = { Authorization: `Bearer ${fixture.adminToken}` }
   const operator = { Authorization: `Bearer ${fixture.operatorToken}` }

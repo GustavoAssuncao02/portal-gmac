@@ -1,10 +1,11 @@
 import json
+import os
 from pathlib import Path
 
 import pymupdf as fitz
 
 
-directory = Path('test-results/document-review')
+directory = Path(os.environ.get('DOCUMENT_REVIEW_DIR', 'test-results/document-review'))
 results = []
 for filename in sorted(directory.glob('*.pdf')):
     document = fitz.open(filename)
