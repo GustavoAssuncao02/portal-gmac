@@ -24,7 +24,7 @@ import { editEventTime } from './operationEventTime.js'
 import { addManualEvent, addManualPeriod, manualEventTypes } from './operationManualEvents.js'
 import { blockedMessage, createLoginThrottle } from './loginThrottle.js'
 import { removeOrderReceivables } from './receivables.js'
-import { removeInvoiceFiles } from './orderInvoices.js'
+import { invoiceTitle, removeInvoiceFiles } from './orderInvoices.js'
 import { pauseReasonNames, sectorRows, SWITCH_PAUSE_REASON } from './registries.js'
 import { formatQuantity } from './materialUnits.js'
 import { recordPasswordChange } from './passwordReset.js'
@@ -679,7 +679,7 @@ export default function createOperationsRouter(pool) {
         state.reopenedAt = new Date().toISOString()
         order.status = 'Em andamento'
         order.updatedAt = state.reopenedAt
-        return eventFor('order_reopened', null, { employeeName: request.adminName || 'Administrador', adminId: request.adminId, previousCompletedAt, removedReceivables, details: `OS reaberta com as quantidades produzidas e o histórico preservados.${removedReceivables.length ? ` Contas a receber excluídas: ${removedReceivables.join(', ')}.` : ''}${removedInvoices.length ? ` NF-e removida: ${removedInvoices.map((file) => `${file.label} ${file.number}`).join(', ')}.` : ''}` })
+        return eventFor('order_reopened', null, { employeeName: request.adminName || 'Administrador', adminId: request.adminId, previousCompletedAt, removedReceivables, details: `OS reaberta com as quantidades produzidas e o histórico preservados.${removedReceivables.length ? ` Contas a receber excluídas: ${removedReceivables.join(', ')}.` : ''}${removedInvoices.length ? ` NF-e removida: ${removedInvoices.map((file) => invoiceTitle(file)).join(', ')}.` : ''}` })
       }, true)
       await removeInvoiceFiles(removedInvoices)
       response.json({ item: { ...result.order, operation: result.operation }, event: result.event })

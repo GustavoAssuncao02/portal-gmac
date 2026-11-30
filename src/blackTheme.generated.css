@@ -1113,6 +1113,13 @@
 :root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-purchase-file small {
     color: #bec2c5
 }
+:root[data-theme="dark"][data-tone="black"] .os-invoice-pending em {
+    border: 1px solid #303133;
+    background: #30291a
+}
+:root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-invoice-pending em {
+    border-color: #303133
+}
 :root[data-theme="dark"][data-tone="black"] .os-invoice-skipped {
     background: #30291a
 }
@@ -2650,6 +2657,12 @@
 }
 :root[data-theme="dark"][data-tone="black"] .order-invoice-mode {
     background: #30291a
+}
+:root[data-theme="dark"][data-tone="black"] .order-invoice-unread {
+    border-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"] .order-invoice-unread-note {
+    color: #ebebec
 }
 :root[data-theme="dark"][data-tone="black"] .order-invoice-matches li {
     background: #30291a
@@ -8037,6 +8050,9 @@
 }
 :root[data-theme="dark"][data-tone="black"] .os-purchase-file small {
     color: #c6c9cb
+}
+:root[data-theme="dark"][data-tone="black"] .os-invoice-pending em {
+    background: #29200c
 }
 :root[data-theme="dark"][data-tone="black"] .os-invoice-skipped {
     background: #29200c

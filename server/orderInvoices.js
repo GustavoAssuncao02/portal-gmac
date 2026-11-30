@@ -28,6 +28,11 @@ const IMPORT_LIMIT = 50 * 1024 * 1024
 export const invoiceNotCompleted = 'A OS não está concluída, não é possível importar a NF-e.'
 export const invoiceNotRead = 'Não foi possível ler uma nota fiscal neste PDF. O portal lê a NFS-e de Feira de Santana (modelo antigo e novo), a DANFSe da NFS-e nacional e o DANFE da NF-e: confira se o arquivo é o PDF da nota emitida.'
 
+// A PDF the portal cannot read (2026-11-30): it is still attached to the OS, without an account receivable, which can be
+// generated later ("Gerar conta a receber" in Ver OS › NF-e, or by hand in Contas a Receber). Until then it shows by its
+// file name.
+export const invoiceTitle = (invoice) => invoice.number ? `${invoice.label} ${invoice.number}` : invoice.name || invoice.label || 'NF-e'
+
 const init = (store) => { store.orders ||= []; store.orderInvoiceUploads ||= [] }
 function orderOf(store, code) {
   const order = (store.orders || []).find((item) => item.code === code)
@@ -76,7 +81,8 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
   }))
 
   // Reads the PDF of the invoice(s). Nothing is posted here: the user checks what was read; the PDF of each note waits as an
-  // upload of this OS. A PDF without any note the portal can read is refused.
+  // upload of this OS. A PDF without any note the portal can read waits too, whole, as `unread` (2026-11-30): it can be
+  // attached without an account receivable. A file that is not a PDF is refused.
   router.post('/orders/:code/invoices/read', handle(async (request, response) => {
     const before = await readStore(); init(before)
     const order = orderOf(before, request.params.code)
@@ -88,10 +94,14 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     try {
       const bytes = await fs.readFile(path.join(filesDirectory, sourceId))
       if (bytes.subarray(0, 1024).indexOf('%PDF') < 0) fail('O arquivo não é um PDF. Selecione o PDF da NF-e.')
-      let read
-      try { read = await readInvoices(bytes) } catch { fail(invoiceNotRead) }
+      let read = null
+      try { read = await readInvoices(bytes) } catch { read = null }
+      if (!read?.notes?.length) {
+        const file = { id: sourceId, name, contentType: 'application/pdf', size: received.size }
+        await mutateStore((store) => { init(store); store.orderInvoiceUploads.push({ ...file, orderCode: order.code, userId: request.actor.id, kind: 'unread', at: new Date().toISOString() }) })
+        return response.json({ source: name, items: [], unread: [{ file: { id: file.id, name: file.name }, message: invoiceNotRead }], problems: [] })
+      }
       const { notes, problems } = read
-      if (!notes.length) fail(invoiceNotRead)
       const pageCount = notes.reduce((sum, note) => sum + note.pages.length, 0) + problems.length
       for (const note of notes) {
         const whole = note.pages.length === pageCount
@@ -134,7 +144,8 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
 
   // Attaches the notes checked by the user. `mode` of each note: 'post' generates its account receivable (a possible
   // duplicate is refused with the accounts found until the user confirms it with `allowDuplicate`), 'attach' only keeps the
-  // PDF on the OS. The OS is concluded by the browser right after (acknowledge-completion).
+  // PDF on the OS. A PDF not read is always only attached. The OS is concluded by the browser right after
+  // (acknowledge-completion).
   router.post('/orders/:code/invoices', handle(async (request, response) => {
     const notes = Array.isArray(request.body?.notes) ? request.body.notes.slice(0, 20) : []
     if (!notes.length) fail('Selecione o PDF da NF-e.')
@@ -147,7 +158,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
       for (const note of notes) {
         const upload = before.orderInvoiceUploads.find((file) => file.id === String(note?.fileId) && file.orderCode === request.params.code && String(file.userId) === String(request.actor.id))
         if (!upload) fail('A NF-e lida não está mais disponível. Selecione o PDF de novo.', 409)
-        if (note.mode !== 'attach') {
+        if (note.mode !== 'attach' && upload.kind !== 'unread') {
           const id = randomUUID()
           await fs.mkdir(accountFilesDirectory, { recursive: true })
           await fs.copyFile(path.join(filesDirectory, upload.id), path.join(accountFilesDirectory, id))
@@ -162,6 +173,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         const prepared = notes.map((note) => {
           const upload = store.orderInvoiceUploads.find((file) => file.id === String(note.fileId) && file.orderCode === order.code && String(file.userId) === String(request.actor.id))
           if (!upload) fail('A NF-e lida não está mais disponível. Selecione o PDF de novo.', 409)
+          if (upload.kind === 'unread') return { note: { ...note, mode: 'attach' }, upload, duplicates: [], valueCents: 0 }
           const client = clients.find((item) => item.id === String(note.clientId))
           const installments = Array.isArray(note.installments) ? note.installments : []
           let valueCents = 0
@@ -173,6 +185,15 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         if (pending) fail(`Possível lançamento duplicado: a ${invoiceLabel[pending.upload.kind] || 'NF-e'} ${clean(pending.note.documentNumber, 40)} pode já estar em ${pending.duplicates.map((row) => row.id).join(', ')}.`, 409, { duplicate: true, fileId: pending.upload.id, matches: pending.duplicates })
         const added = []
         for (const { note, upload, duplicates, valueCents } of prepared) {
+          const unread = upload.kind === 'unread'
+          if (unread) {
+            const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind: 'unread', unread: true, label: 'NF-e', number: '', valueCents: 0, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds: [], existingReceivableIds: [] }
+            order.invoices = [...(order.invoices || []), invoice]
+            store.orderInvoiceUploads = store.orderInvoiceUploads.filter((file) => file.id !== upload.id)
+            recordOrderEvent(order, 'invoice_added', actorName, `NF-e ${upload.name} anexada sem leitura (PDF não reconhecido), sem gerar conta a receber.`)
+            added.push(invoice)
+            continue
+          }
           const kind = upload.kind === 'nfe' ? 'nfe' : 'nfse'
           const receivableIds = note.mode === 'attach' ? [] : await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copies.get(upload.id))
           const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind, label: invoiceLabel[kind], number: clean(note.documentNumber, 160), valueCents, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds, existingReceivableIds: note.mode === 'attach' ? duplicates.map((row) => row.id) : [] }
@@ -189,6 +210,51 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
       response.status(201).json(result)
     } catch (error) {
       for (const copy of copies.values()) await fs.rm(path.join(accountFilesDirectory, copy.id), { force: true }).catch(() => {})
+      throw error
+    }
+  }))
+
+  // "Gerar conta a receber" (2026-11-30): the account of an NF-e attached without one (a PDF not read, or one whose account
+  // was deleted), typed by the user from the data of the OS, with the PDF attached and linked to the OS and to this NF-e,
+  // as if it had been read. A possible duplicate is refused with the accounts found until the user confirms it with
+  // `allowDuplicate`. It can also be typed by hand in Contas a Receber (then it is not linked to the OS).
+  router.post('/orders/:code/invoices/:fileId/receivable', handle(async (request, response) => {
+    const note = request.body?.note && typeof request.body.note === 'object' ? request.body.note : null
+    if (!note) fail('Preencha os dados da conta a receber.')
+    const before = await readStore(); init(before)
+    const known = orderOf(before, request.params.code).invoices?.find((item) => item.id === request.params.fileId)
+    if (!known) fail('NF-e não encontrada.', 404)
+    await assertReady(orderOf(before, request.params.code))
+    const clients = await clientsList()
+    // A copy of the PDF goes to the account (they are removed apart).
+    const copy = { id: randomUUID(), name: known.name, contentType: 'application/pdf', size: known.size }
+    await fs.mkdir(accountFilesDirectory, { recursive: true })
+    await fs.copyFile(path.join(filesDirectory, known.id), path.join(accountFilesDirectory, copy.id))
+    try {
+      const result = await mutateStore(async (store) => {
+        init(store)
+        const order = orderOf(store, request.params.code)
+        const invoice = order.invoices?.find((item) => item.id === request.params.fileId)
+        if (!invoice) fail('NF-e não encontrada.', 404)
+        const live = receivableSummaries(store, invoice.receivableIds || [])
+        if (live.length) fail(`Esta NF-e já tem a conta a receber ${live.map((row) => row.id).join(', ')}.`, 409)
+        const client = clients.find((item) => item.id === String(note.clientId))
+        const installments = Array.isArray(note.installments) ? note.installments : []
+        let valueCents = 0
+        try { valueCents = cents(note.value || '0') } catch { valueCents = 0 }
+        const duplicates = invoiceDuplicates(store, order.code, { documentNumber: note.documentNumber, customerName: client?.name || '', customerDocument: client?.document || '', valueCents, dueDates: installments.map((part) => part.dueDate) })
+        if (duplicates.length && note.allowDuplicate !== true) fail(`Possível lançamento duplicado: a nota ${clean(note.documentNumber, 40)} pode já estar em ${duplicates.map((row) => row.id).join(', ')}.`, 409, { duplicate: true, fileId: invoice.id, matches: duplicates })
+        const actorName = request.actor.name || request.adminName || 'Administrador'
+        const kind = ['nfe', 'nfse'].includes(invoice.kind) ? invoice.kind : 'nfe'
+        const receivableIds = await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copy)
+        Object.assign(invoice, { receivableIds, existingReceivableIds: [], valueCents, number: invoice.number || clean(note.documentNumber, 160) })
+        recordOrderEvent(order, 'invoice_receivable', actorName, `${invoiceTitle(invoice)}: conta a receber ${receivableIds.join(', ')} gerada.`)
+        order.updatedAt = new Date().toISOString()
+        return { items: receivableIds, invoices: order.invoices.map((item) => invoiceView(store, item)) }
+      })
+      response.status(201).json(result)
+    } catch (error) {
+      await fs.rm(path.join(accountFilesDirectory, copy.id), { force: true }).catch(() => {})
       throw error
     }
   }))
@@ -213,10 +279,10 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
       const invoice = order.invoices?.find((item) => item.id === request.params.fileId)
       if (!invoice) fail('NF-e não encontrada.', 404)
       const actorName = request.actor.name || request.adminName || 'Administrador'
-      const deleted = removeAccounts && invoice.receivableIds?.length ? removeReceivables(store, request.actor, invoice.receivableIds, `Excluída com a ${invoice.label} ${invoice.number} da ${order.code}`) : []
+      const deleted = removeAccounts && invoice.receivableIds?.length ? removeReceivables(store, request.actor, invoice.receivableIds, `Excluída com a ${invoiceTitle(invoice)} da ${order.code}`) : []
       if (removeAccounts) invoice.receivableIds = []
       if (removeFile) order.invoices = order.invoices.filter((item) => item !== invoice)
-      recordOrderEvent(order, 'invoice_removed', actorName, [removeFile ? `${invoice.label} ${invoice.number} removida da OS` : `${invoice.label} ${invoice.number} mantida na OS`, deleted.length ? `conta a receber excluída: ${deleted.join(', ')}` : removeAccounts ? 'nenhuma conta a receber para excluir' : 'conta a receber mantida'].join('; ') + '.')
+      recordOrderEvent(order, 'invoice_removed', actorName, [removeFile ? `${invoiceTitle(invoice)} removida da OS` : `${invoiceTitle(invoice)} mantida na OS`, deleted.length ? `conta a receber excluída: ${deleted.join(', ')}` : removeAccounts ? 'nenhuma conta a receber para excluir' : 'conta a receber mantida'].join('; ') + '.')
       order.updatedAt = new Date().toISOString()
       return { deleted, invoices: (order.invoices || []).map((item) => invoiceView(store, item)) }
     })

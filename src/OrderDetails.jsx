@@ -23,7 +23,7 @@ import { upper } from './displayCase.js'
 import { backdropClose } from './dialogBackdrop.js'
 import { PayableModal } from './PayableModal.jsx'
 import { savePurchaseInfo, uploadPurchaseOrders } from './purchaseOrders.js'
-import OrderInvoiceModal, { OrderInvoiceRemoveModal, invoiceNotCompleted } from './OrderInvoiceModal.jsx'
+import OrderInvoiceModal, { OrderInvoiceReceivableModal, OrderInvoiceRemoveModal, invoiceNotCompleted, invoiceTitle, receivablePending } from './OrderInvoiceModal.jsx'
 import { labelQuoteRequired } from '../server/labelQuoteRules.js'
 
 const currency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -34,7 +34,7 @@ const duration = (value) => {
   return [Math.floor(seconds / 3600), Math.floor(seconds % 3600 / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':')
 }
 const statusLabels = { waiting: 'Aguardando', running: 'Em execução', paused: 'Pausado', stage_done: 'Etapa concluída', finalizing: 'Finalizando', completed: 'Concluído' }
-const eventLabels = { started: 'Início', resumed: 'Retomada', paused: 'Pausa', stage_completed: 'Etapa concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço de hora homem', resource_changed: 'Troca entre máquina e serviço', session_ended: 'Sessão encerrada na conclusão', stage_progress: 'Peças registradas', completed: 'Conclusão', completion_acknowledged: 'Conclusão confirmada no painel', admin_interrupted: 'Interrupção administrativa', stages_configured: 'Etapas configuradas', order_edited: 'OS editada', order_reopened: 'OS reaberta', order_created: 'OS criada', attachment_added: 'Anexo incluído', purchase_order_added: 'Anexo administrativo adicionado', purchase_order_number: 'Nº do pedido de compra', entry_invoice_number: 'Nota de entrada',purchase_order_removed: 'Anexo administrativo removido', payable_event: 'Contas a pagar', receivable_event: 'Contas a receber', stage_changed: 'Troca de etapa', marked_atypical: 'Marcada como OS atípica', unmarked_atypical: 'Desmarcada como OS atípica', location_changed: 'Tipo de serviço alterado', attachment_removed: 'Anexo removido' }
+const eventLabels = { started: 'Início', resumed: 'Retomada', paused: 'Pausa', stage_completed: 'Etapa concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço de hora homem', resource_changed: 'Troca entre máquina e serviço', session_ended: 'Sessão encerrada na conclusão', stage_progress: 'Peças registradas', completed: 'Conclusão', completion_acknowledged: 'Conclusão confirmada no painel', admin_interrupted: 'Interrupção administrativa', stages_configured: 'Etapas configuradas', order_edited: 'OS editada', order_reopened: 'OS reaberta', order_created: 'OS criada', attachment_added: 'Anexo incluído', purchase_order_added: 'Anexo administrativo adicionado', purchase_order_number: 'Nº do pedido de compra', entry_invoice_number: 'Nota de entrada',purchase_order_removed: 'Anexo administrativo removido', payable_event: 'Contas a pagar', receivable_event: 'Contas a receber', stage_changed: 'Troca de etapa', marked_atypical: 'Marcada como OS atípica', unmarked_atypical: 'Desmarcada como OS atípica', location_changed: 'Tipo de serviço alterado', attachment_removed: 'Anexo removido', invoice_added: 'NF-e anexada', invoice_removed: 'NF-e removida', invoice_receivable: 'Conta a receber da NF-e' }
 
 const moment = (value) => new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })
 // Operation times are typed and shown in Bahia time (UTC-3, without daylight saving time).
@@ -410,23 +410,40 @@ function PurchaseOrders({ order, onChanged, Icon }) {
 // NF-e: the third kind of attachment, the PDF of the invoice issued for the service (server/orderInvoices.js). Imported
 // only once every piece is done; each note becomes the account receivable of the OS and, while the OS waits for its
 // NF-e, it concludes the OS. Administrators and administrative employees only, like the administrative attachments.
+// An NF-e attached without an account receivable (a PDF the portal could not read, 2026-11-30) shows "Conta a receber
+// pendente" and "Gerar conta a receber"; the accounts of each NF-e come from the server (they may be deleted elsewhere).
 function OrderInvoices({ order, onChanged, Icon }) {
-  const [open, setOpen] = useState(false), [removing, setRemoving] = useState(null), [error, setError] = useState('')
+  const [open, setOpen] = useState(false), [removing, setRemoving] = useState(null), [generating, setGenerating] = useState(null), [error, setError] = useState('')
+  const [views, setViews] = useState({})
   const files = order.invoices || [], skipped = order.invoiceSkipped && !files.length ? order.invoiceSkipped : null
+  const stamp = files.map((file) => `${file.id}:${(file.receivableIds || []).join('.')}`).join('|')
+  useEffect(() => {
+    if (!stamp) { setViews({}); return undefined }
+    let alive = true
+    payableRequest(`/orders/${encodeURIComponent(order.code)}/invoices`).then((result) => { if (alive) setViews(Object.fromEntries(result.invoices.map((item) => [item.id, item]))) }).catch(() => {})
+    return () => { alive = false }
+  }, [order.code, stamp])
   function start() {
     setError('')
     if (order.operation?.status !== 'completed') return setError(invoiceNotCompleted)
     if (order.labelQuote?.pending) return setError(labelQuoteRequired)
     setOpen(true)
   }
+  function generate(file) {
+    setError('')
+    if (order.operation?.status !== 'completed') return setError(invoiceNotCompleted)
+    if (order.labelQuote?.pending) return setError(labelQuoteRequired)
+    setGenerating(file)
+  }
   const download = (file) => { setError(''); downloadFile(`/api/orders/${encodeURIComponent(order.code)}/invoices/${encodeURIComponent(file.id)}`, file.name).catch((caught) => setError(caught.message)) }
   return <section className="os-section os-attachments os-invoices"><div className="os-section-heading"><h3>NF-e</h3><span>{files.length} {files.length === 1 ? 'nota' : 'notas'}</span><button type="button" className="os-purchase-add" aria-haspopup="dialog" onClick={start}>Importar NF-e</button></div>
     <p className="os-purchase-hint">PDF da NF-e emitida para o serviço. Só pode ser importada com a OS concluída; cada nota gera a conta a receber da OS. Visível somente para administradores e funcionários administrativos.</p>
     {skipped && <p className="os-invoice-skipped">Concluída sem NF-e{skipped.by ? ` por ${skipped.by}` : ''}{skipped.at ? ` em ${new Date(skipped.at).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' })}` : ''}: nenhuma conta a receber foi gerada.</p>}
-    {files.length ? <ul>{files.map((file) => <li key={file.id}><button type="button" className="os-purchase-file" onClick={() => download(file)}><Icon name="orders" /><span>{file.label} {file.number}</span><small>{file.uploadedBy ? `${file.uploadedBy} · ` : ''}{file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' }) : ''}</small></button><button type="button" className="os-purchase-remove" aria-haspopup="dialog" aria-label={`Remover ${file.label} ${file.number}`} title="Remover" onClick={() => { setError(''); setRemoving(file) }}>×</button></li>)}</ul> : !skipped && <p className="os-empty">Nenhuma NF-e.</p>}
+    {files.length ? <ul>{files.map((file) => <li key={file.id}><button type="button" className="os-purchase-file" onClick={() => download(file)}><Icon name="orders" /><span>{invoiceTitle(file)}</span><small>{file.uploadedBy ? `${file.uploadedBy} · ` : ''}{file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' }) : ''}</small></button>{receivablePending(views[file.id]) && <span className="os-invoice-pending"><em>Conta a receber pendente</em><button type="button" className="os-purchase-add" aria-haspopup="dialog" aria-label={`Gerar conta a receber de ${invoiceTitle(file)}`} onClick={() => generate(file)}>Gerar conta a receber</button></span>}<button type="button" className="os-purchase-remove" aria-haspopup="dialog" aria-label={`Remover ${invoiceTitle(file)}`} title="Remover" onClick={() => { setError(''); setRemoving(file) }}>×</button></li>)}</ul> : !skipped && <p className="os-empty">Nenhuma NF-e.</p>}
     {error && <p className="workflow-error" role="alert">{error}</p>}
     {open && <OrderInvoiceModal code={order.code} onClose={() => setOpen(false)} onDone={async () => { setOpen(false); await onChanged?.() }} />}
     {removing && <OrderInvoiceRemoveModal code={order.code} file={removing} onClose={() => setRemoving(null)} onDone={async () => { setRemoving(null); await onChanged?.() }} />}
+    {generating && <OrderInvoiceReceivableModal code={order.code} file={generating} onClose={() => setGenerating(null)} onDone={async () => { setGenerating(null); await onChanged?.() }} />}
   </section>
 }
 

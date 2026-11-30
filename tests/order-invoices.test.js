@@ -52,10 +52,13 @@ test('the NF-e of an OS: only after the production, read, checked and posted as 
   const os = await order()
   const base = `/orders/${os.code}/invoices`
   assert.equal((await read(os.code, 'planilha.pdf', Buffer.from('não é um pdf'))).status, 400)
+  // A PDF without a note the portal reads waits to be attached without an account (2026-11-30); let go here.
   const unknown = await read(os.code, 'outro.pdf', await invoicePdf([{ kind: 'other' }]))
-  assert.equal(unknown.status, 400)
-  assert.match(unknown.data.message, /^Não foi possível ler uma nota fiscal neste PDF/)
-  assert.equal((await store(f)).orderInvoiceUploads?.length || 0, 0, 'a refused PDF is not kept')
+  assert.equal(unknown.status, 200)
+  assert.deepEqual([unknown.data.items, unknown.data.unread.length, unknown.data.unread[0].file.name], [[], 1, 'outro.pdf'])
+  assert.match(unknown.data.unread[0].message, /^Não foi possível ler uma nota fiscal neste PDF/)
+  assert.equal((await f.request(`${base}/discard`, 'POST', { ids: [unknown.data.unread[0].file.id] }, staff)).data.removed, 1)
+  assert.equal((await store(f)).orderInvoiceUploads?.length || 0, 0, 'a PDF let go is not kept')
 
   // The administrative employee reads it: the client is not registered yet, nothing is posted by reading.
   const first = await read(os.code, 'NFS 451.pdf', await invoicePdf([sampleNfse]))
@@ -147,4 +150,60 @@ test('concluding without NF-e generates nothing and marks the OS; reopening take
   assert.equal(reopened.status, 200)
   assert.match(reopened.data.event.details, /NF-e removida: NFS-e 2026000000451/)
   assert.deepEqual([(await store(f)).orders.find((row) => row.code === os.code).invoices.length, (await store(f)).receivables.length], [0, 0])
+})
+
+// A PDF the portal cannot read (2026-11-30): attached anyway and the OS concluded without an account receivable; the
+// account is generated later from Ver OS › NF-e ("Gerar conta a receber"), linked to the OS and to that NF-e.
+test('an NF-e not read is attached without an account, and its account is generated later', async (t) => {
+  const { f, staff, operator, order, read } = await setup(t)
+  const os = await order()
+  const base = `/orders/${os.code}/invoices`
+  const unknown = await read(os.code, 'NF fora do padrão.pdf', await invoicePdf([{ kind: 'other' }]))
+  const [pending] = unknown.data.unread
+  // Whatever the browser sends, a PDF not read is only attached.
+  const attached = await f.request(base, 'POST', { notes: [{ fileId: pending.file.id, unread: true, mode: 'post', clientId: 'x', value: '10' }] }, staff)
+  assert.equal(attached.status, 201)
+  const [invoice] = attached.data.items
+  assert.deepEqual([invoice.unread, invoice.name, invoice.number, invoice.valueCents, invoice.receivableIds, invoice.accounts, invoice.existing], [true, 'NF fora do padrão.pdf', '', 0, [], [], []])
+  assert.equal((await store(f)).receivables?.length || 0, 0)
+  assert.equal((await f.request(`/operations/orders/${os.code}/acknowledge-completion`, 'POST', {}, staff)).status, 200)
+  let saved = (await store(f)).orders.find((row) => row.code === os.code)
+  assert.equal(saved.invoiceSkipped, undefined, 'it is not "Sem NF-e"')
+  assert.equal(saved.auditEvents.find((event) => event.type === 'invoice_added').details, 'NF-e NF fora do padrão.pdf anexada sem leitura (PDF não reconhecido), sem gerar conta a receber.')
+  assert.equal((await fetch(`${f.url}/api${base}/${invoice.id}`, { headers: staff })).status, 200)
+
+  // Later: the account typed from the data of the OS, with the PDF attached.
+  const info = (await f.request(base, 'GET', undefined, staff)).data
+  const classificationId = info.classifications.find((item) => item.code === '7.02').id
+  const registered = (await f.request('/clients', 'POST', { name: client.company, document: sampleNfse.document, documentType: 'cnpj' }, staff)).data.item
+  const note = { clientId: registered.id, documentNumber: '987', issueDate: '2026-11-30', description: `${os.code} · serviço`, value: '1000.00', iss: '', classificationId, installments: [{ dueDate: '2026-12-30', value: '1000.00' }] }
+  const later = (id, body, headers = staff) => f.request(`${base}/${id}/receivable`, 'POST', body, headers)
+  assert.equal((await later(invoice.id, { note }, operator)).status, 401, 'operators never see the NF-e')
+  assert.equal((await later(invoice.id, {})).status, 400)
+  assert.equal((await later('nada', { note })).status, 404)
+  assert.match((await later(invoice.id, { note: { ...note, documentNumber: '' } })).data.message, /número da nota/)
+  const generated = await later(invoice.id, { note })
+  assert.equal(generated.status, 201)
+  const [id] = generated.data.items
+  const view = generated.data.invoices.find((row) => row.id === invoice.id)
+  assert.deepEqual([view.number, view.valueCents, view.receivableIds, view.accounts.map((row) => row.id)], ['987', 100000, [id], [id]])
+  let data = await store(f)
+  const account = data.receivables.find((row) => row.id === id)
+  assert.deepEqual([account.origin, account.orderCode, account.valueCents, account.dueDate, account.documentNumber, account.attachments.length, account.attachments[0].name], ['invoice', os.code, 100000, '2026-12-30', '987', 1, 'NF fora do padrão.pdf'])
+  saved = data.orders.find((row) => row.code === os.code)
+  assert.match(saved.auditEvents.find((event) => event.type === 'invoice_receivable').details, /^NF-e 987: conta a receber REC-\d+ gerada\.$/)
+  // Only once per NF-e.
+  const twice = await later(invoice.id, { note })
+  assert.equal(twice.status, 409)
+  assert.match(twice.data.message, /já tem a conta a receber/)
+
+  // A second PDF not read with the same number: a possible duplicate, posted only when confirmed.
+  const other = await read(os.code, 'segunda.pdf', await invoicePdf([{ kind: 'other' }]))
+  const second = (await f.request(base, 'POST', { notes: [{ fileId: other.data.unread[0].file.id, unread: true }] }, staff)).data.items[0]
+  const duplicate = await later(second.id, { note })
+  assert.deepEqual([duplicate.status, duplicate.data.duplicate, duplicate.data.matches.map((row) => row.id)], [409, true, [id]])
+  assert.equal((await store(f)).receivables.length, 1)
+  assert.equal((await later(second.id, { note: { ...note, allowDuplicate: true } })).status, 201)
+  data = await store(f)
+  assert.equal(data.receivables.length, 2)
 })
