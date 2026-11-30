@@ -53,7 +53,7 @@ try {
     await form.getByRole('button', { name: 'Adicionar solicitação', exact: true }).click()
     await form.waitFor({ state: 'detached' })
     await page.locator('.offer-details-creating').waitFor()
-    const offer = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service)
+    const offer = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service.toUpperCase())
     assert.deepEqual(offer.attachments.map((item) => item.name), ['desenho.txt', 'pedido.txt'])
     assert.deepEqual(errors, [])
     await page.close()

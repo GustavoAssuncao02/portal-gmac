@@ -45,7 +45,7 @@ try {
     // Since 2026-11-29 an offer being created can be refused too (the GMAC will not do it).
     assert.equal(await row.getByRole('button', { name: 'Recusar', exact: true }).count(), 1, 'refusal also while it is being created')
     // "Fazer proposta" finishes it (offer-creating.test.js); here it is finished on the server and the list is read again.
-    await fixture.mutateStore((store) => { const item = store.offers.find((entry) => entry.service === service); item.status = 'review'; delete item.editingBy })
+    await fixture.mutateStore((store) => { const item = store.offers.find((entry) => entry.service === service.toUpperCase()); item.status = 'review'; delete item.editingBy })
     await page.reload()
     const reject = row.getByRole('button', { name: 'Recusar', exact: true })
     await reject.waitFor()
@@ -82,7 +82,7 @@ try {
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Recusada')
     // TCK-0006: the actions left are undoing the refusal and, since 2026-11-29, "Ver motivo".
     assert.deepEqual(await row.getByRole('button').allInnerTexts(), ['Desfazer recusa', 'Ver motivo'])
-    const code = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service).code
+    const code = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service.toUpperCase()).code
     await row.getByRole('button', { name: 'Ver motivo', exact: true }).click()
     const reason = page.getByRole('dialog', { name: `Motivo da recusa · ${code}` })
     await reason.waitFor()
@@ -127,7 +127,7 @@ try {
     await page.reload()
     await row.waitFor()
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Em análise')
-    assert.equal((await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service).status, 'review')
+    assert.equal((await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service.toUpperCase()).status, 'review')
     assert.deepEqual(errors, [])
     await page.close()
   }

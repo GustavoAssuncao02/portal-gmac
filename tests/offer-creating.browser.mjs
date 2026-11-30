@@ -44,7 +44,7 @@ try {
     await form.waitFor({ state: 'detached' })
     await page.locator('.offer-details-creating').getByText('Criando oferta · Gustavo').waitFor()
     await page.getByRole('button', { name: 'Descartar oferta', exact: true }).waitFor()
-    const offer = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service)
+    const offer = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service.toUpperCase())
     assert.equal(offer.status, 'creating')
     await page.screenshot({ path: `test-results/offer-creating-details-${viewport.width}.png` })
 
@@ -134,7 +134,7 @@ try {
     await confirm.getByRole('button', { name: 'Descartar oferta', exact: true }).click()
     await page.locator('.offers-board').waitFor()
     assert.equal(await page.locator('.offers-table-row').filter({ hasText: discarded }).count(), 0)
-    assert.equal((await fixture.adminRequest('/offers')).data.items.some((item) => item.service === discarded), false)
+    assert.equal((await fixture.adminRequest('/offers')).data.items.some((item) => item.service === discarded.toUpperCase()), false)
     assert.deepEqual(errors, [])
     await page.close()
   }

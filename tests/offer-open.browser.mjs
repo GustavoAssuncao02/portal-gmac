@@ -38,7 +38,7 @@ try {
   await form.waitFor({ state: 'detached' })
 
   // The details do not open: the list shows the offer waiting, in orange, and a notice.
-  const offer = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service)
+  const offer = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service.toUpperCase())
   assert.deepEqual([offer.status, offer.openForTeam, offer.editingBy], ['creating', true, undefined])
   await page.getByRole('status').filter({ hasText: `Oferta ${offer.code} em aberto: os responsáveis foram notificados` }).waitFor()
   assert.equal(await page.locator('.offer-details-creating').count(), 0, 'the details do not open')

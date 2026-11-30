@@ -58,7 +58,7 @@ try {
     const facts = page.locator('.offer-detail-facts')
     await facts.getByText('Solicitantes: ANA LIMA, BRUNO DIAS, CARLA REIS, DIEGO SANTOS').waitFor()
     await facts.getByText('A definir', { exact: true }).waitFor()
-    const offer = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service)
+    const offer = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service.toUpperCase())
     assert.deepEqual([offer.quantityPending, offer.requesters.length], [true, 4])
 
     // "Fazer proposta" asks the quantity first; confirming goes to the proposal options with it.

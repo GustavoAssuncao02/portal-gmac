@@ -31,7 +31,7 @@ try {
   await startWork(page, 'Máquina: Torno 01')
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('heading', { name: 'Trocar de OS?', exact: true }).waitFor()
-  assert.match(await dialog.innerText(), new RegExp(`Você já está trabalhando na OS ${first.code} \\(Eixo da primeira OS\\)\\. Deseja alterar para a OS ${second.code}\\?`))
+  assert.match(await dialog.innerText(), new RegExp(`Você já está trabalhando na OS ${first.code} \\(EIXO DA PRIMEIRA OS\\)\\. Deseja alterar para a OS ${second.code}\\?`))
   await page.screenshot({ path: 'test-results/operator-switch-order.png' })
   // Staying keeps the first OS running and nothing starts here.
   await dialog.getByRole('button', { name: 'Continuar na OS atual', exact: true }).click()

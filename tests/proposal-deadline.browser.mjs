@@ -140,7 +140,7 @@ try {
   await detail.getByText(`até ${deadlineDateLabel(shiftDay(today, 3))}`).waitFor()
   assert.equal(await detail.locator('h3').textContent(), 'Prazo para enviar a proposta')
   assert.equal(await detail.locator('.offer-response-badge').count(), 0)
-  const created = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === 'Eixo prazo novo')
+  const created = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === 'EIXO PRAZO NOVO')
   assert.equal(created.proposalDeadline, shiftDay(today, 3))
 
   // Editar: the field comes filled; tomorrow gives the badge.
