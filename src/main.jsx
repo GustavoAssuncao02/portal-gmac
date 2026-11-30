@@ -1334,22 +1334,25 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
   </AdminWorkspace>
 }
 
-// Time since the proposal was sent (its last e-mail, or the generation of its PDF); after 7 days without an answer it turns orange.
+// Time since the proposal was sent (its last e-mail) or, while the portal sent no e-mail, since its PDF was generated: then it
+// says "Gerada há", because nothing proves it reached the client (2026-11-30, OF-2026-0113). After 7 days it turns orange.
 const PROPOSAL_FOLLOW_UP_DAYS = 7
-function sentSinceText(at, now = Date.now()) {
+function sentSinceText(at, now = Date.now(), verb = 'Enviada') {
   const minutes = Math.max(0, Math.floor((now - Date.parse(at)) / 60000))
-  if (minutes < 1) return 'Enviada agora há pouco'
-  if (minutes < 60) return `Enviada há ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`
+  if (minutes < 1) return `${verb} agora há pouco`
+  if (minutes < 60) return `${verb} há ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `Enviada há ${hours} ${hours === 1 ? 'hora' : 'horas'}`
+  if (hours < 24) return `${verb} há ${hours} ${hours === 1 ? 'hora' : 'horas'}`
   const days = Math.floor(hours / 24)
-  return `Enviada há ${days} ${days === 1 ? 'dia' : 'dias'}`
+  return `${verb} há ${days} ${days === 1 ? 'dia' : 'dias'}`
 }
-function ProposalSentSince({ at }) {
+function ProposalSentSince({ at, sent }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer) }, [])
   const late = now - Date.parse(at) >= PROPOSAL_FOLLOW_UP_DAYS * 86400000
-  return <span className={`offer-sent-since${late ? ' offer-sent-since--late' : ''}`} title={`Proposta enviada em ${new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}${late ? ' · sem resposta há mais de 7 dias' : ''}`}><Clock3 size={12} aria-hidden="true" />{sentSinceText(at, now)}</span>
+  const when = new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })
+  const title = `${sent ? `Proposta enviada por e-mail em ${when}` : `Proposta gerada em ${when} · nenhum e-mail enviado pelo portal`}${late ? ' · sem resposta há mais de 7 dias' : ''}`
+  return <span className={`offer-sent-since${late ? ' offer-sent-since--late' : ''}`} title={title}><Clock3 size={12} aria-hidden="true" />{sentSinceText(at, now, sent ? 'Enviada' : 'Gerada')}</span>
 }
 
 // An offer still in analysis whose proposal screen was saved: the list shows it and opens the proposal as it was left.
@@ -1565,7 +1568,7 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
             {offerList.rows.map((offer) => <div className={`offers-table-row${proposalDeadlineBadge(offer, today) ? ` offers-table-row--deadline-${proposalDeadlineBadge(offer, today).tone}` : ''}`} key={offer.id}>
               <div className="offer-piece"><strong>{upper(offer.service)}</strong><span>{offer.code}</span>{offer.labelNumber && <span className="offer-piece-label">Etiqueta {offer.labelNumber}</span>}</div>
               <span data-label="Cliente">{offer.company}</span><span data-label="Etiqueta">{offer.labelNumber || "—"}</span><span data-label="Quantidade">{quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
-              <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={offer.proposalEmails?.[0]?.sentAt || offer.proposal.generatedAt} />}</div>
+              <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={offer.proposalEmails?.[0]?.sentAt || offer.proposal.generatedAt} sent={Boolean(offer.proposalEmails?.length)} />}</div>
               <span data-label="Origem">{offer.origin}</span>
               <div className={`offer-table-actions${isCreating(offer) ? ' offer-table-actions--creating' : ''}`}>
                 {isCreating(offer) ? <><CreatingOfferBadge offer={offer} onOpen={() => openCreatingOffer(offer)} />{rejectable(offer) && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setRejectingOffer(offer) }}><X size={15} aria-hidden="true" />Recusar</button>}</> : offer.status === 'rejected' ? <>{offer.proposalDecline ? <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUndoingOffer(offer) }}>Desfazer recusa</button> : <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnrejectingOffer(offer) }}>Desfazer recusa</button>}<button className="offer-reason-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setReasonOfferId(offer.id) }}>Ver motivo</button></> : offer.status === 'accepted'

@@ -4,6 +4,13 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.32',
+    date: '2026-11-30',
+    notes: [
+      'Ofertas: quando a proposta foi gerada e o portal não enviou nenhum e-mail dela, a lista passa a mostrar "Gerada há" em vez de "Enviada há"',
+    ],
+  },
+  {
     version: '1.0.31',
     date: '2026-11-30',
     notes: [
