@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { format } from 'node:util'
+import { activityActor, activityExclusions, activityMessage, describeActivity } from './developerActivities.js'
 
 // Logs do sistema (tela Desenvolvedor): what the server says (console), what goes wrong or changes data in the API, what
 // breaks in the browsers and how the process starts and stops, in one list the developers read and export to solve
@@ -45,6 +46,19 @@ export const headerValue = (value, limit) => { const text = String(value || '');
 const UNAUTHORIZED_IDLE_MS = 10 * MINUTE, UNAUTHORIZED_WINDOW_MS = 60 * MINUTE
 const shortMoment = (ms) => `${new Date(ms).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit' })} ${new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}`
 const percentile = (values, share) => { if (!values.length) return 0; const sorted = [...values].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] }
+const legacyActivityExclusions = [...activityExclusions, '/api/auth/']
+
+function legacyActivity(entry, account) {
+  const { method, route, status, role } = entry.details || {}
+  return account.name && entry.user === account.name && entry.at >= account.registeredAt && entry.source === 'request'
+    && role === account.role && !legacyActivityExclusions.some((prefix) => route?.toLowerCase().startsWith(prefix)) && describeActivity(method, route, status)
+}
+
+function activityItem(entry, actorKey) {
+  const { method, route, status } = entry.details || {}
+  const activity = entry.details?.activity || describeActivity(method, route, status)
+  return { id: entry.id, at: entry.at, ...activity, historical: !actorKey }
+}
 
 // The last handler of the API. An expected refusal (4xx) answers its message and is already in the request log as a
 // warning; only what really failed (5xx or no status) is also written as an error ("Falha na API").
@@ -68,19 +82,21 @@ export function createSystemLog({ pool: database = null, identify = () => null, 
   const original = Object.fromEntries(['log', 'info', 'warn', 'error'].map((method) => [method, console[method].bind(console)]))
   const keep = (list, item) => { list.push(item); if (list.length > MEMORY) list.splice(0, list.length - MEMORY) }
 
-  function record({ level = 'info', source = 'server', message, user = null, details = null, at = now(), persist = true }) {
+  function record({ level = 'info', source = 'server', message, user = null, details = null, at = now(), persist = true, actorKey = null }) {
     const entry = { id: `m-${startedAt.toString(36)}-${(++sequence).toString(36)}`, at, level: logLevels.includes(level) ? level : 'info', source: logSources.includes(source) ? source : 'server', message: cut(message, 1000) || '(sem mensagem)', user: user ? cut(user, 160) : null, details: details || null }
-    keep(memory, entry)
+    const stored = { ...entry, actorKey }
+    keep(memory, stored)
     // What comes before the database is connected waits in the queue (the start of the server).
     if (persist) {
-      queue.push(entry)
+      queue.push(stored)
       if (queue.length > 5000) queue.splice(0, queue.length - 5000)
       if (pool && !timer) { timer = setTimeout(() => { timer = null; flush() }, FLUSH_MS); timer.unref?.() }
     }
     return entry
   }
 
-  const ready = () => (table ||= pool.query(`CREATE TABLE IF NOT EXISTS system_logs (
+  async function prepareTable() {
+    await pool.query(`CREATE TABLE IF NOT EXISTS system_logs (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     at BIGINT NOT NULL,
     level VARCHAR(8) NOT NULL,
@@ -88,16 +104,29 @@ export function createSystemLog({ pool: database = null, identify = () => null, 
     message VARCHAR(1200) NOT NULL,
     user_name VARCHAR(160) NULL,
     details MEDIUMTEXT NULL,
+    actor_key VARCHAR(96) COLLATE utf8mb4_bin NULL,
     INDEX system_logs_at (at),
-    INDEX system_logs_level (level, at)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`).catch((error) => { table = null; throw error }))
+    INDEX system_logs_level (level, at),
+    INDEX system_logs_actor (actor_key),
+    INDEX system_logs_user (user_name)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`)
+    const [columns] = await pool.query("SHOW COLUMNS FROM system_logs LIKE 'actor_key'")
+    if (columns.length) return
+    try {
+      await pool.query(`ALTER TABLE system_logs
+        ADD COLUMN actor_key VARCHAR(96) COLLATE utf8mb4_bin NULL,
+        ADD INDEX system_logs_actor (actor_key),
+        ADD INDEX system_logs_user (user_name)`)
+    } catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error }
+  }
+  const ready = () => (table ||= prepareTable().catch((error) => { table = null; throw error }))
 
   async function writeQueue() {
     while (queue.length && pool) {
       const batch = queue.splice(0, 300)
       try {
         await ready()
-        await pool.query('INSERT INTO system_logs (at, level, source, message, user_name, details) VALUES ?', [batch.map((entry) => [entry.at, entry.level, entry.source, entry.message, entry.user, entry.details ? cut(JSON.stringify(entry.details), 60000) : null])])
+        await pool.query('INSERT INTO system_logs (at, level, source, message, user_name, details, actor_key) VALUES ?', [batch.map((entry) => [entry.at, entry.level, entry.source, entry.message, entry.user, entry.details ? cut(JSON.stringify(entry.details), 60000) : null, entry.actorKey])])
         failing = false
       } catch (error) {
         // Told once, on the server's own output (never through the captured console, which would log it again).
@@ -131,11 +160,14 @@ export function createSystemLog({ pool: database = null, identify = () => null, 
   function requestLogger(request, response, next) {
     const started = process.hrtime.bigint()
     const json = response.json.bind(response)
+    let activity = null
     response.json = (body) => {
       if (response.statusCode >= 400 && body && typeof body.message === 'string') response.locals.logMessage = body.message
+      // Copy only the known record references and operation fields before the response goes away.
+      try { activity = describeActivity(request.method, request.originalUrl || request.url, response.statusCode, body) } catch { /* the response still goes out */ }
       return json(body)
     }
-    response.once('finish', () => { try { finished(request, response, Number(process.hrtime.bigint() - started) / 1e6) } catch { /* a log never breaks a request */ } })
+    response.once('finish', () => { try { finished(request, response, Number(process.hrtime.bigint() - started) / 1e6, activity) } catch { /* a log never breaks a request */ } })
     next()
   }
   // The groups of repeated 401 that went quiet (or that have been going on for an hour) become one record with the count.
@@ -158,7 +190,7 @@ export function createSystemLog({ pool: database = null, identify = () => null, 
   // The groups still counting (the export shows them too).
   const unauthorizedGroups = () => [...unauthorized.values()].map(({ windowStart, windowFirst, ...group }) => group)
 
-  function finished(request, response, elapsed) {
+  function finished(request, response, elapsed, described) {
     const url = request.originalUrl || request.url
     // Live connections and activity samples stay out of API traffic statistics.
     if (/^\/api\/live(\?|$)/.test(url) || /^\/api\/auth\/activity\/?(\?|$)/i.test(url)) return
@@ -191,13 +223,18 @@ export function createSystemLog({ pool: database = null, identify = () => null, 
     // Routine reads, the browser logs themselves and the reads of the Desenvolvedor screen stay out of the saved logs.
     if (level === 'info' && (!write || route.startsWith('/api/client-logs'))) return
     const said = response.locals.logMessage ? `: ${response.locals.logMessage}` : status < 400 && ms >= SLOW_MS ? ' (resposta lenta)' : ''
+    const actor = activityActor(request, who)
+    const activity = actor && status >= 200 && status < 300 ? described || describeActivity(method, url, status) : null
     record({
-      level, source: 'request', user: who?.name || null, message: `${method} ${route} → ${status} em ${ms} ms${said}`,
+      level, source: 'request', user: activity ? actor.name : who?.name || null,
+      actorKey: activity ? actor.key : null,
+      message: `${activity ? `${activityMessage(activity)} · ` : ''}${method} ${route} → ${status} em ${ms} ms${said}`,
       details: {
-        method, route, status, ms, role: who?.role || null, ip: request.ip, ...(level !== 'info' ? { device: deviceOf(userAgent), userAgent: cut(userAgent, 300) } : {}), ...(version ? { version } : {}), ...(build ? { build } : {}),
+        method, route, status, ms, role: (activity ? actor.role : who?.role) || null, ip: request.ip, ...(level !== 'info' ? { device: deviceOf(userAgent), userAgent: cut(userAgent, 300) } : {}), ...(version ? { version } : {}), ...(build ? { build } : {}),
         // What a refusal involved (the field and its range, the conflicting record), set by the route: never free text.
         ...(response.locals.logDetails && typeof response.locals.logDetails === 'object' ? response.locals.logDetails : {}),
         ...(response.locals.logError ? { error: errorDetails(response.locals.logError) } : {}),
+        ...(activity && { activity }),
       },
     })
   }
@@ -227,7 +264,7 @@ export function createSystemLog({ pool: database = null, identify = () => null, 
   const matches = (entry, { levels, source, search, since, until }) => (!levels?.length || levels.includes(entry.level)) && (!source || entry.source === source) && (!since || entry.at >= since) && (!until || entry.at <= until)
     && (!search || `${entry.message} ${entry.user || ''} ${JSON.stringify(entry.details || '')}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')))
   // Newest first. `before`: the id of the last row already shown (the next page).
-  async function list({ levels = [], source = '', search = '', since = 0, until = 0, before = null, through = null, limit = 200 } = {}) {
+  async function list({ levels = [], source = '', search = '', since = 0, until = 0, before = null, through = null, limit = 200, account = null } = {}) {
     sweepUnauthorized()
     const size = Math.max(1, Math.min(20000, Number(limit) || 200))
     if (!pool) {
@@ -236,7 +273,8 @@ export function createSystemLog({ pool: database = null, identify = () => null, 
       return memory.filter((entry) => {
         const order = memoryOrder(entry.id)
         return order <= maxOrder && order < beforeOrder && matches(entry, { levels, source, search, since, until })
-      }).reverse().slice(0, size)
+          && (!account || entry.actorKey === account.key || !entry.actorKey && legacyActivity(entry, account))
+      }).reverse().slice(0, size).map(({ actorKey, ...entry }) => account ? activityItem(entry, actorKey) : entry)
     }
     await flush()
     await ready()
@@ -251,8 +289,22 @@ export function createSystemLog({ pool: database = null, identify = () => null, 
       where.push('id <= CAST(? AS UNSIGNED)'); values.push(through)
     }
     if (before && /^\d+$/.test(before)) { where.push('id < CAST(? AS UNSIGNED)'); values.push(before) }
-    const [rows] = await pool.query(`SELECT id, at, level, source, message, user_name, details FROM system_logs${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ${size}`, values)
-    return rows.map((row) => ({ id: String(row.id), at: Number(row.at), level: row.level, source: row.source, message: row.message, user: row.user_name, details: parse(row.details) }))
+    if (account) {
+      const json = (key) => `JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(details), details, NULL), '$.${key}'))`
+      const route = `LOWER(${json('route')})`
+      const legacy = ` OR (actor_key IS NULL AND user_name = ? AND CAST(user_name AS BINARY) = CAST(? AS BINARY) AND at >= ?
+        AND source = 'request' AND ${json('role')} = ? AND ${json('method')} IN ('POST', 'PUT', 'PATCH', 'DELETE')
+        AND CAST(${json('status')} AS UNSIGNED) BETWEEN 200 AND 299 AND ${route} LIKE '/api/%'
+        AND ${legacyActivityExclusions.map(() => `${route} NOT LIKE ?`).join(' AND ')})`
+      where.push(`(actor_key = ?${account.name ? legacy : ''})`)
+      values.push(account.key)
+      if (account.name) values.push(account.name, account.name, account.registeredAt, account.role, ...legacyActivityExclusions.map((prefix) => `${prefix}%`))
+    }
+    const [rows] = await pool.query(`SELECT CAST(id AS CHAR) AS id, at, level, source, message, user_name, details${account ? ', actor_key' : ''} FROM system_logs${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY system_logs.id DESC LIMIT ${size}`, values)
+    return rows.map((row) => {
+      const entry = { id: String(row.id), at: Number(row.at), level: row.level, source: row.source, message: row.message, user: row.user_name, details: parse(row.details) }
+      return account ? activityItem(entry, row.actor_key) : entry
+    })
   }
   // How many errors and warnings came in a period, by origin.
   async function summary(since, until = 0) {

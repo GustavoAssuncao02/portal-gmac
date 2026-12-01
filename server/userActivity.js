@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import { deviceOf, headerValue } from './systemLog.js'
+import { sharedOperatorKey } from './developerActivities.js'
+
+export { sharedOperatorKey }
 
 const DAY = 24 * 60 * 60 * 1000
 const SAMPLE_MS = 30000
-export const sharedOperatorKey = 'operator:shared'
 const tokenId = (token) => createHash('sha256').update(token).digest('hex')
 const rangesOf = (value) => typeof value === 'string' ? JSON.parse(value) : value
 

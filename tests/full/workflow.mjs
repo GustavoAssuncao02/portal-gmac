@@ -31,6 +31,10 @@ async function login() {
 test('Da oferta ao financeiro, com duas sessões administrativas e o tablet', async (t) => {
   const first = await login(), second = await login()
   const due = shiftMonth(todayBahia(), 1)
+  const supplier = (await first('/suppliers', 'POST', { name: 'Fornecedor da suíte', document: '12345678000270' })).item
+  const cost = (await second('/classifications')).items.find((item) => item.dreLine === 'operating')
+  const payable = (await first('/payables', 'POST', { supplierId: supplier.id, classificationId: cost.id,
+    description: 'Inspeção de teste', issueDate: todayBahia(), dueDate: due, value: '150', kind: 'normal' }, 201)).items[0]
   const operator = (await first('/employees', 'POST', { name: 'Operador da suíte', identification: '401',
     cpf: '00000000401', email: 'operador@example.invalid', birthDate: '1991-01-01' }, 201)).item
   const labor = (await first('/labor-services')).items[0]
@@ -79,13 +83,33 @@ test('Da oferta ao financeiro, com duas sessões administrativas e o tablet', as
   assert.equal(String(started.operation.activeSession.employeeId), String(operator.id))
   const tablet = client(await page.evaluate(() => sessionStorage.getItem('gmac-operator-token')))
   const session = { sessionId: started.operation.activeSession.id, sessionToken: started.sessionToken }
-  await tablet(work + '/stages/' + started.operation.stages[0].key, 'POST', { ...session, quantity: 2 })
-  assert.equal((await tablet(work + '/complete', 'POST', session)).operation.status, 'completed')
+  await tablet(work + '/pause', 'POST', { ...session, reason: 'Descanso' })
+  const stageKey = started.operation.stages[0].key
+  const resumed = await tablet(work + '/start', 'POST', { employeeId: operator.id, stageKey, laborServiceId: labor.id })
+  const resumedSession = { sessionId: resumed.session.id, sessionToken: resumed.sessionToken }
+  await tablet(work + '/stages/' + stageKey, 'POST', { ...resumedSession, quantity: 2 })
+  assert.equal((await tablet(work + '/complete', 'POST', resumedSession)).operation.status, 'completed')
   assert.ok((await second(work + '/events')).items.some((event) => event.type === 'completed'))
   const item = (await second('/receivables', 'POST', bill, 201)).item
   assert.deepEqual([item.orderCode, item.valueCents, item.status], [code, 96000, 'pending'])
   await first('/receivables', 'POST', bill, 409)
   assert.equal((await first('/receivables')).items.filter((row) => row.orderCode === code).length, 1)
+
+  const dev = (await first('/developer/overview')).users.people.find(({ name }) => name === 'Administrador da suíte')
+  const adminHistory = (await first(`/developer/users/${encodeURIComponent(dev.key)}/activity`)).items
+  assert.ok(adminHistory.some((entry) => entry.title === 'Conta a pagar lançada' && entry.reference === payable.id))
+  assert.ok(adminHistory.some((entry) => entry.title === 'Nova oferta inserida' && entry.reference === offer.code))
+  const tabletHistory = (await first('/developer/users/operator%3Ashared/activity')).items.filter((entry) => entry.reference === code)
+  assert.deepEqual(tabletHistory.map((entry) => entry.title), [
+    'Ordem de serviço concluída', 'Peças adicionadas', 'Atividade retomada', 'Atividade pausada', 'Atividade iniciada',
+  ])
+  assert.ok(tabletHistory.every((entry) => entry.operator === operator.name && !entry.historical))
+  assert.equal(tabletHistory[1].quantity, 2)
+  assert.equal(tabletHistory[3].reason, 'Descanso')
+  const activityLog = (await first('/developer/logs?search=' + encodeURIComponent('Peças adicionadas'))).items[0]
+  assert.equal(activityLog.id, tabletHistory[1].id)
+  assert.match(activityLog.message, /Peças adicionadas.*Operador da suíte.*2 peças/)
+  assert.ok(!JSON.stringify(activityLog).includes(resumed.sessionToken))
 })
 
 test('Perfis administrativo e operador conservam os limites de acesso no servidor publicado localmente', async () => {
@@ -98,6 +122,7 @@ test('Perfis administrativo e operador conservam os limites de acesso no servido
   const staff = client(session.token)
   assert.ok(Array.isArray((await staff('/clients')).items))
   await staff('/developer/overview', 'GET', undefined, 403)
+  await staff('/developer/users/operator%3Ashared/activity', 'GET', undefined, 403)
   await staff('/dre', 'GET', undefined, 403)
   const operator = client((await guest('/auth/operator-login', 'POST', { username: env.OPERATOR_USERNAME, password: env.OPERATOR_PASSWORD })).token)
   assert.ok(Array.isArray((await operator('/operations/operator/orders')).items))

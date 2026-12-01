@@ -10,6 +10,7 @@ import { editReleaseNotes, listReleaseNotes } from './releaseNoteEdits.js'
 import { mutateStore } from './store.js'
 import { operatorConfigured } from './operatorAuth.js'
 import { developerUsers } from './developerUsers.js'
+import { sharedOperatorKey, sharedOperatorLogName } from './developerActivities.js'
 
 // Tela Desenvolvedor (only the accounts of developers.js): the logs of the system, who is online, the state of the
 // server, database and storage, and the export of everything in one JSON file to hand over when solving a problem.
@@ -203,6 +204,26 @@ export default function createDeveloperRouter({ accounts, requireAdmin, requireS
     const filters = filtersOf(request.query)
     const items = await systemLog.list(filters)
     response.set('Cache-Control', 'no-store').json({ items, more: items.length === filters.limit })
+  }))
+  router.get('/developer/users/:key/activity', handle(async (request, response) => {
+    const { key } = request.params
+    let account = { key, name: sharedOperatorLogName, role: 'operator', registeredAt: 0 }
+    if (key !== sharedOperatorKey) {
+      const people = await accounts.people()
+      const person = people.find(({ role, id }) => `${role}:${id}` === key)
+      if (!person) return response.status(404).json({ message: 'Conta não encontrada.' })
+      const sameName = people.some((other) => other !== person && other.role === person.role && other.name === person.name)
+      let registeredAt = Date.parse(person.createdAt) || 0
+      if (pool && !sameName && person.role === 'admin') {
+        // Legacy logs use epoch milliseconds. Read the TIMESTAMP in the same units without converting it through the API's time zone.
+        const [[row]] = await pool.execute('SELECT UNIX_TIMESTAMP(created_at) * 1000 AS registeredAt FROM users WHERE id = ?', [person.id])
+        registeredAt = Number(row?.registeredAt) || registeredAt
+      }
+      account = { key, name: sameName ? null : person.name, role: person.role, registeredAt }
+    }
+    const limit = 25
+    const items = await systemLog.list({ account, limit: limit + 1, since: now() - 30 * DAY, before: logCursor(request.query.before) })
+    response.set('Cache-Control', 'no-store').json({ items: items.slice(0, limit), more: items.length > limit })
   }))
   router.put('/developer/release-notes/:version', handle(async (request, response) => {
     const { item, changed } = await changeStore((store) => editReleaseNotes(store, request.params.version, request.body || {}))

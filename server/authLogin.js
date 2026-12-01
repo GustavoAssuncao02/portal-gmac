@@ -4,6 +4,7 @@ import { enabled, isProduction } from './envFlags.js'
 import { issueOperatorToken } from './operatorAuth.js'
 import { operatorAccountConfigured, operatorLoginMatches } from './operatorAccount.js'
 import { blockedMessage, createLoginThrottle } from './loginThrottle.js'
+import { sharedOperatorKey, sharedOperatorLogName } from './developerActivities.js'
 
 // This computer: 127.x.x.x, ::1 or localhost.
 const loopback = (value) => /^(localhost|127(\.\d{1,3}){3}|::1|\[::1\])$/i.test(String(value ?? '').trim())
@@ -45,6 +46,7 @@ export default function createLoginRouter(accounts, env = process.env, throttle 
       }
       const token = issueOperatorToken()
       userActivity?.register(request, token)
+      request.activityLogin = { key: sharedOperatorKey, role: 'operator', name: sharedOperatorLogName }
       return response.json({ token, role: 'operator' })
     } catch (error) { next(error) }
   })
@@ -88,6 +90,7 @@ export default function createLoginRouter(accounts, env = process.env, throttle 
       if (throttleKey) throttle.succeed(throttleKey)
       const token = await issueAdminToken(user)
       userActivity?.register(request, token, user)
+      request.activityLogin = { key: `${user.role}:${user.id}`, role: user.role, name: user.name }
       return response.json({ user, token })
     } catch (error) {
       console.error('Falha no login:', error)

@@ -55,8 +55,65 @@ const userMoment = (value) => value ? new Date(value).toLocaleString('pt-BR', { 
 const useTime = (ms) => ms == null ? 'Sem medição' : ms === 0 ? '0 min' : ms < MINUTE ? `${Math.max(1, Math.round(ms / 1000))} s` : duration(Math.floor(ms / 1000))
 const searchable = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
+function UserActivities({ accountKey }) {
+  const [items, setItems] = useState(null), [more, setMore] = useState(false)
+  const [before, setBefore] = useState(null), [refresh, setRefresh] = useState(0)
+  const [loading, setLoading] = useState(true), [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    const cursor = before ? `?before=${encodeURIComponent(before)}` : ''
+    payableRequest(`/developer/users/${encodeURIComponent(accountKey)}/activity${cursor}`).then((result) => {
+      if (!active) return
+      setItems((current) => before ? [...current, ...result.items] : result.items)
+      setMore(result.more)
+    }).catch((caught) => { if (active) setError(caught.message) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [accountKey, before, refresh])
+
+  return <section aria-label="Últimas atividades" aria-busy={loading}>
+    <div className="developer-section-heading">
+      <small>Últimos 30 dias · Horário da Bahia</small>
+      <button type="button" className="admin-tool-button" disabled={loading} onClick={() => { setBefore(null); setRefresh((value) => value + 1) }}>
+        <RefreshCw size={14} aria-hidden="true" />Atualizar atividades
+      </button>
+    </div>
+    {error && <p className="admin-tool-error" role="alert">{error}</p>}
+    {!items && loading && <p className="developer-empty" role="status">Carregando atividades...</p>}
+    {items?.length === 0 && !loading && !error && <p className="developer-empty">Nenhuma atividade registrada nos últimos 30 dias.</p>}
+    {items?.length > 0 && <ol className="developer-log-list">
+      {items.map((item) => <li key={item.id} className="developer-log developer-user-action">
+        <div>
+          <strong className="developer-message">{item.title}</strong>
+          <span>{[item.area, item.reference, item.operator && `Operador: ${item.operator}`, item.stage && `Etapa: ${item.stage}`, item.quantity && `${integer(item.quantity)} ${item.quantity === 1 ? 'peça' : 'peças'}`, item.records && `${integer(item.records)} registros`].filter(Boolean).join(' · ')}</span>
+          {item.reason && <span>Motivo: {item.reason}</span>}
+          {item.resource && <span>Recurso: {item.resource}</span>}
+          {item.completedBy && <span>Peças concluídas por {item.completedBy}</span>}
+          {item.switched?.length > 0 && <span>Atividade pausada ao trocar de OS: {item.switched.join(', ')}</span>}
+          {item.route && <code>{item.route}</code>}
+          {item.historical && <small>{accountKey === 'operator:shared' ? 'Registro anterior da conta compartilhada' : 'Registro anterior associado pelo nome'}</small>}
+        </div>
+        <time dateTime={new Date(item.at).toISOString()}>{userMoment(item.at)}</time>
+      </li>)}
+    </ol>}
+    {more && <button type="button" className="admin-tool-button developer-more" disabled={loading} onClick={() => {
+      const next = items.at(-1).id
+      if (next === before) setRefresh((value) => value + 1)
+      else setBefore(next)
+    }}>{loading ? 'Carregando...' : 'Carregar mais atividades'}</button>}
+  </section>
+}
+
 function UserDetails({ person, onClose }) {
-  return <PayableModal title={person.name} onClose={onClose} footer={<button type="button" className="admin-tool-button" onClick={onClose}>Fechar</button>}>
+  const [view, setView] = useState('activity')
+  return <PayableModal title={person.name} wide onClose={onClose} footer={<button type="button" className="admin-tool-button" onClick={onClose}>Fechar</button>}>
+    <div className="developer-levels" role="group" aria-label="Detalhes do usuário">
+      <button type="button" className="developer-chip" aria-pressed={view === 'activity'} onClick={() => setView('activity')}>Últimas atividades</button>
+      <button type="button" className="developer-chip" aria-pressed={view === 'account'} onClick={() => setView('account')}>Conta e conexão</button>
+    </div>
+    {view === 'activity' ? <UserActivities accountKey={person.key} /> : <>
     <Facts title="Conta e atividade" icon={Users} rows={[
       ['Tipo', roleNames[person.role] || person.role], person.id != null && ['ID da conta', person.id], person.email && ['E-mail', person.email],
       person.registeredAt && ['Conta criada em', userMoment(person.registeredAt)], ['Último login registrado', userMoment(person.lastLoginAt)],
@@ -74,6 +131,7 @@ function UserDetails({ person, onClose }) {
         <span>{device.online ? `Online · ${device.tabs} ${device.tabs === 1 ? 'aba' : 'abas'}` : `Visto em ${userMoment(device.lastAt)}`}</span>
       </li>)}</ul>
     </section>}
+    </>}
   </PayableModal>
 }
 
@@ -94,14 +152,14 @@ function DeveloperUsers({ online, users }) {
     </div>
     {visible.length ? <div className="developer-table-wrap"><table className="developer-table developer-online-table"><thead><tr><th>Nome</th><th>Tipo</th><th>Situação</th><th>Último login</th><th>Atividade no último login</th><th>Uso em 24 h</th><th>Dispositivo</th><th>Versão</th><th>IP</th></tr></thead>
       <tbody>{visible.map((person) => <tr key={person.key} className={person.online ? '' : 'developer-row--idle'}>
-        <td data-label="Nome"><button className="developer-user-link" type="button" onClick={() => setSelectedKey(person.key)}>{person.name}</button></td><td data-label="Tipo">{roleNames[person.role] || person.role}</td>
+        <td data-label="Nome"><button className="developer-user-link" type="button" aria-haspopup="dialog" onClick={() => setSelectedKey(person.key)}>{person.name}</button></td><td data-label="Tipo">{roleNames[person.role] || person.role}</td>
         <td data-label="Situação"><span className={`developer-presence${person.online ? ' developer-presence--on' : ''}`}><i aria-hidden="true" />{person.tabs ? `Portal aberto (${person.tabs} ${person.tabs === 1 ? 'aba' : 'abas'})` : person.online ? 'Ativo' : 'Offline'}</span>
           {(person.lastSeenAt || person.lastAt) && <small className="developer-user-seen" title={userMoment(person.lastSeenAt || person.lastAt)}>Visto {ago(person.lastSeenAt || person.lastAt)}</small>}</td>
         <td data-label="Último login">{userMoment(person.lastLoginAt)}</td><td data-label="Atividade no último login">{useTime(person.lastLoginActiveMs)}</td><td data-label="Uso em 24 h">{useTime(person.usage24hMs)}</td>
         <td data-label="Dispositivo">{person.device || '—'}</td>
         <td data-label="Versão"><span className="developer-version">{person.version || '—'}{person.outdated && <span className="developer-outdated">desatualizada</span>}</span></td><td data-label="IP">{person.ip || '—'}</td>
       </tr>)}</tbody></table></div> : <p className="developer-empty">Nenhum usuário encontrado.</p>}
-    {selected && <UserDetails person={selected} onClose={() => setSelectedKey(null)} />}
+    {selected && <UserDetails key={selected.key} person={selected} onClose={() => setSelectedKey(null)} />}
   </section>
 }
 

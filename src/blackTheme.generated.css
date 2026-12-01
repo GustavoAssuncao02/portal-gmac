@@ -4338,6 +4338,12 @@
 :root[data-theme="dark"][data-tone="black"] .developer-log + .developer-log {
     border-top: 1px solid #303133
 }
+:root[data-theme="dark"][data-tone="black"] .developer-user-action {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .developer-user-action small {
+    color: #bec2c5
+}
 :root[data-theme="dark"][data-tone="black"] .developer-log > button {
     color: #ebebec
 }

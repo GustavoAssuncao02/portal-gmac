@@ -5141,6 +5141,12 @@
 :root[data-theme="dark"] .developer-log + .developer-log {
     border-top: 1px solid #36516f
 }
+:root[data-theme="dark"] .developer-user-action {
+    color: #b2c3d1
+}
+:root[data-theme="dark"] .developer-user-action small {
+    color: #b6c3cd
+}
 :root[data-theme="dark"] .developer-log > button {
     color: #e1ebf6
 }

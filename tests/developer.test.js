@@ -21,10 +21,13 @@ test('only the developer CPFs open the screen and the logs never keep a secret o
 })
 
 // `build`: the interface published now (dist/version.json); `store`: the portal data; `now`: the clock of the logs.
-async function developerServer(t, { build = null, store = null, now = Date.now } = {}) {
+async function developerServer(t, { build = null, store = null, now = Date.now, pool = null, financeCreatedAt = null } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'gmac-developer-'))
   if (build) await writeFile(path.join(directory, 'version.json'), `${JSON.stringify({ version: build })}\n`)
-  const people = { 1: { id: 1, name: 'Dev', cpf: '02427847550' }, 2: { id: 2, name: 'Financeiro', cpf: '11122233344' } }
+  const people = {
+    1: { id: 1, role: 'admin', name: 'Dev', cpf: '02427847550' },
+    2: { id: 2, role: 'admin', name: 'Financeiro', cpf: '11122233344', createdAt: financeCreatedAt },
+  }
   // As in server/index.js, who made the request comes from its session header (any route, with or without the guard).
   const identify = (request) => { const id = Number(request.headers['x-admin']); return people[id] ? { key: `admin:${id}`, name: people[id].name, role: 'admin' } : null }
   const systemLog = createSystemLog({ identify, now })
@@ -38,7 +41,7 @@ async function developerServer(t, { build = null, store = null, now = Date.now }
   const app = express()
   app.use(express.json())
   app.use('/api', systemLog.requestLogger)
-  app.use('/api', createDeveloperRouter({ accounts: { account: (id) => people[id] }, requireAdmin: session, requireSession: session, systemLog, live, pool: null, readStore: async () => store || ({ offers: [{}, {}], orders: [{}], supportTickets: [{ status: 'open' }, { status: 'closed' }] }), dataDirectory: directory, interfaceDirectory: build ? directory : null, config: () => ({ mail: true }), version: '1.0.21', now }))
+  app.use('/api', createDeveloperRouter({ accounts: { account: (id) => people[id], people: () => Object.values(people) }, requireAdmin: session, requireSession: session, systemLog, live, pool, readStore: async () => store || ({ offers: [{}, {}], orders: [{}], supportTickets: [{ status: 'open' }, { status: 'closed' }] }), dataDirectory: directory, interfaceDirectory: build ? directory : null, config: () => ({ mail: true }), version: '1.0.21', now }))
   app.get('/api/broken', (_request, response) => response.status(500).json({ message: 'Falha de teste' }))
   // A refusal with the record it involved, a session refused, and errors thrown to the last handler of the API.
   app.post('/api/refused', (_request, response) => { response.locals.logDetails = { conflito: { motivo: 'período sobreposto', registro: { sessao: 's1', inicio: '2026-10-01T08:00:00.000Z' } } }; response.status(409).json({ message: 'OS-2026-0007: Ana já tem um período.' }) })
@@ -167,6 +170,55 @@ test('the logs are saved in MySQL, paged from the newest and kept for 30 days', 
   clock += 31 * 86400000
   assert.equal(await systemLog.prune(), 7)
   assert.equal((await systemLog.list()).length, 0)
+})
+
+test('account activity upgrades existing logs and pages only matching successful actions', async (t) => {
+  const database = await createTestDatabase('gmac_test_activity_logs')
+  t.after(() => database.drop())
+  await database.pool.query(`CREATE TABLE system_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, at BIGINT NOT NULL, level VARCHAR(8) NOT NULL,
+    source VARCHAR(16) NOT NULL, message VARCHAR(1200) NOT NULL, user_name VARCHAR(160) NULL,
+    details MEDIUMTEXT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`)
+  const at = Date.now()
+  const details = { method: 'POST', route: '/api/offers', role: 'admin', status: 201 }
+  await database.pool.query('INSERT INTO system_logs (at, level, source, message, user_name, details) VALUES ?', [[
+    [at - 1, 'info', 'request', 'Oferta antiga', 'Ana', JSON.stringify(details)],
+    [at - 1000, 'info', 'request', 'Anterior ao cadastro', 'Ana', JSON.stringify(details)],
+    [at, 'warn', 'request', 'Oferta recusada pela API', 'Ana', JSON.stringify({ ...details, status: 409 })],
+    [at, 'info', 'request', 'Conta diferente', 'Ana', JSON.stringify({ ...details, role: 'staff' })],
+    [at, 'info', 'request', 'Presença em oferta', 'Ana', JSON.stringify({ ...details, route: '/api/presence/offers/1', status: 200 })],
+    [at, 'warn', 'request', 'Dados truncados', 'Ana', '{'],
+  ]])
+  const systemLog = createSystemLog({ pool: database.pool })
+  const account = { key: 'admin:1', name: 'Ana', role: 'admin', registeredAt: at - 10 }
+  const activity = { title: 'Conta a pagar lançada', reference: 'PAG-000001' }
+  systemLog.record({ source: 'request', user: 'Nome anterior da Ana', message: activity.title, actorKey: account.key, details: { activity } })
+  systemLog.record({ source: 'request', user: 'Ana', message: 'Outra Ana', actorKey: 'admin:2', details: { activity } })
+  const [first] = await systemLog.list({ account, limit: 1 })
+  assert.deepEqual([first.title, first.reference, first.historical], [activity.title, activity.reference, false])
+  const next = await systemLog.list({ account, before: first.id })
+  assert.deepEqual(next.map(({ title, historical }) => [title, historical]), [['Nova oferta inserida', true]])
+  assert.equal((await systemLog.list({ account: { ...account, name: null } })).length, 1)
+  assert.ok((await systemLog.list()).some(({ message }) => message === 'Oferta antiga'))
+})
+
+test('legacy activity compares the registration timestamp and log time in the same units across time zones', async (t) => {
+  const at = Date.parse('2026-12-01T14:00:00Z')
+  const registeredAt = at - 30_000
+  const pool = { execute: async (sql, params) => {
+    assert.match(sql, /UNIX_TIMESTAMP\(created_at\)/)
+    assert.deepEqual(params, [2])
+    return [[{ registeredAt: String(registeredAt) }]]
+  } }
+  const { call, systemLog } = await developerServer(t, { pool, now: () => at, financeCreatedAt: new Date(registeredAt + 3 * 3600000) })
+  const details = { route: '/api/offers', method: 'POST', role: 'admin', status: 201 }
+  systemLog.record({ source: 'request', message: 'Antes do cadastro', user: 'Financeiro', details, at: registeredAt - 1 })
+  const after = systemLog.record({ source: 'request', message: 'Depois do cadastro', user: 'Financeiro', details, at })
+
+  const result = await call('/developer/users/admin%3A2/activity')
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.data.items.map(({ id, historical }) => [id, historical]), [[after.id, true]])
 })
 
 // Logs mais completos (1.0.26): what a refusal involved, 401 grouped, 4xx without "Falha na API", the version of each

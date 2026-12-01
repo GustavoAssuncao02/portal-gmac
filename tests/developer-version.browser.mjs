@@ -19,7 +19,7 @@ const person = (name, role, version, outdated, extra = {}) => ({ key: `${role}:$
 const overview = {
   generatedAt: at, version: { version: '1.0.26', date: '2026-11-26' },
   online: {
-    people: [person('Ana Financeiro', 'admin', '1.0.26', false), person('Bruno Compras', 'staff', '1.0.25', true), person('Operador (tablet)', 'operator', null, true, { device: 'Chrome 120 · Android (tablet)' })],
+    people: [person('Ana Financeiro', 'admin', '1.0.26', false), person('Bruno Compras', 'staff', '1.0.25', true), person('Operador (tablet)', 'operator', null, true, { key: 'operator:shared', device: 'Chrome 120 · Android (tablet)' })],
     online: 2, tablets: 1, connections: 3, rule: 'Online: com o portal aberto e visível (conexão ao vivo) ou com atividade nos últimos 5 minutos.', build: 'build-1.0.26', outdated: { people: 1, tablets: 1 },
   },
   logs: { day: { error: 2, warn: 1, info: 5, saved: 8, oldest: at - 86400000, bySource: {} }, hour: { error: 1, warn: 1, info: 1, bySource: {} } },
@@ -51,6 +51,16 @@ try {
     return route.fulfill({ json: { items: params.get('level') === 'warn' ? [warning] : [], more: false } })
   })
   await page.route('**/api/developer/requests?until=*', (route) => route.fulfill({ json: { items: [recentRequest] } }))
+  await page.route('**/api/developer/users/*/activity*', (route) => {
+    const url = new URL(route.request().url())
+    const account = decodeURIComponent(url.pathname.split('/').at(-2))
+    if (account === 'operator:shared') return route.fulfill({ json: { items: [{ id: '105', at, title: 'Peças adicionadas', area: 'Operação', reference: 'OS-2026-0007', operator: 'Ana Operadora', quantity: 2 }], more: false } })
+    if (account !== overview.users.people[0].key) return route.fulfill({ json: { items: [], more: false } })
+    const before = url.searchParams.get('before')
+    if (before) assert.equal(before, '103')
+    const item = before ? { id: '99', at: at - 30000, title: 'Nova oferta inserida', historical: true } : { id: '103', at, title: 'Conta a pagar lançada', area: 'Contas a pagar', reference: 'PAG-000007' }
+    return route.fulfill({ json: { items: [item], more: !before } })
+  })
   await page.route('**/api/developer/updates*', (route) => route.fulfill({ json: { items: [], automatic: false } }))
   await page.route('**/api/developer/diagnostics/*', (route) => {
     const code = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop())
@@ -75,6 +85,12 @@ try {
   await ana.getByText('1 h 15 min', { exact: true }).waitFor()
   await ana.getByRole('button', { name: 'Ana Financeiro', exact: true }).click()
   const details = page.getByRole('dialog', { name: 'Ana Financeiro', exact: true })
+  await details.getByText('Conta a pagar lançada', { exact: true }).waitFor()
+  await details.getByText(/PAG-000007/).waitFor()
+  await details.getByRole('button', { name: 'Carregar mais atividades' }).click()
+  await details.getByText('Nova oferta inserida', { exact: true }).waitFor()
+  assert.equal(await details.getByRole('listitem').count(), 2)
+  await details.getByRole('button', { name: 'Conta e conexão', exact: true }).click()
   await details.getByText('ana@example.invalid', { exact: true }).waitFor()
   await details.getByText('Conexões ao vivo', { exact: true }).waitFor()
   await details.getByRole('button', { name: 'Fechar', exact: true }).click()
@@ -161,6 +177,12 @@ try {
   await mobileMetric.getByText(warning.message, { exact: true }).waitFor()
   assert.ok(await mobileMetric.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth))
   await closeMetric(mobileMetric)
+  await online.getByRole('button', { name: 'Operador (tablet)', exact: true }).click()
+  const tabletHistory = page.getByRole('dialog', { name: 'Operador (tablet)', exact: true })
+  await tabletHistory.getByText('Peças adicionadas', { exact: true }).waitFor()
+  await tabletHistory.getByText(/Operador: Ana Operadora.*2 peças/).waitFor()
+  assert.ok(await tabletHistory.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth))
+  await closeMetric(tabletHistory)
   await page.unroute('**/api/developer/overview*')
   await page.bringToFront()
   await page.getByRole('button', { name: 'Atualizar', exact: true }).click()
