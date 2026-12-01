@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, ArrowLeft, BadgeCheck, FileText, Plus, Search, Settings, Split, Trash2, X } from 'lucide-react'
 import { PayableModal } from './PayableModal.jsx'
@@ -10,6 +10,24 @@ import { PAYMENT_DAYS_MAX, paymentDaysText } from '../server/clientPaymentTerm.j
 import { upper } from './displayCase.js'
 import { sameWorkText } from '../server/workText.js'
 import './proposalDocuments.css'
+
+// A text box that opens already tall enough for what is typed (and follows while typing), so the text is read without
+// enlarging it by hand. It stops growing at a limit and scrolls beyond it.
+function AutoTextarea({ value, minRows = 2, maxHeight = 360, ...props }) {
+  const ref = useRef(null)
+  const fit = () => {
+    const box = ref.current
+    if (!box) return
+    box.style.height = 'auto'
+    box.style.height = `${Math.min(box.scrollHeight + 2, maxHeight)}px`
+  }
+  useLayoutEffect(fit, [value])
+  useEffect(() => {
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+  return <textarea ref={ref} rows={minRows} value={value} {...props} />
+}
 
 export const proposalModels = [
   { key: 'model-a', title: 'Modelo A', subtitle: 'Escopo e preço global', example: 'Carta de proposta com o escopo em tópicos e um único valor global. Use quando o serviço é cobrado como um todo, como mão de obra ou serviço fechado.' },
@@ -100,7 +118,7 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient }
     </section>
     <section className="proposal-doc-section"><h3>1. Refere-se e 2. Escopo</h3>
       <label>Objeto da proposta<span className="proposal-doc-prefix">Submetemos à apreciação de V.S.ª a presente proposta para</span><input required maxLength={300} value={draft.subject} onChange={(event) => setSubject(event.target.value)} /></label>
-      <label>Escopo (um tópico por linha){model === 'model-b' ? ' · numerado' : ' · em tópicos'}<textarea rows={Math.min(10, Math.max(3, draft.scope.length + 1))} value={scopeText} onChange={(event) => set('scope', event.target.value.split('\n'))} /></label>
+      <label>Escopo (um tópico por linha){model === 'model-b' ? ' · numerado' : ' · em tópicos'}<AutoTextarea minRows={3} value={scopeText} onChange={(event) => set('scope', event.target.value.split('\n'))} /></label>
     </section>
     <section className="proposal-doc-section"><div className="proposal-doc-heading"><h3>3. Composição e preço global</h3>{model === 'model-b' && <div className="proposal-doc-tools"><button type="button" className="admin-tool-button" onClick={() => set('items', [...draft.items, { description: '', quantity: 1, unit: 'Un', unitPrice: '', group: draft.items.at(-1)?.group || '' }])}><Plus size={16} />Adicionar item</button></div>}</div>
       {model === 'model-b' && <p className="payable-hint">Itens com o mesmo grupo (ex.: Obra civil, Estrutura metálica) aparecem juntos com subtotal. Deixe em branco para não agrupar.</p>}
@@ -207,7 +225,7 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
       <label>{model === 'nestle' ? 'Solicitante' : 'Requisitante'}<input maxLength={300} value={draft.requester} onChange={(event) => set('requester', event.target.value)} /></label>
       <label>Quantidade<span className="proposal-doc-inline"><QuantityInput label="Quantidade de peças" value={draft.quantity} onChange={(value) => set('quantity', value)} />{model === 'nestle' && <input aria-label="Unidade" maxLength={10} value={draft.quantityUnit} onChange={(event) => set('quantityUnit', event.target.value)} />}</span></label>
       <label>Nome para contato<input maxLength={80} value={draft.contact} onChange={(event) => set('contact', event.target.value)} /></label>
-      <label className="proposal-doc-full">Descrição do serviço<textarea rows={2} required maxLength={600} value={draft.description} onChange={(event) => set('description', event.target.value)} /></label>
+      <label className="proposal-doc-full">Descrição do serviço<AutoTextarea minRows={2} required maxLength={600} value={draft.description} onChange={(event) => set('description', event.target.value)} /></label>
     </div></section>
     {draft.usage?.length > 0 && <section className="proposal-doc-section proposal-usage"><h3>{usageTitle}</h3>
       <p className="payable-hint">Cada registro foi lançado na linha correspondente da planilha. Troque a linha quando precisar; a escolha fica lembrada para as próximas.</p>

@@ -4,6 +4,13 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.33',
+    date: '2026-12-01',
+    notes: [
+      'Proposta: as caixas "Descrição do serviço" e "Escopo" já abrem do tamanho do texto digitado e crescem enquanto se digita',
+    ],
+  },
+  {
     version: '1.0.32',
     date: '2026-11-30',
     notes: [
