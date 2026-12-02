@@ -826,7 +826,23 @@ export async function renderLetter(document) {
   return toBuffer(doc)
 }
 
-export function renderProposalDocument(document) {
+// A text pasted from Excel or Word brings characters that no font draws: the PDF printed a little box in their place. The
+// TAB between the columns becomes a gap, as it looks in the form, and the invisible ones are left out. Only for printing:
+// the saved document keeps what was typed, so the form and the offer do not change and a proposal made before comes right.
+const COLUMN_GAP = '    '
+const printableText = (value) => value
+  .replace(/\r\n?|[\v\f\p{Zl}\p{Zp}]/gu, '\n')
+  .replace(/ *\t[ \t]*/g, COLUMN_GAP)
+  .replace(/(?!\n)[\p{Cc}\p{Cf}]/gu, '')
+function printable(value) {
+  if (typeof value === 'string') return printableText(value)
+  if (Array.isArray(value)) return value.map(printable)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, printable(item)]))
+  return value
+}
+
+export function renderProposalDocument(saved) {
+  const document = printable(saved)
   if (document.model === 'nestle') return renderNestle(document)
   if (document.model === 'etiqueta') return renderEtiqueta(document)
   return renderLetter(document)

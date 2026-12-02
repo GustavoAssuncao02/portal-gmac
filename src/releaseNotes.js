@@ -4,6 +4,13 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.34',
+    date: '2026-12-02',
+    notes: [
+      'Proposta: uma tabela colada do Excel ou do Word no Escopo ou na Descrição do serviço não sai mais com quadradinhos no PDF; as colunas saem separadas por um espaço, inclusive ao baixar de novo uma proposta já gerada',
+    ],
+  },
+  {
     version: '1.0.33',
     date: '2026-12-01',
     notes: [
