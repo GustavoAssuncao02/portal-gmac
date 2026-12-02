@@ -41,6 +41,8 @@ test('a text in capitals becomes a sentence for the client: siglas, codes and me
     ['02 PINTORES PARA PINTURA DE FAIXA', '02 pintores para pintura de faixa'],
     ['PORTA-FERRAMENTA E GUARDA-CORPO DA NR-12', 'Porta-ferramenta e guarda-corpo da NR-12'],
     ['PAINEL ELÉTRICO 220V COM CLP E IHM', 'Painel elétrico 220V com CLP e IHM'],
+    ['MECÂNICO R$ 78,00, HH 176, TOTAL (R$ 13.728,00)', 'Mecânico R$ 78,00, HH 176, total (R$ 13.728,00)'],
+    ['VALOR EM R$/HORA OU US$ 20,00 E U$ 10,00', 'Valor em R$/hora ou US$ 20,00 e U$ 10,00'],
   ]
   for (const [text, expected] of cases) assert.equal(sentenceText(text), expected, text)
   // Each line is a sentence (the topics of the Escopo); a text already written with small letters only gets its first

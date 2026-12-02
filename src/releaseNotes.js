@@ -4,6 +4,13 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.35',
+    date: '2026-12-02',
+    notes: [
+      'Proposta: o símbolo "R$" escrito na peça/serviço ou na descrição da oferta não vira mais "r$" no formulário, no PDF e no e-mail da proposta',
+    ],
+  },
+  {
     version: '1.0.34',
     date: '2026-12-02',
     notes: [

@@ -70,8 +70,8 @@ function sentenceLine(line) {
     previous = token
     return result
   })
-  // The diameter sign is a symbol: it never becomes "ø".
-  const text = words.join('').replace(/ø/g, 'Ø')
+  // The diameter sign is a symbol: it never becomes "ø". The same for the currency: "R$ 78,00", "R$/hora", "US$".
+  const text = words.join('').replace(/ø/g, 'Ø').replace(/(?<![\p{L}\p{N}])(?:r|us?)\$/gu, upperText)
   // First letter of the line and of each sentence in capitals (not when the line starts with a number: "02 peças").
   return text.replace(/(^[^\p{L}\d]*|[.!?]\s+[^\p{L}\d]*)(\p{Ll})/gu, (match, before, letter) => before + letter.toLocaleUpperCase('pt-BR'))
 }
