@@ -4,22 +4,30 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.37',
+    date: '2026-12-04',
+    notes: [
+      'Serviços em andamento: bloco "Não faturado" (antes "Aguardando NF-e") e novo bloco "Faturado" com as notas e o recebimento',
+      'Ordem de serviço: anexo da nota de retorno',
+      'Ofertas: "OS concluída" quando o serviço termina, solicitante e comprador em letras maiúsculas',
+      'Notas fiscais importadas: número salvo só com os dígitos',
+    ],
+  },
+  {
     version: '1.0.36',
     date: '2026-12-04',
     notes: [
       'Planejamento: ajuste automático dos horários, cadeado para fixar etapas, aviso de OS que vai passar do prazo, feriados e "Agora" sempre na lista, etapa arrastada leva junto as etapas seguintes e a próxima OS da máquina',
       'Serviços em andamento e concluídos: números da cotação, pedido de compra, nota de entrada e etiqueta abaixo do código, cidade do cliente, operador acima da etapa e tempo previsto',
-      'Serviços em andamento: bloco "Não faturado" (antes "Aguardando NF-e") e novo bloco "Faturado" com as notas e o recebimento',
       'Modo de exibição: nova ordem das OS e rolagem automática',
       'Tela do operador: OS concluída sai da lista e cada operador usa só as máquinas liberadas para ele',
       'Funcionários: máquinas e serviços liberados para cada operador',
       'Clientes: cidade/UF preenchida sozinha pelo CNPJ e mais dados na escolha do cliente',
-      'Ordem de serviço: custos adicionais na margem real, operação lançada à mão com início às 07:30 e pausa às 17:30, anexo da nota de retorno',
-      'Ofertas: caixa de horas da etapa maior, janela da nova oferta maior, número da solicitação da Nestlé pode repetir com aviso, solicitante e comprador em letras maiúsculas, "OS concluída" quando o serviço termina',
+      'Ordem de serviço: custos adicionais na margem real, operação lançada à mão com início às 07:30 e pausa às 17:30',
+      'Ofertas: caixa de horas da etapa maior, janela da nova oferta maior, número da solicitação da Nestlé pode repetir com aviso',
       'Proposta e orçamento de etiqueta: aviso antes de gerar outro PDF ou de enviar outro e-mail, e a proposta gerada de novo sai com a data do dia',
       'Estoque, Estoque Administrativo e Pedidos de material: entrada pela nota do fornecedor (PDF), vários materiais de uma vez, conferência dos valores e entradas ligadas à conta a pagar',
       'Contas a Pagar: importar nota do fornecedor (PDF), CFOP opcional no lugar de "OS vinculada" (também na Tesouraria)',
-      'Notas fiscais importadas: número salvo só com os dígitos',
       'Cadastros: nova lista de CFOP',
       'Configurações: opção para ligar ou desligar os avisos do planejamento',
       'Menu lateral: grupo aberto com fundo cinza e ordem do menu escolhida por cada pessoa em Configurações',
