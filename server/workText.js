@@ -8,15 +8,21 @@
 
 export const upperText = (value) => String(value ?? '').toLocaleUpperCase('pt-BR')
 
-// The texts kept in capitals: name and description of offers, OS and cancelled OS. The proposal documents already
+// The texts kept in capitals: name and description of offers, OS and cancelled OS and, since 2026-12-04, their
+// solicitantes and comprador, with the names of Cadastros › Solicitantes and Compradores. The proposal documents already
 // generated (proposal.document) and the e-mails already sent stay exactly as they were.
 const WORK_COLLECTIONS = ['offers', 'orders', 'cancelledOrders']
+const CONTACT_COLLECTIONS = ['requesters', 'buyers']
+const upperField = (record, key) => {
+  if (typeof record?.[key] !== 'string' || record[key] === upperText(record[key])) return false
+  record[key] = upperText(record[key])
+  return true
+}
 export function upperWork(record) {
   if (!record || typeof record !== 'object') return false
   let changed = false
-  for (const key of ['service', 'description']) {
-    if (typeof record[key] === 'string' && record[key] !== upperText(record[key])) { record[key] = upperText(record[key]); changed = true }
-  }
+  for (const key of ['service', 'description', 'requester', 'buyer']) if (upperField(record, key)) changed = true
+  if (Array.isArray(record.requesters)) for (const person of record.requesters) if (upperField(person, 'name')) changed = true
   const details = record.resources?.serviceDescription
   if (typeof details === 'string' && details !== upperText(details)) { record.resources.serviceDescription = upperText(details); changed = true }
   return changed
@@ -25,6 +31,7 @@ export function upperWork(record) {
 export function upperWorkTexts(data) {
   let count = 0
   for (const name of WORK_COLLECTIONS) for (const record of Array.isArray(data?.[name]) ? data[name] : []) if (upperWork(record)) count++
+  for (const name of CONTACT_COLLECTIONS) for (const record of Array.isArray(data?.[name]) ? data[name] : []) if (upperField(record, 'name')) count++
   return count
 }
 

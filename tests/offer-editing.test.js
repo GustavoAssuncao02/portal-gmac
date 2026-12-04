@@ -18,7 +18,7 @@ test('the service information of an offer is corrected without creating it again
     assert.equal(saved.status, 200)
     let item = saved.data.item
     assert.deepEqual([item.company, item.cnpj, item.labelNumber, item.deadline, item.requestedAt, item.quantity], ['Cliente Certo', '11.222.333/0001-81', 'ETQ-9', '2026-12-30', '2026-11-05T12:00:00.000Z', 10])
-    assert.equal(item.requester, 'Ana')
+    assert.equal(item.requester, 'ANA')
     const requesters = (await f.adminRequest('/requesters')).data.items
     assert.equal(requesters.find((row) => row.id === item.requesterId)?.clientId, String(client.id))
 

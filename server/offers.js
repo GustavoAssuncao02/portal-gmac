@@ -490,7 +490,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         if (proposalDeadline && proposalDeadline < requestedDay && (dayChanged || proposalDeadline !== (item.proposalDeadline ?? null))) throw Object.assign(new Error(proposalDeadlineMessage), { status: 400 })
         // A screen of the previous version (a tab not reloaded yet) sends the names joined in one field: unchanged, the list
         // stays as it is instead of becoming one requester called "Ana, Bruno".
-        const unchangedOldScreen = !Array.isArray(body.requesters) && item.requesters?.length > 1 && String(body.requester ?? '').trim() === item.requester
+        const unchangedOldScreen = !Array.isArray(body.requesters) && item.requesters?.length > 1 && upperText(String(body.requester ?? '').trim()) === upperText(item.requester)
         const requesters = registerOfferRequesters(store, client, unchangedOldScreen ? item.requesters.map((entry) => entry.name) : requesterNames, actorOf(request))
         const buyer = registerOfferContact(store, 'buyers', client, body.buyer, actorOf(request))
         // The measure of the quantity goes printed too; a screen of the previous version does not send it and keeps it.

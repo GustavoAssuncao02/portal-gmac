@@ -29,7 +29,8 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 const clean = (value, limit) => String(value ?? '').replace(/\r\n/g, '\n').trim().slice(0, limit)
 const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
-const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || ''
+// The first name of the buyer or requester, kept in capitals by the portal, greets as a name: "Olá, Ranusio!".
+const firstName = (name) => { const first = String(name || '').trim().split(/\s+/)[0] || ''; return first ? first[0].toLocaleUpperCase('pt-BR') + first.slice(1).toLocaleLowerCase('pt-BR') : '' }
 
 function addresses(list, label) {
   const values = (Array.isArray(list) ? list : String(list ?? '').split(/[,;\s]+/)).map((item) => String(item).trim().toLowerCase()).filter(Boolean)

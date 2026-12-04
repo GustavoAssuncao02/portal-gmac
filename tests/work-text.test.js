@@ -24,6 +24,20 @@ test('peça/serviço, descrição and the old detail text of offers, OS and canc
   assert.equal(upperText('ação e pç'), 'AÇÃO E PÇ')
 })
 
+// 2026-12-04: solicitantes and comprador of offers and OS, and the names of Cadastros › Solicitantes and Compradores.
+test('requesters and buyers go to capitals too, in offers, OS and their registries', () => {
+  const data = {
+    offers: [{ service: 'EIXO', requester: 'Ana Lima, Bruno', requesters: [{ name: 'Ana Lima', id: 'r1' }, { name: 'Bruno', id: null }], buyer: 'Ranusio' }],
+    orders: [{ service: 'EIXO', requester: 'GENESIO', buyer: '' }],
+    requesters: [{ id: 'r1', name: 'Ana Lima', email: 'ana@exemplo.com' }],
+    buyers: [{ id: 'b1', name: 'RANUSIO' }, { id: 'b2', name: 'Carla' }],
+  }
+  assert.equal(upperWorkTexts(data), 3, 'the offer, one requester and one buyer of the registries')
+  assert.deepEqual([data.offers[0].requester, data.offers[0].requesters.map((item) => item.name), data.offers[0].buyer], ['ANA LIMA, BRUNO', ['ANA LIMA', 'BRUNO'], 'RANUSIO'])
+  assert.deepEqual([data.requesters[0].name, data.requesters[0].email, data.buyers.map((row) => row.name)], ['ANA LIMA', 'ana@exemplo.com', ['RANUSIO', 'CARLA']])
+  assert.equal(upperWorkTexts(data), 0)
+})
+
 test('a text in capitals becomes a sentence for the client: siglas, codes and measures are kept readable', () => {
   const cases = [
     ['ROSCA DO PERCOLADO DE PENA', 'Rosca do percolado de pena'],

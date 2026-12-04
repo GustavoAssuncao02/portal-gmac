@@ -87,14 +87,14 @@ test('a client or buyer without e-mail is warned about and gets the address type
 
   const opened = (await fixture.adminRequest(`/offers/${offer.id}/proposal-email`)).data
   assert.deepEqual(opened.draft.to, [])
-  assert.deepEqual(opened.contacts, { client: { id: client.id, name: 'Vale', email: '' }, buyer: { id: buyer.id, name: 'Paulo Lima', email: '' } })
+  assert.deepEqual(opened.contacts, { client: { id: client.id, name: 'Vale', email: '' }, buyer: { id: buyer.id, name: 'PAULO LIMA', email: '' } })
 
   // An address that is not among the recipients is not registered; a failed e-mail registers nothing.
   fixture.failNextMail()
   assert.equal((await send(fixture, offer.id, { ...opened.draft, to: ['Compras@Vale.com', 'paulo@vale.com'], register: { client: 'compras@vale.com', buyer: 'paulo@vale.com' } })).status, 502)
   const sent = await send(fixture, offer.id, { ...opened.draft, to: ['Compras@Vale.com', 'paulo@vale.com'], register: { client: 'compras@vale.com', buyer: 'paulo@vale.com' } })
   assert.equal(sent.status, 201)
-  assert.deepEqual(sent.data.registered, [{ kind: 'client', name: 'Vale', email: 'compras@vale.com' }, { kind: 'buyer', name: 'Paulo Lima', email: 'paulo@vale.com' }])
+  assert.deepEqual(sent.data.registered, [{ kind: 'client', name: 'Vale', email: 'compras@vale.com' }, { kind: 'buyer', name: 'PAULO LIMA', email: 'paulo@vale.com' }])
 
   // The next e-mail comes filled; a registered address is never replaced.
   const next = (await fixture.adminRequest(`/offers/${offer.id}/proposal-email`)).data

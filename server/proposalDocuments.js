@@ -283,7 +283,7 @@ export async function normalizeDocument(model, input, store) {
       ...common,
       labor: pick(table.labor, input.labor, 'labor'), materials: pick(table.materials, input.materials, 'material'), laborRows: table.laborRows, materialRows: table.materialRows,
       description: text(input.description, 600, 'a descrição do serviço', { required: true }), quantity: quantity(input.quantity, 'quantidade da peça') || 1, quantityUnit: text(input.quantityUnit || 'Un', 10, 'a unidade'),
-      requester: text(input.requester, requesterLimit, 'o solicitante'), contact: text(input.contact ?? issuer.contact, 80, 'o contato'), observation: text(input.observation ?? settings.observation, 200, 'a observação'),
+      requester: upperText(text(input.requester, requesterLimit, 'o solicitante')), contact: text(input.contact ?? issuer.contact, 80, 'o contato'), observation: text(input.observation ?? settings.observation, 200, 'a observação'),
     }
     if (model === 'nestle') document.number = text(input.number, 40, 'o número da solicitação', { required: true })
     else {
@@ -333,7 +333,7 @@ export async function normalizeDocument(model, input, store) {
   if (items.length > 30) fail('A composição aceita no máximo 30 itens.')
   const document = {
     ...common, city: issuer.city, quoteNumber: text(input.quoteNumber, 20, 'o número da cotação', { required: true }), customer: text(input.customer, 160, 'o cliente', { required: true }), customerDocument: text(input.customerDocument, 20, 'o CNPJ do cliente'),
-    requester: text(input.requester, requesterLimit, 'o solicitante'), attention: text(input.attention, 80, 'o comprador'), subject: text(input.subject, 300, 'o objeto da proposta', { required: true }),
+    requester: upperText(text(input.requester, requesterLimit, 'o solicitante')), attention: upperText(text(input.attention, 80, 'o comprador')), subject: text(input.subject, 300, 'o objeto da proposta', { required: true }),
     scope, items, deliveryTerm: text(input.deliveryTerm, 200, 'o prazo de entrega'), paymentDays: paymentDaysValue(input.paymentDays),
     validityDays: Math.min(365, Math.max(1, Number(input.validityDays) || settings.validityDays)), important: settings.important, fiscal: { cnae, nbs, ncm },
     technician: input.technician && typeof input.technician === 'object' ? { name: text(input.technician.name, 120, 'o técnico responsável'), registry: text(input.technician.registry, 60, 'o registro do técnico'), phone: text(input.technician.phone, 40, 'o contato do técnico') } : issuerTechnician(issuer),

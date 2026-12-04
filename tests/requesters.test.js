@@ -11,21 +11,21 @@ test('a client has many requesters; name and client are required and the client 
   // Only the name and the client: CPF, e-mail and phone stay blank.
   const joao = await fixture.adminRequest('/requesters', 'POST', { name: '  João   Silva ', clientId: nestle.id })
   assert.equal(joao.status, 201)
-  assert.deepEqual({ name: joao.data.item.name, clientId: joao.data.item.clientId, clientName: joao.data.item.clientName, cpf: joao.data.item.cpf, email: joao.data.item.email, phone: joao.data.item.phone }, { name: 'João Silva', clientId: String(nestle.id), clientName: 'Nestlé', cpf: '', email: '', phone: '' })
+  assert.deepEqual({ name: joao.data.item.name, clientId: joao.data.item.clientId, clientName: joao.data.item.clientName, cpf: joao.data.item.cpf, email: joao.data.item.email, phone: joao.data.item.phone }, { name: 'JOÃO SILVA', clientId: String(nestle.id), clientName: 'Nestlé', cpf: '', email: '', phone: '' })
   const pedro = (await fixture.adminRequest('/requesters', 'POST', { name: 'Pedro Souza', clientId: nestle.id, cpf: '123.456.789-09', email: 'Pedro@Nestle.com', phone: '(71) 99876-5432' })).data.item
   assert.deepEqual([pedro.cpf, pedro.email, pedro.phone], ['12345678909', 'pedro@nestle.com', '71998765432'])
 
   // Name and client are required; the client must be registered; the optional fields are checked when filled.
   assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: ' ', clientId: nestle.id })).data.message, 'Informe o nome do solicitante.')
-  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'Maria' })).data.message, 'Selecione o cliente do solicitante.')
-  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'Maria', clientId: 'nao-existe' })).status, 400)
-  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'Maria', clientId: nestle.id, cpf: '123' })).status, 400)
-  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'Maria', clientId: nestle.id, email: 'maria@' })).status, 400)
-  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'Maria', clientId: nestle.id, phone: '9999' })).status, 400)
+  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'MARIA' })).data.message, 'Selecione o cliente do solicitante.')
+  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'MARIA', clientId: 'nao-existe' })).status, 400)
+  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'MARIA', clientId: nestle.id, cpf: '123' })).status, 400)
+  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'MARIA', clientId: nestle.id, email: 'maria@' })).status, 400)
+  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'MARIA', clientId: nestle.id, phone: '9999' })).status, 400)
 
   // The same name twice in one client is refused; in another client it is a different person.
   assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'joão silva', clientId: nestle.id })).status, 409)
-  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'João Silva', clientId: other.id })).status, 201)
+  assert.equal((await fixture.adminRequest('/requesters', 'POST', { name: 'JOÃO SILVA', clientId: other.id })).status, 201)
 
   // The client cannot be deleted while it has requesters; moving them away frees it.
   const blocked = await fixture.adminRequest(`/clients/${nestle.id}`, 'DELETE')
@@ -37,7 +37,7 @@ test('a client has many requesters; name and client are required and the client 
   assert.equal((await fixture.adminRequest(`/clients/${nestle.id}`, 'DELETE')).status, 200)
 
   const list = (await fixture.adminRequest('/requesters')).data.items
-  assert.deepEqual(list.map((row) => [row.name, row.clientName]), [['João Silva', 'Outra Empresa'], ['Pedro Souza', 'Outra Empresa']])
+  assert.deepEqual(list.map((row) => [row.name, row.clientName]), [['JOÃO SILVA', 'Outra Empresa'], ['PEDRO SOUZA', 'Outra Empresa']])
 })
 
 test('an offer names its requester: new names join the client registry and the proposal comes filled', async (t) => {
@@ -50,23 +50,23 @@ test('an offer names its requester: new names join the client registry and the p
   // A registered requester of the client is reused, written as registered.
   const known = (await fixture.adminRequest('/offers', 'POST', { ...draft, requester: ' joão silva ' })).data
   assert.equal(known.requesterCreated, false)
-  assert.equal(known.item.requester, 'João Silva')
+  assert.equal(known.item.requester, 'JOÃO SILVA')
 
   // A new name with a registered client is registered for that client.
   const fresh = (await fixture.adminRequest('/offers', 'POST', { ...draft, requester: 'Gustavo Assunção da Silva' })).data
   assert.equal(fresh.requesterCreated, true)
-  const registered = (await fixture.adminRequest('/requesters')).data.items.find((row) => row.name === 'Gustavo Assunção da Silva')
+  const registered = (await fixture.adminRequest('/requesters')).data.items.find((row) => row.name === 'GUSTAVO ASSUNÇÃO DA SILVA')
   assert.equal(registered.clientName, 'Nestlé')
   assert.equal(fresh.item.requesterId, registered.id)
 
   // Without a registered client, or without a name, nothing is registered.
   const loose = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, requester: 'Maria' })).data
-  assert.deepEqual([loose.requesterCreated, loose.item.requester, loose.item.requesterId], [false, 'Maria', null])
+  assert.deepEqual([loose.requesterCreated, loose.item.requester, loose.item.requesterId], [false, 'MARIA', null])
   assert.equal((await fixture.adminRequest('/offers', 'POST', draft)).data.requesterCreated, false)
   assert.equal((await fixture.adminRequest('/requesters')).data.items.length, 2)
 
   // The proposal opens with the requester of the offer.
-  for (const model of ['model-a', 'etiqueta']) assert.equal((await fixture.adminRequest(`/offers/${fresh.item.id}/proposal-draft?model=${model}`)).data.draft.requester, 'Gustavo Assunção da Silva')
+  for (const model of ['model-a', 'etiqueta']) assert.equal((await fixture.adminRequest(`/offers/${fresh.item.id}/proposal-draft?model=${model}`)).data.draft.requester, 'GUSTAVO ASSUNÇÃO DA SILVA')
 })
 
 test('buyers are kept like requesters: a registry per client, and the offer registers a new buyer of its client', async (t) => {
@@ -82,14 +82,14 @@ test('buyers are kept like requesters: a registry per client, and the offer regi
   // Requesters and buyers are separate registries: the same person name does not clash between them.
   const draft = { ...offerDraft, cnpj: '60.409.075/0001-52', company: 'Nestlé' }
   const known = (await fixture.adminRequest('/offers', 'POST', { ...draft, requester: 'João Silva', buyer: ' carla compras ' })).data
-  assert.deepEqual([known.requesterCreated, known.buyerCreated, known.item.buyer, known.item.buyerId], [true, false, 'Carla Compras', carla.data.item.id])
+  assert.deepEqual([known.requesterCreated, known.buyerCreated, known.item.buyer, known.item.buyerId], [true, false, 'CARLA COMPRAS', carla.data.item.id])
   const fresh = (await fixture.adminRequest('/offers', 'POST', { ...draft, buyer: 'Bruno Suprimentos' })).data
   assert.deepEqual([fresh.requesterCreated, fresh.buyerCreated], [false, true])
-  assert.deepEqual((await fixture.adminRequest('/buyers')).data.items.map((row) => [row.name, row.clientName]), [['Bruno Suprimentos', 'Nestlé'], ['Carla Compras', 'Nestlé']])
-  assert.deepEqual((await fixture.adminRequest('/requesters')).data.items.map((row) => row.name), ['João Silva'])
+  assert.deepEqual((await fixture.adminRequest('/buyers')).data.items.map((row) => [row.name, row.clientName]), [['BRUNO SUPRIMENTOS', 'Nestlé'], ['CARLA COMPRAS', 'Nestlé']])
+  assert.deepEqual((await fixture.adminRequest('/requesters')).data.items.map((row) => row.name), ['JOÃO SILVA'])
 
   // The letter proposals open with the buyer of the offer in "Comprador" (the former "Aos cuidados de").
-  for (const model of ['model-a', 'model-b']) assert.equal((await fixture.adminRequest(`/offers/${known.item.id}/proposal-draft?model=${model}`)).data.draft.attention, 'Carla Compras')
+  for (const model of ['model-a', 'model-b']) assert.equal((await fixture.adminRequest(`/offers/${known.item.id}/proposal-draft?model=${model}`)).data.draft.attention, 'CARLA COMPRAS')
   assert.equal((await fixture.adminRequest(`/offers/${fresh.item.id}/proposal-draft?model=model-b`)).data.draft.requester, '')
 
   // The client cannot be deleted while it has buyers either.

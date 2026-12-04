@@ -97,7 +97,7 @@ function RequesterForm({ kind, source, clients, onClose, onSave }) {
   }
   return <PayableModal title={`${source.id ? 'Editar' : 'Novo'} ${kind.singular}`} busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={id} disabled={busy}>Salvar</button></>}>
     <form id={id} className="payable-form registration-modal-form" onSubmit={submit}><fieldset disabled={busy}>
-      <label>Nome *<input value={values.name} maxLength={160} onChange={(event) => update('name', event.target.value)} required autoFocus /></label>
+      <label>Nome *<input className="upper-input" value={values.name} maxLength={160} onChange={(event) => update('name', event.target.value)} required autoFocus /></label>
       <label>Cliente *<ClientPicker clients={clients} text={values.clientName} selectedId={values.clientId} onText={(text) => setValues((current) => ({ ...current, clientName: text, clientId: '' }))} onSelect={(client) => setValues((current) => ({ ...current, clientName: client.name, clientId: String(client.id) }))} /></label>
       <label>CPF<input value={values.cpf} onChange={(event) => update('cpf', cpfMask(event.target.value))} inputMode="numeric" placeholder="Opcional · 000.000.000-00" /></label>
       <label>E-mail<input type="email" value={values.email} maxLength={160} onChange={(event) => update('email', event.target.value)} placeholder="Opcional" /></label>

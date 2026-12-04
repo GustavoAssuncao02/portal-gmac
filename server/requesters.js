@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readStore, mutateStore } from './offers.js'
 import { actorOf, recordRegistryChange } from './registryHistory.js'
 import { maxOfferRequesters, requesterSeparator } from './offerRequesters.js'
+import { upperText } from './workText.js'
 
 // Cadastros > Solicitantes: the people who ask for the services on behalf of a client (Nestlé asks, but who at Nestlé?).
 // Cadastros > Compradores: the people who buy them (the client's purchasing department), kept the same way.
@@ -16,13 +17,16 @@ export const clientContactKinds = {
 const clean = (value, limit = 160) => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, limit)
 const digits = (value) => String(value ?? '').replace(/\D/g, '')
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
+// Names of solicitantes and compradores in capitals (2026-12-04), as the store keeps them (server/workText.js): an offer
+// edited with the same name in another letter case does not count as a change.
+const cleanName = (value) => upperText(clean(value))
 const sameText = (left, right) => left.localeCompare(right, 'pt-BR', { sensitivity: 'base' }) === 0
 const capitalized = (text) => text[0].toUpperCase() + text.slice(1)
 // What the history shows of a requester or buyer: the client by its name, not its id.
 const contactView = (row, clients) => row && { name: row.name, client: clients.find((client) => String(client.id) === String(row.clientId))?.name || '', cpf: row.cpf || '', email: row.email || '', phone: row.phone || '' }
 
 export function requesterFields(body = {}, clients = [], singular = clientContactKinds.requesters.singular) {
-  const name = clean(body.name)
+  const name = cleanName(body.name)
   if (!name) fail(400, `Informe o nome do ${singular}.`)
   const clientId = String(body.clientId ?? '').trim()
   if (!clientId) fail(400, `Selecione o cliente do ${singular}.`)
@@ -40,7 +44,7 @@ export function requesterFields(body = {}, clients = [], singular = clientContac
 // that client's requesters (or buyers) and registered there when it is new (inside the offer's own change); `created`
 // tells the screen to show it. Without a registered client the name stays only on the offer.
 export function registerOfferContact(store, kind, client, value, actor = null) {
-  const name = clean(value)
+  const name = cleanName(value)
   if (!name || !client) return { name, id: null, created: false }
   store[kind] ||= []
   const found = store[kind].find((row) => String(row.clientId) === String(client.id) && sameText(row.name, name))
@@ -58,7 +62,7 @@ export function offerRequesterInput(body = {}) {
   const given = Array.isArray(body.requesters) ? body.requesters : [body.requester]
   const names = []
   for (const value of given) {
-    const name = clean(value)
+    const name = cleanName(value)
     if (name && !names.some((other) => sameText(other, name))) names.push(name)
   }
   if (names.length > maxOfferRequesters) fail(400, `Informe no máximo ${maxOfferRequesters} solicitantes.`)
