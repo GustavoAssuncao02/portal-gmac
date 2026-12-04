@@ -139,7 +139,7 @@ try {
       if (name === 'Contas a Pagar' || name === 'Fornecedores' || name === 'Classificações') await page.locator('.payable-table tbody tr').first().waitFor()
       await capture(name)
       if (name === 'Máquinas') await modalCheck('Adicionar maquina', 'Adicionar máquina', 'Fechar')
-      if (name === 'Estoque') await modalCheck('Adicionar material', 'Adicionar material', 'Fechar')
+      if (name === 'Estoque') await modalCheck('Adicionar material', 'Adicionar material', 'Fechar janela')
       if (name === 'Fornecedores') await modalCheck('Novo fornecedor', 'Novo fornecedor', 'Fechar janela')
       if (name === 'Classificações') await modalCheck('Nova classificacao', 'Nova classificação', 'Fechar janela')
       if (name === 'Funcionários') await modalCheck('Historico funcionario', 'Ver histórico de Ana Operadora Teste', 'Fechar histórico')
@@ -189,14 +189,15 @@ try {
         await dialog().getByRole('button', { name: 'Fechar', exact: true }).click()
       }
       if (!before && name === 'Estoque') {
+        // "Adicionar material" opens "Dar entrada"; the account is left out here.
         await page.getByRole('button', { name: 'Adicionar material', exact: true }).click()
-        await dialog().getByPlaceholder('Digite para buscar no estoque', { exact: true }).fill(`Aco mobile ${width}`)
-        await dialog().getByLabel(/^Quantidade disponível/).fill('15')
-        await dialog().getByLabel('Estoque mínimo (kg)', { exact: true }).fill('5')
-        await dialog().getByLabel('Valor por kg', { exact: true }).fill('20')
-        await dialog().getByRole('button', { name: 'Adicionar material', exact: true }).click()
-        // The purchase is offered to the financial module; here it is left for later.
-        await page.getByRole('dialog', { name: 'Lançar esta compra no financeiro?', exact: true }).getByRole('button', { name: 'Não lançar agora', exact: true }).click()
+        await dialog().getByRole('combobox', { name: 'Material', exact: true }).fill(`Aco mobile ${width}`)
+        await dialog().getByLabel('Estoque mínimo do material 1').fill('5')
+        await dialog().getByLabel('Quantidade do material 1').fill('15')
+        await dialog().getByLabel('Valor unitário do material 1').fill('20')
+        await dialog().getByRole('button', { name: /^Sem conta/ }).click()
+        await dialog().getByRole('button', { name: 'Salvar entrada', exact: true }).click()
+        await page.getByRole('dialog').waitFor({ state: 'detached' })
         await page.locator('.inventory-row').filter({ hasText: `Aco mobile ${width}` }).waitFor()
         await page.getByRole('button', { name: `Ver histórico de Aco mobile ${width}`, exact: true }).click()
         await capture('Historico estoque')

@@ -3438,6 +3438,12 @@
     background: #162b43;
     color: #e1ebf6
 }
+:root[data-theme="dark"] .proposal-repeat-modal p {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .proposal-repeat-list {
+    color: #e1ebf6
+}
 :root[data-theme="dark"] .proposal-model-step > p {
     color: #b2c2d2
 }
@@ -5901,6 +5907,31 @@
         border: 1px solid #36516f
     }
 }
+:root[data-theme="dark"] .menu-order-row {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .menu-order-item--fixed .menu-order-row {
+    background: #203c59
+}
+:root[data-theme="dark"] .menu-order-item--fixed small {
+    color: #b7c2cc
+}
+:root[data-theme="dark"] .menu-order-item--over > .menu-order-row {
+    border-color: #4777ae;
+    box-shadow: 0 0 0 2px #06111d
+}
+:root[data-theme="dark"] .menu-order-grip {
+    color: #b4c2d0
+}
+:root[data-theme="dark"] .menu-order-group {
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .menu-order-group small {
+    color: #b7c2cc
+}
 :root[data-theme="dark"] .calendar-weekday {
     color: #b6c1ce
 }
@@ -6147,7 +6178,11 @@
     color: #e1ebf6
 }
 :root[data-theme="dark"] .sidebar-nav-group-toggle[aria-expanded="true"] {
-    color: #e1ebf6
+    color: #e1ebf6;
+    background: #203c59
+}
+:root[data-theme="dark"] .sidebar-nav-group-toggle[aria-expanded="true"]:hover {
+    background: #203c59
 }
 :root[data-theme="dark"] .logout-button {
     color: #b7c1cd

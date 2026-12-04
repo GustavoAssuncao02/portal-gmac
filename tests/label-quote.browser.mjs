@@ -84,6 +84,8 @@ try {
   assert.equal(await quote.getByLabel('Horas de Serv Usinagem em Torno CNC', { exact: true }).inputValue(), '1,5')
   await quote.getByLabel('Requisitante', { exact: true }).fill('Joaci')
   await page.screenshot({ path: 'test-results/label-quote-form.png' })
+  // An e-mail of this offer was already sent (2026-12-04: the next one asks first).
+  await fixture.mutateStore((store) => { store.offers.find((item) => item.id === offer.id).proposalEmails = [{ id: 'sent-before', sentAt: '2026-11-30T17:08:00.000Z', sentBy: 'employee-26', sentByName: 'MARIA DA SILVA', to: ['comprador@example.invalid'], subject: 'MEDIÇÃO ETIQUETA Nº 4521', attachments: [] }] })
   const download = page.waitForEvent('download')
   await quote.getByRole('button', { name: 'Gerar PDF', exact: true }).click()
   assert.equal((await download).suggestedFilename(), 'Etiqueta-4521.pdf')
@@ -94,8 +96,20 @@ try {
   assert.ok(generated.total > 0)
   await page.screenshot({ path: 'test-results/label-quote-modal.png' })
 
-  // The e-mail comes with the etiqueta template and the signature with name and role.
+  // 2026-12-04: a quote already generated, or an e-mail already sent, is confirmed first; Cancelar opens nothing.
+  await modal.getByRole('button', { name: 'Gerar orçamento de novo', exact: true }).click()
+  const again = page.getByRole('dialog', { name: 'Já existe um orçamento gerado', exact: true })
+  assert.match(await again.innerText(), /Esta OS já tem um orçamento em PDF/)
+  assert.match(await again.innerText(), /Ele já foi enviado por e-mail: 30\/11\/2026 às 14:08 · por MARIA DA SILVA/)
+  await again.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await again.waitFor({ state: 'detached' })
+  assert.equal(await quote.count(), 0, 'Cancelar does not open the quote')
   await modal.getByRole('button', { name: 'Enviar por e-mail', exact: true }).click()
+  const sentBefore = page.getByRole('dialog', { name: 'Orçamento já enviado por e-mail', exact: true })
+  assert.match(await sentBefore.innerText(), /Já foi enviado um e-mail com o orçamento desta OS/)
+  await page.screenshot({ path: 'test-results/email-again-confirm.png' })
+  await sentBefore.getByRole('button', { name: 'Enviar outro e-mail', exact: true }).click()
+  // The e-mail comes with the etiqueta template and the signature with name and role.
   const email = page.locator('.proposal-email-modal, [role="dialog"]').filter({ has: page.getByLabel('Modelo', { exact: true }) }).last()
   const picker = email.getByLabel('Modelo', { exact: true })
   await picker.waitFor()

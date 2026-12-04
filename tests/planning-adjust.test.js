@@ -121,6 +121,75 @@ test('two late stages of a machine go one after the other; what a person changes
   assert.equal(stage(run(byHand, orders, at('08:31')), 'turning', 'OS-3'), '02 15:00+60')
 })
 
+// 2026-12-04: a stage dragged past the next one of its OS (or over it) takes the next one along; dragged back, the next one
+// goes back to its time. With free order nothing follows.
+test('a stage dragged past the next one of its OS takes it along, and dragged back lets it go back', () => {
+  const plan = { turning: 120, milling: 60, painting: 60 }, orders = [order('OS-1', plan)]
+  const blocks = [block('a', 'OS-1', 'turning', 'torno', at('08:00'), 120), block('b', 'OS-1', 'milling', 'freza', at('10:00'), 60), block('c', 'OS-1', 'painting', 's:cabine', at('11:00'), 60)]
+  const dragged = (start) => blocks.map((item) => item.id === 'a' ? { ...item, start: at(start), updatedAt: at('07:00') } : item)
+  const past = run(dragged('13:00'), orders, at('07:00'))
+  assert.equal(stage(past, 'milling'), '02 15:00+60', 'after the torno, wherever it was put')
+  assert.equal(stage(past, 'painting'), '02 16:00+60', 'and the stage after that one too')
+  assert.deepEqual(past.changes.map((item) => [item.stageCode, item.cause.kind, item.cause.stageCode]), [['milling', 'order', 'turning'], ['painting', 'order', 'turning']])
+  assert.match(causeText(past.changes[0].cause), /Tornearia da OS-1, que vem antes, passou para mais tarde/)
+  assert.equal(run(past.blocks, orders, at('07:01')).changes.length, 0, 'running again changes nothing')
+  // Dragged back to its time: the next ones go back to theirs.
+  const back = run(past.blocks.map((item) => item.id === 'a' ? { ...item, start: at('08:00') } : item), orders, at('07:02'))
+  assert.deepEqual([stage(back, 'milling'), stage(back, 'painting')], ['02 10:00+60', '02 11:00+60'])
+  assert.deepEqual(back.changes.map((item) => item.cause.kind), ['back', 'back'])
+  // Dragged over the next one (it would end at 11:30): the next one starts when it ends.
+  assert.equal(stage(run(dragged('09:30'), orders, at('07:00')), 'milling'), '02 11:30+60')
+  // A stage dragged before the one it comes after goes back after it.
+  const early = blocks.map((item) => item.id === 'b' ? { ...item, start: at('07:30'), updatedAt: at('07:00') } : item)
+  assert.equal(stage(run(early, orders, at('07:00')), 'milling'), '02 10:00+60')
+  // Free order: nothing follows.
+  assert.equal(run(dragged('13:00'), [order('OS-1', plan, { strict: false })], at('07:00')).changes.length, 0)
+  // Dragged earlier (planning.js notes on the next stages where it ended): they come along by the same time, keeping the
+  // distance; dragged back, they go back. A stage a person placed after that is left where it is.
+  const noted = (start, extra = {}) => blocks.map((item) => item.id === 'a' ? { ...item, start: at(start), updatedAt: at('07:00') } : { ...item, after: { turning: { end: at('10:00'), at: at('07:00') } }, ...extra[item.id] })
+  const sooner = run(noted('07:30'), orders, at('07:00'))
+  assert.deepEqual([stage(sooner, 'milling'), stage(sooner, 'painting')], ['02 09:30+60', '02 10:30+60'])
+  assert.deepEqual(sooner.changes.map((item) => [item.stageCode, item.cause.kind, item.cause.stageCode]), [['milling', 'order-early', 'turning'], ['painting', 'order-early', 'turning']])
+  assert.match(causeText(sooner.changes[0].cause), /Tornearia da OS-1, que vem antes, passou para mais cedo/)
+  assert.equal(run(sooner.blocks, orders, at('07:01')).changes.length, 0, 'running again changes nothing')
+  const restored = run(sooner.blocks.map((item) => item.id === 'a' ? { ...item, start: at('08:00') } : item), orders, at('07:02'))
+  assert.deepEqual([stage(restored, 'milling'), stage(restored, 'painting')], ['02 10:00+60', '02 11:00+60'])
+  const placed = run(noted('07:30', { b: { start: at('13:00'), updatedAt: at('07:05'), after: undefined } }), orders, at('07:06'))
+  assert.equal(stage(placed, 'milling'), '02 13:00+60', 'placed by a person after the drag: it stays')
+  // Its machine is also taken by another OS for a while, but the torno ends later: the reason is the torno.
+  const busyToo = run([...dragged('13:00'), block('x', 'OS-2', 'turning', 'freza', at('09:30'), 60)], [...orders, order('OS-2', { turning: 60 })], at('07:00'))
+  assert.deepEqual(busyToo.changes.filter((item) => item.stageCode === 'milling').map((item) => [item.cause.kind, item.cause.stageCode]), [['order', 'turning']])
+})
+
+// 2026-12-04 ("todas precisam vir junto"): a stage a person moved frees its place on the machine; the OS that was right after
+// it there comes along (planning.js notes the place on it, afterMachine), and so do the next ones of the machine and the next
+// stages of their OS.
+test('a stage moved out of its place lets the next OS of the machine come along, and back lets it go back', () => {
+  const orders = [order('OS-1', { turning: 120 }), order('OS-2', { turning: 60, milling: 60 }), order('OS-3', { turning: 60 }), order('OS-4', { turning: 60 })]
+  const blocks = [block('a', 'OS-1', 'turning', 'torno', at('10:00'), 120), block('b', 'OS-2', 'turning', 'torno', at('12:00'), 60), block('c', 'OS-3', 'turning', 'torno', at('13:00'), 60), block('d', 'OS-2', 'milling', 'freza', at('13:00'), 60)]
+  const left = { orderCode: 'OS-1', stageCode: 'turning', stageName: 'Tornearia', start: at('10:00'), end: at('12:00'), at: at('07:00') }
+  const moved = (changes, extra = {}, more = []) => [...blocks.map((item) => item.id === 'a' ? { ...item, ...changes, updatedAt: at('07:00') } : item.id === 'b' ? { ...item, afterMachine: left, ...extra } : item), ...more]
+  const all = (result) => [stage(result, 'turning', 'OS-2'), stage(result, 'turning', 'OS-3'), stage(result, 'milling', 'OS-2')]
+  // Moved earlier on the same machine: they come right after it.
+  const sooner = run(moved({ start: at('07:30') }), orders, at('07:00'))
+  assert.deepEqual(all(sooner), ['02 09:30+60', '02 10:30+60', '02 10:30+60'])
+  assert.deepEqual(sooner.changes.map((item) => [item.orderCode, item.stageCode, item.cause.kind, item.cause.orderCode]), [['OS-2', 'turning', 'machine-moved', 'OS-1'], ['OS-3', 'turning', 'machine-moved', 'OS-1'], ['OS-2', 'milling', 'machine-moved', 'OS-1']])
+  assert.match(causeText(sooner.changes[0].cause), /Tornearia da OS-1 mudou de lugar e a máquina ficou livre mais cedo/)
+  assert.equal(run(sooner.blocks, orders, at('07:01')).changes.length, 0, 'running again changes nothing')
+  // Back to its place: they go back to theirs.
+  const back = run(sooner.blocks.map((item) => item.id === 'a' ? { ...item, start: at('10:00') } : item), orders, at('07:02'))
+  assert.deepEqual(all(back), ['02 12:00+60', '02 13:00+60', '02 13:00+60'])
+  assert.deepEqual(back.changes.map((item) => item.cause.kind), ['back', 'back', 'back'])
+  // Moved to another machine: the next one takes the place it left, never before it, even with the machine free earlier.
+  const away = run(moved({ resourceId: 'torno2' }, {}, [block('e', 'OS-4', 'turning', 'torno', at('07:30'), 60)]), orders, at('07:00'))
+  assert.deepEqual(all(away), ['02 10:00+60', '02 11:00+60', '02 11:00+60'])
+  // Moved earlier but only a little: the next one starts when it ends.
+  assert.deepEqual(all(run(moved({ start: at('09:30') }), orders, at('07:00'))), ['02 11:30+60', '02 12:30+60', '02 12:30+60'])
+  // Placed by a person after the move, or with the padlock: it stays.
+  assert.equal(run(moved({ start: at('07:30') }, { updatedAt: at('07:05') }), orders, at('07:06')).changes.length, 0)
+  assert.equal(run(moved({ start: at('07:30') }, { locked: true }), orders, at('07:00')).changes.length, 0)
+})
+
 test('holidays: the national ones, the registered ones and the answer for the whole day', () => {
   assert.deepEqual(nationalHolidays(2026).map((item) => item.date), ['2026-01-01', '2026-04-03', '2026-04-21', '2026-05-01', '2026-09-07', '2026-10-12', '2026-11-02', '2026-11-15', '2026-11-20', '2026-12-25'])
   const store = { planningHolidays: [{ date: '2026-12-08', name: 'Padroeira' }, { date: '2026-12-25', name: 'Natal' }], planningHolidayAnswers: { '2026-12-08': { work: true, by: 'Ana' } } }

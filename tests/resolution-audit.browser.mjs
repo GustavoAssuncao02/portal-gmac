@@ -118,7 +118,7 @@ try {
         await modal('Cadastro de maquina', 'Adicionar máquina', 'Fechar')
         await modal('Historico da maquina', `Ver histórico de uso de ${machine.name}`, 'Fechar histórico')
       }
-      if (name === 'Estoque') await modal('Cadastro de material', 'Adicionar material', 'Fechar')
+      if (name === 'Estoque') await modal('Cadastro de material', 'Adicionar material', 'Fechar janela')
       if (name === 'Fornecedores') await modal('Cadastro de fornecedor', 'Novo fornecedor', 'Fechar janela')
       if (name === 'Classificações') await modal('Cadastro de classificacao', 'Nova classificação', 'Fechar janela')
       if (name === 'Funcionários') await modal('Historico do funcionario', `Ver histórico de ${employee.name}`, 'Fechar histórico')

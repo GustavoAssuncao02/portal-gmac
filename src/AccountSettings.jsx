@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Save, Eye, EyeOff, Sun, Moon, MoonStar, Type, Volume2, Pencil, UserRound, Palette, Bell, NotebookPen, TabletSmartphone, Mail, Banknote, Factory, Tag, LifeBuoy, PenLine, KeyRound } from 'lucide-react'
+import { Save, Eye, EyeOff, Sun, Moon, MoonStar, Type, Volume2, Pencil, UserRound, Palette, Bell, NotebookPen, TabletSmartphone, Mail, Banknote, Factory, Tag, LifeBuoy, PenLine, KeyRound, ListOrdered } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import { payableRequest } from './payablesApi.js'
 import { useAccountAppearance } from './accountTheme.js'
@@ -10,6 +10,7 @@ import { PROPOSAL_NOTICE_DAYS_MAX } from '../server/proposalDeadlineRules.js'
 import ReleaseNotesModal from './ReleaseNotesModal.jsx'
 import { PayableModal } from './PayableModal.jsx'
 import OperatorAccessSettings from './OperatorAccessSettings.jsx'
+import MenuOrderSettings from './MenuOrderSettings.jsx'
 import { currentVersion } from './releaseNotes.js'
 import { upper } from './displayCase.js'
 import './accountSettings.css'
@@ -109,6 +110,19 @@ function AccountSection({ user, onEdit, passwordChangedAt, message }) {
   </>
 }
 
+// Menu lateral (2026-12-04): the order of the side menu of the account.
+function MenuSection({ user, menu }) {
+  return <>
+    <header className="account-section-heading"><h2>Menu lateral</h2><p>Coloque o menu na ordem que preferir. Vale só para a sua conta, em qualquer computador. O Início fica sempre em primeiro.</p></header>
+    <Card icon={ListOrdered} title="Ordem do menu" description="Use as setas ou arraste a linha. Clique em um grupo para ordenar as telas de dentro dele.">
+      <MenuOrderSettings user={user} menu={menu} />
+    </Card>
+    {menu?.busy && <p className="account-saved" role="status">Salvando ordem do menu...</p>}
+    {!menu?.busy && menu?.message && <p className="account-saved" role="status">{menu.message}</p>}
+    {menu?.error && <p className="admin-tool-error" role="alert">{menu.error}</p>}
+  </>
+}
+
 function AppearanceSection({ appearance }) {
   const disabled = appearance?.busy || appearance?.loading
   return <>
@@ -197,6 +211,7 @@ export default function AccountSettings({ user, onUpdateUser, ...props }) {
   const sections = [
     ['account', 'Minha conta', 'Nome, CPF, senha e assinatura', UserRound],
     ['appearance', 'Aparência', 'Tema, fonte e tamanho', Palette],
+    ['menu', 'Menu lateral', 'Ordem dos itens do menu', ListOrdered],
     ['notifications', 'Notificações', 'O que avisa, som e e-mail', Bell],
     ['notes', 'Anotações e Tarefas', 'Ícone, lembretes e prazos', NotebookPen],
     ...(user?.role !== 'staff' ? [['operator', 'Acesso do operador', 'Login dos tablets da fábrica', TabletSmartphone]] : []),
@@ -252,6 +267,7 @@ export default function AccountSettings({ user, onUpdateUser, ...props }) {
       <div className="account-settings-section">
         {active === 'account' && <AccountSection user={user} onEdit={openAccount} passwordChangedAt={passwordChangedAt} message={message} />}
         {active === 'appearance' && <AppearanceSection appearance={appearance} />}
+        {active === 'menu' && <MenuSection user={user} menu={appearance?.menu} />}
         {active === 'notifications' && <NotificationsSection user={user} preferences={preferences} onOpenNotes={() => choose('notes')} />}
         {active === 'notes' && <NotesSection preferences={preferences} />}
         {active === 'operator' && <>

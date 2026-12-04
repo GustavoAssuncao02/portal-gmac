@@ -62,6 +62,19 @@ try {
   assert.deepEqual([saved.osValue, saved.serviceValue, saved.materials, saved.labor], [226.92, 200, 135, 65], 'costs stay the GMAC ones')
   await page.screenshot({ path: 'test-results/nestle-proposal-card.png' })
 
+  // 2026-12-04: a proposal already generated is confirmed before another one; Cancelar opens nothing.
+  await page.getByRole('button', { name: 'Gerar proposta em PDF', exact: true }).click()
+  const again = page.getByRole('dialog', { name: 'Já existe uma proposta gerada', exact: true })
+  assert.match(await again.innerText(), /Esta oferta já tem uma proposta em PDF/)
+  await page.screenshot({ path: 'test-results/proposal-again-confirm.png' })
+  await again.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await again.waitFor({ state: 'detached' })
+  assert.equal(await page.getByRole('button', { name: /^Nestlé/ }).count(), 0, 'Cancelar does not open the models')
+  await page.getByRole('button', { name: 'Gerar proposta em PDF', exact: true }).click()
+  await again.getByRole('button', { name: 'Gerar nova proposta', exact: true }).click()
+  await page.getByRole('button', { name: /^Nestlé/ }).waitFor()
+  await page.keyboard.press('Escape')
+
   // Coming back to the screen keeps it; changing the % goes back to the computed value, for a new PDF.
   await page.reload()
   await page.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()

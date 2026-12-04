@@ -167,7 +167,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     const fresh = await buildDraft({ model, store, offer: source, client, value: order.labelQuote.pending ? 0 : osValueOf(order.proposal), deadline: order.proposal?.deadline || order.deadline })
     if (fresh.usage) fresh.usage = fresh.usage.map((item) => ({ ...item, source: item.kind === 'labor' ? 'Horas reais da OS' : 'Consumido na OS' }))
     const saved = order.labelQuote.pending ? null : order.proposal?.document
-    const draft = saved?.model === model && !request.query.fresh ? { ...fromSaved(saved, proposalSettings(store)), ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
+    const draft = saved?.model === model && !request.query.fresh ? { ...fromSaved(saved, proposalSettings(store)), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
     response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, order.offerId) } : {}) })
   }))
 

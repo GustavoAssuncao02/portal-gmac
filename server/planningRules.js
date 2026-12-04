@@ -77,8 +77,15 @@ export function blockOccupancy(block, state, now) {
 // The hold of a late block moves on with the clock, and a screen suggests a time from what it read a moment before: a
 // new block is checked against the hold of LATE_GRACE_MS ago, so a time just suggested is still accepted (2026-11-28).
 export const LATE_GRACE_MS = 2 * 60000
+// Where the plan puts a block, before the automatic adjustment moved it: its first planned piece (`plan.pieces`).
+export const plannedStart = (block) => block.plan?.pieces?.length ? Math.min(...block.plan.pieces.map((piece) => Date.parse(piece.start))) : blockStart(block)
+// A block the automatic adjustment brought earlier (into a place freed by a stage moved or done early) gives that place back
+// (2026-12-04): a stage a person puts there is no clash when it ends by the block's planned start; the block then goes after
+// it, at most back to its planned place.
+const givesWay = (block, state, now, end) => Boolean(block.plan?.earlyAt) && !block.locked && state?.status !== 'done' && blockStart(block) > now && blockStart(block) < plannedStart(block) && end <= plannedStart(block)
 // Whether `start`–`end` clashes with what `block` holds now. Returns the hold of now (for the message), or null.
 export function clashWith(block, state, now, start, end) {
+  if (givesWay(block, state, now, end)) return null
   const held = blockOccupancy(block, state, now - LATE_GRACE_MS)
   if (!held || !(held.start < end && start < held.end)) return null
   return blockOccupancy(block, state, now) || held
@@ -135,7 +142,7 @@ export function workBetween(from, to, hours = WORK_HOURS) {
   if (to < from) return -workBetween(to, from, hours)
   if (noBreaks(hours)) return to - from
   let total = 0, at = from
-  for (let guard = 0; guard < 1000; guard += 1) {
+  for (let guard = 0; guard < 3000; guard += 1) {
     const window = workWindow(at, hours)
     if (!window || window.start >= to) return total
     total += Math.max(0, Math.min(to, window.end) - Math.max(at, window.start))
@@ -146,7 +153,7 @@ export function workBetween(from, to, hours = WORK_HOURS) {
 export function addWork(from, duration, hours = WORK_HOURS) {
   if (noBreaks(hours)) return from + duration
   let left = duration, at = from
-  for (let guard = 0; guard < 1000; guard += 1) {
+  for (let guard = 0; guard < 3000; guard += 1) {
     const window = workWindow(at, hours)
     if (!window) return at + left
     const start = Math.max(at, window.start)
@@ -164,7 +171,7 @@ export function workPieces(busy, from, minutes, hours = WORK_HOURS) {
   if (noBreaks(hours)) { const start = firstFree(busy, from, minutes); return [{ start, end: start + minutes * 60000 }] }
   const pieces = []
   let left = minutes * 60000, at = Math.ceil(from / SLOT_MS) * SLOT_MS
-  for (let guard = 0; left > 0 && guard < 2000; guard += 1) {
+  for (let guard = 0; left > 0 && guard < 6000; guard += 1) {
     const window = workWindow(at, hours)
     if (!window) break
     at = Math.max(at, window.start)
@@ -284,6 +291,9 @@ export function operatorQueue(blocks, resources, sectorNames, now, limit = 6, al
 export function causeText(cause) {
   if (cause?.kind === 'early') return `a etapa ${cause.stageName} da ${cause.orderCode} terminou antes do previsto`
   if (cause?.kind === 'late') return `a etapa ${cause.stageName} da ${cause.orderCode} atrasou`
+  if (cause?.kind === 'order') return `a etapa ${cause.stageName} da ${cause.orderCode}, que vem antes, passou para mais tarde`
+  if (cause?.kind === 'order-early') return `a etapa ${cause.stageName} da ${cause.orderCode}, que vem antes, passou para mais cedo`
+  if (cause?.kind === 'machine-moved') return `a etapa ${cause.stageName} da ${cause.orderCode} mudou de lugar e a máquina ficou livre mais cedo`
   if (cause?.kind === 'holiday') return `a fábrica não vai trabalhar em ${cause.date.slice(8, 10)}/${cause.date.slice(5, 7)}`
   return 'não precisa mais sair do horário definido'
 }

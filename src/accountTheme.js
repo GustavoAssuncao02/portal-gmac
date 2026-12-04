@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { payableRequest } from './payablesApi.js'
+import { useMenuOrder } from './accountMenu.js'
 
 export const ThemeContext = createContext(null)
 export const useAccountAppearance = () => useContext(ThemeContext)
@@ -30,6 +31,8 @@ export function useAccountTheme(user, restoring) {
   const [message, setMessage] = useState('')
   const identity = useRef(user?.id)
   identity.current = user?.id
+  // The order of the side menu goes with the appearance of the account (Configurações › Menu lateral).
+  const menu = useMenuOrder(user, restoring)
   function apply(settings) { setTheme(normalizeTheme(settings.theme)); setFontSize(normalizeFont(settings.fontSize)); setFontFamily(normalizeFamily(settings.fontFamily)) }
   useLayoutEffect(() => {
     if (!restoring) apply(user?.id == null ? { theme: 'light', fontSize: 'default' } : cached(user.id))
@@ -76,5 +79,5 @@ export function useAccountTheme(user, restoring) {
   const changeTheme = (next) => { if (themes.includes(next) && next !== theme) return changeAppearance({ theme: next }) }
   const changeFontSize = (next) => { if (['small', 'default', 'large'].includes(next) && next !== fontSize) return changeAppearance({ fontSize: next }) }
   const changeFontFamily = (next) => { if (next === normalizeFamily(next) && next !== fontFamily) return changeAppearance({ fontFamily: next }) }
-  return { theme, fontSize, fontFamily, changeTheme, changeFontSize, changeFontFamily, busy, loading, error, message, retry: () => setRetry((value) => value + 1) }
+  return { theme, fontSize, fontFamily, changeTheme, changeFontSize, changeFontFamily, busy, loading, error, message, menu, retry: () => setRetry((value) => value + 1) }
 }

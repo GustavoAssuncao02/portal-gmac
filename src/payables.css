@@ -472,7 +472,7 @@
 .stock-entry-undone { margin:0 0 18px; padding:9px 12px; border-left:3px solid #8b98a6; background:#edf0f3; font-size:13px; }
 .stock-entry-extras { margin:10px 0 0; }
 .stock-entry-undo,.stock-entry-accounts { display:grid; gap:8px; margin:0 0 14px; padding:0; list-style:none; }.stock-entry-undo li,.stock-entry-accounts li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; padding-bottom:8px; border-bottom:1px solid #e5edf4; font-size:13px; }
-.inventory-history-account { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:5px; }
+.inventory-history-account { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:5px 0 8px; }
 .inventory-history-link { display:inline-flex; align-items:center; gap:4px; padding:2px 7px; border:1px solid #c6d9ea; border-radius:4px; background:#fff; color:#0c4c91; font:inherit; font-size:11.5px; font-weight:600; cursor:pointer; }.inventory-history-link svg { width:12px; height:12px; }
 @container stock-entry (max-width: 47.5rem) {
   .stock-entry-note { grid-template-columns:repeat(2,minmax(0,1fr)); }.stock-entry-note .stock-entry-supplier { grid-column:1 / -1; }
@@ -490,3 +490,7 @@
   .stock-entry-installments > div { grid-template-columns:38px repeat(2,minmax(0,1fr)); gap:8px; }
 }
 @media(max-width:760px) { .stock-entries-action { text-align:left; }.account-picker li label { flex-wrap:wrap; }.account-picker li .account-picker-value { text-align:left; margin-left:27px; } }
+
+/* "Já existe uma proposta gerada" / "Proposta já enviada por e-mail" (ProposalRepeatConfirm.jsx, 2026-12-04). */
+.proposal-repeat-modal p { margin: 0 0 10px; color: #244d7d; line-height: 1.45; }
+.proposal-repeat-list { display: grid; gap: 4px; margin: 0 0 12px; padding-left: 18px; color: #244d7d; font-size: 14px; }

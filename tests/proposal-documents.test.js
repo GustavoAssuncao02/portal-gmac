@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { moneyInWords } from '../server/moneyWords.js'
+import { todayBahia } from '../server/payableRules.js'
 import { claimNestleNumber, matchRow, nextNestleNumber, proposalSettings, remember, usedNestleNumbers } from '../server/proposalDocuments.js'
 import { etiquetaLabor, etiquetaMaterials, nestleLabor, nestleMaterials } from '../server/proposalDefaults.js'
 import { cityOfCnpj, syncFiscalCatalog, searchFiscal, nextWeeklyRun, normalizeNbs, readFiscalCatalog, fiscalSources } from '../server/fiscalCatalog.js'
@@ -150,6 +151,10 @@ test('proposal models: drafts from the system, fiscal codes, Nestlé and etiquet
     assert.equal(pdf.status, 200); assert.match(pdf.headers.get('content-disposition'), /Etiqueta-5319\.pdf/)
     assert.equal((await pdf.arrayBuffer()).byteLength > 5000, true)
     assert.equal((await request(`/offers/${offer.id}/proposal-draft?model=etiqueta&fresh=1`)).data.draft.usage.find((item) => item.name === 'Ajustagem').rowId, 'et-l11', 'The assignment was learned')
+    // Made again days later, the proposal comes with today's date, not the date of the first one (2026-12-04).
+    await f.mutateStore((store) => { store.offers.find((item) => item.id === offer.id).proposal.document.date = '2026-11-30' })
+    const again = (await request(`/offers/${offer.id}/proposal-draft?model=etiqueta`)).data.draft
+    assert.deepEqual([again.date, again.componentName], [todayBahia(), 'Tampa graxadeira'], 'what was typed stays')
     const reopened = (await request(`/offers/${offer.id}/proposal-draft?model=etiqueta`)).data.draft
     assert.equal(reopened.labor.find((row) => row.id === 'et-l11').quantity, 2, 'Reopening shows the saved document')
     assert.equal((await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'etiqueta', document: { ...etiqueta, labor: etiqueta.labor.map((row) => ({ ...row, quantity: 0 })), materials: [] } })).status, 400, 'An empty sheet is refused')

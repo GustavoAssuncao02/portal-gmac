@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { requestDay } from '../server/retroactiveEntry.js'
+import { todayBahia } from '../server/payableRules.js'
 import { belgoDocuments, contractMaterialUnit, contractModelFor, nestleDocuments } from '../server/contractTables.js'
 
 // Ofertas com a planilha do cliente (2026-11-27): Nestlé sempre na FS-3055; Belgo com Número da etiqueta na planilha da
@@ -98,7 +99,7 @@ test('Nestlé and etiqueta offers choose stages and materials from the sheet, an
   assert.deepEqual(draft.labor.filter((row) => row.quantity).map((row) => [row.id, row.quantity]), [['et-l4', 1.75]])
   assert.deepEqual(draft.materials.filter((row) => row.quantity).map((row) => [row.id, row.quantity]), [['et-m1', 3]])
   // Dividir horas: 1 h normal + 0,75 h noturna of the same line; the PDF prints the line once per situation.
-  const divided = { ...draft, labor: draft.labor.map((row) => row.id === 'et-l4' ? { ...row, parts: [{ situation: 'night', quantity: 0.75 }, { situation: 'normal', quantity: 1 }, { situation: 'holiday', quantity: 0 }] } : row) }
+  const divided = { ...draft, date: '2026-11-30', labor: draft.labor.map((row) => row.id === 'et-l4' ? { ...row, parts: [{ situation: 'night', quantity: 0.75 }, { situation: 'normal', quantity: 1 }, { situation: 'holiday', quantity: 0 }] } : row) }
   const generated = await request(`/orders/${order.code}/label-quote-document`, 'POST', { model: 'etiqueta', document: divided })
   assert.equal(generated.status, 200, JSON.stringify(generated.data))
   assert.equal(generated.data.quote.total, Math.round((206.8 + 0.75 * 372.24 + 3 * 36.52) * 100) / 100)
@@ -106,7 +107,9 @@ test('Nestlé and etiqueta offers choose stages and materials from the sheet, an
   await fixture.mutateStore((store) => { printed = structuredClone(store.orders.find((item) => item.code === order.code).proposal.document) })
   assert.deepEqual(printed.labor.filter((row) => row.id === 'et-l4').map((row) => [row.situation, row.quantity]), [['normal', 1], ['night', 0.75]])
   assert.equal(printed.labor.length, draft.labor.length + 1)
-  // Reopened, the line comes back divided.
+  // Reopened, the line comes back divided, and a new PDF takes today's date (2026-12-04: the date of the first one stayed).
+  assert.equal(printed.date, '2026-11-30')
+  assert.equal((await request(`/orders/${order.code}/label-quote-draft?model=etiqueta`)).data.draft.date, todayBahia())
   const reopened = (await request(`/orders/${order.code}/label-quote-draft?model=etiqueta`)).data.draft.labor.find((row) => row.id === 'et-l4')
   assert.deepEqual([reopened.quantity, reopened.parts], [1.75, [{ situation: 'normal', quantity: 1 }, { situation: 'night', quantity: 0.75 }]])
 

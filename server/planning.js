@@ -10,8 +10,8 @@ import { sortedByName } from './byName.js'
 import { activeSessions } from './operationSessions.js'
 import { addNotification } from './notificationEvents.js'
 import { dayLabel, holidaysBetween, offDays, validDay } from './holidays.js'
-import { adjustPlan } from './planningAdjust.js'
-import { DAY_MS, SLOT_MS, STALE_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderDeadline, orderForecast, orderStages, pastDeadline, planningBacklog, workPieces } from './planningRules.js'
+import { GAP_LIMIT, adjustPlan } from './planningAdjust.js'
+import { DAY_MS, SLOT_MS, STALE_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderDeadline, orderForecast, orderStages, pastDeadline, planningBacklog, plannedStart, workBetween, workPieces } from './planningRules.js'
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(dayStart(value)) && localDay(dayStart(value)) === value
@@ -62,14 +62,62 @@ function recordMoves(store, changes, at) {
   }
   store.planningMoves = store.planningMoves.sort((left, right) => left.at.localeCompare(right.at)).slice(-MOVES_KEPT)
 }
-// A person placed a block: where it is now is what they want, for it and for the pieces it was divided into.
+// A person placed a block: where it is now is what they want, for it and for the pieces it was divided into (also what it
+// kept of the stages before it, noteDragged).
 function forgetAutomaticMove(blocks, block) {
   const job = block.plan?.job
-  for (const item of blocks) if (item === block || job && item.plan?.job === job) delete item.plan
+  for (const item of blocks) if (item === block || job && item.plan?.job === job) { delete item.plan; delete item.after; delete item.afterMachine }
+}
+// Where a block was planned to end (plannedStart, planningRules.js, for the start): its planned place, not where the
+// automatic adjustment had moved it.
+const plannedEnd = (item) => item.plan?.pieces?.length ? Math.max(...item.plan.pieces.map((piece) => Date.parse(piece.start) + piece.minutes * 60000)) : blockEnd(item)
+// A person moves a stage (2026-12-04): each stage after it in the OS (order of the stages) notes where this one ended until
+// then, once, so the automatic adjustment (planningAdjust.js) brings them along when it now ends earlier and lets them go
+// back when it returns.
+function noteDragged(blocks, block, order) {
+  noteMachineNext(blocks, block, order)
+  if (!order || order.resources?.strictProcess === false) return
+  const stages = orderStages(order), index = stages.findIndex((stage) => stage.code === block.stageCode)
+  if (index < 0) return
+  const end = Math.max(...blocks.filter((item) => item.orderCode === block.orderCode && item.stageCode === block.stageCode).map(plannedEnd))
+  if (!Number.isFinite(end)) return
+  const later = new Set(stages.slice(index + 1).map((stage) => stage.code)), note = { end: new Date(end).toISOString(), at: new Date().toISOString() }
+  for (const item of blocks) if (item.orderCode === block.orderCode && later.has(item.stageCode) && !item.after?.[block.stageCode]) item.after = { ...item.after, [block.stageCode]: note }
+}
+// The same for the machine ("todas precisam vir junto", 2026-12-04): the block right after the moved stage on its machine
+// (any OS, up to one hour later) notes the place the stage had there, so it comes along when that place is free earlier,
+// and the next ones of the machine and of its OS follow it. It is chosen by its planned place, so a stage moved again from
+// where it was put does not take the note of a block that was never right after it.
+function noteMachineNext(blocks, block, order) {
+  if (block.resourceType !== 'machine') return
+  const onMachine = (item) => item.resourceType === 'machine' && String(item.resourceId) === String(block.resourceId)
+  const own = blocks.filter((item) => onMachine(item) && item.orderCode === block.orderCode && item.stageCode === block.stageCode)
+  const start = Math.min(...own.map(plannedStart)), end = Math.max(...own.map(plannedEnd))
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return
+  const next = blocks.filter((item) => onMachine(item) && !own.includes(item) && plannedStart(item) >= end && workBetween(end, plannedStart(item)) <= GAP_LIMIT)
+    .sort((left, right) => plannedStart(left) - plannedStart(right))[0]
+  if (!next) return
+  const stageName = orderStages(order).find((stage) => stage.code === block.stageCode)?.name || block.stageCode
+  const note = { orderCode: block.orderCode, stageCode: block.stageCode, stageName, start: new Date(start).toISOString(), end: new Date(end).toISOString(), at: new Date().toISOString() }
+  const job = next.plan?.job
+  for (const item of blocks) if (item === next || job && item.plan?.job === job) item.afterMachine = note
 }
 
-export default function createPlanningRouter(requireAdmin, pool) {
+const MAX_STAGE_MINUTES = 5000 * 60
+
+// `adjustOnChange`: the automatic adjustment runs right after a person changes the plan (the portal); the tests run it by
+// hand, at the time of each test.
+export default function createPlanningRouter(requireAdmin, pool, { adjustOnChange = false } = {}) {
   const router = express.Router()
+  // A person placed, moved or removed a block: the stages after it follow at once, not only at the next minute. A failure
+  // here never undoes the change: the minute check tries again.
+  const adjustAfterChange = async () => {
+    if (!adjustOnChange) return
+    try {
+      await sweeping?.catch(() => {})
+      await sweep()
+    } catch (error) { console.error('Falha ao ajustar o planejamento:', error.message) }
+  }
   const handle = (task) => async (request, response, next) => {
     try { await task(request, response) } catch (error) { error.status ? response.status(error.status).json({ message: error.message }) : next(error) }
   }
@@ -118,8 +166,10 @@ export default function createPlanningRouter(requireAdmin, pool) {
     if (planned && planned !== resource) fail(400, `A etapa ${stage.name} da ${order.code} é feita em ${planned.name}. Para trocar, edite a OS.`)
     const start = Date.parse(body?.start)
     if (!Number.isFinite(start) || start % SLOT_MS) fail(400, 'O início deve estar na grade de 15 em 15 minutos.')
+    // No limit of days (2026-12-04: a long stage goes on through as many working days as it needs); only a time that can
+    // only be a typing mistake is refused.
     const minutes = Number(body?.minutes)
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 20160) fail(400, 'Informe a duração em minutos (até 14 dias).')
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_STAGE_MINUTES) fail(400, 'Informe a duração da etapa (até 5.000 horas).')
     const quantity = body?.quantity == null || body.quantity === '' ? null : Number(body.quantity)
     if (quantity != null && (!Number.isInteger(quantity) || quantity < 1 || quantity > Number(order.quantity))) fail(400, `As peças do bloco vão de 1 a ${order.quantity}.`)
     return { block: { orderCode: order.code, stageCode: body.stageCode, resourceType: resource.type, resourceId: resource.id, start: new Date(start).toISOString(), minutes, quantity }, resource }
@@ -158,6 +208,7 @@ export default function createPlanningRouter(requireAdmin, pool) {
       store.planningBlocks.push(created)
       return created
     })
+    await adjustAfterChange()
     response.status(201).json({ item })
   }))
   // Several stages of an OS at once (Planejar OS): all are saved or none, each one also checked against the others.
@@ -190,6 +241,7 @@ export default function createPlanningRouter(requireAdmin, pool) {
         })
       })
     })
+    await adjustAfterChange()
     response.status(201).json({ items: created })
   }))
   router.put('/planning/blocks/:id', requireAdmin, handle(async (request, response) => {
@@ -204,11 +256,15 @@ export default function createPlanningRouter(requireAdmin, pool) {
       const locked = typeof request.body?.locked === 'boolean' ? request.body.locked : Boolean(current.locked)
       const samePlace = ['start', 'minutes', 'resourceType'].every((key) => current[key] === block[key]) && String(current.resourceId) === String(block.resourceId) && locked === Boolean(current.locked)
       const placedAt = samePlace ? current.placedAt || current.updatedAt || current.createdAt : null
-      if (!samePlace) forgetAutomaticMove(store.planningBlocks, current)
+      if (!samePlace) {
+        noteDragged(store.planningBlocks, current, loaded.orders.find((order) => order.code === current.orderCode))
+        forgetAutomaticMove(store.planningBlocks, current)
+      }
       const { locked: _locked, placedAt: _placedAt, ...kept } = current
       for (const key of Object.keys(current)) delete current[key]
       return Object.assign(current, kept, block, locked ? { locked: true } : {}, placedAt ? { placedAt } : {}, { updatedAt: new Date().toISOString(), updatedBy: request.adminName || 'Administrador' })
     })
+    await adjustAfterChange()
     response.json({ item })
   }))
   router.delete('/planning/blocks/:id', requireAdmin, handle(async (request, response) => {
@@ -220,6 +276,7 @@ export default function createPlanningRouter(requireAdmin, pool) {
       return store.planningBlocks.length < before
     })
     if (!removed) fail(404, 'Bloco do planejamento não encontrado.')
+    await adjustAfterChange()
     response.status(204).end()
   }))
 

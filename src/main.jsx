@@ -63,7 +63,7 @@ import { useUserActivity } from './useUserActivity.js'
 import CashFlowScreen from './CashFlowScreen.jsx'
 import StockPurchaseFinance, { purchasedQuantity } from './StockPurchaseFinance.jsx'
 import StockEntryModal from './StockEntryModal.jsx'
-import StockEntriesModal, { StockEntryBadge, canLinkEntry, loadStockEntries } from './StockEntriesModal.jsx'
+import { EntryDetails, StockEntryBadge, canLinkEntry, loadStockEntries } from './StockEntriesModal.jsx'
 import BankStatementsScreen from './BankStatementsScreen.jsx'
 import OrderInvoiceModal from './OrderInvoiceModal.jsx'
 import LabelQuoteModal from './LabelQuoteModal.jsx'
@@ -75,6 +75,7 @@ import EmailTemplatesScreen from './EmailTemplatesScreen.jsx'
 import { labelQuoteOffer, labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { createWorkSearch, workSearchPlaceholder } from './workSearch.js'
 import ProposalDocumentModal, { modelLabel } from './ProposalDocumentModal.jsx'
+import { EmailAgainConfirm, ProposalAgainConfirm } from './ProposalRepeatConfirm.jsx'
 import RequestedDeadlineModal from './RequestedDeadlineModal.jsx'
 import LoginBrandPanel from './LoginBrandPanel.jsx'
 import VexoSignature from './VexoSignature.jsx'
@@ -94,10 +95,11 @@ import MachineUsageBI from './MachineUsageBI.jsx'
 import ScreenErrorBoundary from './ScreenErrorBoundary.jsx'
 import NewVersionPrompt, { OutdatedVersionButton } from './NewVersionPrompt.jsx'
 import { useMobileModal } from './useMobileModal.js'
-import { ThemeContext, useAccountTheme } from './accountTheme.js'
+import { ThemeContext, useAccountAppearance, useAccountTheme } from './accountTheme.js'
+import { MENU_GROUPS, groupKey, menuOrder, pageLabel } from '../server/menuOrder.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { newId } from './newId.js'
-import { ClipboardList, Hash, Link2, PackageMinus, PackagePlus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
+import { Eye, Hash, Link2, PackageMinus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
 import { proposalCosts, proposalPricing, osValueOf, hoursText, marginLimits, PROPOSAL_MARGIN_GAP } from '../server/proposalMath.js'
 import { stageLabel, serviceDetails, serviceDescriptionText, readStageLayout, orderedStageSelection, stagePlanProblem, stagePlanPlace, setStageCatalog, onStageCatalogChange, defaultStageResource, stageContract, stageContractRow } from '../server/serviceStages.js'
 import { contractMaterialUnit, contractOf, contractTitles } from '../server/contractTables.js'
@@ -131,7 +133,6 @@ async function apiRequest(url, options = {}) {
 const jsonOptions = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const loadMachineHistory = (id, query, signal) => apiRequest(`/api/machines/${encodeURIComponent(id)}/history?${query}`, { signal, cache: 'no-store' })
 const loadMachineUsage = (url, signal) => apiRequest(url, { signal, cache: 'no-store' })
-const pageLabel = (name) => ({ Dashboard: 'Início', Pedidos: 'Pedidos de material' }[name] || name)
 const attachmentUrl = (offerId, attachmentId) => `/api/offers/${offerId}/attachments/${attachmentId}`
 const displayDate = (value) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—'
 const currency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -249,13 +250,16 @@ const navigation = [
 
 // Gestão Operacional: the factory's own resources (machines, labor services, stages, stock and material orders).
 // Estoque Administrativo is not part of it: it comes right below the group, as an item of its own.
-const operationalNavigation = ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos'].map((label) => navigation.find(([name]) => name === label))
+// The groups of the menu and their screens (server/menuOrder.js); each person may put them in another order (Configurações
+// › Menu lateral).
+const groupNavigation = (key) => MENU_GROUPS[key].pages.map((label) => navigation.find(([name]) => name === label))
+const operationalNavigation = groupNavigation('operational')
 const isOperationalPage = (label) => operationalNavigation.some(([name]) => name === label)
-const registrationNavigation = ['Fornecedores', 'Administradores', 'Funcionários', 'Setores', 'Clientes', 'Solicitantes', 'Compradores', 'Modelos de e-mail', 'Bancos', 'CFOP', 'Razões de pausas'].map((label) => navigation.find(([name]) => name === label))
+const registrationNavigation = groupNavigation('cadastros')
 const isRegistrationPage = (label) => registrationNavigation.some(([name]) => name === label)
-const financialNavigation = ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Grupos de contas', 'Classificações'].map((label) => navigation.find(([name]) => name === label))
+const financialNavigation = groupNavigation('finance')
 const isFinancialPage = (label) => financialNavigation.some(([name]) => name === label)
-const operationNavigation = ['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Planejamento'].map((label) => navigation.find(([name]) => name === label))
+const operationNavigation = groupNavigation('operation')
 const isOperationPage = (label) => operationNavigation.some(([name]) => name === label)
 
 const AdminIdentityContext = createContext(null)
@@ -417,6 +421,23 @@ function Sidebar({ collapsed, onToggle, activeNav, onNavigate, onLogout }) {
       <span>{pageLabel(label)}</span>
     </button>
   }
+  // The groups, in the order the person chose (Configurações › Menu lateral); Início always comes first.
+  const menu = useAccountAppearance()?.menu?.order || menuOrder(null)
+  const sidebarGroups = {
+    [groupKey('operational')]: { key: 'operational', id: 'sidebar-operational-menu', Icon: Wrench, open: operationalOpen, toggle: toggleOperational, isPage: isOperationalPage },
+    [groupKey('cadastros')]: { key: 'cadastros', id: 'sidebar-cadastros-menu', Icon: UsersRound, open: registrationsOpen, toggle: toggleRegistrations, isPage: isRegistrationPage },
+    [groupKey('operation')]: { key: 'operation', id: 'sidebar-operation-menu', Icon: Factory, open: operationOpen, toggle: toggleOperation, isPage: isOperationPage },
+    [groupKey('finance')]: { key: 'finance', id: 'sidebar-finance-menu', Icon: WalletCards, open: financialOpen, toggle: toggleFinancial, isPage: isFinancialPage, hidden: user?.role === 'staff' },
+  }
+  function groupItem({ key, id, Icon: GroupIcon, open, toggle, isPage }) {
+    const label = MENU_GROUPS[key].label
+    return <div className="sidebar-nav-group" key={key}>
+      <button className={`nav-item sidebar-nav-group-toggle ${!open && isPage(activeNav) ? 'nav-item--active' : ''}`} type="button" title={label} aria-label={label} aria-expanded={open} aria-controls={id} onClick={toggle}>
+        <GroupIcon className="icon nav-icon" size={20} aria-hidden="true" /><span>{label}</span>{open ? <ChevronDown className="sidebar-group-chevron" size={15} aria-hidden="true" /> : <ChevronRight className="sidebar-group-chevron" size={15} aria-hidden="true" />}
+      </button>
+      <div className="sidebar-submenu" id={id} hidden={!open}>{menu.groups[key].map((page) => navigation.find(([name]) => name === page)).filter(Boolean).map(navigationItem)}</div>
+    </div>
+  }
   const name = user?.name || 'Administrador'
   const words = name.trim().split(/\s+/)
   const initials = [words[0], words.length > 1 ? words.at(-1) : ''].map((word) => word?.[0] || '').join('').toUpperCase()
@@ -433,34 +454,13 @@ function Sidebar({ collapsed, onToggle, activeNav, onNavigate, onLogout }) {
         </button>
       </div>
       <nav ref={navRef} className={`sidebar-nav${navEdges.above ? ' sidebar-nav--more-above' : ''}${navEdges.below ? ' sidebar-nav--more-below' : ''}`} aria-label="Navegação principal" onScroll={(event) => { sidebarScrollTop = event.currentTarget.scrollTop; fitSpacer(); updateNavEdges() }}>
-        {navigation.flatMap((item) => {
-          if (item[0] === 'Máquinas') return [<div className="sidebar-nav-group" key="operational">
-            <button className={`nav-item sidebar-nav-group-toggle ${!operationalOpen && isOperationalPage(activeNav) ? 'nav-item--active' : ''}`} type="button" title="Gestão Operacional" aria-label="Gestão Operacional" aria-expanded={operationalOpen} aria-controls="sidebar-operational-menu" onClick={toggleOperational}>
-              <Wrench className="icon nav-icon" size={20} aria-hidden="true" /><span>Gestão Operacional</span>{operationalOpen ? <ChevronDown className="sidebar-group-chevron" size={15} aria-hidden="true" /> : <ChevronRight className="sidebar-group-chevron" size={15} aria-hidden="true" />}
-            </button>
-            <div className="sidebar-submenu" id="sidebar-operational-menu" hidden={!operationalOpen}>{operationalNavigation.map(navigationItem)}</div>
-          </div>]
-          if (item[0] === 'Funcionários') return [<div className="sidebar-nav-group" key="cadastros">
-            <button className={`nav-item sidebar-nav-group-toggle ${!registrationsOpen && isRegistrationPage(activeNav) ? 'nav-item--active' : ''}`} type="button" title="Cadastros" aria-label="Cadastros" aria-expanded={registrationsOpen} aria-controls="sidebar-cadastros-menu" onClick={toggleRegistrations}>
-              <UsersRound className="icon nav-icon" size={20} aria-hidden="true" /><span>Cadastros</span>{registrationsOpen ? <ChevronDown className="sidebar-group-chevron" size={15} aria-hidden="true" /> : <ChevronRight className="sidebar-group-chevron" size={15} aria-hidden="true" />}
-            </button>
-            <div className="sidebar-submenu" id="sidebar-cadastros-menu" hidden={!registrationsOpen}>{registrationNavigation.map(navigationItem)}</div>
-          </div>]
-          if (item[0] === 'Serviços em andamento') return [<div className="sidebar-nav-group" key="operation">
-            <button className={`nav-item sidebar-nav-group-toggle ${!operationOpen && isOperationPage(activeNav) ? 'nav-item--active' : ''}`} type="button" title="Operação" aria-label="Operação" aria-expanded={operationOpen} aria-controls="sidebar-operation-menu" onClick={toggleOperation}>
-              <Factory className="icon nav-icon" size={20} aria-hidden="true" /><span>Operação</span>{operationOpen ? <ChevronDown className="sidebar-group-chevron" size={15} aria-hidden="true" /> : <ChevronRight className="sidebar-group-chevron" size={15} aria-hidden="true" />}
-            </button>
-            <div className="sidebar-submenu" id="sidebar-operation-menu" hidden={!operationOpen}>{operationNavigation.map(navigationItem)}</div>
-          </div>]
-          if (item[0] === 'Contas a Pagar') return user?.role === 'staff' ? [] : [<div className="sidebar-nav-group" key="finance">
-            <button className={`nav-item sidebar-nav-group-toggle ${!financialOpen && isFinancialPage(activeNav) ? 'nav-item--active' : ''}`} type="button" title="Gestão Financeira" aria-label="Gestão Financeira" aria-expanded={financialOpen} aria-controls="sidebar-finance-menu" onClick={toggleFinancial}>
-              <WalletCards className="icon nav-icon" size={20} aria-hidden="true" /><span>Gestão Financeira</span>{financialOpen ? <ChevronDown className="sidebar-group-chevron" size={15} aria-hidden="true" /> : <ChevronRight className="sidebar-group-chevron" size={15} aria-hidden="true" />}
-            </button>
-            <div className="sidebar-submenu" id="sidebar-finance-menu" hidden={!financialOpen}>{financialNavigation.map(navigationItem)}</div>
-          </div>]
-          if (item[0] === 'Desenvolvedor' && !isDeveloper(user)) return []
-          return isOperationalPage(item[0]) || isRegistrationPage(item[0]) || isFinancialPage(item[0]) || isOperationPage(item[0]) ? [] : [navigationItem(item)]
-        })}
+        {[navigationItem(navigation[0]), ...menu.top.flatMap((item) => {
+          const group = sidebarGroups[item]
+          if (group) return group.hidden ? [] : [groupItem(group)]
+          if (item === 'Desenvolvedor' && !isDeveloper(user)) return []
+          const page = navigation.find(([name]) => name === item)
+          return page ? [navigationItem(page)] : []
+        })]}
         <div ref={spacerRef} className="sidebar-nav-spacer" aria-hidden="true" />
       </nav>
       <div className="sidebar-account"><div className="account-avatar">{initials}</div><div className="account-copy"><strong title={name}>{name}</strong><span>{user?.role === 'staff' ? 'Administrativo' : 'Administrador'}</span></div></div>
@@ -822,8 +822,9 @@ function InventoryScreen({ kind = 'factory', canLink = false, collapsed, onToggl
   const [error, setError] = useState('')
   const [savingInventory, setSavingInventory] = useState(false)
   const [purchase, setPurchase] = useState(null)
-  // "Dar entrada" (the whole purchase, with its account) and the list of entries.
-  const [entering, setEntering] = useState(false), [listingEntries, setListingEntries] = useState(false), [notice, setNotice] = useState('')
+  // "Adicionar material" is the only button (2026-12-04): it opens "Dar entrada" (the whole purchase, with its account).
+  // Each entry is seen in the history of its material.
+  const [entering, setEntering] = useState(false), [notice, setNotice] = useState('')
   useEffect(() => { if (!notice) return undefined; const timer = window.setTimeout(() => setNotice(''), 5000); return () => window.clearTimeout(timer) }, [notice])
   const reload = async () => setItems((await stock.load()).items)
   const filteredItems = items.filter((item) => item.name.toLowerCase().includes(search.trim().toLowerCase()) && (!iconFilter || iconIn(stock.iconSet, item.icon).key === iconFilter))
@@ -903,23 +904,22 @@ function InventoryScreen({ kind = 'factory', canLink = false, collapsed, onToggl
       <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
       <main className="inventory-main">
         <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
-        <div className="inventory-header"><div><span className="inventory-kicker">{stock.kicker}</span><h1>{stock.title}</h1><p>{stock.text}</p></div><div className="inventory-header-actions"><button className="inventory-add-button inventory-add-button--outline" type="button" onClick={() => setListingEntries(true)}><ClipboardList className="icon" aria-hidden="true" />Entradas</button><button className="inventory-add-button" type="button" onClick={() => setEntering(true)}><PackagePlus className="icon" aria-hidden="true" />Dar entrada</button><button className="inventory-add-button" type="button" onClick={() => setModalItem(null)}><Icon name="plus" />Adicionar material</button></div></div>
+        <div className="inventory-header"><div><span className="inventory-kicker">{stock.kicker}</span><h1>{stock.title}</h1><p>{stock.text}</p></div><div className="inventory-header-actions"><button className="inventory-add-button" type="button" onClick={() => setEntering(true)}><Icon name="plus" />Adicionar material</button></div></div>
         <div className="inventory-metrics"><div><span className="inventory-metric-icon">▰</span><div><small>Materiais cadastrados</small><strong>{items.length}</strong></div></div><div><span className="inventory-metric-icon inventory-metric-icon--green">▣</span><div><small>Quantidade total</small><strong>{totals.map(([unit, total]) => formatQuantity(total, unit)).join(' · ')}</strong></div></div><div><span className="inventory-metric-icon inventory-metric-icon--orange">!</span><div><small>Estoque baixo</small><strong>{lowStock}</strong></div></div></div>
         <section className="inventory-card"><div className="inventory-toolbar"><h2>Materiais em estoque</h2><label className="inventory-search"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar material..." /></label></div><MaterialIconFilter iconSet={stock.iconSet} items={items} value={iconFilter} onChange={setIconFilter} /><div className="inventory-table-scroll"><div className="inventory-table"><div className="inventory-row inventory-row--header">{inventoryColumns.map((column) => <SortHeader key={column.key} as="span" column={column} list={inventoryList} />)}<span>Ações</span></div>{inventoryList.rows.map((item) => <div className="inventory-row" key={item.id}><div className="inventory-material-name"><MaterialVisual {...item} iconSet={stock.iconSet} /><strong>{upper(item.name)}</strong></div><strong>{formatQuantity(item.quantity, item.unit)}</strong><span>{formatQuantity(item.minimum, item.unit)}</span><span>{Number(item.unitPrice).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/{materialUnit(item.unit)}</span><span className={`inventory-status inventory-status--${Number(item.quantity) <= Number(item.minimum) ? 'low' : 'available'}`}>{Number(item.quantity) <= Number(item.minimum) ? 'Estoque baixo' : 'Disponível'}</span><div className="inventory-row-actions">{stock.exits && <button className="inventory-exit" type="button" disabled={Number(item.quantity) <= 0} onClick={() => { setError(''); setExitItem(item) }} aria-label={`Dar baixa em ${item.name}`} title="Dar baixa"><PackageMinus className="icon" aria-hidden="true" /></button>}<button className="inventory-info" type="button" onClick={() => openHistory(item)} aria-label={`Ver histórico de ${item.name}`}><Icon name="info" /></button><button type="button" onClick={() => setModalItem(item)} aria-label={`Editar ${item.name}`}><Icon name="edit" /></button><button className="inventory-delete" type="button" onClick={() => removeItem(item)} aria-label={`Remover ${item.name}`}><Icon name="trash" /></button></div></div>)}</div></div>{filteredItems.length === 0 && <div className="inventory-empty">Nenhum material encontrado.</div>}</section>
         {error && modalItem === undefined && !exitItem && <p role="alert" className="workflow-error">{error}</p>}
       </main>
       {exitItem && <InventoryExitModal item={exitItem} iconSet={stock.iconSet} saving={savingInventory} error={error} onClose={() => { if (!savingInventory) { setExitItem(null); setError('') } }} onSave={saveExit} />}
       {modalItem !== undefined && <InventoryModal kicker={stock.title} iconSet={stock.iconSet} defaultUnit={stock.unit} item={modalItem} inventoryItems={items} saving={savingInventory || !loaded} error={error} onClose={() => { if (!savingInventory) setModalItem(undefined) }} onSave={saveItem} />}
-      {historyItem && <InventoryHistoryModal kind={kind} exits={stock.exits} item={historyItem} onClose={() => setHistoryItem(null)} onSelectOrder={(code) => { setHistoryItem(null); onSelectOrder(code) }} />}
+      {historyItem && <InventoryHistoryModal kind={kind} exits={stock.exits} item={historyItem} onClose={() => setHistoryItem(null)} onSelectOrder={(code) => { setHistoryItem(null); onSelectOrder(code) }} onChanged={async () => { const result = await stock.load(); setItems(result.items); setHistoryItem(result.items.find((entry) => entry.id === historyItem.id) || null) }} />}
       {purchase && <StockPurchaseFinance purchase={purchase} canLink={canLink} onClose={() => setPurchase(null)} />}
       {entering && <StockEntryModal stock={kind} onClose={() => setEntering(false)} onSaved={async (entry) => { setEntering(false); setNotice(entryNotice(entry)); await reload().catch((failure) => setError(failure.message)) }} />}
-      {listingEntries && <StockEntriesModal stock={kind} onClose={() => setListingEntries(false)} onChanged={() => reload().catch(() => {})} />}
       {notice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{notice}</p>}
     </div>
   )
 }
 
-function InventoryHistoryModal({ kind = 'factory', item, exits = false, onClose, onSelectOrder }) {
+function InventoryHistoryModal({ kind = 'factory', item, exits = false, onClose, onSelectOrder, onChanged }) {
   useMobileModal(true, '.inventory-history-modal', onClose)
   const history = [...(item.history || [])].sort((left, right) => new Date(right.date) - new Date(left.date))
   const formatDate = (value) => {
@@ -927,13 +927,15 @@ function InventoryHistoryModal({ kind = 'factory', item, exits = false, onClose,
     return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
   }
   const movementLabel = { creation: 'Criação do material', entry: 'Entrada de material', exit: exits ? 'Baixa de material' : 'Saída de material' }
-  // Each entry of this material shows its account, or Vincular while it has none.
-  const [entries, setEntries] = useState(null), [linking, setLinking] = useState(null)
+  // Each entry of this material shows its account, or Vincular while it has none; "Ver entrada" opens it (note, files,
+  // Desfazer entrada).
+  const [entries, setEntries] = useState(null), [linking, setLinking] = useState(null), [viewing, setViewing] = useState(null)
+  const viewed = viewing && entries?.items.find((entry) => entry.ref === viewing)
   const loadEntries = () => loadStockEntries(kind, item.id).then(setEntries).catch(() => {})
   useEffect(() => { let active = true; loadStockEntries(kind, item.id).then((result) => { if (active) setEntries(result) }).catch(() => {}); return () => { active = false } }, [kind, item.id])
   const entryOf = (movement) => movement.type === 'exit' ? null : entries?.items.find((entry) => entry.lines.some((line) => line.stock === kind && Number(line.movementId) === Number(movement.id)))
 
-  return <div className="modal-backdrop inventory-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="inventory-history-modal" role="dialog" aria-modal="true" aria-labelledby="inventory-history-title" onMouseDown={(event) => event.stopPropagation()}><button className="inventory-modal-close" type="button" onClick={onClose} aria-label="Fechar">×</button><span className="inventory-kicker">Rastreabilidade do estoque</span><h2 id="inventory-history-title">Histórico do material</h2><div className="inventory-history-summary"><div><small>Material</small><strong>{upper(item.name)}</strong></div><div><small>Saldo atual</small><strong>{formatQuantity(item.quantity, item.unit)}</strong></div></div><div className="inventory-history-heading"><h3>Movimentações registradas</h3><span>{history.length} {history.length === 1 ? 'registro' : 'registros'}</span></div><div className="inventory-history-table"><div className="inventory-history-row inventory-history-row--header"><span>Data</span><span>Movimentação</span><span>Quantidade</span><span>{unitPriceLabel(item.unit)}</span><span>Saldo após movimento</span><span>Destino / OS</span></div>{history.map((entry) => { const account = entryOf(entry); return <div className="inventory-history-row" key={entry.id}><span>{formatDate(entry.date)}</span><strong className={`inventory-history-type inventory-history-type--${entry.type}`}>{movementLabel[entry.type] || 'Movimentação'}</strong><span className={entry.type === 'exit' ? 'inventory-history-quantity--exit' : 'inventory-history-quantity--entry'}>{entry.type === 'exit' ? '−' : '+'}{formatQuantity(entry.quantity, item.unit)}</span><strong className="inventory-history-price">{Number(entry.unitPrice || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/{materialUnit(item.unit)}</strong><span>{formatQuantity(entry.balance, item.unit)}</span><span>{entry.destination || '—'}{entry.notes && exits ? <small className="inventory-history-by">{entry.notes}</small> : null}{entry.userName ? <small className="inventory-history-by">por {entry.userName}</small> : null}{entry.order && entry.order !== '—' ? <button className="inventory-history-order-link" type="button" onClick={() => onSelectOrder(entry.order)}>{entry.order}</button> : null}{account && <span className="inventory-history-account"><StockEntryBadge entry={account} />{canLinkEntry(account) && <button className="inventory-history-link" type="button" onClick={() => setLinking(account)}><Link2 aria-hidden="true" />Vincular</button>}</span>}</span></div> })}</div><p className="inventory-history-note">O valor exibido é o preço unitário praticado em cada movimentação. O saldo atual usa o preço médio ponderado.</p></section>{linking && <StockPurchaseFinance entry={linking} canLink={entries?.canManage} onClose={() => setLinking(null)} onSaved={loadEntries} />}</div>
+  return <div className="modal-backdrop inventory-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="inventory-history-modal" role="dialog" aria-modal="true" aria-labelledby="inventory-history-title" onMouseDown={(event) => event.stopPropagation()}><button className="inventory-modal-close" type="button" onClick={onClose} aria-label="Fechar">×</button><span className="inventory-kicker">Rastreabilidade do estoque</span><h2 id="inventory-history-title">Histórico do material</h2><div className="inventory-history-summary"><div><small>Material</small><strong>{upper(item.name)}</strong></div><div><small>Saldo atual</small><strong>{formatQuantity(item.quantity, item.unit)}</strong></div></div><div className="inventory-history-heading"><h3>Movimentações registradas</h3><span>{history.length} {history.length === 1 ? 'registro' : 'registros'}</span></div><div className="inventory-history-table"><div className="inventory-history-row inventory-history-row--header"><span>Data</span><span>Movimentação</span><span>Quantidade</span><span>{unitPriceLabel(item.unit)}</span><span>Saldo após movimento</span><span>Destino / OS</span></div>{history.map((entry) => { const account = entryOf(entry); return <div className="inventory-history-row" key={entry.id}><span>{formatDate(entry.date)}</span><strong className={`inventory-history-type inventory-history-type--${entry.type}`}>{movementLabel[entry.type] || 'Movimentação'}</strong><span className={entry.type === 'exit' ? 'inventory-history-quantity--exit' : 'inventory-history-quantity--entry'}>{entry.type === 'exit' ? '−' : '+'}{formatQuantity(entry.quantity, item.unit)}</span><strong className="inventory-history-price">{Number(entry.unitPrice || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/{materialUnit(item.unit)}</strong><span>{formatQuantity(entry.balance, item.unit)}</span><span>{entry.destination || '—'}{entry.notes && exits ? <small className="inventory-history-by">{entry.notes}</small> : null}{entry.userName ? <small className="inventory-history-by">por {entry.userName}</small> : null}{entry.order && entry.order !== '—' ? <button className="inventory-history-order-link" type="button" onClick={() => onSelectOrder(entry.order)}>{entry.order}</button> : null}{account && <span className="inventory-history-account"><StockEntryBadge entry={account} />{account.id && <button className="inventory-history-link" type="button" onClick={() => setViewing(account.ref)}><Eye aria-hidden="true" />Ver entrada</button>}{canLinkEntry(account) && <button className="inventory-history-link" type="button" onClick={() => setLinking(account)}><Link2 aria-hidden="true" />Vincular</button>}</span>}</span></div> })}</div><p className="inventory-history-note">O valor exibido é o preço unitário praticado em cada movimentação. O saldo atual usa o preço médio ponderado.</p></section>{viewed && <EntryDetails entry={viewed} canManage={entries.canManage} onClose={() => setViewing(null)} onLink={() => setLinking(viewed)} onChanged={async () => { await loadEntries(); await onChanged?.() }} />}{linking && <StockPurchaseFinance entry={linking} canLink={entries?.canManage} onClose={() => setLinking(null)} onSaved={loadEntries} />}</div>
 }
 
 function InventoryModal({ item, inventoryItems = [], initialExistingId = null, saving = false, error = '', onClose, onSave, kicker = 'Estoque', iconSet = materialIcons, defaultUnit = 'kg' }) {
@@ -1219,18 +1221,25 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
   }
   const setNotice = (text) => setMessage(text)
 
-  // The city of the CNPJ typed, from a public service (it receives only the CNPJ).
+  // The city of the CNPJ typed, from a public service (it receives only the CNPJ). It is looked up by itself once the CNPJ
+  // is complete and the city is empty (2026-12-04); without an answer, the portal tries again after saving.
   const [findingCity, setFindingCity] = useState(false)
-  async function findCity() {
+  const askedCity = useRef('')
+  async function findCity(automatic = false) {
     const cnpj = String(form.document || '').replace(/\D/g, '')
     if (cnpj.length !== 14) return setFormError('Digite o CNPJ completo para buscar a cidade.')
+    askedCity.current = cnpj
     setFindingCity(true)
-    setFormError('')
+    if (!automatic) setFormError('')
     try {
       const { city } = await apiRequest(`/api/clients/city/${cnpj}`)
-      setForm((current) => String(current.document || '').replace(/\D/g, '') === cnpj ? { ...current, city } : current)
-    } catch (error) { setFormError(error.message) } finally { setFindingCity(false) }
+      setForm((current) => String(current.document || '').replace(/\D/g, '') === cnpj && (!automatic || !String(current.city || '').trim()) ? { ...current, city } : current)
+    } catch (error) { if (!automatic) setFormError(error.message) } finally { setFindingCity(false) }
   }
+  useEffect(() => {
+    const cnpj = String(form.document || '').replace(/\D/g, '')
+    if (form.documentType === 'cnpj' && cnpj.length === 14 && !String(form.city || '').trim() && askedCity.current !== cnpj && !findingCity) findCity(true)
+  }, [form.document, form.documentType])
 
   function newRecord() {
     clearForm()
@@ -1341,7 +1350,7 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
         {isClient ? <>
           <label>Tipo de documento<select value={form.documentType} onChange={(event) => { const documentType = event.target.value; update('documentType', documentType); update('document', formatClientDocument(form.document, documentType)) }}><option value="cnpj">CNPJ</option><option value="cpf">CPF</option></select></label>
           <label>{form.documentType === 'cnpj' ? 'CNPJ' : 'CPF'}<input value={form.document} onChange={(event) => update('document', formatClientDocument(event.target.value))} inputMode="numeric" placeholder={form.documentType === 'cnpj' ? '00.000.000/0000-00' : '000.000.000-00'} required /></label>
-          <label>Cidade / UF<span className="registration-access-code"><input className="upper-input" value={form.city || ''} maxLength={120} onChange={(event) => update('city', event.target.value)} placeholder="Opcional. Ex.: CANDEIAS / BA" />{form.documentType === 'cnpj' && <button type="button" disabled={findingCity} onClick={findCity}>{findingCity ? 'Buscando...' : 'Buscar pelo CNPJ'}</button>}</span><small className="payable-hint">Aparece só nas telas do sistema, não vai para o PDF nem para o e-mail.</small></label>
+          <label>Cidade / UF<span className="registration-access-code"><input className="upper-input" value={form.city || ''} maxLength={120} onChange={(event) => update('city', event.target.value)} placeholder="Opcional. Ex.: CANDEIAS / BA" />{form.documentType === 'cnpj' && <button type="button" disabled={findingCity} onClick={() => findCity()}>{findingCity ? 'Buscando...' : 'Buscar pelo CNPJ'}</button>}</span><small className="payable-hint">Aparece só nas telas do sistema, não vai para o PDF nem para o e-mail.</small></label>
           <label>E-mail<input type="email" value={form.email || ''} onChange={(event) => update('email', event.target.value)} placeholder="Opcional" /></label>
           <label>Prazo de pagamento (dias)<input type="number" min={1} max={365} step={1} inputMode="numeric" value={form.paymentDays ?? ''} onChange={(event) => update('paymentDays', event.target.value)} placeholder="Opcional. Ex.: 45" /><small className="payable-hint">Preenche o pagamento da proposta (no PDF: "45 dias").</small></label>
           <label>Observação<textarea rows={3} maxLength={1000} value={form.notes || ''} onChange={(event) => update('notes', event.target.value)} placeholder="Opcional" /></label>
@@ -2113,6 +2122,8 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   const [deadlineAsked, setDeadlineAsked] = useState(false)
   const [editingCell, setEditingCell] = useState(null)
   const [generated, setGenerated] = useState(Boolean(offer?.proposal))
+  // A proposal already generated, or an e-mail already sent: confirmed first (2026-12-04).
+  const [againAsked, setAgainAsked] = useState(false), [emailAgainAsked, setEmailAgainAsked] = useState(false)
   // "Enviar E-mail" is there from the start, but only works once the proposal PDF is generated.
   const [emailOpen, setEmailOpen] = useState(false)
   const [emailNotice, setEmailNotice] = useState('')
@@ -2236,7 +2247,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   }
 
   // The commercial models (A, B, Nestlé and Etiqueta) are chosen and filled in the next window.
-  function openModels() {
+  function openModels(confirmed = false) {
     if (!offer) return
     if (!selectedProposal.stages.length) {
       setError('Defina as etapas nos detalhes da oferta antes de gerar a proposta.')
@@ -2248,6 +2259,10 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       return
     }
     setError('')
+    if (offer.proposal && !confirmed) {
+      setAgainAsked(true)
+      return
+    }
     // Without the requested deadline the PDF is not generated: it is asked first, then the models open as usual.
     if (!offer.deadline) {
       setDeadlineAsked(true)
@@ -2293,7 +2308,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
         {error && <p ref={errorRef} className="workflow-error" role="alert">{error}</p>}
         <h2 className="proposal-section-heading">Escolha uma das propostas abaixo ou personalize os valores</h2>
         <div className="proposal-card-grid">{visibleProposals.map((proposal) => <article className={`proposal-card proposal-card--${proposal.tone} ${selectedKey === proposal.key ? 'proposal-card--selected' : ''}`} key={proposal.key} onClick={() => { setSelectedKey(proposal.key); if (proposal.key !== selectedKey) { setGenerated(false); setUnsaved(true) } }}><div className="proposal-card-heading"><div><span className="proposal-card-label">PROPOSTA {proposal.key}</span><div className="proposal-card-intro"><span className="proposal-card-icon">{proposal.icon}</span><div><strong>{proposal.title}</strong><p>{proposal.description}</p></div></div></div><span className="proposal-card-tag">{proposal.tag}</span></div><div className="proposal-card-content"><div className="proposal-card-column"><div><span>◇</span><label>Materiais</label><strong>{formatMoney(proposal.materials)}</strong></div><div><span>♧</span><label>Mão de obra</label><strong>{formatMoney(proposal.labor)}</strong></div><div><span>＄</span><label>Valor do serviço</label><strong>{formatMoney(proposal.serviceValue)}</strong></div><div><span>▥</span><label>% de lucro bruto</label>{renderEditable(proposal, 'margin', `${Number(proposal.margin).toFixed(1).replace('.', ',')}%`, 'number')}</div>{marginStats && (() => { const stat = marginStats.find((item) => item.key === proposal.key); return stat && <small className="proposal-margin-hint">{stat.accepted ? `Média de ${stat.accepted} ${stat.accepted === 1 ? 'proposta aceita' : 'propostas aceitas'}` : 'Ainda sem propostas aceitas'}{stat.rate != null ? ` · ${stat.rate}% de aceite (${stat.won} de ${stat.won + stat.declined})` : ''}</small> })()}<div><span>◇</span><label>Desconto</label>{renderEditable(proposal, 'discount', `${Number(proposal.discount).toFixed(1).replace('.', ',')}%`, 'number')}</div></div><div className="proposal-card-column"><div><span>◷</span><label>Prazo de entrega</label>{renderEditable(proposal, 'deadline', proposal.deadline)}</div><div><span>⚙</span><label>Tempo de máquina</label><strong>{proposal.machine}</strong></div><div><span>◷</span><label>Tempo de serviço</label><strong>{proposal.serviceTime}</strong></div><div><span>◔</span><label>Horas totais</label><strong>{proposal.totalTime}</strong></div></div></div><div className="proposal-price"><strong>Valor da OS<small>valor cobrado do cliente</small></strong><b>{formatMoney(proposal.osValue)}</b></div><div className="proposal-profit"><strong>Lucro bruto esperado</strong><b>{formatMoney(proposal.profit)}</b></div></article>)}</div>
-        <div className="proposal-bottom"><div className="proposal-notice"><span>ⓘ</span><div><strong>Confira os valores</strong><p>Materiais, mão de obra e horas vêm dos detalhes da oferta. Ajuste o prazo, o % de lucro bruto e o desconto: o Valor da OS é o que será cobrado do cliente no PDF.</p></div></div><div className="proposal-actions"><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Detalhes da oferta')}>× <strong>Cancelar</strong></button><button className="proposal-cancel-button" type="button" disabled={draftSaving || Boolean(offer.orderCode) || offer.status === 'rejected'} onClick={saveDraft}><Save size={17} aria-hidden="true" /><strong>{draftSaving ? 'Salvando...' : 'Salvar'}</strong></button><button className="proposal-send-button" type="button" onClick={openModels}><Icon name="send" /><strong>Gerar proposta em PDF</strong></button><button className="proposal-cancel-button proposal-email-button" type="button" disabled={!generated || !offer.proposal} title={generated && offer.proposal ? 'Enviar a proposta por e-mail' : 'Gere a proposta em PDF para enviar por e-mail'} onClick={() => setEmailOpen(true)}><Mail size={17} aria-hidden="true" /><strong>Enviar E-mail</strong></button></div></div>
+        <div className="proposal-bottom"><div className="proposal-notice"><span>ⓘ</span><div><strong>Confira os valores</strong><p>Materiais, mão de obra e horas vêm dos detalhes da oferta. Ajuste o prazo, o % de lucro bruto e o desconto: o Valor da OS é o que será cobrado do cliente no PDF.</p></div></div><div className="proposal-actions"><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Detalhes da oferta')}>× <strong>Cancelar</strong></button><button className="proposal-cancel-button" type="button" disabled={draftSaving || Boolean(offer.orderCode) || offer.status === 'rejected'} onClick={saveDraft}><Save size={17} aria-hidden="true" /><strong>{draftSaving ? 'Salvando...' : 'Salvar'}</strong></button><button className="proposal-send-button" type="button" onClick={() => openModels()}><Icon name="send" /><strong>Gerar proposta em PDF</strong></button><button className="proposal-cancel-button proposal-email-button" type="button" disabled={!generated || !offer.proposal} title={generated && offer.proposal ? 'Enviar a proposta por e-mail' : 'Gere a proposta em PDF para enviar por e-mail'} onClick={() => offer.proposalEmails?.length ? setEmailAgainAsked(true) : setEmailOpen(true)}><Mail size={17} aria-hidden="true" /><strong>Enviar E-mail</strong></button></div></div>
         {(offer.proposalDraft || unsaved) && <p className={`proposal-draft-status${unsaved ? ' proposal-draft-status--unsaved' : ''}`} role="status">{unsaved ? 'Alterações ainda não salvas.' : <CircleCheck size={16} aria-hidden="true" />}{offer.proposalDraft && ` ${unsaved ? 'Última vez: proposta' : 'Proposta'} ${offer.proposalDraft.selectedKey} salva por ${offer.proposalDraft.savedByName} em ${new Date(offer.proposalDraft.savedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' })}.`}</p>}
         {generated && <div className="proposal-generated-actions"><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta{offer.proposal?.document ? ` · ${modelLabel(offer.proposal.document)}` : ''}</DownloadLink><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Ofertas e serviços')}>Retornar às ofertas</button>{!offer.orderCode && offer.status !== 'rejected' && <button className="proposal-cancel-button proposal-decline-button" type="button" disabled={saving} onClick={() => setDeclining(true)}>Cliente recusou a proposta</button>}{offer.status === 'rejected' ? <><span className="proposal-declined-note">Proposta {offer.proposalDecline?.key || offer.proposal?.key} recusada pelo cliente{offer.proposalDecline?.reason ? ` · ${offer.proposalDecline.reason}` : ''}</span>{offer.proposalDecline && <button className="proposal-cancel-button" type="button" onClick={() => setUndoing(true)}>Desfazer recusa</button>}</> : <button className="proposal-send-button" type="button" disabled={saving || Boolean(offer.orderCode)} onClick={() => setAccepting(true)}>{offer.orderCode ? `OS ${offer.orderCode} gerada` : 'Aceitar Oferta'}</button>}{offer.orderCode && <><button className="proposal-cancel-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS</button><button className="proposal-cancel-button proposal-decline-button" type="button" onClick={() => setUnaccepting(true)}>Desfazer aceite</button></>}</div>}
       </main>
@@ -2306,6 +2321,8 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       {quantityPending(offer) && <OfferQuantityModal offer={offer} onConfirm={async (quantity) => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/quantity`, jsonOptions('PUT', { quantity })); await onRefresh() }} onClose={() => onNavigate('Detalhes da oferta')} />}
       {layoutOpen && <ProposalDocumentModal offer={offer} option={selectedProposal} initialModel={contractOf(offer) === 'nestle' ? 'nestle' : null} onClose={() => setLayoutOpen(false)} onSaved={proposalSaved} />}
       {emailOpen && <ProposalEmailModal offer={offer} onClose={() => setEmailOpen(false)} onSent={proposalEmailSent} />}
+      {againAsked && <ProposalAgainConfirm proposal={offer.proposal} emails={offer.proposalEmails || []} onCancel={() => setAgainAsked(false)} onConfirm={() => { setAgainAsked(false); openModels(true) }} />}
+      {emailAgainAsked && <EmailAgainConfirm emails={offer.proposalEmails || []} onCancel={() => setEmailAgainAsked(false)} onConfirm={() => { setEmailAgainAsked(false); setEmailOpen(true) }} />}
       {emailNotice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{emailNotice}</p>}
     </div>
   )

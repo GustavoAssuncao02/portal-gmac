@@ -71,9 +71,9 @@ try {
   await page.screenshot({ path: 'test-results/workspace-tabs-fixed.png' })
   await openSidebarItem(page, 'Estoque')
   await page.locator('.inventory-header').getByRole('button', { name: 'Adicionar material', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Adicionar material', exact: true }).waitFor()
-  assert.ok(await bar.evaluate((node) => { const { left, width } = node.getBoundingClientRect(); return document.elementFromPoint(left + width / 2, 20)?.closest('.modal-backdrop') !== null }), 'The modal backdrop covers the bar')
-  await page.getByRole('dialog', { name: 'Adicionar material', exact: true }).getByRole('button', { name: 'Fechar', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Dar entrada', exact: true }).waitFor()
+  assert.ok(await bar.evaluate((node) => { const { left, width } = node.getBoundingClientRect(); return document.elementFromPoint(left + width / 2, 20)?.closest('.modal-backdrop, dialog[open]') != null }), 'The modal backdrop covers the bar')
+  await page.getByRole('dialog', { name: 'Dar entrada', exact: true }).getByRole('button', { name: 'Fechar janela', exact: true }).click()
 
   // Phone keeps its own fixed header.
   await page.setViewportSize({ width: 390, height: 844 })

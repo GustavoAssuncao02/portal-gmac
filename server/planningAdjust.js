@@ -10,7 +10,7 @@ import { activeSessions, stageElapsedMs } from './operationSessions.js'
 // previous one of its OS (`strictProcess`), the order of the agenda decides who goes first, and a block with the padlock
 // (`locked`) stays. A block set on purpose out of the hours is never pulled, only pushed when something hits it.
 const MINUTE = 60000
-const GAP_LIMIT = 60 * MINUTE // a block that starts up to this (working time) after the one before it on the machine waits for it
+export const GAP_LIMIT = 60 * MINUTE // a block that starts up to this (working time) after the one before it on the machine waits for it
 const ceilSlot = (time) => Math.ceil(time / SLOT_MS) * SLOT_MS
 const overlaps = (left, right) => left.start < right.end && right.start < left.end
 
@@ -108,11 +108,24 @@ export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
   }
   items.sort((left, right) => left.from - right.from || left.pieces[0].start - right.pieces[0].start || String(left.blocks[0].id).localeCompare(String(right.blocks[0].id)))
   const self = (item) => ({ orderCode: item.order.code, stageCode: item.blocks[0].stageCode, stageName: item.state.stageName })
+  // A person dragged a stage (2026-12-04): each stage after it in the OS keeps where that one ended until then
+  // (`block.after[stageCode]`, written by planning.js). When it now ends earlier, they come along by the same time, keeping
+  // the distance, as when a stage ends early; dragged back, they go back. It counts on the last part of the stage.
+  const stageLast = new Map()
+  for (const item of items) { const key = `${item.order.code}|${item.index}`; if (!stageLast.has(key) || item.until > stageLast.get(key).until) stageLast.set(key, item) }
+  const draggedRef = (item, other) => {
+    if (other.index < 0 || other.index >= item.index || stageLast.get(`${other.order.code}|${other.index}`) !== other) return null
+    const note = item.blocks[0].after?.[other.blocks[0].stageCode], until = Date.parse(note?.end), at = Date.parse(note?.at)
+    return Number.isFinite(until) && Number.isFinite(at) ? { until, at } : null
+  }
 
-  // The stages before of the same OS (and the earlier items of the same stage): by the baseline.
+  // The stages before of the same OS (and the earlier items of the same stage, by the baseline). With the order of the
+  // stages (`strict`) a stage before is always before, even when a person put it later in the agenda (2026-12-04: the
+  // next stage follows a stage dragged past it).
   const before = (item) => items.filter((other) => other !== item && other.order === item.order && other.index >= 0 && item.index >= 0
-    && (other.from < item.from || other.from === item.from && other.group === item.group && other.pieces[0].start < item.pieces[0].start)
-    && (other.index === item.index || item.strict && other.index < item.index))
+    && (other.index === item.index
+      ? other.from < item.from || other.from === item.from && other.group === item.group && other.pieces[0].start < item.pieces[0].start
+      : item.strict && other.index < item.index))
   const machineBefore = (item) => item.machine == null ? null : items.filter((other) => other !== item && other.machine === item.machine && other.from < item.from).reduce((found, other) => !found || other.until > found.until ? other : found, null)
 
   // 1. What already happened or is happening. A done stage ended when it was done; a started one goes on until what is left
@@ -155,7 +168,17 @@ export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
     if (item.kind === 'fixed') for (const piece of item.pieces) hold(item, piece)
   }
   const changes = [], skipped = new Set(), earliest = ceilSlot(now)
-  for (const item of items) {
+  // The agenda order, but a stage waits for the stages before it in its OS: they are placed first, so it goes after
+  // where they really end.
+  const sequence = [], waiting = new Set(items), byOrder = new Map()
+  for (const item of items) byOrder.set(item.order, [...byOrder.get(item.order) || [], item])
+  const ready = (item) => !item.strict || item.index < 0 || !byOrder.get(item.order).some((other) => other !== item && waiting.has(other) && other.index >= 0 && other.index < item.index)
+  while (waiting.size) {
+    const next = [...waiting].find(ready) || waiting.values().next().value
+    waiting.delete(next)
+    sequence.push(next)
+  }
+  for (const item of sequence) {
     // A done block that never used the machine (done before its time): it frees its place, and what came after it follows.
     if (item.kind === 'done' && item.machine != null && item.earlyAt != null && item.stageEnd < item.pieces[0].start) {
       const previous = machineBefore(item)
@@ -164,23 +187,45 @@ export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
     }
     if (item.kind !== 'move') continue
     const outside = !item.baseline.every(inHours)
-    let bound = -Infinity, boundCause = null, target = Infinity, pulledBy = null
-    const consider = (other, end, limit) => {
+    let bound = -Infinity, boundCause = null, target = Infinity, pulledAt = null, pulledCause = null
+    // `ref`: where a stage before it ended before a person dragged it (draggedRef).
+    const consider = (other, end, limit, ref = null) => {
       const slack = workBetween(other.until, item.from, hours)
-      if (end < other.until && other.earlyAt != null && other.earlyAt >= item.setAt && !outside && slack <= limit) {
-        const at = addWork(end, Math.max(0, slack), hours)
-        if (at < target) { target = at; pulledBy = other }
+      const until = ref ? ref.until : other.until, when = ref ? ref.at : other.earlyAt, gap = ref ? workBetween(until, item.from, hours) : slack
+      if (end < until && when != null && when >= item.setAt && !outside && gap <= limit) {
+        const at = addWork(end, Math.max(0, gap), hours)
+        if (at < target) { target = at; pulledAt = when; pulledCause = other.cause || { kind: ref ? 'order-early' : 'early', ...self(other) } }
       }
       return slack
     }
     for (const other of before(item)) {
-      const slack = consider(other, other.stageEnd, Infinity)
+      // A stage before it in the OS: it never starts before that one ends. One placed after it does not pull it.
+      const stageBefore = other.index < item.index
+      const slack = stageBefore && other.from >= item.from ? -1 : consider(other, other.stageEnd, Infinity)
+      const ref = stageBefore && other.from < item.from ? draggedRef(item, other) : null
+      if (ref) consider(other, other.stageEnd, Infinity, ref)
       const late = other.stageEnd > other.until ? workBetween(other.until, other.stageEnd, hours) : 0
-      const at = slack >= 0 ? other.stageEnd : late > 0 ? addWork(item.from, late, hours) : -Infinity
+      const at = slack >= 0 || stageBefore ? other.stageEnd : late > 0 ? addWork(item.from, late, hours) : -Infinity
       if (at > bound) { bound = at; boundCause = other }
     }
     const previous = machineBefore(item)
     if (previous) consider(previous, previous.machineEnd, GAP_LIMIT)
+    // A person moved the stage that was right before it on the machine (planning.js notes that place on this block,
+    // `afterMachine`, 2026-12-04): this one comes along, right after what is before it on the machine now, keeping the gap
+    // it had. When that stage left this part of the machine (another time or another machine), it takes the place left.
+    const left = item.machine != null && item.blocks[0].afterMachine
+    if (left) {
+      const start = Date.parse(left.start), end = Date.parse(left.end), when = Date.parse(left.at)
+      const gap = Number.isFinite(end) && end <= item.from ? workBetween(end, item.from, hours) : Infinity
+      if (Number.isFinite(start) && Number.isFinite(when) && when >= item.setAt && !outside && gap <= GAP_LIMIT) {
+        const ahead = items.filter((other) => other !== item && other.machine === item.machine && other.from < item.from)
+        const stayed = ahead.some((other) => other.order.code === left.orderCode && other.blocks[0].stageCode === left.stageCode)
+        const aheadEnd = Math.max(-Infinity, ...ahead.map((other) => other.machineEnd))
+        const after = Number.isFinite(aheadEnd) ? addWork(aheadEnd, gap, hours) : -Infinity
+        const at = stayed ? after : Math.max(start, after)
+        if (at < target) { target = at; pulledAt = when; pulledCause = { kind: 'machine-moved', orderCode: left.orderCode, stageCode: left.stageCode, stageName: left.stageName } }
+      }
+    }
     const wanted = target < item.from ? Math.max(target, bound) : Math.max(item.from, bound)
     const from = Math.max(earliest, ceilSlot(Math.min(wanted, Number.MAX_SAFE_INTEGER)))
     const busy = busyOn.get(item.machine) || []
@@ -196,11 +241,15 @@ export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
     }
     for (const piece of pieces) hold(item, piece)
     item.stageEnd = item.machineEnd = pieces.at(-1).end
-    if (item.stageEnd < item.until && pulledBy) { item.earlyAt = pulledBy.earlyAt; item.cause = pulledBy.cause || { kind: 'early', ...self(pulledBy) } }
+    if (item.stageEnd < item.until && pulledCause) { item.earlyAt = pulledAt; item.cause = pulledCause }
     else if (item.part && item.stageEnd < item.until) { item.earlyAt = item.blocks[0].plan.earlyAt || null; item.cause = item.blocks[0].plan.cause || null }
     else if (pieces[0].start > item.from || item.stageEnd > item.until) {
-      const by = clash?.item || (bound > item.from ? boundCause : null)
-      item.cause = leaves ? { kind: 'holiday', date: localDay(item.baseline.find((piece) => refused.has(localDay(piece.start))).start) } : by ? by.cause || { kind: 'late', ...self(by) } : item.blocks[0].plan?.cause || { kind: 'late', ...self(item) }
+      // The reason: the stage before it in the OS when the stage waits for it past what is on the machine, else the machine.
+      const byBound = bound > item.from && (!clash || bound >= clash.end)
+      const by = byBound ? boundCause : clash?.item || (bound > item.from ? boundCause : null)
+      // Pushed by the stage before it, which is not late: a person put that one later.
+      const followed = byBound && boundCause.stageEnd <= boundCause.until
+      item.cause = leaves ? { kind: 'holiday', date: localDay(item.baseline.find((piece) => refused.has(localDay(piece.start))).start) } : by ? by.cause || { kind: followed ? 'order' : 'late', ...self(by) } : item.blocks[0].plan?.cause || { kind: 'late', ...self(item) }
     }
     if (samePieces(pieces, item.pieces)) continue
     changes.push({ item, pieces, cause: samePieces(pieces, item.baseline) ? { kind: 'back' } : item.cause || { kind: 'back' } })

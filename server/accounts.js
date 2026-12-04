@@ -15,6 +15,7 @@ import { blockedMessage, createLoginThrottle } from './loginThrottle.js'
 import { paymentDaysValue } from './clientPaymentTerm.js'
 import { cityOfCnpj } from './fiscalCatalog.js'
 import { normalizeHomeLayout, validHomeLayout } from './homeWidgets.js'
+import { isDefaultMenu, menuOrder, validMenuOrder } from './menuOrder.js'
 
 const sessions = new Map()
 const safe = ({ id, name, birthDate, cpf, email, createdAt, role }) => ({ id, name, birthDate, cpf, email, createdAt, role: role || 'admin' })
@@ -70,6 +71,11 @@ export const wantsEmail = (store, userId) => notificationSettings(store, userId)
 export function appearanceSettings(store, userId) {
   const preference = store.adminAppearancePreferences?.find((item) => String(item.userId) === String(userId))
   return { theme: ['dark', 'black'].includes(preference?.theme) ? preference.theme : 'light', fontSize: ['small', 'large'].includes(preference?.fontSize) ? preference.fontSize : 'default', fontFamily: ['system', 'verdana', 'tahoma', 'inter', 'roboto', 'open-sans', 'montserrat', 'source-sans-3'].includes(preference?.fontFamily) ? preference.fontFamily : 'default' }
+}
+// A ordem do menu lateral of the account (Configurações › Menu lateral), or the default one (see menuOrder.js).
+export function menuOrderSettings(store, userId) {
+  const saved = store.adminMenuOrders?.find((item) => String(item.userId) === String(userId))
+  return menuOrder(saved)
 }
 // Início personalizado: the layout saved by the account, or the default one while it has none (see homeWidgets.js).
 export function homeLayoutSettings(store, userId, role) {
@@ -292,6 +298,31 @@ export function createAccountService(pool, env = process.env) {
     }
     return (await readStore()).clients || []
   }
+  // Who wants to know that a client was saved (clientCities.js fills the city of a client saved without one).
+  const clientListeners = []
+  const onClientSaved = (listener) => { clientListeners.push(listener) }
+  // Cidade / UF found by the CNPJ (clientCities.js): only a client still without a city gets it (a person may have typed
+  // one meanwhile). The history of Cadastros shows it as done by the system.
+  async function setClientCity(id, city) {
+    const value = String(city || '').trim().slice(0, 120)
+    const current = (await clients()).find((item) => String(item.id) === String(id))
+    if (!value || !current || String(current.city || '').trim()) return false
+    const change = { registry: 'clients', recordId: id, type: 'edited', before: registryView('clients', current), after: registryView('clients', { ...current, city: value }), note: 'Cidade / UF preenchida pela consulta do CNPJ.' }
+    if (pool) {
+      if (!await ensureClientCity()) return false
+      const [result] = await pool.execute("UPDATE clients SET city = ? WHERE id = ? AND (city IS NULL OR city = '')", [value, id])
+      if (!result.affectedRows) return false
+      await recordHistory(change)
+      return true
+    }
+    return mutateStore((store) => {
+      const row = (store.clients || []).find((item) => String(item.id) === String(id))
+      if (!row || String(row.city || '').trim()) return false
+      row.city = value
+      recordRegistryChange(store, change)
+      return true
+    })
+  }
   // What the history of Cadastros shows of a client or an administrator (never the password).
   // The client or administrator is already saved in its own table: a failure to record the history is logged, not raised.
   const recordHistory = (change) => mutateStore((store) => recordRegistryChange(store, change)).catch((error) => console.error('Falha ao registrar o histórico do cadastro:', error.message))
@@ -351,6 +382,7 @@ export function createAccountService(pool, env = process.env) {
     })
     if (!isClient && body.password && id != null) await revokeAccountSessions(id)
     if (pool) await recordHistory(historyOf(item))
+    if (isClient) for (const listener of clientListeners) listener(item)
     return isClient ? item : safe(item)
   }
   async function remove(kind, id, audit = {}) {
@@ -447,12 +479,27 @@ export function createAccountService(pool, env = process.env) {
       return homeLayoutSettings(store, id, role)
     })
   }
+  async function getMenuOrder(id) {
+    if (!await account(id)) fail(404, 'Conta não encontrada.')
+    return menuOrderSettings(await readStore(), id)
+  }
+  // The default order is not kept: the account then follows the menu of the portal as it is.
+  async function updateMenuOrder(id, fields) {
+    const order = validMenuOrder(fields)
+    if (!order) fail(400, 'Ordem do menu inválida. Atualize a página e tente novamente.')
+    if (!await account(id)) fail(404, 'Conta não encontrada.')
+    return mutateStore((store) => {
+      store.adminMenuOrders = (store.adminMenuOrders || []).filter((item) => String(item.userId) !== String(id))
+      if (!isDefaultMenu(order)) store.adminMenuOrders.push({ userId: id, ...order, updatedAt: new Date().toISOString() })
+      return menuOrderSettings(store, id)
+    })
+  }
   // Everyone who signs in to the administrative portal (administrators and administrative employees), without the
   // password: the people an annotation or task can be shared with (Anotações e Tarefas).
   async function people() {
     return (await accounts()).map(safe)
   }
-  return { admins, clients, account, accountByCpf, people, authenticate, updateAccount, setPassword, getNotificationSettings, updateNotificationSettings, getAppearanceSettings, updateAppearanceSettings, getHomeLayout, updateHomeLayout, save, remove }
+  return { admins, clients, account, accountByCpf, people, authenticate, updateAccount, setPassword, getNotificationSettings, updateNotificationSettings, getAppearanceSettings, updateAppearanceSettings, getHomeLayout, updateHomeLayout, getMenuOrder, updateMenuOrder, setClientCity, onClientSaved, save, remove }
 }
 
 export function createAccountsRouter(service, { userActivity } = {}) {
@@ -489,6 +536,12 @@ export function createAccountsRouter(service, { userActivity } = {}) {
   })
   router.put('/account/home-layout', async (request, response, next) => {
     try { response.json(await service.updateHomeLayout(request.adminId, request.adminRole, request.body)) } catch (error) { next(error) }
+  })
+  router.get('/account/menu-order', async (request, response, next) => {
+    try { response.set('Cache-Control', 'no-store').json({ order: await service.getMenuOrder(request.adminId) }) } catch (error) { next(error) }
+  })
+  router.put('/account/menu-order', async (request, response, next) => {
+    try { response.json({ order: await service.updateMenuOrder(request.adminId, request.body) }) } catch (error) { next(error) }
   })
   // The current password asked in Configurações is a password check too: a session left open (or stolen) could try
   // passwords there. 5 wrong ones per hour for the account, as on the login; saving with the right one clears the count.

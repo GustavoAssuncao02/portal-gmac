@@ -623,10 +623,16 @@ button {
   width: 100%;
 }
 
-/* An open group shows its leader a little stronger than the pages under it, without looking like the active page. */
+/* An open group shows its leader a little stronger than the pages under it, without looking like the active page, on a
+   light gray background so a group stands apart from a page (2026-12-04). */
 .sidebar-nav-group-toggle[aria-expanded="true"] {
   color: #0b315d;
   font-weight: 600;
+  background: #eceff3;
+}
+
+.sidebar-nav-group-toggle[aria-expanded="true"]:hover {
+  background: #e3e7ed;
 }
 
 .sidebar-group-chevron {
@@ -1426,7 +1432,7 @@ button {
 }
 
 .offer-manual-modal {
-  width: min(100%, 720px);
+  width: min(100%, 900px);
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   padding: 29px 31px 25px;
@@ -7893,6 +7899,11 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
 /* The list of clients while choosing one: Nome, CNPJ, Cidade and Observação. */
 .client-suggestions { right: auto; width: max(100%, min(720px, 86vw)); max-height: 260px; }
 .offer-form-grid .client-suggestions { right: 0; left: auto; }
+/* In the offer form the client field is the right column: the list never goes past the left edge of the form (2026-12-04,
+   the names were cut on the left in Inserir oferta manualmente). */
+@media (min-width: 761px) {
+  .offer-form-grid .client-suggestions { width: max(100%, min(720px, calc(200% + 18px))); }
+}
 .client-options-header, .client-suggestions button { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(150px, 1fr) minmax(0, .9fr) minmax(0, 1.2fr); gap: 4px 12px; align-items: center; justify-items: start; }
 .client-options-header { position: sticky; z-index: 1; top: -4px; margin: -4px -4px 2px; padding: 8px 13px; background: #f2f6fa; color: #5b7690; font-size: 11px; font-weight: 700; }
 .client-suggestions .client-option-notes, .client-suggestions .client-option-city { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }

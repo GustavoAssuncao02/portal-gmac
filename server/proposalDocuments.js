@@ -461,8 +461,9 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     const model = String(request.query.model || '')
     const client = await clientOfOffer(accounts, offer)
     const fresh = await buildDraft({ model, store, offer, value: request.query.value, deadline: request.query.deadline, client })
-    // Reopening the saved document keeps what was typed, but a new PDF takes the next quote number.
-    const draft = offer.proposal?.document?.model === model && !request.query.fresh ? { ...fromSaved(offer.proposal.document, proposalSettings(store)), ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
+    // Reopening the saved document keeps what was typed, but a new PDF takes the next quote number and today's date
+    // (2026-12-04: a proposal made again days later still printed the date of the first one).
+    const draft = offer.proposal?.document?.model === model && !request.query.fresh ? { ...fromSaved(offer.proposal.document, proposalSettings(store)), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
     response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, offer.id) } : {}) })
   }))
 

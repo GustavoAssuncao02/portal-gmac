@@ -23,6 +23,8 @@ async function login(page, cpf = env.DEMO_ADMIN_CPF, password = env.DEMO_ADMIN_P
   await page.locator('.admin-home-main').waitFor()
 }
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true })
+// Estoque has one button (2026-12-04): "Adicionar material" opens "Dar entrada".
+const addButton = (page) => page.locator('.inventory-header').getByRole('button', { name: 'Adicionar material', exact: true })
 
 try {
   fixture.token = (await fixture.request('/auth/login', 'POST', { cpf: env.DEMO_ADMIN_CPF, password: env.DEMO_ADMIN_PASSWORD })).data.token
@@ -51,7 +53,7 @@ try {
 
   // ——— Dar entrada, typed: two stocks in the same note, the conference and one account ———
   await openSidebarItem(page, 'Estoque')
-  await page.getByRole('button', { name: 'Dar entrada', exact: true }).click()
+  await addButton(page).click()
   const entry = dialog(page, 'Dar entrada')
   await entry.getByLabel('Fornecedor', { exact: true }).selectOption(supplier.id)
   await entry.getByLabel('Número da nota').fill('500')
@@ -96,7 +98,7 @@ try {
   await page.locator('.inventory-row').filter({ hasText: 'AÇO 1020' }).getByText('20 kg').waitFor()
 
   // The same note again: the warning names where it is.
-  await page.getByRole('button', { name: 'Dar entrada', exact: true }).click()
+  await addButton(page).click()
   await entry.getByLabel('Fornecedor', { exact: true }).selectOption(supplier.id)
   assert.equal(await entry.getByLabel('CFOP da nota').inputValue(), '1101', 'the CFOP used with this supplier comes back')
   await entry.getByLabel('Número da nota').fill('500')
@@ -122,7 +124,7 @@ try {
   // ——— The note in PDF: supplier not registered, three due dates ———
   const root = '443332220001', document = cnpj(root)
   const note = (number) => ({ name: 'FERRAGENS DO SUL LTDA', key: accessKeyFor({ state: '35', document, number }), number, dues: [['10/01/2027', '200,00'], ['10/02/2027', '200,00'], ['10/03/2027', '200,00']], products: '570,00', freight: '30,00', total: '600,00' })
-  await page.getByRole('button', { name: 'Dar entrada', exact: true }).click()
+  await addButton(page).click()
   await entry.getByLabel('Nota em PDF').setInputFiles({ name: 'nota-777.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await supplierNote(note('777'))) })
   await entry.getByText('Fornecedor não cadastrado:').waitFor()
   await entry.locator('.invoice-reading').getByRole('button', { name: 'Cadastrar fornecedor' }).click()
@@ -157,18 +159,33 @@ try {
   const plan = items.filter((row) => row.documentNumber === '777').sort((a, b) => a.installmentNumber - b.installmentNumber)
   assert.deepEqual(plan.map((row) => [row.valueCents, row.dueDate, row.attachments.length]), [[20000, '2027-01-10', 1], [20000, '2027-02-10', 1], [20000, '2027-03-10', 1]])
 
-  // ——— Entradas: badge, details, Vincular (opening balance of Aço 1020 has no account) ———
-  await page.getByRole('button', { name: 'Entradas', exact: true }).click()
-  const list = dialog(page, 'Entradas · Estoque')
-  await list.getByRole('row').filter({ hasText: 'ENT-000002' }).getByText(/^Com conta \(PAG-\d+ \+2\)$/).waitFor()
-  await page.screenshot({ path: `${shots}/entradas-lista.png` })
-  await list.getByRole('row').filter({ hasText: 'ENT-000002' }).click()
+  // ——— Each entry in the history of its material: badge, details, Desfazer entrada, Vincular ———
+  assert.equal(await page.locator('.inventory-header button').count(), 1, 'one button only')
+  const historyOf = async (name) => { await page.getByRole('button', { name: new RegExp(`^Ver histórico de ${name}$`, 'i') }).click(); return page.getByRole('dialog', { name: 'Histórico do material' }) }
+  let history = await historyOf('Parafuso M8')
+  await history.getByText(/^Com conta \(PAG-\d+ \+2\)$/).waitFor()
+  await history.getByRole('button', { name: 'Ver entrada', exact: true }).click()
   const details = dialog(page, 'Entrada ENT-000002')
   await details.getByText('nota-777.pdf').waitFor()
   await page.screenshot({ path: `${shots}/entrada-detalhes.png` })
+  // Nothing paid: asks whether the accounts go too.
+  await details.getByRole('button', { name: 'Desfazer entrada', exact: true }).click()
+  const undo = dialog(page, 'Desfazer entrada ENT-000002')
+  await undo.getByText(/Excluir também as contas PAG-/).waitFor()
+  await page.screenshot({ path: `${shots}/entrada-desfazer.png` })
+  await undo.getByRole('button', { name: 'Sim, excluir a conta', exact: true }).click()
+  await undo.waitFor({ state: 'detached' })
+  await details.getByText(/Entrada desfeita em/).waitFor()
   await details.getByRole('button', { name: 'Fechar', exact: true }).click()
-  const loose = list.getByRole('row').filter({ hasText: 'Sem conta' })
-  await loose.getByRole('button', { name: /^Vincular/ }).click()
+  await history.getByText('Desfeita', { exact: true }).waitFor()
+  assert.equal((await api('/payables')).items.filter((row) => row.documentNumber === '777').length, 0)
+  await history.getByRole('button', { name: 'Fechar', exact: true }).click()
+  await page.locator('.inventory-row').filter({ hasText: 'PARAFUSO M8' }).getByText('0 un').first().waitFor()
+
+  // The opening balance of Aço 1020 has no account: Vincular, with a payment already made.
+  history = await historyOf('Aço 1020')
+  await history.getByText('Sem conta', { exact: true }).waitFor()
+  await history.getByRole('button', { name: 'Vincular', exact: true }).click()
   const choice = dialog(page, 'Vincular conta à entrada')
   await page.screenshot({ path: `${shots}/entrada-vincular.png` })
   await choice.getByRole('button', { name: /^Pagamento já realizado/ }).click()
@@ -181,58 +198,20 @@ try {
   await page.screenshot({ path: `${shots}/entrada-vincular-saida.png` })
   await spent.getByRole('button', { name: 'Salvar saída', exact: true }).click()
   await spent.waitFor({ state: 'detached' })
-  await list.getByRole('row').filter({ hasText: 'ENT-000003' }).getByText(/^Com conta/).waitFor()
-
+  await history.getByText(/^Com conta/).nth(1).waitFor()
+  assert.equal(await history.getByText(/^Com conta/).count(), 2)
+  await page.screenshot({ path: `${shots}/entrada-historico.png` })
   // A settled account is never asked about: the material would leave and the account stays.
-  await list.getByRole('row').filter({ hasText: 'ENT-000003' }).click()
+  await history.getByRole('button', { name: 'Ver entrada', exact: true }).last().click()
   await dialog(page, 'Entrada ENT-000003').getByRole('button', { name: 'Desfazer entrada', exact: true }).click()
   await dialog(page, 'Desfazer entrada ENT-000003').getByText(/já tem pagamento e continua no financeiro/).waitFor()
   await dialog(page, 'Desfazer entrada ENT-000003').getByRole('button', { name: 'Cancelar', exact: true }).click()
   await dialog(page, 'Entrada ENT-000003').getByRole('button', { name: 'Fechar', exact: true }).click()
-
-  // Nothing paid: asks whether the accounts go too.
-  await list.getByRole('row').filter({ hasText: 'ENT-000002' }).click()
-  await details.getByRole('button', { name: 'Desfazer entrada', exact: true }).click()
-  const undo = dialog(page, 'Desfazer entrada ENT-000002')
-  await undo.getByText(/Excluir também as contas PAG-/).waitFor()
-  await page.screenshot({ path: `${shots}/entrada-desfazer.png` })
-  await undo.getByRole('button', { name: 'Sim, excluir a conta', exact: true }).click()
-  await undo.waitFor({ state: 'detached' })
-  await details.getByText(/Entrada desfeita em/).waitFor()
-  await details.getByRole('button', { name: 'Fechar', exact: true }).click()
-  assert.equal((await api('/payables')).items.filter((row) => row.documentNumber === '777').length, 0)
-  await list.getByRole('button', { name: 'Fechar janela', exact: true }).click()
-  await page.locator('.inventory-row').filter({ hasText: 'PARAFUSO M8' }).getByText('0 un').first().waitFor()
-
-  // ——— History of the material ———
-  await page.getByRole('button', { name: 'Ver histórico de Aço 1020', exact: true }).click()
-  const history = page.getByRole('dialog', { name: 'Histórico do material' })
-  await history.getByText(/^Com conta/).first().waitFor()
-  assert.equal(await history.getByText(/^Com conta/).count(), 2)
-  await page.screenshot({ path: `${shots}/entrada-historico.png` })
   await history.getByRole('button', { name: 'Fechar', exact: true }).click()
-
-  // ——— Adicionar material, as before: its question links the account to the movement ———
-  await page.getByRole('button', { name: 'Adicionar material', exact: true }).click()
-  const add = page.getByRole('dialog', { name: 'Adicionar material', exact: true })
-  await add.getByPlaceholder('Digite para buscar no estoque').fill('aço 1020')
-  await add.locator('.material-suggestions').getByRole('button', { name: 'AÇO 1020', exact: true }).click()
-  await add.getByLabel(/^Quantidade de entrada/).fill('5')
-  await add.getByLabel('Valor por kg', { exact: true }).fill('4')
-  await add.getByRole('button', { name: 'Registrar entrada', exact: true }).click()
-  const ask = dialog(page, 'Lançar esta compra no financeiro?')
-  await ask.getByRole('button', { name: /^Conta a pagar/ }).click()
-  const bill = dialog(page, 'Nova conta a pagar')
-  await bill.getByLabel('Fornecedor', { exact: true }).selectOption(supplier.id)
-  await bill.getByLabel('Vencimento', { exact: true }).fill('2026-12-30')
-  await bill.getByLabel('Classificação', { exact: true }).selectOption(steel.id)
-  await bill.getByRole('button', { name: 'Salvar conta', exact: true }).click()
-  await bill.waitFor({ state: 'detached' })
-  items = (await api('/payables')).items
-  assert.ok(items.find((row) => row.valueCents === 2000 && row.dueDate === '2026-12-30').stockEntryId)
 
   // ——— Contas a Pagar: Importar nota (PDF) ———
   await openSidebarItem(page, 'Contas a Pagar')
+  const bill = dialog(page, 'Nova conta a pagar')
   await page.getByLabel('Nota em PDF').setInputFiles({ name: 'nota-888.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await supplierNote(note('888'))) })
   await bill.getByText('nota-888.pdf').first().waitFor()
   assert.equal(await bill.getByLabel('Fornecedor', { exact: true }).locator('option:checked').textContent(), 'FERRAGENS DO SUL LTDA')
@@ -260,7 +239,7 @@ try {
 
   // ——— The note that is already in Contas a Pagar: the entry only links to it ———
   await openSidebarItem(page, 'Estoque')
-  await page.getByRole('button', { name: 'Dar entrada', exact: true }).click()
+  await addButton(page).click()
   await entry.getByLabel('Nota em PDF').setInputFiles({ name: 'nota-888.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await supplierNote(note('888'))) })
   await entry.getByText(/A nota 888 deste fornecedor está em Contas a Pagar/).waitFor()
   assert.equal(await entry.getByRole('button', { name: /^Já foi lançada/ }).getAttribute('aria-pressed'), 'true')
@@ -285,9 +264,9 @@ try {
     await login(small)
     if (name === 'celular') await small.getByRole('button', { name: 'Abrir menu de navegação' }).click()
     await openSidebarItem(small, 'Estoque')
-    await small.getByRole('button', { name: 'Dar entrada', exact: true }).waitFor()
+    await addButton(small).waitFor()
     await small.screenshot({ path: `${shots}/estoque-${name}.png` })
-    await small.getByRole('button', { name: 'Dar entrada', exact: true }).click()
+    await addButton(small).click()
     await dialog(small, 'Dar entrada').getByLabel('Número da nota').waitFor()
     await dialog(small, 'Dar entrada').getByRole('combobox', { name: 'Material', exact: true }).fill('Material novo de teste')
     await dialog(small, 'Dar entrada').getByLabel('Número da nota').focus()
@@ -299,8 +278,8 @@ try {
     await small.screenshot({ path: `${shots}/entrada-${name}-fim.png` })
     small.once('dialog', (message) => message.accept())
     await dialog(small, 'Dar entrada').getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await small.getByRole('button', { name: 'Entradas', exact: true }).click()
-    await dialog(small, 'Entradas · Estoque').getByText('ENT-000001').waitFor()
+    await small.getByRole('button', { name: /^Ver histórico de Aço 1020$/i }).click()
+    await small.getByRole('dialog', { name: 'Histórico do material' }).getByRole('button', { name: 'Ver entrada', exact: true }).first().waitFor()
     await small.screenshot({ path: `${shots}/entradas-${name}.png` })
     await context.close()
   }
@@ -310,20 +289,20 @@ try {
   watch(staff)
   await login(staff, '98765432100', 'senha-forte-1')
   await openSidebarItem(staff, 'Estoque')
-  await staff.getByRole('button', { name: 'Dar entrada', exact: true }).click()
+  await addButton(staff).click()
   await dialog(staff, 'Dar entrada').getByRole('button', { name: /^Gerar conta a pagar/ }).waitFor()
   assert.equal(await dialog(staff, 'Dar entrada').getByRole('button', { name: /^Já foi lançada/ }).count(), 0)
   await staff.screenshot({ path: `${shots}/entrada-funcionario.png` })
   await dialog(staff, 'Dar entrada').getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await staff.getByRole('button', { name: 'Entradas', exact: true }).click()
-  await dialog(staff, 'Entradas · Estoque').getByText('ENT-000001').click()
-  await staff.getByText('Materiais', { exact: false }).first().waitFor()
+  await staff.getByRole('button', { name: /^Ver histórico de Aço 1020$/i }).click()
+  await staff.getByRole('dialog', { name: 'Histórico do material' }).getByRole('button', { name: 'Ver entrada', exact: true }).first().click()
+  await staff.getByRole('dialog', { name: /^Entrada ENT-/ }).getByText('Materiais', { exact: true }).waitFor()
   await staff.screenshot({ path: `${shots}/entradas-funcionario.png` })
   assert.equal(await staff.getByRole('button', { name: 'Desfazer entrada' }).count(), 0)
   assert.equal(await staff.getByRole('button', { name: /^Desvincular/ }).count(), 0)
   await staffContext.close()
   assert.deepEqual(errors, [])
-  console.log('PASS: Dar entrada, Entradas, Vincular, Desfazer entrada, Importar nota e CFOP')
+  console.log('PASS: Adicionar material (Dar entrada), entradas no histórico, Vincular, Desfazer entrada, Importar nota e CFOP')
 } catch (error) { console.log('ERRORS', errors); await browser.contexts().at(-1)?.pages().at(-1)?.screenshot({ path: `${shots}/falha.png` }); throw error
 } finally {
   await browser.close()

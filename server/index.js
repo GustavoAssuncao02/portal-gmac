@@ -9,6 +9,7 @@ import createOperationsRouter from './operations.js'
 import createLabelQuotesRouter from './labelQuotes.js'
 import createEmailTemplatesRouter from './emailTemplates.js'
 import { adminIdentity, createAccountService, createAccountsRouter, loadAdminSessions, requireAdmin, restrictStaffFinance } from './accounts.js'
+import { startClientCities } from './clientCities.js'
 import { ensureEmployeeAccess } from './employeeAccess.js'
 import createLoginRouter, { testLoginEnabled } from './authLogin.js'
 import createPasswordResetRouter from './passwordReset.js'
@@ -147,6 +148,9 @@ app.use('/api', live.fromRequests)
 app.use('/api', live.router(requireAdminOrOperator))
 app.use('/api', restrictStaffFinance)
 const accounts = createAccountService(pool)
+// Cidade / UF of the clients by the CNPJ (2026-12-04): all clients without a city right after the update, then each client
+// saved without one.
+startClientCities(accounts)
 // Ofertar Serviço do site: as rotas públicas ficam no mesmo app /gmac dos orçamentos (antes do CORS e do limite
 // gerais da API) e usam o mesmo SMTP. Sem TURNSTILE_SECRET_KEY elas respondem 503 e o resto do portal segue normal.
 siteQuotes.app.use('/api/offer-requests', createOfferRequestsRouter({ pool, accounts, sendMail: siteQuotes.sendMail, from: siteQuotes.from }))
@@ -167,7 +171,7 @@ app.use('/api', createRequestersRouter(accounts, requireAdmin))
 app.use('/api', createRegistryHistoryRouter(requireAdmin))
 app.use('/api', createProposalEmailsRouter(accounts, requireAdmin))
 app.use('/api', createStageCatalogRouter(requireAdmin, pool))
-const planningRouter = createPlanningRouter(requireAdmin, pool)
+const planningRouter = createPlanningRouter(requireAdmin, pool, { adjustOnChange: true })
 app.use('/api', planningRouter)
 app.use('/api', createReportsRouter(pool, accounts, requireAdmin))
 app.use('/api', createInventoryImportRouter(pool, requireAdmin))

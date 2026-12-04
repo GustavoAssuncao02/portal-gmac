@@ -5,6 +5,7 @@ import { downloadFile, payableRequest } from './payablesApi.js'
 import DownloadLink from './DownloadLink.jsx'
 import ProposalDocumentModal, { proposalModels } from './ProposalDocumentModal.jsx'
 import ProposalEmailModal from './ProposalEmailModal.jsx'
+import { EmailAgainConfirm, ProposalAgainConfirm } from './ProposalRepeatConfirm.jsx'
 import { formatQuantity, validQuantityFor } from '../server/materialUnits.js'
 import './labelQuote.css'
 import { quantityLabel } from '../server/quantityUnits.js'
@@ -23,6 +24,8 @@ const parse = (text) => { const value = String(text ?? '').trim().replace(/\./g,
 export default function LabelQuoteModal({ code, onClose, onConclude }) {
   const [data, setData] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('')
   const [typed, setTyped] = useState({}), [quoting, setQuoting] = useState(false), [emailing, setEmailing] = useState(false)
+  // A quote already generated, or an e-mail already sent: confirmed first (2026-12-04).
+  const [againAsked, setAgainAsked] = useState(false), [emailAgainAsked, setEmailAgainAsked] = useState(false)
   const load = () => payableRequest(`/orders/${encodeURIComponent(code)}/label-quote`).then((result) => { setData(result); setTyped(Object.fromEntries(result.materials.map((row) => [row.id, decimal(row.quantity)]))) })
   useEffect(() => { load().catch((caught) => setError(caught.message)) }, [code])
 
@@ -42,8 +45,8 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
   const ready = data && !quote.pending
   const footer = data && <>
     <button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Fechar</button>
-    <button className="admin-tool-button" type="button" disabled={busy || changed.length > 0} title={changed.length ? 'Salve o material antes de gerar o orçamento.' : undefined} onClick={() => { setError(''); setMessage(''); setQuoting(true) }}><FileText size={16} aria-hidden="true" />{ready ? 'Gerar orçamento de novo' : 'Gerar orçamento'}</button>
-    <button className="admin-tool-button" type="button" disabled={busy || !ready} title={ready ? undefined : 'Gere o orçamento antes de enviar.'} onClick={() => setEmailing(true)}><Mail size={16} aria-hidden="true" />Enviar por e-mail</button>
+    <button className="admin-tool-button" type="button" disabled={busy || changed.length > 0} title={changed.length ? 'Salve o material antes de gerar o orçamento.' : undefined} onClick={() => { setError(''); setMessage(''); if (ready) setAgainAsked(true); else setQuoting(true) }}><FileText size={16} aria-hidden="true" />{ready ? 'Gerar orçamento de novo' : 'Gerar orçamento'}</button>
+    <button className="admin-tool-button" type="button" disabled={busy || !ready} title={ready ? undefined : 'Gere o orçamento antes de enviar.'} onClick={() => data.emails.length ? setEmailAgainAsked(true) : setEmailing(true)}><Mail size={16} aria-hidden="true" />Enviar por e-mail</button>
     <button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy || !ready || changed.length > 0} title={ready ? undefined : 'Gere o orçamento antes de concluir a OS.'} onClick={() => onConclude(code)}><Check size={16} aria-hidden="true" />Concluir OS</button>
   </>
   return <>
@@ -80,6 +83,8 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
     {quoting && data && <ProposalDocumentModal offer={{ id: data.order.offerId, deadline: data.order.deadline, proposal: null }} orderCode={code} initialModel="etiqueta" onClose={() => setQuoting(false)} onSaved={(result) => { setData(result); setQuoting(false); setMessage('Orçamento gerado. Envie por e-mail e conclua a OS.')
       // As with the commercial proposal, the PDF is saved right away (it needs the session, so it is fetched).
       downloadFile(`/api/offers/${encodeURIComponent(result.order.offerId)}/proposal.pdf`, `Orcamento-etiqueta-${result.order.labelNumber}.pdf`).catch((caught) => setError(caught.message)) }} />}
+    {againAsked && data && <ProposalAgainConfirm quote proposal={{ generatedAt: quote.generatedAt, generatedBy: quote.generatedByName, document: quote.document }} emails={data.emails} onCancel={() => setAgainAsked(false)} onConfirm={() => { setAgainAsked(false); setQuoting(true) }} />}
+    {emailAgainAsked && data && <EmailAgainConfirm quote emails={data.emails} onCancel={() => setEmailAgainAsked(false)} onConfirm={() => { setEmailAgainAsked(false); setEmailing(true) }} />}
     {emailing && data && <ProposalEmailModal offer={{ id: data.order.offerId, company: data.order.company }} onClose={() => setEmailing(false)} onSent={async () => { setEmailing(false); await load(); setMessage('E-mail enviado.') }} />}
   </>
 }

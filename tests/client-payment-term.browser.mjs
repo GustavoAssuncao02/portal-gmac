@@ -23,18 +23,22 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
 
+  // The CNPJ query answers here, never the public service (2026-12-04: the city comes by itself once the CNPJ is complete).
+  await page.route('**/api/clients/city/*', (route) => route.fulfill({ json: { city: 'CATU / BA' } }))
   // The client form: only the number of days.
   await openSidebarItem(page, 'Clientes')
   await page.getByRole('button', { name: 'Novo cliente', exact: true }).click()
   const form = page.getByRole('dialog', { name: 'Novo cliente', exact: true })
   await form.getByLabel('Nome / razão social', { exact: true }).fill('Belgo Bekaert')
   await form.getByLabel('CNPJ', { exact: true }).fill('11222333000181')
+  const city = form.getByPlaceholder('Opcional. Ex.: CANDEIAS / BA')
+  await page.waitForFunction((input) => input.value === 'CATU / BA', await city.elementHandle())
   await form.getByLabel(/^Prazo de pagamento \(dias\)/).fill('45')
   await page.screenshot({ path: 'test-results/client-payment-term-form.png' })
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
   await form.waitFor({ state: 'hidden' })
   const saved = (await fixture.adminRequest('/clients')).data.items.find((item) => item.document === '11222333000181')
-  assert.equal(saved.paymentDays, 45)
+  assert.deepEqual([saved.paymentDays, saved.city], [45, 'CATU / BA'])
   await page.getByRole('button', { name: /^Editar Belgo Bekaert$/i }).click()
   assert.equal(await page.getByRole('dialog', { name: 'Editar cliente', exact: true }).getByLabel(/^Prazo de pagamento \(dias\)/).inputValue(), '45')
   await page.getByRole('dialog', { name: 'Editar cliente', exact: true }).getByRole('button', { name: 'Cancelar', exact: true }).click()
