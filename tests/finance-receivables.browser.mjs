@@ -78,9 +78,9 @@ try {
   await dialog.getByRole('button', { name: 'Fechar janela', exact: true }).click()
 
   await navigate('Serviços em andamento')
-  const row = page.locator('.admin-invoice-table tbody tr').filter({ hasText: order.code })
+  const row = page.locator('.admin-invoice-block--waiting tbody tr').filter({ hasText: order.code })
   // The NF-e of the OS becomes its account receivable (the value of the note wins over the value of the OS).
-  await attachOrderInvoice({ fixture, page, open: () => row.getByRole('button', { name: 'Aguardando NF-e', exact: true }).click(), code: order.code, cnpj: offerDraft.cnpj, company: offerDraft.company, valueCents: 110000, issued: todayBahia(), due: nextMonth, classification: '98.01 · Receita de teste', headers: { Authorization: `Bearer ${token}` } })
+  await attachOrderInvoice({ fixture, page, open: () => row.getByRole('button', { name: 'Não faturado', exact: true }).click(), code: order.code, cnpj: offerDraft.cnpj, company: offerDraft.company, valueCents: 110000, issued: todayBahia(), due: nextMonth, classification: '98.01 · Receita de teste', headers: { Authorization: `Bearer ${token}` } })
   await row.waitFor({ state: 'detached' })
 
   await navigate('Contas a Receber')

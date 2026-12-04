@@ -15,7 +15,7 @@ const completedLabel = (order) => {
   return Number.isFinite(at) ? new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
 
-// The block "Aguardando NF-e" at the end of Serviços em andamento (src/invoiceWaiting.js): the OS whose production is
+// The block "Não faturado" (until 2026-12-04 "Aguardando NF-e") at the end of Serviços em andamento (src/invoiceWaiting.js): the OS whose production is
 // finished, with only what the invoicing needs: when it was completed, how long it has been waiting, what is still
 // missing (purchase order, nota de entrada, material, the quote of an etiqueta) and the same green button as before,
 // which asks for the NF-e (src/OrderInvoiceModal.jsx): attached, it generates the account receivable and concludes the OS,
@@ -28,10 +28,10 @@ export default function InvoiceWaitingBlock({ orders, now, open, cityOf, onToggl
   const sortBy = (key) => setSort((current) => ({ key, direction: current?.key === key ? -current.direction : key === 'company' ? 1 : -1 }))
   const rows = sort ? [...orders].sort((left, right) => { const a = values[sort.key](left), b = values[sort.key](right); return sort.direction * (typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true })) || left.code.localeCompare(right.code, 'pt-BR', { numeric: true }) }) : byLongestWait(orders)
   const header = (label, key) => <th key={label} aria-sort={sort?.key === key ? sort.direction === 1 ? 'ascending' : 'descending' : 'none'}><button className="admin-os-sort" type="button" onClick={() => sortBy(key)}>{label}{sort?.key !== key ? <ArrowUpDown size={13} aria-hidden="true" /> : sort.direction === 1 ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}</button></th>
-  return <section className={`admin-invoice-block${open ? '' : ' admin-invoice-block--closed'}`} aria-labelledby="admin-invoice-title">
+  return <section className={`admin-invoice-block admin-invoice-block--waiting${open ? '' : ' admin-invoice-block--closed'}`} aria-labelledby="admin-invoice-title">
     <button className="admin-invoice-heading" type="button" aria-expanded={open} aria-controls="admin-invoice-list" onClick={onToggle}>
       <ChevronDown className="admin-invoice-chevron" size={18} aria-hidden="true" />
-      <span className="admin-invoice-title" id="admin-invoice-title">Aguardando NF-e</span><strong>{orders.length}</strong>
+      <span className="admin-invoice-title" id="admin-invoice-title">Não faturado</span><strong>{orders.length}</strong>
       <small>Produção concluída: anexe a NF-e para concluir a OS e gerar o contas a receber.</small>
       <span className="admin-invoice-toggle-text">{open ? 'Recolher' : 'Mostrar'}</span>
     </button>
@@ -41,7 +41,7 @@ export default function InvoiceWaitingBlock({ orders, now, open, cityOf, onToggl
       const missing = missingPurchaseInfo(order)
       const quote = labelQuotePending(order)
       return <tr key={order.code} className={isEmergency(order) ? 'admin-invoice-row--emergency' : undefined}>
-        <td><strong>{upper(order.service)}</strong><small>{order.code}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><WorkNumbers record={order} /></td>
+        <td><strong>{upper(order.service)}</strong><small>{order.code}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><WorkNumbers record={order} invoices /></td>
         <td data-label="Cliente">{order.company}{cityOf(order.cnpj) && <small className="client-city">{upper(cityOf(order.cnpj))}</small>}</td>
         <td data-label="Concluída em">{completedLabel(order)}</td>
         <td data-label="Esperando">{wait ? <span className={`admin-invoice-wait admin-invoice-wait--${wait.tone}`}>{wait.label}</span> : '—'}</td>
@@ -50,8 +50,8 @@ export default function InvoiceWaitingBlock({ orders, now, open, cityOf, onToggl
           {materials.length > 0 && <button type="button" className="admin-os-material-alert" title={materials.map((material) => `${material.name}: ${formatQuantity(material.quantity, material.unit)} pendentes`).join('; ')} onClick={() => onMaterialAlert(order.code)}><TriangleAlert size={15} aria-hidden="true" />Material pendente</button>}
           {missing.length > 0 && <span className="admin-os-po-missing" title={`Falta informar ${missing.join(' e ')}: informe em Ver OS.`}>{missing.map((item) => <span key={item}>Sem {item}</span>)}</span>}
         </span> : '—'}</td>
-        <td className="admin-invoice-actions"><button className="admin-os-status admin-os-status--completed" type="button" aria-label="Aguardando NF-e" title="Anexar a NF-e e concluir a OS" aria-haspopup="dialog" onClick={() => onCompletedStatus(order.code)}>Aguardando NF-e</button><button type="button" className="admin-invoice-open" onClick={() => onSelectOrder(order.code)}>Ver OS</button></td>
+        <td className="admin-invoice-actions"><button className="admin-os-status admin-os-status--completed" type="button" aria-label="Não faturado" title="Anexar a NF-e e concluir a OS" aria-haspopup="dialog" onClick={() => onCompletedStatus(order.code)}>Não faturado</button><button type="button" className="admin-invoice-open" onClick={() => onSelectOrder(order.code)}>Ver OS</button></td>
       </tr>
-    })}</tbody></table> : <p className="admin-os-empty">Nenhuma OS aguardando NF-e.</p>}</div>}
+    })}</tbody></table> : <p className="admin-os-empty">Nenhuma OS sem faturar.</p>}</div>}
   </section>
 }

@@ -94,7 +94,7 @@ test('Concluir atividades do Operador: the panel completes an OS with every piec
   assert.equal((await fixture.request(`${route}/complete`, 'POST', session, headers)).status, 409)
   const operatorItems = (await fixture.request('/operations/operator/orders', 'GET', undefined, headers)).data.items
   assert.equal(operatorItems.find((item) => item.code === order.code).operation.status, 'completed')
-  // Then the usual flow: Aguardando NF-e confirms the completion.
+  // Then the usual flow: Não faturado confirms the completion.
   const acknowledged = await fixture.adminRequest(`${route}/acknowledge-completion`, 'POST')
   assert.equal(acknowledged.status, 200)
   assert.equal(acknowledged.data.operation.completedAt, completed.data.operation.completedAt)

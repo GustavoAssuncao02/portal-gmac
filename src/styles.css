@@ -7170,6 +7170,8 @@ button {
 .offer-table-status--proposed { color: #235c9c; background: #e9f2ff; }
 .offer-table-status--saved { color: #5b3fb5; background: #f0ebff; }
 .offer-table-status--accepted { color: #138d56; background: #e2f7eb; }
+/* Aceita whose OS is already concluded (2026-12-04): apart from the ones in progress. */
+.offer-table-status--concluded { color: #34506e; background: #e4ebf3; }
 .offer-filter--proposed strong { color: #235c9c; background: #e9f2ff; }
 .offer-filter--accepted strong { color: #138d56; background: #e2f7eb; }
 
@@ -8068,6 +8070,25 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
 .admin-invoice-actions .admin-os-status--completed { border-color: #c5e4cf; background: #e8f6ec; color: #188449; font: inherit; font-size: 12px; }
 .admin-invoice-actions .admin-os-status--completed:hover { border-color: #188449; }
 .admin-invoice-block .admin-os-empty { margin: 0; padding: 16px; }
+/* "Faturado" (2026-12-04, InvoicedBlock.jsx): below "Não faturado", in blue; the OS concluded in the last 30 days. */
+.admin-invoice-block--invoiced { border-color: #cfdcec; }
+.admin-invoice-block--invoiced .admin-invoice-heading { background: #f1f6fc; color: #0c4c91; }
+.admin-invoice-block--invoiced.admin-invoice-block--closed .admin-invoice-heading { background: #f7fafd; }
+.admin-invoice-block--invoiced .admin-invoice-heading > strong { background: #dde9f7; }
+.admin-invoice-block--invoiced .admin-invoice-heading > small { flex: 1 1 auto; color: #4f6377; }
+.admin-invoice-block--invoiced .admin-invoice-wrap { border-top-color: #dce5ef; }
+.admin-invoiced-table th:nth-child(1) { width: 24%; }
+.admin-invoiced-table th:nth-child(2) { width: 19%; }
+.admin-invoiced-table th:nth-child(3), .admin-invoiced-table th:nth-child(4) { width: 12%; }
+.admin-invoiced-table th:nth-child(5), .admin-invoiced-table th:nth-child(6) { width: 11%; }
+.admin-invoiced-table th:nth-child(7) { width: 90px; }
+.admin-invoiced-skipped { display: block; width: fit-content; margin-top: 4px; padding: 2px 7px; border-radius: 5px; background: #fff3dc; color: #7a4f05; font-size: 11px; font-weight: 700; cursor: help; }
+.admin-invoiced-receipt { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.admin-invoiced-receipt--open { background: #eef2f6; color: #4f6377; }
+.admin-invoiced-receipt--overdue { background: #fde8ea; color: #b4232d; }
+.admin-invoiced-receipt--partial { background: #fff3dc; color: #7a4f05; }
+.admin-invoiced-receipt--received { background: #e3f4e9; color: #17703f; }
+.admin-os-filter-icon--invoiced { color: #0c4c91; font-weight: 800; }
 @media (max-width: 1150px) {
   .admin-invoice-table thead { display: none; }
   .admin-invoice-table, .admin-invoice-table tbody { display: block; }

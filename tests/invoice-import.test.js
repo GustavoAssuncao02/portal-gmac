@@ -3,6 +3,15 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { createWorkflowFixture } from './workflowFixture.js'
 import { invoicePdf, sampleNfse, sampleNfe, sampleDanfse, sampleFeiraNfse } from './invoiceSample.js'
+import { invoiceNumber } from '../server/payableRules.js'
+
+// 2026-12-04: every import of notes (Pagar and Receber) saves the number with its digits only, without the zeros on the left.
+test('the number of a note: digits only, without the zeros on the left', () => {
+  assert.equal(invoiceNumber('000.004.955'), '4955')
+  assert.equal(invoiceNumber(' 2026000000451 '), '2026000000451', 'zeros inside the number stay')
+  assert.equal(invoiceNumber('NF 0915'), '915')
+  assert.deepEqual([invoiceNumber(''), invoiceNumber(null), invoiceNumber('000'), invoiceNumber('S/N')], ['', '', '', 'S/N'])
+})
 
 // Contas a Receber from the PDF of the invoices: the NFS-e and the DANFE are read (several per file, a DANFE over two
 // sheets), nothing is posted until the user saves, each account gets the PDF of its own invoice, and an invoice already
@@ -27,7 +36,7 @@ test('reads NFS-e and NF-e from a PDF and posts each one with its own PDF attach
   const [service, product] = read.data.items
   assert.deepEqual([service.label, service.documentNumber, service.issueDate, service.customerName, service.customerDocument, service.valueCents, service.issCents, service.installments, service.duplicateOf], ['NFS-e', '2026000000451', '2026-10-20', 'CLIENTE EXEMPLO SERVIÇOS LTDA', '11222333000181', 165440, 8272, [{ dueDate: '2026-12-04', valueCents: 165440 }], 'REC-000001'])
   assert.equal(service.description, '1 - SERVICO DE USINAGEM EM 10 PEÇAS DE EXEMPLO - R$ 1.654,40')
-  assert.deepEqual([product.label, product.documentNumber, product.issueDate, product.customerName, product.customerDocument, product.valueCents, product.issCents, product.pages, product.duplicateOf], ['NF-e', '000.000.915', '2026-10-08', 'INDÚSTRIA EXEMPLO S.A', '44555666000177', 14700000, 0, [3, 4], null])
+  assert.deepEqual([product.label, product.documentNumber, product.issueDate, product.customerName, product.customerDocument, product.valueCents, product.issCents, product.pages, product.duplicateOf], ['NF-e', '915', '2026-10-08', 'INDÚSTRIA EXEMPLO S.A', '44555666000177', 14700000, 0, [3, 4], null])
   assert.deepEqual(product.installments, [{ dueDate: '2026-11-05', valueCents: 10000000 }, { dueDate: '2026-12-05', valueCents: 4700000 }])
   assert.equal(product.description, 'CARRO DE LONA EXEMPLO 018702\nSEGUNDO PRODUTO EXEMPLO')
   assert.equal((await f.mutateStore((store) => store.receivables.length)), 1, 'reading posts nothing')
@@ -38,7 +47,7 @@ test('reads NFS-e and NF-e from a PDF and posts each one with its own PDF attach
   const client = (await request('/clients', 'POST', { name: 'Indústria Exemplo S.A', document: product.customerDocument, documentType: 'cnpj' })).data.item
   const posted = await request('/receivables', 'POST', { clientId: client.id, description: product.description, documentNumber: product.documentNumber, issueDate: product.issueDate, value: '147000.00', iss: '', classificationId: code('7.04'), dueDate: '2026-11-05', kind: 'installment', count: 2, installments: [{ value: '100000.00', dueDate: '2026-11-05' }, { value: '47000.00', dueDate: '2026-12-05' }], fileIds: [product.file.id] })
   assert.equal(posted.status, 201)
-  assert.deepEqual(posted.data.items.map((row) => [row.valueCents, row.dueDate, row.documentNumber, row.attachments[0]?.name]), [[10000000, '2026-11-05', '000.000.915', 'NF-e 000.000.915.pdf'], [4700000, '2026-12-05', '000.000.915', 'NF-e 000.000.915.pdf']])
+  assert.deepEqual(posted.data.items.map((row) => [row.valueCents, row.dueDate, row.documentNumber, row.attachments[0]?.name]), [[10000000, '2026-11-05', '915', 'NF-e 915.pdf'], [4700000, '2026-12-05', '915', 'NF-e 915.pdf']])
   const file = await fetch(`${f.url}/api/receivables/${posted.data.items[0].id}/files/${product.file.id}`, { headers })
   assert.equal((await PDFDocument.load(new Uint8Array(await file.arrayBuffer()))).getPageCount(), 2, 'the attachment holds only the pages of that invoice')
 
@@ -73,7 +82,7 @@ test('reads the DANFSe of the national NFS-e and the newer NFS-e of Feira de San
   assert.deepEqual(summary(feira), ['NFS-e', 'nfse', '2026000000305', '2026-11-18', 'ALIMENTOS EXEMPLO NORDESTE LTDA', '08111222000133', 220595, 11030, 209565, [{ dueDate: '2027-02-16', valueCents: 220595 }], [], 'REC-000001', [2], 'NFS-e 2026000000305.pdf'])
   assert.equal(feira.description, sampleFeiraNfse.lines.join('\n'))
   // The older layouts in the same file are read as before.
-  assert.deepEqual([older.documentNumber, older.valueCents, older.issCents, older.pages, product.documentNumber, product.valueCents, product.pages], ['2026000000451', 165440, 8272, [3], '000.000.915', 14700000, [4]])
+  assert.deepEqual([older.documentNumber, older.valueCents, older.issCents, older.pages, product.documentNumber, product.valueCents, product.pages], ['2026000000451', 165440, 8272, [3], '915', 14700000, [4]])
 
   // ISS not withheld counts as zero; federal withholdings are pointed out, as on the older NFS-e.
   const other = await upload('outras.pdf', await invoicePdf([{ ...sampleDanfse, retention: 'Não Retido', irrf: 'R$ 883,87' }, { ...sampleFeiraNfse, ir: '33,09' }]))

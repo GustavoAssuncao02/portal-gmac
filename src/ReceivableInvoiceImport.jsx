@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, FileText, Save, TriangleAlert, UserPlus } from 'lucide-react'
 import { PayableModal } from './PayableModal.jsx'
 import { money, decimal, payableRequest } from './payablesApi.js'
-import { cents } from '../server/payableRules.js'
+import { cents, invoiceNumber } from '../server/payableRules.js'
 import MoneyInput from './MoneyInput.jsx'
 import ClassificationSelect, { classificationOptions } from './ClassificationSelect.jsx'
 import ClientQuickForm from './ClientQuickForm.jsx'
@@ -119,7 +119,7 @@ export default function ReceivableInvoiceImport({ initialRows, problems = [], cl
     for (const row of chosen) {
       const many = row.installments.length > 1
       try {
-        const result = await payableRequest('/receivables', 'POST', { clientId: clientOf(row).id, description: row.description, documentNumber: row.documentNumber.trim(), issueDate: row.issueDate, value: row.value, iss: row.iss || '', classificationId: row.classificationId, dueDate: row.installments[0].dueDate, ...(many ? { kind: 'installment', count: row.installments.length, installments: row.installments } : { kind: 'single', count: 1 }), fileIds: [row.fileId] })
+        const result = await payableRequest('/receivables', 'POST', { clientId: clientOf(row).id, description: row.description, documentNumber: invoiceNumber(row.documentNumber), issueDate: row.issueDate, value: row.value, iss: row.iss || '', classificationId: row.classificationId, dueDate: row.installments[0].dueDate, ...(many ? { kind: 'installment', count: row.installments.length, installments: row.installments } : { kind: 'single', count: 1 }), fileIds: [row.fileId] })
         update(row.key, { saved: result.items.map((item) => item.id), error: '' }); posted++
       } catch (caught) { update(row.key, { error: caught.message }) }
     }

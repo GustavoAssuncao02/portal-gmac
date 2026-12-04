@@ -11,7 +11,7 @@ import './labelQuote.css'
 import { quantityLabel } from '../server/quantityUnits.js'
 import { upper } from './displayCase.js'
 
-// "Aguardando NF-e" of an etiqueta OS (server/labelQuotes.js): the OS, the hours really worked against the estimate and
+// "Não faturado" (formerly "Aguardando NF-e") of an etiqueta OS (server/labelQuotes.js): the OS, the hours really worked against the estimate and
 // the material used, which is corrected here (less returns to the stock, more leaves it). Then the quote is generated,
 // sent by e-mail and the OS is concluded, which opens the receivable as in every OS.
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -50,7 +50,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
     <button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy || !ready || changed.length > 0} title={ready ? undefined : 'Gere o orçamento antes de concluir a OS.'} onClick={() => onConclude(code)}><Check size={16} aria-hidden="true" />Concluir OS</button>
   </>
   return <>
-    <PayableModal title={data ? `Aguardando NF-e · ${data.order.code}` : 'Aguardando NF-e'} wide busy={busy} onClose={onClose} footer={footer} className="label-quote-modal">
+    <PayableModal title={data ? `Não faturado · ${data.order.code}` : 'Não faturado'} wide busy={busy} onClose={onClose} footer={footer} className="label-quote-modal">
       {!data && !error && <p className="payable-muted">Carregando OS...</p>}
       {data && <>
         <dl className="payable-facts receivable-order-facts">{[['OS', data.order.code], ['Etiqueta', data.order.labelNumber], ['Cliente', data.order.company], ['Serviço', upper(data.order.service)], ['Quantidade', quantityLabel(data.order.quantity, data.order.quantityUnit, { short: true })], ['Prazo acordado', day(data.order.deadline)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>

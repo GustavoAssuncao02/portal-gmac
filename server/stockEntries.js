@@ -12,7 +12,7 @@ import { formatQuantity, invalidUnitMessage, materialUnit, validMaterialUnit, va
 import { adminMaterialIcons, defaultAdminMaterialIcon } from './materialIcons.js'
 import { inventoryAppearance } from './inventoryAppearance.js'
 import { claimFiles, postPayables, removeEntryPayables } from './payables.js'
-import { accountList, payableStatus, scaleSplit, todayBahia, validDate } from './payableRules.js'
+import { accountList, invoiceNumber, payableStatus, scaleSplit, todayBahia, validDate } from './payableRules.js'
 import { classificationList } from './accountPlan.js'
 import { cfopCode, cfopList, ensureCfops } from './cfops.js'
 import { readSupplierInvoices } from './supplierInvoice.js'
@@ -326,7 +326,7 @@ export default function createStockEntriesRouter(pool, requireAdmin, accounts, {
       if (repeated) fail(`${repeated.message} Confira antes de lançar de novo.`, 409, { duplicate: true, note: true, matches: [...repeated.payables, ...repeated.entries].slice(0, 10).map(noteMatch) })
       const entry = {
         id: nextEntryId(store), clientKey, source: 'entry', createdAt: new Date().toISOString(), createdBy: request.actor.id ?? null, createdByName: request.actor.name || null,
-        supplierId: supplier?.id || null, supplierName: supplier?.name || '', supplierUf: /^[A-Z]{2}$/.test(String(body.supplierUf || '')) ? body.supplierUf : '', documentNumber: clean(body.documentNumber, 160), accessKey: /^\d{44}$/.test(String(body.accessKey || '')) ? body.accessKey : '', issueDate,
+        supplierId: supplier?.id || null, supplierName: supplier?.name || '', supplierUf: /^[A-Z]{2}$/.test(String(body.supplierUf || '')) ? body.supplierUf : '', documentNumber: invoiceNumber(clean(body.documentNumber, 160)), accessKey: /^\d{44}$/.test(String(body.accessKey || '')) ? body.accessKey : '', issueDate,
         totalCents, ...extras, differenceCents: totalCents - costCents, cfop, finance, files: claimFiles(store, body.fileIds || [], request.actor), lines: [], undone: null,
       }
       connection = await pool.getConnection()

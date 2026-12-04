@@ -5,7 +5,7 @@ import { createTestDatabase, createWorkflowFixture, offerDraft } from './workflo
 import { openSidebarItem } from './sidebarNavigation.js'
 import { yearsOfExperience } from '../server/emailSignature.js'
 
-// An etiqueta (server/labelQuotes.js): its OS opens without proposal, "Aguardando NF-e" opens the hours and the material
+// An etiqueta (server/labelQuotes.js): its OS opens without proposal, "Não faturado" opens the hours and the material
 // really used, the material is corrected (back to the stock), the quote is generated and only then the OS is concluded with
 // the quote value. Also the e-mail with the "Medição de etiqueta" template and the signature, and Cadastros › Modelos de e-mail.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Lola Marilia' }
@@ -55,11 +55,11 @@ try {
   await page.locator('.sidebar').waitFor()
 
   await openSidebarItem(page, 'Serviços em andamento')
-  const row = page.locator('.admin-invoice-table tbody tr').filter({ hasText: order.code })
-  await row.getByRole('button', { name: 'Aguardando NF-e', exact: true }).waitFor()
+  const row = page.locator('.admin-invoice-block--waiting tbody tr').filter({ hasText: order.code })
+  await row.getByRole('button', { name: 'Não faturado', exact: true }).waitFor()
   await row.screenshot({ path: 'test-results/label-quote-row.png' })
-  await row.getByRole('button', { name: 'Aguardando NF-e', exact: true }).click()
-  const modal = page.getByRole('dialog', { name: `Aguardando NF-e · ${order.code}`, exact: true })
+  await row.getByRole('button', { name: 'Não faturado', exact: true }).click()
+  const modal = page.getByRole('dialog', { name: `Não faturado · ${order.code}`, exact: true })
   await modal.getByText('Orçamento pendente: gere o orçamento').waitFor()
   assert.match(await modal.locator('.label-quote-table').first().innerText(), /1 h[\s\S]*1,5 h/)
   assert.equal(await modal.getByRole('button', { name: 'Concluir OS', exact: true }).isDisabled(), true, 'blocked until the quote exists')

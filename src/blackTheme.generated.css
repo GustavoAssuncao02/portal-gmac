@@ -7139,6 +7139,10 @@
 :root[data-theme="dark"][data-tone="black"] .offer-table-status--accepted {
     background: #1a3023
 }
+:root[data-theme="dark"][data-tone="black"] .offer-table-status--concluded {
+    color: #ebebec;
+    background: #232425
+}
 :root[data-theme="dark"][data-tone="black"] .offer-filter--proposed strong {
     color: #bec1c5;
     background: #232425
@@ -8089,6 +8093,44 @@
 :root[data-theme="dark"][data-tone="black"] .admin-invoice-actions .admin-os-status--completed {
     border-color: #303133;
     background: #1a3020
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoice-block--invoiced {
+    border-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoice-block--invoiced .admin-invoice-heading {
+    background: #232425;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoice-block--invoiced.admin-invoice-block--closed .admin-invoice-heading {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoice-block--invoiced .admin-invoice-heading > strong {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoice-block--invoiced .admin-invoice-heading > small {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoice-block--invoiced .admin-invoice-wrap {
+    border-top-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoiced-skipped {
+    background: #30281a
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoiced-receipt--open {
+    background: #232425;
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoiced-receipt--overdue {
+    background: #301a1c
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoiced-receipt--partial {
+    background: #30281a
+}
+:root[data-theme="dark"][data-tone="black"] .admin-invoiced-receipt--received {
+    background: #1a3022
+}
+:root[data-theme="dark"][data-tone="black"] .admin-os-filter-icon--invoiced {
+    color: #ebebec
 }
 @media (max-width: 1150px) {
     :root[data-theme="dark"][data-tone="black"] .admin-invoice-table tr {

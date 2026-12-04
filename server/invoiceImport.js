@@ -1,4 +1,5 @@
 import { PDFDocument } from 'pdf-lib'
+import { invoiceNumber } from './payableRules.js'
 
 // Reads the invoices GMAC issues, in the layouts it uses: the NFS-e of Feira de Santana (services) and the DANFE of an
 // NF-e (products), plus two more layouts of NFS-e: the DANFSe of the national NFS-e ("Documento Auxiliar da NFS-e") and
@@ -228,7 +229,8 @@ export async function readInvoices(bytes) {
   } finally { await loading.destroy() }
   return {
     problems,
-    notes: notes.map(({ layout, key, pages, read }) => { const note = readers[layout](read); return { ...note, emitterDocument: key ? key.slice(6, 20) : note.emitterDocument || '', pages } }),
+    // The number of every layout leaves here with digits only, without the zeros on the left (DANFE "000.004.955" → "4955").
+    notes: notes.map(({ layout, key, pages, read }) => { const note = readers[layout](read), number = invoiceNumber(note.number); return { ...note, number, documentNumber: number, emitterDocument: key ? key.slice(6, 20) : note.emitterDocument || '', pages } }),
   }
 }
 

@@ -1,4 +1,10 @@
 export const DAY = 86400000
+// Número da nota fiscal (2026-12-04): every import of notes, Pagar and Receber, keeps only its digits, without the zeros
+// on the left ("000.004.955" → "4955"); a number without any digit (as "S/N") stays as typed.
+export function invoiceNumber(value) {
+  const text = String(value ?? '').trim()
+  return /\d/.test(text) ? text.replace(/\D/g, '').replace(/^0+/, '') : text
+}
 export const todayBahia = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 export function validDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value

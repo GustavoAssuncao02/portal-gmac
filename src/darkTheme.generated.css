@@ -8391,6 +8391,10 @@
     color: #89ecbf;
     background: #203c2c
 }
+:root[data-theme="dark"] .offer-table-status--concluded {
+    color: #e1ebf6;
+    background: #203c59
+}
 :root[data-theme="dark"] .offer-filter--proposed strong {
     color: #a9c0da;
     background: #203c59
@@ -9515,6 +9519,48 @@
 }
 :root[data-theme="dark"] .admin-invoice-actions .admin-os-status--completed:hover {
     border-color: #47ae76
+}
+:root[data-theme="dark"] .admin-invoice-block--invoiced {
+    border-color: #36516f
+}
+:root[data-theme="dark"] .admin-invoice-block--invoiced .admin-invoice-heading {
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .admin-invoice-block--invoiced.admin-invoice-block--closed .admin-invoice-heading {
+    background: #203c59
+}
+:root[data-theme="dark"] .admin-invoice-block--invoiced .admin-invoice-heading > strong {
+    background: #203c59
+}
+:root[data-theme="dark"] .admin-invoice-block--invoiced .admin-invoice-heading > small {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .admin-invoice-block--invoiced .admin-invoice-wrap {
+    border-top-color: #36516f
+}
+:root[data-theme="dark"] .admin-invoiced-skipped {
+    background: #3c3220;
+    color: #ecc789
+}
+:root[data-theme="dark"] .admin-invoiced-receipt--open {
+    background: #203c59;
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .admin-invoiced-receipt--overdue {
+    background: #3c2023;
+    color: #e98c92
+}
+:root[data-theme="dark"] .admin-invoiced-receipt--partial {
+    background: #3c3220;
+    color: #ecc789
+}
+:root[data-theme="dark"] .admin-invoiced-receipt--received {
+    background: #203c2a;
+    color: #8de8b6
+}
+:root[data-theme="dark"] .admin-os-filter-icon--invoiced {
+    color: #e1ebf6
 }
 @media (max-width: 1150px) {
     :root[data-theme="dark"] .admin-invoice-table tr {

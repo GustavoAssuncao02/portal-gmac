@@ -19,3 +19,20 @@ export function invoiceWait(order, today = todayBahia()) {
 
 // The one waiting longest first; an OS without the moment of completion goes last.
 export const byLongestWait = (orders) => [...orders].sort((left, right) => (completedMs(left) ?? Infinity) - (completedMs(right) ?? Infinity) || String(left.code).localeCompare(String(right.code), 'pt-BR', { numeric: true }))
+
+// "Faturado" (2026-12-04): below "Não faturado", the OS concluded in the last 30 days, again on purpose (they are also in
+// Serviços concluídos), so the billing of each job is seen on one screen. Faturada em: the day the first NF-e was attached;
+// an OS concluded without NF-e (marked "Sem NF-e") counts from that day, an older one from its conclusion.
+export const INVOICED_DAYS = 30
+export const concludedOrder = (order) => order?.operation?.status === 'completed' && Boolean(order.operation.completionAcknowledgedAt)
+export function invoicedAt(order) {
+  const attached = (order?.invoices || []).map((file) => Date.parse(file.uploadedAt)).filter(Number.isFinite)
+  if (attached.length) return Math.min(...attached)
+  return [order?.invoiceSkipped?.at, order?.operation?.completionAcknowledgedAt].map((value) => Date.parse(value)).find(Number.isFinite) ?? null
+}
+// The days count in Bahia: today and the 30 days before it. The last one invoiced first.
+export function recentlyInvoiced(orders, now = Date.now()) {
+  const since = new Date(Date.parse(`${todayBahia(new Date(now))}T12:00:00Z`) - INVOICED_DAYS * 86400000).toISOString().slice(0, 10)
+  return orders.filter((order) => { const at = concludedOrder(order) ? invoicedAt(order) : null; return at != null && todayBahia(new Date(at)) >= since })
+    .sort((left, right) => invoicedAt(right) - invoicedAt(left) || String(right.code).localeCompare(String(left.code), 'pt-BR', { numeric: true }))
+}

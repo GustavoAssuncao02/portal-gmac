@@ -1,4 +1,5 @@
 import { digits, loadPdfjs, money, readInvoices, readPage } from './invoiceImport.js'
+import { invoiceNumber } from './payableRules.js'
 
 // Reads the notes GMAC receives from its suppliers (DANFE of an NF-e, 2026-12-03): supplier, number, dates, total, freight,
 // taxes, discount and due dates. Each supplier prints its own layout, so a field is looked for by its label, never by a
@@ -126,9 +127,9 @@ const stateCodes = { 11: 'RO', 12: 'AC', 13: 'AM', 14: 'RR', 15: 'PA', 16: 'AP',
 
 function readDanfe(page, key) {
   const cells = cellsOf(page), note = { ...blank(), kind: 'nfe', accessKey: key }
-  if (key) Object.assign(note, { supplierDocument: key.slice(6, 20), supplierUf: stateCodes[Number(key.slice(0, 2))] || '', documentNumber: String(Number(key.slice(25, 34))) })
+  if (key) Object.assign(note, { supplierDocument: key.slice(6, 20), supplierUf: stateCodes[Number(key.slice(0, 2))] || '', documentNumber: invoiceNumber(key.slice(25, 34)) })
   note.supplierName = issuerName(page)
-  if (!note.documentNumber) note.documentNumber = (/\bN[º°o.]+\s*:?\s*(\d{1,3}(?:\.\d{3})+|\d{3,9})\b/.exec(page.rows.map((row) => row.text).join('\n'))?.[1] || '').replace(/\D/g, '').replace(/^0+/, '')
+  if (!note.documentNumber) note.documentNumber = invoiceNumber(/\bN[º°o.]+\s*:?\s*(\d{1,3}(?:\.\d{3})+|\d{3,9})\b/.exec(page.rows.map((row) => row.text).join('\n'))?.[1])
   note.issueDate = isoDate(under(cells, findCell(cells, /^DATA (DA |DE )?EMISSAO$/))) || isoDate(/EMISS[ÃA]O:?\s*(\d{2}\/\d{2}\/\d{2,4})/i.exec(page.raw.replace(/\s+/g, ' '))?.[1])
   const tax = findCell(cells, /CALCULO DO IMPOSTO/) || findCell(cells, /^BASE DE CALC/)
   const below = tax ? tax.y + 1 : Infinity
@@ -160,7 +161,7 @@ async function readServices(bytes, pages) {
     const netCents = row.netCents || (row.valueCents != null ? row.valueCents - (row.issCents || 0) : null)
     const warnings = [...row.warnings]
     if (netCents != null && row.valueCents != null && netCents !== row.valueCents) warnings.push(`A nota é de ${brl(row.valueCents)} e o valor a pagar, sem o ISS retido, é ${brl(netCents)}.`)
-    return { ...blank(), kind: 'nfse', supplierDocument, documentNumber: String(row.documentNumber || '').replace(/^0+/, ''), issueDate: row.issueDate, totalCents: netCents, productsCents: netCents, installments: row.installments.length === 1 ? [{ dueDate: row.installments[0].dueDate, valueCents: netCents }] : row.installments.length && row.valueCents === netCents ? row.installments : [], warnings, description: row.description || '' }
+    return { ...blank(), kind: 'nfse', supplierDocument, documentNumber: invoiceNumber(row.documentNumber), issueDate: row.issueDate, totalCents: netCents, productsCents: netCents, installments: row.installments.length === 1 ? [{ dueDate: row.installments[0].dueDate, valueCents: netCents }] : row.installments.length && row.valueCents === netCents ? row.installments : [], warnings, description: row.description || '' }
   })
 }
 

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { awaitingInvoice, byLongestWait, invoiceWait } from '../src/invoiceWaiting.js'
+import { awaitingInvoice, byLongestWait, invoicedAt, invoiceWait, recentlyInvoiced } from '../src/invoiceWaiting.js'
 
-// "Aguardando NF-e" (2026-11-27): how long an OS has been waiting since its production was completed (days in Bahia),
+// "Não faturado" (2026-11-27): how long an OS has been waiting since its production was completed (days in Bahia),
 // yellow from 5 days and red from 10, the one waiting longest first.
 const order = (code, completedAt, status = 'completed') => ({ code, operation: { status, completedAt } })
 
@@ -22,4 +22,24 @@ test('the block takes the completed OS, the one waiting longest first', () => {
   assert.equal(awaitingInvoice(order('A', '', 'finalizing')), false)
   const rows = [order('OS-2026-0003', '2026-11-26T12:00:00Z'), order('OS-2026-0001', ''), order('OS-2026-0002', '2026-11-20T12:00:00Z'), order('OS-2026-0004', '2026-11-26T12:00:00Z')]
   assert.deepEqual(byLongestWait(rows).map((row) => row.code), ['OS-2026-0002', 'OS-2026-0003', 'OS-2026-0004', 'OS-2026-0001'])
+})
+
+// "Faturado" (2026-12-04): the OS concluded in the last 30 days (Bahia), by the day the first NF-e was attached, else the
+// day it was concluded without NF-e, else its conclusion; the last one invoiced first.
+test('the block Faturado takes the OS concluded in the last 30 days, the last one invoiced first', () => {
+  const concluded = (code, acknowledged, extra = {}) => ({ code, operation: { status: 'completed', completedAt: '2026-10-01T12:00:00Z', completionAcknowledgedAt: acknowledged }, ...extra })
+  const now = Date.parse('2026-12-04T15:00:00Z')
+  const withNotes = concluded('OS-A', '2026-12-03T12:00:00Z', { invoices: [{ uploadedAt: '2026-12-03T12:05:00Z' }, { uploadedAt: '2026-11-20T12:00:00Z' }] })
+  assert.equal(invoicedAt(withNotes), Date.parse('2026-11-20T12:00:00Z'), 'the first NF-e attached')
+  const skipped = concluded('OS-B', '2026-12-01T12:00:00Z', { invoiceSkipped: { at: '2026-12-02T12:00:00Z' } })
+  assert.equal(invoicedAt(skipped), Date.parse('2026-12-02T12:00:00Z'))
+  assert.equal(invoicedAt(concluded('OS-C', '2026-11-30T12:00:00Z')), Date.parse('2026-11-30T12:00:00Z'))
+  const rows = [
+    withNotes, skipped, concluded('OS-C', '2026-11-30T12:00:00Z'),
+    concluded('OS-EDGE', '2026-11-04T13:00:00Z'), // 04/11 in Bahia: the 30th day before 04/12, still in
+    concluded('OS-OLD', '2026-11-04T02:00:00Z'), // 03/11 at 23:00 in Bahia: out
+    { code: 'OS-WAITING', operation: { status: 'completed', completedAt: '2026-12-04T12:00:00Z' } }, // not concluded yet
+    { code: 'OS-RUNNING', operation: { status: 'running' } },
+  ]
+  assert.deepEqual(recentlyInvoiced(rows, now).map((row) => row.code), ['OS-B', 'OS-C', 'OS-A', 'OS-EDGE'])
 })

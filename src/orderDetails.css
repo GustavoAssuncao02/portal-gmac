@@ -282,3 +282,7 @@
 .os-stage-plan-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .os-stage-plan-actions .workflow-error { flex: 1 1 100%; margin: 0; }
 @media (max-width: 640px) { .os-stage-plan-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .os-stage-plan-fields label:last-child { grid-column: 1 / -1; } }
+/* Nota de retorno (2026-12-04): same list as the NF-e; the file name goes with who sent it, below on a narrow screen. */
+.os-return-notes .os-section-heading { gap:12px; }
+.os-return-notes li { display:flex; align-items:center; gap:8px; }
+.os-return-notes .os-purchase-file small { white-space:normal; text-align:right; overflow-wrap:anywhere; }

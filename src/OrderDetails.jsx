@@ -37,7 +37,7 @@ const duration = (value) => {
   return [Math.floor(seconds / 3600), Math.floor(seconds % 3600 / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':')
 }
 const statusLabels = { waiting: 'Aguardando', running: 'Em execução', paused: 'Pausado', stage_done: 'Etapa concluída', finalizing: 'Finalizando', completed: 'Concluído' }
-const eventLabels = { started: 'Início', resumed: 'Retomada', paused: 'Pausa', stage_completed: 'Etapa concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço de hora homem', resource_changed: 'Troca entre máquina e serviço', session_ended: 'Sessão encerrada na conclusão', stage_progress: 'Peças registradas', completed: 'Conclusão', completion_acknowledged: 'Conclusão confirmada no painel', admin_interrupted: 'Interrupção administrativa', stages_configured: 'Etapas configuradas', order_edited: 'OS editada', order_reopened: 'OS reaberta', order_created: 'OS criada', attachment_added: 'Anexo incluído', purchase_order_added: 'Anexo administrativo adicionado', purchase_order_number: 'Nº do pedido de compra', entry_invoice_number: 'Nota de entrada',purchase_order_removed: 'Anexo administrativo removido', payable_event: 'Contas a pagar', receivable_event: 'Contas a receber', stage_changed: 'Troca de etapa', marked_atypical: 'Marcada como OS atípica', unmarked_atypical: 'Desmarcada como OS atípica', location_changed: 'Tipo de serviço alterado', attachment_removed: 'Anexo removido', invoice_added: 'NF-e anexada', invoice_removed: 'NF-e removida', invoice_receivable: 'Conta a receber da NF-e', extra_cost_added: 'Custo adicional incluído', extra_cost_edited: 'Custo adicional alterado', extra_cost_removed: 'Custo adicional excluído' }
+const eventLabels = { started: 'Início', resumed: 'Retomada', paused: 'Pausa', stage_completed: 'Etapa concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço de hora homem', resource_changed: 'Troca entre máquina e serviço', session_ended: 'Sessão encerrada na conclusão', stage_progress: 'Peças registradas', completed: 'Conclusão', completion_acknowledged: 'Conclusão confirmada no painel', admin_interrupted: 'Interrupção administrativa', stages_configured: 'Etapas configuradas', order_edited: 'OS editada', order_reopened: 'OS reaberta', order_created: 'OS criada', attachment_added: 'Anexo incluído', purchase_order_added: 'Anexo administrativo adicionado', purchase_order_number: 'Nº do pedido de compra', entry_invoice_number: 'Nota de entrada',purchase_order_removed: 'Anexo administrativo removido', payable_event: 'Contas a pagar', receivable_event: 'Contas a receber', stage_changed: 'Troca de etapa', marked_atypical: 'Marcada como OS atípica', unmarked_atypical: 'Desmarcada como OS atípica', location_changed: 'Tipo de serviço alterado', attachment_removed: 'Anexo removido', invoice_added: 'NF-e anexada', invoice_removed: 'NF-e removida', invoice_receivable: 'Conta a receber da NF-e', return_note_added: 'Nota de retorno anexada', return_note_removed: 'Nota de retorno removida', extra_cost_added: 'Custo adicional incluído', extra_cost_edited: 'Custo adicional alterado', extra_cost_removed: 'Custo adicional excluído' }
 
 const moment = (value) => new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })
 // Operation times are typed and shown in Bahia time (UTC-3, without daylight saving time).
@@ -488,6 +488,62 @@ function OrderInvoices({ order, onChanged, Icon }) {
   </section>
 }
 
+// Nota de retorno (2026-12-04, server/orderInvoices.js): the invoice that sends back what the client sent, when there is
+// one. An attachment of its own beside the NF-e, kept with its number (read from the PDF when possible, always editable),
+// which shows below the code of the OS on the office panels. It generates no account. Same people as the NF-e.
+const returnNotesBase = (code) => `/api/orders/${encodeURIComponent(code)}/return-notes`
+async function returnNoteRequest(url, options = {}) {
+  const response = await fetch(url, { ...options, headers: { ...authHeaders(), ...(options.headers || {}) } })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(result.message || 'Não foi possível concluir a operação.')
+  return result
+}
+const fileBody = (file) => ({ method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
+
+function ReturnNotes({ order, onChanged, Icon }) {
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const notes = order.returnNotes || []
+  const download = (note) => { setError(''); downloadFile(`${returnNotesBase(order.code)}/${encodeURIComponent(note.id)}`, note.name).catch((caught) => setError(caught.message)) }
+  async function remove(note) {
+    if (!window.confirm(`Remover a nota de retorno ${note.number} da OS?`)) return
+    setBusy(true); setError('')
+    try { await returnNoteRequest(`${returnNotesBase(order.code)}/${encodeURIComponent(note.id)}`, { method: 'DELETE' }); await onChanged?.() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+  }
+  return <section className="os-section os-attachments os-return-notes"><div className="os-section-heading"><h3>Nota de retorno</h3><span>{notes.length} {notes.length === 1 ? 'nota' : 'notas'}</span><button type="button" className="os-purchase-add" aria-haspopup="dialog" disabled={busy} onClick={() => { setError(''); setOpen(true) }}>Anexar nota de retorno</button></div>
+    <p className="os-purchase-hint">Nota fiscal de retorno do material do cliente, quando houver. Não gera conta a receber; o número aparece abaixo do código da OS nos painéis. Visível somente para administradores e funcionários administrativos.</p>
+    {notes.length ? <ul>{notes.map((note) => <li key={note.id}><button type="button" className="os-purchase-file" onClick={() => download(note)}><Icon name="orders" /><span>Nota de retorno {note.number}</span><small>{note.name}{note.uploadedBy ? ` · ${note.uploadedBy}` : ''}{note.uploadedAt ? ` · ${new Date(note.uploadedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' })}` : ''}</small></button><button type="button" className="os-purchase-remove" disabled={busy} aria-label={`Remover nota de retorno ${note.number}`} title="Remover" onClick={() => remove(note)}>×</button></li>)}</ul> : <p className="os-empty">Nenhuma nota de retorno.</p>}
+    {error && <p className="workflow-error" role="alert">{error}</p>}
+    {open && <ReturnNoteModal order={order} onClose={() => setOpen(false)} onSaved={async () => { setOpen(false); await onChanged?.() }} />}
+  </section>
+}
+
+// The file and its number: choosing a PDF fills the number in when the portal can read it (a DANFE); it can be changed.
+function ReturnNoteModal({ order, onSaved, onClose }) {
+  const formId = useId(), [file, setFile] = useState(null), [number, setNumber] = useState(''), [reading, setReading] = useState(false)
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), typed = useRef(false)
+  async function choose(chosen) {
+    setFile(chosen); setError('')
+    if (!chosen || typed.current) return
+    setReading(true)
+    try { const result = await returnNoteRequest(`${returnNotesBase(order.code)}/read?name=${encodeURIComponent(chosen.name)}`, fileBody(chosen)); if (!typed.current && result.number) setNumber(result.number) } catch { /* the number is typed */ } finally { setReading(false) }
+  }
+  async function submit(event) {
+    event.preventDefault()
+    if (!file) return setError('Selecione o arquivo da nota de retorno.')
+    if (!number.trim()) return setError('Informe o número da nota de retorno.')
+    setBusy(true); setError('')
+    try { await returnNoteRequest(`${returnNotesBase(order.code)}?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || 'application/octet-stream')}&number=${encodeURIComponent(number.trim())}`, fileBody(file)); await onSaved?.() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+  }
+  return <PayableModal title="Nota de retorno" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy || reading}>{busy ? 'Salvando...' : 'Salvar'}</button></>}>
+    <p><strong>{order.code} · {upper(order.service)}</strong></p>
+    <form id={formId} className="payable-form" onSubmit={submit}><fieldset disabled={busy}>
+      <label>Arquivo da nota<input type="file" aria-label="Arquivo da nota de retorno" onChange={(event) => choose(event.target.files[0] || null)} /></label>
+      <label>Número da nota<input value={number} maxLength={60} onChange={(event) => { typed.current = true; setNumber(event.target.value) }} placeholder={reading ? 'Lendo o número do PDF...' : 'Número da nota de retorno'} /></label>
+    </fieldset></form>
+    {error && <p className="admin-tool-error" role="alert">{error}</p>}
+  </PayableModal>
+}
+
 // Pedido de compra e nota de entrada: what the acceptance left pending is filled in here; the files go to "Anexos
 // administrativos". A number erased on an OS that had one removes it.
 function PurchaseInfoModal({ order, focus, onSaved, onClose }) {
@@ -654,6 +710,7 @@ export default function OrderDetails({ order, offer, activeTime, stageNamesInput
       <OrderAttachments order={order} onUpload={onUpload} onChanged={onRefresh} Icon={Icon} />
       <PurchaseOrders order={order} onChanged={onRefresh} Icon={Icon} />
       <OrderInvoices order={order} onChanged={onRefresh} Icon={Icon} />
+      <ReturnNotes order={order} onChanged={onRefresh} Icon={Icon} />
     </div></div>
     {unaccepting && <UndoAcceptModal orderCode={order.code} onConfirm={async () => { const response = await fetch(`/api/offers/${encodeURIComponent(order.offerId)}/unaccept`, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Não foi possível desfazer o aceite.'); await onRefresh?.(); onBack() }} onClose={() => setUnaccepting(false)} />}
     {historyOpen && <OrderHistoryModal order={order} onClose={() => setHistoryOpen(false)} onEditTime={onEditEventTime} onAddEvent={onAddEvent} Icon={Icon} />}

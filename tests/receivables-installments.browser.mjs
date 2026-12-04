@@ -82,7 +82,7 @@ try {
 
   // Finishing an OS with an NF-e in duplicates posts its installments.
   await page.locator('.sidebar').getByRole('button', { name: 'Serviços em andamento', exact: true }).click()
-  await attachOrderInvoice({ fixture, page, open: () => page.locator('.admin-invoice-table tbody tr').filter({ hasText: order.code }).getByRole('button', { name: 'Aguardando NF-e', exact: true }).click(), code: order.code, cnpj: offerDraft.cnpj, company: offerDraft.company, kind: 'nfe', valueCents: 900000, issued: today, dues: [0, 1, 2].map((months) => ({ due: shiftMonth(first, months), cents: 300000 })), classification: '98.01 · Receita de teste' })
+  await attachOrderInvoice({ fixture, page, open: () => page.locator('.admin-invoice-block--waiting tbody tr').filter({ hasText: order.code }).getByRole('button', { name: 'Não faturado', exact: true }).click(), code: order.code, cnpj: offerDraft.cnpj, company: offerDraft.company, kind: 'nfe', valueCents: 900000, issued: today, dues: [0, 1, 2].map((months) => ({ due: shiftMonth(first, months), cents: 300000 })), classification: '98.01 · Receita de teste' })
   const fromOrder = (await api('/receivables')).data.items.filter((row) => row.orderCode === order.code)
   assert.deepEqual(fromOrder.map((row) => [row.installmentNumber, row.valueCents, row.dueDate]), [[1, 300000, first], [2, 300000, shiftMonth(first, 1)], [3, 300000, shiftMonth(first, 2)]])
   assert.deepEqual(errors, [])

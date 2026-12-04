@@ -7,7 +7,7 @@ import path from 'node:path'
 import { dataDirectory } from './dataDirectory.js'
 import { readStore, mutateStore } from './offers.js'
 import { exportPdf, exportWorkbook } from './reports.js'
-import { planNumbering, planNumbers, currentNumbering, cents, validDate, todayBahia, daysUntil, makeInstallments, shiftMonth, matchesSearch, treasuryEntry, duplicateError, duplicateAccepted, MAX_SERIES, receivableDetailMatch, receivableKindLabels, receivableKindOf } from './payableRules.js'
+import { planNumbering, planNumbers, currentNumbering, cents, invoiceNumber, validDate, todayBahia, daysUntil, makeInstallments, shiftMonth, matchesSearch, treasuryEntry, duplicateError, duplicateAccepted, MAX_SERIES, receivableDetailMatch, receivableKindLabels, receivableKindOf } from './payableRules.js'
 import { notificationSettings } from './accounts.js'
 import { assertNotReconciled, reconciledTransaction } from './bankStatements.js'
 import { normalizeText } from './ofx.js'
@@ -372,7 +372,7 @@ export async function postInvoiceAccount(store, actor, accounts, order, input, a
   init(store)
   const installments = Array.isArray(input.installments) && input.installments.length ? input.installments : [{ dueDate: input.dueDate, value: input.value }]
   const many = installments.length > 1
-  const body = { clientId: input.clientId, description: input.description, documentNumber: input.documentNumber, issueDate: input.issueDate, value: input.value, iss: input.iss, classificationId: input.classificationId, dueDate: installments[0]?.dueDate, ...(many ? { kind: 'installment', count: installments.length, installments } : { kind: 'single', count: 1 }) }
+  const body = { clientId: input.clientId, description: input.description, documentNumber: invoiceNumber(input.documentNumber), issueDate: input.issueDate, value: input.value, iss: input.iss, classificationId: input.classificationId, dueDate: installments[0]?.dueDate, ...(many ? { kind: 'installment', count: installments.length, installments } : { kind: 'single', count: 1 }) }
   if (!clean(body.documentNumber)) fail('Informe o número da nota.')
   if (!body.clientId) fail('Cadastre o cliente da nota antes de lançar.')
   const common = { ...await fields(store, body, accounts), ...revenueClassification(store, body) }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { quoteNumberOf, workNumbers } from '../server/workNumbers.js'
+import { invoiceNumbers, quoteNumberOf, workNumbers } from '../server/workNumbers.js'
 import { displayOrder } from '../src/servicePanels.js'
 import { EDGE_STOP_MS, nextScroll, scrollSpeed } from '../src/useAutoScroll.js'
 import { shortName, stageTimes, stageWorkers } from '../src/stageWork.js'
@@ -20,6 +20,19 @@ test('the numbers below the code: only the ones that exist, in a fixed order', (
   assert.deepEqual(workNumbers({ labelNumber: '881', proposal: { document: { model: 'etiqueta', labelNumber: '881' } } }), [['Etiqueta', '881']], 'the label is not shown twice')
   assert.deepEqual(workNumbers({ quoteNumber: '13600', purchaseOrderNumber: '' }), [['Cotação', '13600']], 'the tablet receives the number already resolved')
   assert.deepEqual(workNumbers({}), [])
+})
+
+// 2026-12-04: the notes of the billing, only when the office panel asks (never the factory TV nor the tablet).
+test('the numbers of the NFS-e, NF-e and nota de retorno come after the others, only when asked', () => {
+  const order = {
+    labelNumber: '881', purchaseOrderNumber: '4500',
+    invoices: [{ label: 'NFS-e', number: '451' }, { label: 'NF-e', number: '915' }, { label: 'NFS-e', number: '452' }, { label: 'NF-e', number: '', name: 'nota.pdf' }, { label: 'NFS-e', number: '451' }],
+    returnNotes: [{ number: ' 3301 ' }, { number: '3302' }],
+  }
+  assert.deepEqual(invoiceNumbers(order), [['NFS-e', '451, 452'], ['NF-e', '915'], ['Nota de retorno', '3301, 3302']])
+  assert.deepEqual(workNumbers(order), [['Pedido de compra', '4500'], ['Etiqueta', '881']], 'not asked: as before')
+  assert.deepEqual(workNumbers(order, null, { invoices: true }), [['Pedido de compra', '4500'], ['Etiqueta', '881'], ['NFS-e', '451, 452'], ['NF-e', '915'], ['Nota de retorno', '3301, 3302']])
+  assert.deepEqual(workNumbers({}, null, { invoices: true }), [])
 })
 
 test('display mode: in production, emergencies, paused and not started, the nearest delivery first inside each', () => {

@@ -69,12 +69,12 @@ try {
   await dialog.waitFor({ state: 'detached' })
   assert.equal((await fixture.request('/operations/orders', 'GET', undefined, fixture.admin)).data.items.find((item) => item.code === finished.code).operation.status, 'finalizing')
 
-  // Concluir OS: the row turns into Aguardando NF-e and the button goes away.
+  // Concluir OS: the row turns into Não faturado and the button goes away.
   await button.click()
   await dialog.getByRole('button', { name: 'Concluir OS', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
-  // The OS goes to the block "Aguardando NF-e" below the production.
-  await page.locator('.admin-invoice-table tbody tr').filter({ hasText: finished.code }).getByRole('button', { name: 'Aguardando NF-e', exact: true }).waitFor()
+  // The OS goes to the block "Não faturado" below the production.
+  await page.locator('.admin-invoice-block--waiting tbody tr').filter({ hasText: finished.code }).getByRole('button', { name: 'Não faturado', exact: true }).waitFor()
   assert.equal(await button.count(), 0)
   const operation = (await fixture.request('/operations/orders', 'GET', undefined, fixture.admin)).data.items.find((item) => item.code === finished.code).operation
   assert.equal(operation.status, 'completed')

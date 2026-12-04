@@ -27,7 +27,7 @@ try {
   await page.getByLabel('PDF das notas', { exact: true }).setInputFiles({ name: 'notas.pdf', mimeType: 'application/pdf', buffer: await invoicePdf([sampleNfse, sampleNfe]) })
 
   const dialog = page.getByRole('dialog', { name: 'Importar notas (PDF)', exact: true })
-  const service = dialog.getByRole('article', { name: 'NFS-e 2026000000451', exact: true }), product = dialog.getByRole('article', { name: 'NF-e 000.000.915', exact: true })
+  const service = dialog.getByRole('article', { name: 'NFS-e 2026000000451', exact: true }), product = dialog.getByRole('article', { name: 'NF-e 915', exact: true })
   await service.waitFor()
   assert.match(await service.innerText(), /Cliente[\s\S]*Cliente Exemplo Serviços Ltda[\s\S]*11\.222\.333\/0001-81/)
   assert.equal(await service.getByLabel('Descrição de NFS-e 2026000000451', { exact: true }).inputValue(), '1 - SERVICO DE USINAGEM EM 10 PEÇAS DE EXEMPLO - R$ 1.654,40')
@@ -37,9 +37,9 @@ try {
   assert.equal(await service.getByLabel('Vencimento de NFS-e 2026000000451', { exact: true }).inputValue(), '2026-12-04')
   const chosen = (card, name) => card.getByLabel(`Classificação de ${name}`, { exact: true }).evaluate((select) => select.selectedOptions[0].textContent)
   assert.match(await chosen(service, 'NFS-e 2026000000451'), /^7\.02/)
-  assert.match(await chosen(product, 'NF-e 000.000.915'), /^7\.04/)
+  assert.match(await chosen(product, 'NF-e 915'), /^7\.04/)
   assert.match(await product.innerText(), /Cliente não cadastrado[\s\S]*INDÚSTRIA EXEMPLO S\.A[\s\S]*44\.555\.666\/0001-77/)
-  assert.equal(await product.getByLabel('Vencimento 2 de NF-e 000.000.915', { exact: true }).inputValue(), '2026-12-05')
+  assert.equal(await product.getByLabel('Vencimento 2 de NF-e 915', { exact: true }).inputValue(), '2026-12-05')
   await page.screenshot({ path: 'test-results/invoice-import-review.png' })
 
   // Posting with the client missing is refused on that invoice.
@@ -56,7 +56,7 @@ try {
   await dialog.waitFor({ state: 'detached' })
   await page.getByText('2 notas lançadas em Contas a Receber, com o PDF anexado.', { exact: true }).waitFor()
   const rows = await fixture.mutateStore((store) => store.receivables.map((row) => [row.documentNumber, row.valueCents, row.issCents, row.dueDate, row.attachments.length]))
-  assert.deepEqual(rows, [['2026000000451', 165440, 8272, '2026-12-04', 1], ['000.000.915', 10000000, 0, '2026-11-05', 1], ['000.000.915', 4700000, 0, '2026-12-05', 1]])
+  assert.deepEqual(rows, [['2026000000451', 165440, 8272, '2026-12-04', 1], ['915', 10000000, 0, '2026-11-05', 1], ['915', 4700000, 0, '2026-12-05', 1]])
 
   // Read again, the invoices already posted come unchecked; on a phone the cards stay within the screen.
   await page.setViewportSize({ width: 390, height: 844 })

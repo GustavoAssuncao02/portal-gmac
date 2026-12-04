@@ -1544,6 +1544,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-quote { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-actions button { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-actions .admin-os-status--completed { font-size: inherit; font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoiced-skipped { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoiced-receipt { font-size: calc(11px * var(--account-font-scale)); }
 @media (max-width: 1150px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-table td[data-label]::before { font-size: calc(11px * var(--account-font-scale)); } }
 @media (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-actions button { font-size: calc(14px * var(--account-font-scale)); } }
 :root:is([data-font-size="small"], [data-font-size="large"]) .screen-error h1 { font-size: calc(22px * var(--account-font-scale)); }

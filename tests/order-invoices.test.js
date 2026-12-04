@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
-import { invoicePdf, sampleNfse } from './invoiceSample.js'
+import { invoicePdf, sampleNfe, sampleNfse } from './invoiceSample.js'
 
 // NF-e da OS (server/orderInvoices.js): the PDF of the invoice is imported only once every piece is done; each note read
 // becomes the account receivable of the OS with the PDF attached — also when an administrative employee, without the
@@ -206,4 +206,56 @@ test('an NF-e not read is attached without an account, and its account is genera
   assert.equal((await later(second.id, { note: { ...note, allowDuplicate: true } })).status, 201)
   data = await store(f)
   assert.equal(data.receivables.length, 2)
+})
+
+// Nota de retorno (2026-12-04): an attachment of its own beside the NF-e, kept with its number (read from a DANFE to fill
+// the form in), at any moment of the OS, without any account; same people as the NF-e. And the receipts of the block
+// "Faturado" of Serviços em andamento.
+test('the nota de retorno of an OS: number read from the PDF, kept with the file, removed apart', async (t) => {
+  const { f, staff, operator, order } = await setup(t)
+  const os = await order({ finish: false })
+  const base = `/orders/${os.code}/return-notes`
+  const send = async (route, body, headers = staff) => { const response = await fetch(`${f.url}/api${route}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body }); return { status: response.status, data: await response.json().catch(() => ({})) } }
+  const danfe = await invoicePdf([sampleNfe])
+  assert.equal((await send(`${base}/read?name=retorno.pdf`, danfe, operator)).status, 401, 'operators never see it')
+  const read = await send(`${base}/read?name=retorno.pdf`, danfe)
+  assert.deepEqual([read.status, read.data.number], [200, '915'], 'digits only, without the zeros on the left')
+  assert.deepEqual((await send(`${base}/read?name=foto.jpg`, Buffer.from('não é pdf'))).data, { number: '' })
+  assert.equal((await send(`/orders/OS-NADA/return-notes/read?name=r.pdf`, danfe)).status, 404)
+  const files = async () => (await f.mutateStore((data) => structuredClone(data))).orders.find((row) => row.code === os.code)
+  assert.equal((await files()).returnNotes, undefined, 'reading keeps nothing')
+
+  assert.match((await send(`${base}?name=retorno.pdf&number=`, danfe)).data.message, /Informe o número da nota de retorno/)
+  const saved = await send(`${base}?name=retorno.pdf&type=application%2Fpdf&number=${encodeURIComponent(' 915 ')}`, danfe)
+  assert.equal(saved.status, 201)
+  assert.deepEqual([saved.data.item.number, saved.data.item.name, saved.data.item.uploadedBy, saved.data.item.size], ['915', 'retorno.pdf', 'Funcionária Escritório', danfe.length])
+  let stored = await files()
+  assert.deepEqual(stored.returnNotes.map((note) => note.number), ['915'])
+  assert.equal(stored.auditEvents.at(-1).type, 'return_note_added')
+  assert.equal(stored.auditEvents.at(-1).details, 'Nota de retorno 915 anexada (retorno.pdf).')
+  const download = await fetch(`${f.url}/api${base}/${saved.data.item.id}`, { headers: staff })
+  assert.equal(download.status, 200)
+  assert.equal(Buffer.compare(Buffer.from(await download.arrayBuffer()), danfe), 0)
+
+  const removed = await fetch(`${f.url}/api${base}/${saved.data.item.id}`, { method: 'DELETE', headers: staff })
+  assert.equal(removed.status, 200)
+  stored = await files()
+  assert.deepEqual([stored.returnNotes, stored.auditEvents.at(-1).type], [[], 'return_note_removed'])
+  assert.equal((await fetch(`${f.url}/api${base}/${saved.data.item.id}`, { headers: staff })).status, 404)
+
+  // The block "Faturado" asks how the accounts of the NF-e are going: nothing to show for an OS without them.
+  assert.equal((await f.request(`/invoiced-orders/receipts?codes=${os.code}`, 'GET', undefined, operator)).status, 401)
+  assert.deepEqual((await f.request(`/invoiced-orders/receipts?codes=${os.code},OS-NADA`, 'GET', undefined, staff)).data, { orders: { [os.code]: '' } })
+})
+
+test('the receipt of the NF-e accounts: received, partial, overdue or open', async () => {
+  const { receiptState } = await import('../server/orderInvoices.js')
+  const row = (dueDate, extra = {}) => ({ dueDate, ...extra })
+  assert.equal(receiptState([]), '')
+  assert.equal(receiptState([row('2026-01-01', { inactive: true })]), '')
+  assert.equal(receiptState([row('2026-01-01', { receipt: { date: '2026-01-02' } })]), 'received')
+  assert.equal(receiptState([row('2026-01-01', { receipt: {} }), row('2999-01-01')]), 'partial')
+  assert.equal(receiptState([row('2999-01-01', { partialPaidCents: 100 })]), 'partial')
+  assert.equal(receiptState([row('2026-01-01'), row('2999-01-01')]), 'overdue')
+  assert.equal(receiptState([row('2999-01-01')]), 'open')
 })

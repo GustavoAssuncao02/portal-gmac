@@ -4,10 +4,10 @@ import { chromium } from 'playwright'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { todayBahia, shiftMonth } from '../server/payableRules.js'
 import { openSidebarItem } from './sidebarNavigation.js'
-import { invoicePdf } from './invoiceSample.js'
+import { invoicePdf, sampleNfe } from './invoiceSample.js'
 import { invoiceFor } from './orderInvoiceSteps.js'
 
-// NF-e da OS in the browser, by an administrative employee (no finance screens): "Aguardando NF-e" asks for the PDF, the
+// NF-e da OS in the browser, by an administrative employee (no finance screens): "Não faturado" asks for the PDF, the
 // note is checked (another company, a value different from the OS), "Concluir OS" posts the account receivable and
 // concludes the OS; in Ver OS › NF-e the same note is a possible duplicate (only attached), removing asks with two boxes,
 // an OS still in production refuses the import, and an OS concluded without NF-e shows "Sem NF-e".
@@ -51,9 +51,9 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.sidebar').waitFor()
   await openSidebarItem(page, 'Serviços em andamento')
-  const row = page.locator('.admin-invoice-table tbody tr').filter({ hasText: waiting.code })
-  assert.equal(plain(await page.locator('.admin-invoice-heading small').innerText()), 'Produção concluída: anexe a NF-e para concluir a OS e gerar o contas a receber.')
-  await row.getByRole('button', { name: 'Aguardando NF-e', exact: true }).click()
+  const row = page.locator('.admin-invoice-block--waiting tbody tr').filter({ hasText: waiting.code })
+  assert.equal(plain(await page.locator('.admin-invoice-block--waiting .admin-invoice-heading small').innerText()), 'Produção concluída: anexe a NF-e para concluir a OS e gerar o contas a receber.')
+  await row.getByRole('button', { name: 'Não faturado', exact: true }).click()
   const modal = page.getByRole('dialog', { name: `NF-e · ${waiting.code}`, exact: true })
   await modal.getByRole('button', { name: 'Selecionar PDF da NF-e', exact: true }).waitFor()
   assert.equal(await modal.getByRole('button', { name: 'Concluir OS', exact: true }).isDisabled(), true, 'nothing to attach yet')
@@ -139,6 +139,25 @@ try {
   await page.locator('.os-invoices').getByRole('alert').filter({ hasText: 'A OS não está concluída, não é possível importar a NF-e.' }).waitFor()
   assert.equal(await page.getByRole('dialog', { name: `NF-e · ${running.code}` }).count(), 0)
 
+  // Nota de retorno (2026-12-04), at any moment of the OS: the number is read from the DANFE and kept with the file; it shows
+  // below the code of the OS on the panel.
+  const returns = page.locator('.os-return-notes')
+  await returns.getByText('Nenhuma nota de retorno.', { exact: true }).waitFor()
+  await returns.getByRole('button', { name: 'Anexar nota de retorno', exact: true }).click()
+  const returnModal = page.getByRole('dialog', { name: 'Nota de retorno', exact: true })
+  await returnModal.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await returnModal.getByRole('alert').filter({ hasText: 'Selecione o arquivo da nota de retorno.' }).waitFor()
+  await returnModal.getByLabel('Arquivo da nota de retorno', { exact: true }).setInputFiles({ name: 'retorno.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await invoicePdf([sampleNfe])) })
+  const returnNumber = returnModal.getByLabel('Número da nota', { exact: true })
+  for (let tries = 0; tries < 50 && await returnNumber.inputValue() !== '915'; tries++) await page.waitForTimeout(200)
+  assert.equal(await returnNumber.inputValue(), '915', 'read from the DANFE')
+  await returnNumber.fill('0.915')
+  await returnModal.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await returnModal.waitFor({ state: 'detached' })
+  assert.match(plain(await returns.locator('li').innerText()), /^Nota de retorno 915 retorno\.pdf · Funcionária Escritório · \d{2}\/\d{2}\/\d{4}/)
+  await openSidebarItem(page, 'Serviços em andamento')
+  await page.locator('.admin-os-table tbody tr').filter({ hasText: running.code }).locator('.work-number').filter({ hasText: 'Nota de retorno: 915' }).waitFor()
+
   // On a phone the window with a note fits the screen.
   await page.setViewportSize({ width: 390, height: 844 })
   const menu = page.getByRole('button', { name: 'Abrir menu de navegação', exact: true })
@@ -162,7 +181,7 @@ try {
   // is generated later in Ver OS › NF-e, with the data of the OS.
   await page.setViewportSize({ width: 1440, height: 900 })
   await openSidebarItem(page, 'Serviços em andamento')
-  await page.locator('.admin-invoice-table tbody tr').filter({ hasText: unreadOrder.code }).getByRole('button', { name: 'Aguardando NF-e', exact: true }).click()
+  await page.locator('.admin-invoice-block--waiting tbody tr').filter({ hasText: unreadOrder.code }).getByRole('button', { name: 'Não faturado', exact: true }).click()
   const unreadModal = page.getByRole('dialog', { name: `NF-e · ${unreadOrder.code}`, exact: true })
   await unreadModal.locator('input[type="file"]').setInputFiles({ ...unreadPdf, name: 'NF fora do padrão.pdf' })
   await unreadModal.getByRole('article', { name: 'PDF não reconhecido: NF fora do padrão.pdf', exact: true }).waitFor()
@@ -214,7 +233,7 @@ try {
   assert.equal(await unreadSection.getByText('Conta a receber pendente', { exact: true }).count(), 0)
 
   assert.deepEqual(errors, [])
-  console.log('Order NF-e passed: Aguardando NF-e asks for the PDF, unreadable PDF attached without an account after a confirmation and its account generated later, other company and value warned, Concluir OS posts the receivable (administrative employee), Sem NF-e mark, duplicate only attached, removal with two boxes, OS in production refused, phone layout.')
+  console.log('Order NF-e passed: Não faturado asks for the PDF, unreadable PDF attached without an account after a confirmation and its account generated later, other company and value warned, Concluir OS posts the receivable (administrative employee), Sem NF-e mark, duplicate only attached, removal with two boxes, OS in production refused, phone layout.')
 } catch (error) {
   await page.screenshot({ path: 'test-results/order-invoice/failure.png', fullPage: true })
   throw error

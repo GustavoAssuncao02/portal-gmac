@@ -78,7 +78,8 @@ test('the same note warns before being posted again', async (t) => {
   const again = await raw('/stock-entries', 'POST', entry({ documentNumber: '000.500', installments: [{ dueDate: '2027-01-20', value: '210.00' }] }))
   assert.deepEqual([again.status, again.data.duplicate, again.data.note], [409, true, true])
   assert.match(again.data.message, new RegExp(`A nota 000.500 deste fornecedor está em Contas a Pagar \\(${first.accounts[0].id}\\) e já entrou no estoque \\(${first.id}\\)`))
-  assert.equal((await api('/stock-entries', 'POST', entry({ documentNumber: '000.500', allowDuplicate: true }))).item.accounts.length, 1)
+  const typed = (await api('/stock-entries', 'POST', entry({ documentNumber: '000.500', allowDuplicate: true }))).item
+  assert.deepEqual([typed.accounts.length, typed.documentNumber], [1, '500'], 'the number of the note keeps only its digits, without the zeros on the left')
   assert.equal((await api('/stock-entries', 'POST', entry({ documentNumber: '501', finance: 'none' }))).item.accounts.length, 0, 'without account')
 })
 

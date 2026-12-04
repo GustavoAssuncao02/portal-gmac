@@ -6,12 +6,12 @@ import { dataDirectory } from './dataDirectory.js'
 import { readStore, mutateStore } from './offers.js'
 import { receiveFile, sendStoredFile, uploadLimits } from './uploads.js'
 import { readInvoices, invoicePdf } from './invoiceImport.js'
-import { invoiceDuplicates, invoiceLabel, orderValue, postInvoiceAccount, receivableSummaries, receivablesDeleteBlock, removeReceivables } from './receivables.js'
+import { invoiceDuplicates, invoiceLabel, orderValue, postInvoiceAccount, receivableStatus, receivableSummaries, receivablesDeleteBlock, removeReceivables } from './receivables.js'
 import { classificationList } from './accountPlan.js'
 import { operationStates } from './reportData.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
 import { recordOrderEvent } from './orderHistory.js'
-import { cents } from './payableRules.js'
+import { cents, invoiceNumber } from './payableRules.js'
 
 // NF-e da OS (2026-11-28): the third kind of attachment of an OS, after "Anexos da OS" and "Anexos administrativos". It is
 // the PDF of the invoice issued for the service, in one of the layouts Contas a Receber already reads (server/
@@ -32,6 +32,17 @@ export const invoiceNotRead = 'Não foi possível ler uma nota fiscal neste PDF.
 // generated later ("Gerar conta a receber" in Ver OS › NF-e, or by hand in Contas a Receber). Until then it shows by its
 // file name.
 export const invoiceTitle = (invoice) => invoice.number ? `${invoice.label} ${invoice.number}` : invoice.name || invoice.label || 'NF-e'
+
+// "Faturado" (2026-12-04): how the accounts receivable of the NF-e of an OS are going. Without any account, '' (nothing to
+// show); every one received, 'received'; some received (or partly), 'partial'; otherwise 'overdue' or 'open'.
+export function receiptState(rows = []) {
+  const live = rows.filter((row) => !row.inactive)
+  if (!live.length) return ''
+  const states = live.map((row) => receivableStatus(row))
+  if (states.every((state) => state === 'received')) return 'received'
+  if (states.includes('received') || live.some((row) => row.partialPaidCents)) return 'partial'
+  return states.includes('overdue') ? 'overdue' : 'open'
+}
 
 const init = (store) => { store.orders ||= []; store.orderInvoiceUploads ||= [] }
 function orderOf(store, code) {
@@ -196,7 +207,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
           }
           const kind = upload.kind === 'nfe' ? 'nfe' : 'nfse'
           const receivableIds = note.mode === 'attach' ? [] : await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copies.get(upload.id))
-          const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind, label: invoiceLabel[kind], number: clean(note.documentNumber, 160), valueCents, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds, existingReceivableIds: note.mode === 'attach' ? duplicates.map((row) => row.id) : [] }
+          const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind, label: invoiceLabel[kind], number: invoiceNumber(clean(note.documentNumber, 160)), valueCents, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds, existingReceivableIds: note.mode === 'attach' ? duplicates.map((row) => row.id) : [] }
           order.invoices = [...(order.invoices || []), invoice]
           store.orderInvoiceUploads = store.orderInvoiceUploads.filter((file) => file.id !== upload.id)
           recordOrderEvent(order, 'invoice_added', actorName, `${invoice.label} ${invoice.number} anexada${receivableIds.length ? `: conta a receber ${receivableIds.join(', ')}` : invoice.existingReceivableIds.length ? `, sem gerar conta a receber (já lançada em ${invoice.existingReceivableIds.join(', ')})` : ', sem gerar conta a receber'}.`)
@@ -247,7 +258,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         const actorName = request.actor.name || request.adminName || 'Administrador'
         const kind = ['nfe', 'nfse'].includes(invoice.kind) ? invoice.kind : 'nfe'
         const receivableIds = await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copy)
-        Object.assign(invoice, { receivableIds, existingReceivableIds: [], valueCents, number: invoice.number || clean(note.documentNumber, 160) })
+        Object.assign(invoice, { receivableIds, existingReceivableIds: [], valueCents, number: invoice.number || invoiceNumber(clean(note.documentNumber, 160)) })
         recordOrderEvent(order, 'invoice_receivable', actorName, `${invoiceTitle(invoice)}: conta a receber ${receivableIds.join(', ')} gerada.`)
         order.updatedAt = new Date().toISOString()
         return { items: receivableIds, invoices: order.invoices.map((item) => invoiceView(store, item)) }
@@ -288,6 +299,77 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     })
     if (removeFile) await fs.rm(path.join(filesDirectory, request.params.fileId), { force: true }).catch(() => {})
     response.json(result)
+  }))
+  // The block "Faturado" of Serviços em andamento asks, for the OS it lists, how their accounts receivable are going.
+  router.get('/invoiced-orders/receipts', requireAdmin, handle(async (request, response) => {
+    const codes = new Set(String(request.query.codes || '').split(',').map((code) => code.trim()).filter(Boolean).slice(0, 300))
+    const store = await readStore()
+    const receivables = store.receivables || []
+    const orders = Object.fromEntries((store.orders || []).filter((order) => codes.has(order.code)).map((order) => {
+      const ids = new Set((order.invoices || []).flatMap((invoice) => [...(invoice.receivableIds || []), ...(invoice.existingReceivableIds || [])]))
+      return [order.code, receiptState(receivables.filter((row) => ids.has(row.id)))]
+    }))
+    response.set('Cache-Control', 'no-store').json({ orders })
+  }))
+
+  // Nota de retorno (2026-12-04): the invoice that sends back what the client sent to be worked on, when there is one. It is
+  // an attachment of its own beside the NF-e, kept with its number, which shows below the code of the OS on the office panels
+  // like the quote and the etiqueta. It generates no account and does not depend on the production. Administrators and
+  // administrative employees, like the NF-e; operators never see it.
+  const returnBase = '/orders/:code/return-notes'
+  router.use(returnBase, requireAdmin, async (request, _response, next) => {
+    try { request.actor = await accounts.account(request.adminId); if (!request.actor) fail('Administrador não encontrado.', 401); next() } catch (error) { next(error) }
+  })
+  // Only reads the number of the PDF, to fill in the form; nothing is kept. Another file (or a PDF not read) gives ''.
+  router.post(`${returnBase}/read`, handle(async (request, response) => {
+    orderOf(await readStore(), request.params.code)
+    const id = randomUUID()
+    const received = await receiveFile(request, filesDirectory, id)
+    if (!received) fail('Selecione o arquivo da nota de retorno.')
+    let number = ''
+    try {
+      const bytes = await fs.readFile(path.join(filesDirectory, id))
+      if (bytes.subarray(0, 1024).indexOf('%PDF') >= 0) number = clean((await readInvoices(bytes)).notes[0]?.documentNumber, 60)
+    } catch { number = '' } finally { await received.discard() }
+    response.json({ number })
+  }))
+  router.post(returnBase, handle(async (request, response) => {
+    const name = path.basename(clean(request.query.name, 180)), number = invoiceNumber(clean(request.query.number, 60))
+    if (!name) fail('Selecione o arquivo da nota de retorno.')
+    if (!number) fail('Informe o número da nota de retorno.')
+    orderOf(await readStore(), request.params.code)
+    const id = randomUUID()
+    const received = await receiveFile(request, filesDirectory, id)
+    if (!received) fail('Selecione o arquivo da nota de retorno.')
+    const note = { id, name, size: received.size, contentType: clean(request.query.type, 100) || 'application/octet-stream', number, uploadedAt: new Date().toISOString(), uploadedBy: request.actor.name || request.adminName || 'Administrador' }
+    await mutateStore((store) => {
+      init(store)
+      const order = orderOf(store, request.params.code)
+      order.returnNotes = [...(order.returnNotes || []), note]
+      recordOrderEvent(order, 'return_note_added', note.uploadedBy, `Nota de retorno ${number} anexada (${name}).`)
+      order.updatedAt = note.uploadedAt
+    }).catch(async (error) => { await received.discard(); throw error })
+    response.status(201).json({ item: note })
+  }))
+  router.get(`${returnBase}/:fileId`, handle(async (request, response) => {
+    const note = orderOf(await readStore(), request.params.code).returnNotes?.find((item) => item.id === request.params.fileId)
+    if (!note) fail('Nota de retorno não encontrada.', 404)
+    response.setHeader('Content-Type', note.contentType || 'application/octet-stream')
+    response.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(note.name)}`)
+    await sendStoredFile(response, path.join(filesDirectory, note.id))
+  }))
+  router.delete(`${returnBase}/:fileId`, handle(async (request, response) => {
+    await mutateStore((store) => {
+      init(store)
+      const order = orderOf(store, request.params.code)
+      const note = order.returnNotes?.find((item) => item.id === request.params.fileId)
+      if (!note) fail('Nota de retorno não encontrada.', 404)
+      order.returnNotes = order.returnNotes.filter((item) => item !== note)
+      recordOrderEvent(order, 'return_note_removed', request.actor.name || request.adminName || 'Administrador', `Nota de retorno ${note.number} removida (${note.name}).`)
+      order.updatedAt = new Date().toISOString()
+    })
+    await fs.rm(path.join(filesDirectory, request.params.fileId), { force: true }).catch(() => {})
+    response.json({ ok: true })
   }))
   return router
 }

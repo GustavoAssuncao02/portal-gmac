@@ -188,8 +188,8 @@ try {
 
   // Finishing an OS: its NF-e becomes the account receivable of the OS, open in Contas a Receber (the receipt is a baixa).
   await navigate('Serviços em andamento')
-  const service = page.locator('.admin-invoice-table tbody tr').filter({ hasText: order.code })
-  await attachOrderInvoice({ fixture, page, open: () => service.getByRole('button', { name: 'Aguardando NF-e', exact: true }).click(), code: order.code, cnpj: offerDraft.cnpj, company: offerDraft.company, valueCents: 240000, issued: today, due: today, classification: '98.01 · Receita de teste', headers: { Authorization: `Bearer ${token}` } })
+  const service = page.locator('.admin-invoice-block--waiting tbody tr').filter({ hasText: order.code })
+  await attachOrderInvoice({ fixture, page, open: () => service.getByRole('button', { name: 'Não faturado', exact: true }).click(), code: order.code, cnpj: offerDraft.cnpj, company: offerDraft.company, valueCents: 240000, issued: today, due: today, classification: '98.01 · Receita de teste', headers: { Authorization: `Bearer ${token}` } })
   await service.waitFor({ state: 'detached' })
   const posted = (await api('/receivables')).data.items.find((item) => item.orderCode === order.code)
   assert.deepEqual([posted.origin, posted.valueCents, posted.receipt, posted.treasury || false], ['invoice', 240000, null, false])
