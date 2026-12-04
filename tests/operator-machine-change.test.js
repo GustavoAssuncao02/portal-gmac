@@ -101,7 +101,7 @@ test('MySQL machine change locks and commits the session and audit event togethe
     async rollback() { state = snapshot; calls.push('rollback') },
     release() { calls.push('release') },
   }
-  const fixture = await createWorkflowFixture({ pool: { async getConnection() { return connection } } })
+  const fixture = await createWorkflowFixture({ pool: { async execute() { return [[]] }, async getConnection() { return connection } } })
   try {
     await fixture.mutateStore((store) => {
       store.orders = [{ code: 'OS-DB', quantity: 10, service: 'Teste', resources: {}, proposal: {} }]

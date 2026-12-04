@@ -7,21 +7,21 @@ import { PDFDocument } from 'pdf-lib'
 // access key. Everything read is checked by the user before it is saved.
 
 let pdfjs
-async function loadPdfjs() {
+export async function loadPdfjs() {
   pdfjs ||= await import('pdfjs-dist/legacy/build/pdf.mjs')
   return pdfjs
 }
 
-const money = (text) => text ? Math.round(Number(text.replace(/[^\d,]/g, '').replace(',', '.')) * 100) : null
+export const money = (text) => text ? Math.round(Number(text.replace(/[^\d,]/g, '').replace(',', '.')) * 100) : null
 const isoDate = (text) => { const match = /(\d{2})\/(\d{2})\/(\d{4})/.exec(text || ''); return match ? `${match[3]}-${match[2]}-${match[1]}` : null }
-const digits = (text) => String(text || '').replace(/\D/g, '')
+export const digits = (text) => String(text || '').replace(/\D/g, '')
 // "00000007-BORRACHAS VIPAL NORDESTE S.A": the issuing system's own client code is left out.
 const customerName = (text) => String(text || '').replace(/^\s*\d+\s*-\s*/, '').trim()
 const MONEY = '(\\d{1,3}(?:\\.\\d{3})*,\\d{2})'
 
 // The text of a page as positioned pieces, plus its rows (pieces on the same line, left to right). Text written sideways
 // (the DANFE stub) only counts for the plain text.
-async function readPage(page) {
+export async function readPage(page) {
   const { items } = await page.getTextContent()
   const pieces = items.filter((item) => item.str.trim()).map((item) => ({ text: item.str.trim(), x: item.transform[4], y: item.transform[5], width: item.width, size: Math.hypot(item.transform[0], item.transform[1]) || 8, upright: Math.abs(item.transform[1]) < 0.01 && item.transform[0] > 0 }))
   const upright = pieces.filter((piece) => piece.upright)

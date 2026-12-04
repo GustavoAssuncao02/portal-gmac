@@ -1,5 +1,6 @@
 import { productionStages, stageCodeOf, stageLabel, stageGroupLabel } from './serviceStages.js'
 import { activeSessions } from './operationSessions.js'
+import { resourceAllowed } from './operatorResources.js'
 
 // Planning of the machines and labor services. The factory runs 24 hours a day in Bahia time (UTC-3, no daylight
 // saving); a block is one stage of one OS on one machine or service, from a start (on the 15-minute grid) for some minutes.
@@ -107,6 +108,7 @@ export function holdReason(machine, block, held, at) {
 export const WORK_HOURS = { start: 7 * 60 + 30, end: 17 * 60 + 30, days: [1, 2, 3, 4, 5] }
 export const ALL_DAY = { start: 0, end: 24 * 60, days: [0, 1, 2, 3, 4, 5, 6] }
 const allDay = (hours) => !hours || (hours.start <= 0 && hours.end >= 24 * 60 && ALL_DAY.days.every((day) => hours.days?.includes(day)))
+const noBreaks = (hours) => allDay(hours) && !hours?.offDays?.length
 const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 const dayNames = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
 // The working hours in words: "segunda a sexta, das 07:30 às 17:30" (empty when it is the whole day, every day).
@@ -122,17 +124,44 @@ function workWindow(time, hours) {
   let day = localDay(time)
   for (let guard = 0; guard < 14; guard += 1) {
     const base = dayStart(day), window = { start: base + hours.start * 60000, end: base + hours.end * 60000 }
-    if (hours.days.includes(new Date(`${day}T12:00:00Z`).getUTCDay()) && time < window.end && window.start < window.end) return window
+    if (hours.days.includes(new Date(`${day}T12:00:00Z`).getUTCDay()) && !hours.offDays?.includes(day) && time < window.end && window.start < window.end) return window
     day = addDays(day, 1)
   }
   return null
+}
+// Working time between two moments (negative backwards) and the moment after some working time (2026-12-03): the holidays
+// not worked (`hours.offDays`) are out, as the nights and the weekends.
+export function workBetween(from, to, hours = WORK_HOURS) {
+  if (to < from) return -workBetween(to, from, hours)
+  if (noBreaks(hours)) return to - from
+  let total = 0, at = from
+  for (let guard = 0; guard < 1000; guard += 1) {
+    const window = workWindow(at, hours)
+    if (!window || window.start >= to) return total
+    total += Math.max(0, Math.min(to, window.end) - Math.max(at, window.start))
+    at = window.end
+  }
+  return total
+}
+export function addWork(from, duration, hours = WORK_HOURS) {
+  if (noBreaks(hours)) return from + duration
+  let left = duration, at = from
+  for (let guard = 0; guard < 1000; guard += 1) {
+    const window = workWindow(at, hours)
+    if (!window) return at + left
+    const start = Math.max(at, window.start)
+    if (left <= window.end - start) return start + left
+    left -= window.end - start
+    at = window.end
+  }
+  return at + left
 }
 // Where Planejar OS suggests a stage of `minutes` from `from` on (2026-11-28): within the working hours, at the first
 // free time of the machine (`busy`), each piece running until the stage is done or the working day ends, with no other
 // block in the way; what is left goes on the next working day from the start of the hours. The pieces, in order. With
 // the whole day as working hours it is one piece at the first free time.
 export function workPieces(busy, from, minutes, hours = WORK_HOURS) {
-  if (allDay(hours)) { const start = firstFree(busy, from, minutes); return [{ start, end: start + minutes * 60000 }] }
+  if (noBreaks(hours)) { const start = firstFree(busy, from, minutes); return [{ start, end: start + minutes * 60000 }] }
   const pieces = []
   let left = minutes * 60000, at = Math.ceil(from / SLOT_MS) * SLOT_MS
   for (let guard = 0; left > 0 && guard < 2000; guard += 1) {
@@ -243,9 +272,21 @@ export function planningSnapshot(resources, blocks, actual, at, now) {
 
 // The queue an operator sees on the tablet: blocks of the machines and services of their sectors that are not done,
 // in the order of the plan (late ones included, up to a day back).
-export function operatorQueue(blocks, resources, sectorNames, now, limit = 6) {
-  const mine = new Set(resources.filter((resource) => (resource.sectors || []).some((sector) => sectorNames.some((name) => sameName(name, sector)))).map((resource) => resourceKey(resource.type, resource.id)))
+export function operatorQueue(blocks, resources, sectorNames, now, limit = 6, allowed = null) {
+  const inSector = (resource) => allowed && !sectorNames.length || (resource.sectors || []).some((sector) => sectorNames.some((name) => sameName(name, sector)))
+  const mine = new Set(resources.filter((resource) => inSector(resource) && resourceAllowed(allowed, resource.type, resource.id)).map((resource) => resourceKey(resource.type, resource.id)))
   return blocks.filter((block) => mine.has(resourceKey(block.resourceType, block.resourceId)) && block.status !== 'done' && blockEnd(block) > now - DAY_MS && (blockEnd(block) > now || block.status === 'late'))
     .sort((left, right) => blockStart(left) - blockStart(right)).slice(0, limit)
     .map((block) => ({ ...block, now: blockStart(block) <= now && now < blockEnd(block) }))
 }
+
+// Why a block moved, in plain words.
+export function causeText(cause) {
+  if (cause?.kind === 'early') return `a etapa ${cause.stageName} da ${cause.orderCode} terminou antes do previsto`
+  if (cause?.kind === 'late') return `a etapa ${cause.stageName} da ${cause.orderCode} atrasou`
+  if (cause?.kind === 'holiday') return `a fábrica não vai trabalhar em ${cause.date.slice(8, 10)}/${cause.date.slice(5, 7)}`
+  return 'não precisa mais sair do horário definido'
+}
+// The delivery day of the OS and whether its plan goes past it.
+export const orderDeadline = (order) => order?.proposal?.deadline || order?.deadline || null
+export const pastDeadline = (order, end) => { const deadline = orderDeadline(order); return /^\d{4}-\d{2}-\d{2}$/.test(deadline || '') && Number(end) > dayStart(addDays(deadline, 1)) }

@@ -105,7 +105,7 @@ test('planning: blocks per machine on the 15-minute grid, what is left to plan, 
   assert.deepEqual(queue.sectors, ['Usinagem'])
   // The Torno (the block running now first) and the labor service of Usinagem (the default Tornearia).
   assert.deepEqual(queue.items.map((item) => [item.resourceName, item.start]), [['Torno 01', new Date(slot).toISOString()], ['Torno 01', at(tomorrow, '06:00')], [service.name, at(tomorrow, '08:00')], [service.name, at(tomorrow, '08:00')], ['Torno 01', at(tomorrow, '10:00')]])
-  assert.deepEqual((await fixture.request(`/planning/operator-queue?employeeId=${bruno.id}`, 'GET', undefined, operator)).data, { sectors: [], items: [] })
+  assert.deepEqual((await fixture.request(`/planning/operator-queue?employeeId=${bruno.id}`, 'GET', undefined, operator)).data, { sectors: [], allowed: null, items: [] })
   assert.equal((await fixture.request('/planning/operator-queue?employeeId=nada', 'GET', undefined, operator)).status, 404)
 
   const session = { sessionId: started.data.session.id, sessionToken: started.data.sessionToken }

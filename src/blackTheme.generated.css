@@ -566,6 +566,9 @@
     border-color: #303133;
     color: #bec1c5
 }
+:root[data-theme="dark"][data-tone="black"] .operator-not-mine, :root[data-theme="dark"][data-tone="black"] .operator-project span.operator-not-mine {
+    background: #30291a
+}
 :root[data-theme="dark"][data-tone="black"] .operator-project--emergency {
     box-shadow: inset 3px 0 0 #0a0a0b, 0 1px 5px #0a0a0b0d
 }
@@ -588,6 +591,9 @@
 }
 :root[data-theme="dark"][data-tone="black"] .operator-overview--display {
     background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .operator-overview--display .admin-os-table thead th {
+    box-shadow: inset 0 -1px #0a0a0b
 }
 :root[data-theme="dark"][data-tone="black"] .operator-entry--overview .operator-entry-card {
     box-shadow: 0 -4px 22px #0a0a0b14, 0 12px 30px #0a0a0b24
@@ -1057,6 +1063,26 @@
 }
 :root[data-theme="dark"][data-tone="black"] .os-cost-list small {
     color: #bec3c5
+}
+:root[data-theme="dark"][data-tone="black"] .os-extra-cost-actions button {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .os-extra-cost-form {
+    border: 1px solid #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .os-extra-cost-form label {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .os-extra-cost-form input {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .os-extra-cost-save {
+    border-color: #47494c
 }
 :root[data-theme="dark"][data-tone="black"] .os-purchase-add {
     border: 1px solid #47494c
@@ -2786,6 +2812,82 @@
     border: 1px solid #303133;
     background: #30281a
 }
+:root[data-theme="dark"][data-tone="black"] .invoice-reading {
+    border: 1px solid #303133;
+    border-left: 3px solid #47494c;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .invoice-reading-file svg {
+    color: #bec1c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-section + .stock-entry-section, :root[data-theme="dark"][data-tone="black"] .payable-modal--form .stock-entry-form .payable-files {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-account {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-line {
+    border: 1px solid #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-line > header {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-tag {
+    background: #232425;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-check p {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-check p strong {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-status--off {
+    background: #30291a
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-status--ask {
+    border-left-color: #303133;
+    background: #301b1a
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal :is(.account-picker,.stock-entries-tools) .payable-search {
+    border: 1px solid #303133;
+    background: #1a1b1c
+}
+:root[data-theme="dark"][data-tone="black"] .account-picker ul {
+    border: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .account-picker li + li {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .account-picker li small {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-badge--on {
+    background: #1a3022
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-badge--off {
+    background: #30291a
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-badge--undone {
+    background: #161617;
+    color: #cdcfd2
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entries-table small, :root[data-theme="dark"][data-tone="black"] .stock-entry-lines small {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-undone {
+    border-left: 3px solid #303133;
+    background: #161617
+}
+:root[data-theme="dark"][data-tone="black"] .stock-entry-undo li, :root[data-theme="dark"][data-tone="black"] .stock-entry-accounts li {
+    border-bottom: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .inventory-history-link {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
 :root[data-theme="dark"][data-tone="black"] .proposal-model-step > p {
     color: #bfc2c5
 }
@@ -3912,6 +4014,46 @@
 }
 :root[data-theme="dark"][data-tone="black"] .planning-strip-wrap small {
     color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .planning-dot--past {
+    background: #1a1b1c
+}
+:root[data-theme="dark"][data-tone="black"] .planning-moved {
+    background: #232425;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .planning-holiday {
+    border: 1px solid #303133;
+    background: #30291a
+}
+:root[data-theme="dark"][data-tone="black"] .planning-holiday-list li {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .planning-holiday-list strong, :root[data-theme="dark"][data-tone="black"] .planning-move-list strong {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .planning-holiday-list small, :root[data-theme="dark"][data-tone="black"] .planning-move-list small {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .planning-holiday-choice {
+    border: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .planning-holiday-choice button {
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .planning-holiday-choice button + button {
+    border-left: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .planning-modal .planning-holiday-new {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .planning-move-list li {
+    border-top: 1px solid #303133;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .planning-move-list time {
+    color: #bfc2c5
 }
 :root[data-theme="dark"][data-tone="black"] .ticket-form {
     border: 1px solid #303133
@@ -5196,6 +5338,12 @@
 :root[data-theme="dark"][data-tone="black"] .machine-sector-picker small {
     color: #bfc2c5
 }
+:root[data-theme="dark"][data-tone="black"] .machine-sector-picker .operator-machine-all button {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .machine-sector-picker .operator-machine-all button:disabled {
+    color: #bfc2c5
+}
 :root[data-theme="dark"][data-tone="black"] .machine-sector-picker button {
     border: 1px solid #303133;
     background: #1a1b1c;
@@ -5609,6 +5757,10 @@
 }
 :root[data-theme="dark"][data-tone="black"] .inventory-add-button {
     border: 1px solid #47494c
+}
+:root[data-theme="dark"][data-tone="black"] .inventory-add-button--outline {
+    color: #ebebec;
+    background: #1a1b1c
 }
 :root[data-theme="dark"][data-tone="black"] .inventory-metrics > div {
     border: 1px solid #303133;
@@ -7180,6 +7332,9 @@
 :root[data-theme="dark"][data-tone="black"] .admin-os-main:fullscreen {
     background: #232425
 }
+:root[data-theme="dark"][data-tone="black"] .admin-os-main:fullscreen .admin-os-table thead th {
+    box-shadow: inset 0 -1px #0a0a0b
+}
 :root[data-theme="dark"][data-tone="black"] .admin-os-main .dashboard-header h1 {
     color: #ebebec
 }
@@ -7268,6 +7423,36 @@
 }
 :root[data-theme="dark"][data-tone="black"] .admin-os-stage--started .admin-os-stage-block {
     background-image: repeating-linear-gradient(125deg, transparent 0 2px, #1a1b1c29 2px 3px)
+}
+:root[data-theme="dark"][data-tone="black"] .admin-os-stage-workers {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .planned-time:focus-visible {
+    outline: 2px solid #47494c
+}
+:root[data-theme="dark"][data-tone="black"] .planned-time-label {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .planned-time-popup {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec;
+    box-shadow: 0 10px 28px #0a0a0b33
+}
+:root[data-theme="dark"][data-tone="black"] .planned-time-popup th {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .planned-time-popup tbody td {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .planned-time-popup tfoot td {
+    border-top: 2px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .planned-time-current td {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .planned-time-popup p {
+    color: #bfc2c5
 }
 :root[data-theme="dark"][data-tone="black"] .admin-os-stage-check {
     background: #1a1b1c
@@ -7698,6 +7883,13 @@
 :root[data-theme="dark"][data-tone="black"] .offer-creating-note {
     color: #bec1c5
 }
+:root[data-theme="dark"][data-tone="black"] .client-city {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .client-options-header {
+    background: #232425;
+    color: #bfc2c5
+}
 @media (min-width: 761px) {
     @container offers-board (max-width: 77.5rem) {
         :root[data-theme="dark"][data-tone="black"] .offers-board .offers-table-header::before {
@@ -7872,6 +8064,13 @@
     :root[data-theme="dark"][data-tone="black"] .admin-invoice-table td[data-label]::before {
         color: #bfc2c5
     }
+}
+:root[data-theme="dark"][data-tone="black"] .screen-error {
+    background: #232425;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .screen-error p {
+    color: #bfc2c5
 }
 @media (min-width: 2200px) {
     :root[data-theme="dark"][data-tone="black"] .proposal-card-column + .proposal-card-column {

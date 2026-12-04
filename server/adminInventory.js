@@ -98,14 +98,14 @@ export default function createAdminInventoryRouter(pool, requireAdmin, { recordI
       if (!name || !Number.isFinite(quantity) || quantity < 0 || minimum < 0 || unitPrice < 0) fail('Informe o nome e uma quantidade inicial válida.')
       if (!validQuantityFor(quantity, unit) || !validQuantityFor(minimum, unit)) fail('Material contado por unidade aceita só quantidades inteiras.')
       const look = await appearance(body)
-      const id = await transaction(async (connection) => {
+      const { id, movementId } = await transaction(async (connection) => {
         const [result] = await connection.execute('INSERT INTO admin_inventory_materials (name, unit, quantity, minimum, unit_price, icon, photo) VALUES (?, ?, ?, ?, ?, ?, ?)', [name, unit, quantity, minimum, unitPrice, look.icon || defaultAdminMaterialIcon, look.photo || null])
-        await connection.execute(`INSERT INTO admin_inventory_movements (material_id, movement_type, quantity, unit_price, balance_after, destination, user_name)
+        const [movement] = await connection.execute(`INSERT INTO admin_inventory_movements (material_id, movement_type, quantity, unit_price, balance_after, destination, user_name)
                                   VALUES (?, 'creation', ?, ?, ?, 'Cadastro inicial', ?)`, [result.insertId, quantity, unitPrice, quantity, request.adminName || null])
-        return result.insertId
+        return { id: result.insertId, movementId: movement.insertId }
       })
       await recordInventoryNotification(adminNoticeRow({ id, name, unit, quantity, minimum }), false)
-      return response.status(201).json({ id })
+      return response.status(201).json({ id, movementId })
     } catch (error) { return answer(response, error, 'Não foi possível cadastrar o material') }
   })
 
@@ -160,12 +160,12 @@ export default function createAdminInventoryRouter(pool, requireAdmin, { recordI
         if (next < -1e-9) fail('A baixa não pode ser maior que o saldo disponível.', 409)
         const nextPrice = body.type === 'entry' && Number.isFinite(incoming) && incoming >= 0 && next > 0 ? (balance * price + quantity * incoming) / next : price
         await connection.execute('UPDATE admin_inventory_materials SET quantity = ?, unit_price = ? WHERE id = ?', [Math.max(0, next), nextPrice, material.id])
-        await connection.execute(`INSERT INTO admin_inventory_movements (material_id, movement_type, quantity, unit_price, balance_after, destination, notes, user_name)
+        const [movement] = await connection.execute(`INSERT INTO admin_inventory_movements (material_id, movement_type, quantity, unit_price, balance_after, destination, notes, user_name)
                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [material.id, body.type, quantity, body.type === 'entry' && Number.isFinite(incoming) ? incoming : price, Math.max(0, next), destination || (body.type === 'entry' ? 'Entrada de estoque' : null), notes || null, request.adminName || null])
-        return { material, balance: Math.max(0, next), unitPrice: nextPrice, previousLow: balance <= Number(material.minimum) }
+        return { material, movementId: movement.insertId, balance: Math.max(0, next), unitPrice: nextPrice, previousLow: balance <= Number(material.minimum) }
       })
       await recordInventoryNotification(adminNoticeRow({ ...result.material, quantity: result.balance }), result.previousLow)
-      return response.status(201).json({ materialId: result.material.id, balance: result.balance, unitPrice: result.unitPrice })
+      return response.status(201).json({ materialId: result.material.id, movementId: result.movementId, balance: result.balance, unitPrice: result.unitPrice })
     } catch (error) { return answer(response, error, 'Não foi possível registrar a movimentação') }
   })
   return router

@@ -1,9 +1,11 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" translate="no">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
+    <!-- The browser must not translate the portal: a translator changes the page under React and the screen breaks. -->
+    <meta name="google" content="notranslate" />
     <link rel="icon" type="image/png" href="/images/gmac-logo-transparent.png" />
     <!-- "Adicionar à tela inicial" installs the portal as an app that opens in full screen (the tablet of the factory). -->
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -26,7 +28,7 @@
       } catch { document.documentElement.dataset.theme = 'light'; document.documentElement.dataset.fontSize = 'default'; document.documentElement.dataset.fontFamily = 'default'; }
     </script>
   </head>
-  <body>
+  <body class="notranslate">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

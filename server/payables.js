@@ -13,6 +13,7 @@ import { settlementBank, bankFilterNote } from './banks.js'
 import { classificationList, entryClassification } from './accountPlan.js'
 import { sortedByName } from './byName.js'
 import { materialCostDeltaCents } from './orderMaterials.js'
+import { cfopCode, cfopList, ensureCfops } from './cfops.js'
 import { bulkActions, bulkIds, planBulk, previewOf, assertSamePreview, countsLine, dateRangeLine } from './bulkAccounts.js'
 
 const directory = path.join(dataDirectory, 'payable-files')
@@ -36,7 +37,7 @@ function editable(row) { if (row.payment || row.inactive) fail('Estorne a baixa 
 function attachable(row) { if (!treasuryEntry(row)) editable(row) }
 // Tesouraria posts money that already left: a single account, issued, due and paid on the same date.
 const treasuryBody = (body) => ({ ...body, kind: 'normal', issueDate: body.date, dueDate: body.date, count: 1, installments: undefined, ahead: 0, previousId: undefined })
-function claimFiles(store, ids, actor) {
+export function claimFiles(store, ids, actor) {
   if (!Array.isArray(ids) || new Set(ids).size !== ids.length) fail('Anexos inválidos.')
   const files = ids.map((id) => { const file = (store.payableUploads || []).find((f) => f.id === id && String(f.userId) === String(actor.id)); if (!file) fail('Anexo inválido ou já utilizado.'); const { userId, ...safe } = file; return safe })
   store.payableUploads = (store.payableUploads || []).filter((f) => !ids.includes(f.id))
@@ -106,7 +107,7 @@ function fields(store, body, current) {
   const requestId = clean(body.materialRequestId ?? current?.materialRequestId, 160) || null
   const requestOrder = requestId ? (store.orders || []).find((order) => (order.resources?.materials || []).some((material) => `${order.offerId}-${material.id}` === requestId)) : null
   const materialRequestId = requestOrder && requestOrder.code === orderCode ? requestId : null
-  return { orderCode, materialRequestId, supplierId: supplier.id, supplierName: supplier.name, classificationId: classification.id, classificationName: classificationSplit ? classificationSplit.map((part) => part.classificationName).join(' + ') : classification.name, classificationSplit, description: clean(body.description, 5000), documentNumber: clean(body.documentNumber, 160), issueDate: body.issueDate, dueDate: body.dueDate, valueCents, kind: body.kind, recurrence: body.kind === 'recurring' ? body.recurrence : null }
+  return { orderCode, materialRequestId, supplierId: supplier.id, supplierName: supplier.name, classificationId: classification.id, classificationName: classificationSplit ? classificationSplit.map((part) => part.classificationName).join(' + ') : classification.name, classificationSplit, description: clean(body.description, 5000), documentNumber: clean(body.documentNumber, 160), cfop: Object.hasOwn(body, 'cfop') ? cfopCode(store, body.cfop, [current?.cfop]) : current?.cfop || null, issueDate: body.issueDate, dueDate: body.dueDate, valueCents, kind: body.kind, recurrence: body.kind === 'recurring' ? body.recurrence : null }
 }
 function installments(body, valueCents, dueDate) {
   const count = Number(body.count ?? 1)
@@ -136,9 +137,14 @@ function classificationView(row, store) {
   const classificationSplit = row.classificationSplit.map((part) => ({ ...part, classificationName: nameOf(part) }))
   return { classificationSplit, classificationName: classificationSplit.map((part) => part.classificationName).join(' + ') }
 }
+// The CFOP of the account and, when it pays a stock entry, the other ones of its products.
+function cfopText(row, store) {
+  const entry = row.stockEntryId ? (store.stockEntries || []).find((item) => item.id === row.stockEntryId) : null
+  return [...new Set([row.cfop, ...(entry?.lines || []).map((line) => line.cfop)].filter(Boolean))].join(', ')
+}
 function view(row, store) {
   const supplier = (store.suppliers || []).find((item) => String(item.id) === String(row.supplierId))
-  return { ...row, supplierDocument: supplier?.document || null, supplierName: supplier?.name || row.supplierName, ...classificationView(row, store), status: payableStatus(row), daysUntil: daysUntil(row.dueDate), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents } : {}) }
+  return { ...row, supplierDocument: supplier?.document || null, supplierName: supplier?.name || row.supplierName, ...classificationView(row, store), cfopText: cfopText(row, store), status: payableStatus(row), daysUntil: daysUntil(row.dueDate), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents } : {}) }
 }
 // Real cost of an OS against its price. The materials and labor planned in the proposal are already part of it;
 // every payable linked to the OS (archived ones were still paid) is an additional cost that came up later.
@@ -150,6 +156,7 @@ function view(row, store) {
 const paidHistory = (store, row) => Boolean(row.payment || row.partialPaidCents)
 const relatedPayables = (store, row) => row.groupId ? store.payables.filter((r) => r.groupId === row.groupId) : row.seriesId ? store.payables.filter((r) => r.seriesId === row.seriesId) : [row]
 function payableDeleteBlock(store, row, leaving = new Set()) {
+  if (row.stockEntryId) return `Conta ligada à entrada do estoque ${row.stockEntryId}: para excluir, use "Desfazer entrada" no Estoque.`
   if (row.partialPaidCents) return 'Conta com baixa parcial: estorne as baixas parciais antes de excluir.'
   if (!row.treasury && paidHistory(store, row)) return 'Conta com pagamento: preserve o histórico; desative quando paga.'
   if (!row.treasury && row.groupId && relatedPayables(store, row).some((r) => paidHistory(store, r))) return 'Há parcela paga neste parcelamento: preserve o histórico; desative quando paga.'
@@ -171,6 +178,17 @@ function removePayables(store, actor, row, all) {
   renumberPayables(store, row)
   return [...ids]
 }
+// "Desfazer entrada" (stockEntries.js): the open accounts of the entry leave with it, when the person asks.
+export function removeEntryPayables(store, actor, rows, text) {
+  const leaving = new Set(rows.map((row) => row.id))
+  for (const row of rows) {
+    const block = payableDeleteBlock(store, row, leaving)
+    if (block) fail(`${row.id}: ${block}`, 409)
+  }
+  for (const row of rows) event(store, actor, 'deleted', row.id, { details: { account: row, text } })
+  store.payables = store.payables.filter((row) => !leaving.has(row.id))
+  return [...leaving]
+}
 // What remains of the plan of a removed account is numbered again, so "parcela x de y" and the total stay right.
 function renumberPayables(store, row) {
   const rest = relatedPayables(store, row).filter((r) => r !== row)
@@ -186,6 +204,7 @@ function renumberPayables(store, row) {
 // The material is counted at its real cost: what already left the stock for the OS at the stock price of that moment,
 // and what was bought for it at the price paid (the Valor da OS and the proposal stay as they were). The purchase of a
 // material request of the OS is listed with its costs but is already in that material cost, so it is not counted again.
+// The extra costs typed in Ver OS (`order.extraCosts`) count too: they have no account payable, so nothing of them is pending.
 export function orderCosts(store, order) {
   const value = orderValue(order), proposal = order.proposal || {}
   const linked = (store.payables || []).filter((row) => row.orderCode === order.code)
@@ -193,11 +212,12 @@ export function orderCosts(store, order) {
   const amount = (row) => row.payment ? row.payment.finalCents : row.valueCents
   const materialEstimatedCents = Math.round(Number(proposal.materials || 0) * 100), laborCents = Math.round(Number(proposal.labor || 0) * 100)
   const estimatedCostCents = materialEstimatedCents + laborCents, materialCostCents = materialEstimatedCents + materialCostDeltaCents(order)
-  const extraCostCents = extras.reduce((sum, row) => sum + amount(row), 0), paidCostCents = extras.filter((row) => row.payment).reduce((sum, row) => sum + amount(row), 0)
+  const manual = order.extraCosts || [], accountsCents = extras.reduce((sum, row) => sum + amount(row), 0), paidCostCents = extras.filter((row) => row.payment).reduce((sum, row) => sum + amount(row), 0)
+  const extraCostCents = accountsCents + manual.reduce((sum, cost) => sum + cost.valueCents, 0)
   const costCents = materialCostCents + laborCents + extraCostCents
   const receivables = (store.receivables || []).filter((row) => row.orderCode === order.code && !row.inactive)
   const marginCents = value.valueCents - costCents
-  return { code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting', labelQuotePending: Boolean(order.labelQuote?.pending), ...value, estimatedCostCents, materialEstimatedCents, materialCostCents, laborCents, expectedMarginPercent: Number(proposal.margin || 0), extraCostCents, costCents, paidCostCents, pendingCostCents: extraCostCents - paidCostCents, marginCents, marginPercent: costCents ? Math.round(marginCents / costCents * 1000) / 10 : null, receivableCents: receivables.reduce((sum, row) => sum + row.valueCents, 0), receivedCents: receivables.reduce((sum, row) => sum + (row.receipt?.finalCents || 0), 0), extraCount: extras.length, payables: linked.map((row) => ({ ...view(row, store), materialPurchase: Boolean(row.materialRequestId) })) }
+  return { code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting', labelQuotePending: Boolean(order.labelQuote?.pending), ...value, estimatedCostCents, materialEstimatedCents, materialCostCents, laborCents, expectedMarginPercent: Number(proposal.margin || 0), extraCostCents, costCents, paidCostCents, pendingCostCents: accountsCents - paidCostCents, marginCents, marginPercent: costCents ? Math.round(marginCents / costCents * 1000) / 10 : null, receivableCents: receivables.reduce((sum, row) => sum + row.valueCents, 0), receivedCents: receivables.reduce((sum, row) => sum + (row.receipt?.finalCents || 0), 0), extraCount: extras.length + manual.length, extraCosts: manual, payables: linked.map((row) => ({ ...view(row, store), materialPurchase: Boolean(row.materialRequestId) })) }
 }
 export function activeNotifications(store, userId) {
   const { payableReminderDays } = notificationSettings(store, userId)
@@ -220,8 +240,8 @@ function payablesSummary(rows) {
   return { name: 'Resumo', totalRow: true, columns: ['Fornecedor', 'Descrição', 'Documento', 'Valor bruto (R$)', 'Juros/Desconto (R$)', 'Valor líquido (R$)', 'Vencimento'], rows: [...rows.map((row) => [row.supplierName, `${row.description || ''}${row.inactive ? ' (D)' : ''}`, row.documentNumber || '', row.valueCents / 100, row.payment ? adjustment(row) / 100 : '', net(row) / 100, brDate(row.dueDate)]), ['TOTAL', `${rows.length} ${rows.length === 1 ? 'conta' : 'contas'}`, '', total((row) => row.valueCents), total(adjustment), total(net), '']] }
 }
 function report(rows, store, individual = false, filters = {}, variant = 'full') {
-  const columns = ['ID', 'Fornecedor', 'Descrição', 'Classificação', 'Documento', 'Emissão', 'Valor (R$)', 'Vencimento', 'Status', 'Parcela', 'Pagamento', 'Forma', 'Banco', 'Juros (R$)', 'Desconto (R$)', 'Pago (R$)', 'Observação da baixa', 'Compra original (R$)', 'Origem recorrente']
-  const sections = [{ name: 'Contas a pagar', columns, rows: rows.map((raw) => { const r = view(raw, store), p = r.payment; return [r.id, r.supplierName, `${r.description}${r.inactive ? ' (D)' : ''}`, r.classificationSplit ? r.classificationSplit.map((part) => `${part.classificationName} (${money(part.valueCents)})`).join(' + ') : r.classificationName, r.documentNumber, r.issueDate, r.valueCents / 100, r.dueDate, `${statusLabel[r.status]}${r.inactive ? ' (D)' : ''}`, r.groupId ? `${r.installmentNumber} de ${r.installmentCount}` : '', p?.date, paymentLabel[p?.method] || p?.method, p?.bankName || '', (p?.interestCents || 0) / 100, (p?.discountCents || 0) / 100, p ? p.finalCents / 100 : '', p?.note, (r.originalTotalCents || r.valueCents) / 100, r.previousId] }) }]
+  const columns = ['ID', 'Fornecedor', 'Descrição', 'Classificação', 'Documento', 'CFOP', 'Emissão', 'Valor (R$)', 'Vencimento', 'Status', 'Parcela', 'Pagamento', 'Forma', 'Banco', 'Juros (R$)', 'Desconto (R$)', 'Pago (R$)', 'Observação da baixa', 'Compra original (R$)', 'Origem recorrente']
+  const sections = [{ name: 'Contas a pagar', columns, rows: rows.map((raw) => { const r = view(raw, store), p = r.payment; return [r.id, r.supplierName, `${r.description}${r.inactive ? ' (D)' : ''}`, r.classificationSplit ? r.classificationSplit.map((part) => `${part.classificationName} (${money(part.valueCents)})`).join(' + ') : r.classificationName, r.documentNumber, r.cfopText, r.issueDate, r.valueCents / 100, r.dueDate, `${statusLabel[r.status]}${r.inactive ? ' (D)' : ''}`, r.groupId ? `${r.installmentNumber} de ${r.installmentCount}` : '', p?.date, paymentLabel[p?.method] || p?.method, p?.bankName || '', (p?.interestCents || 0) / 100, (p?.discountCents || 0) / 100, p ? p.finalCents / 100 : '', p?.note, (r.originalTotalCents || r.valueCents) / 100, r.previousId] }) }]
   // The individual PDF is the account itself: header, summary and the account row (no history or file list).
   const notes = individual ? [] : [`Situação: ${{ all: 'Todas', inactive: 'Desativadas', ...statusLabel }[filters.status] || (filters.bankId ? 'Pagas' : 'Pendentes e vencidas')}`, ...bankFilterNote(store, filters.bankId), ...(filters.search ? [`Busca: ${filters.search}`] : []), ...(filters.supplierId ? [`Fornecedor: ${store.suppliers?.find((row) => row.id === filters.supplierId)?.name || filters.supplierId}`] : []), ...(filters.classificationId ? [`Classificação: ${store.classifications.find((row) => row.id === filters.classificationId)?.name || filters.classificationId}`] : []), ...(payableKindLabels[filters.kind] ? [`Tipo da conta: ${payableKindLabels[filters.kind]}`] : [])]
   const full = { title: individual ? `Conta ${rows[0]?.id || ''}` : 'Contas a pagar', eyebrow: 'Financeiro', generatedAt: new Date().toISOString(), start: filters.start, end: filters.end, summary: [['Contas', rows.length], ['Valor original', money(rows.reduce((sum, r) => sum + r.valueCents, 0))]], notes, sections }
@@ -312,6 +332,44 @@ function applyPayableBulk(store, actor, body, { plan, target }) {
   return { ok: true, count, ids: rows.map((row) => row.id) }
 }
 
+// Posts one or more accounts (normal, installments or recurring; or a Tesouraria entry, already paid). `extra` is what the
+// caller records on them: the stock entry they pay (`stockEntryId`), its files already claimed (`files`) and a text for the history.
+export function postPayables(store, actor, request, extra = {}) {
+  init(store)
+  const treasury = request.treasury === true
+  // The date and the way of paying are checked before the account fields that derive from them.
+  if (treasury) treasuryPayment(request, 0, store)
+  const body = treasury ? treasuryBody(request) : request
+  const common = fields(store, body)
+  const parts = common.kind === 'installment' ? installments(body, common.valueCents, common.dueDate) : [{ valueCents: common.valueCents, dueDate: common.dueDate }]
+  if (common.kind !== 'installment' && (Number(body.count || 1) !== 1 || body.installments?.length > 1)) fail('Recorrência e parcelamento não podem ser combinados.')
+  const previous = body.previousId ? find(store, body.previousId) : null
+  if (previous && (!previous.payment || previous.kind !== 'recurring' || common.kind !== 'recurring')) fail('Origem recorrente inválida.')
+  const groupId = common.kind === 'installment' ? randomUUID() : null
+  // Recurring accounts can be generated ahead so future months show up in planning; each occurrence stays independent.
+  const ahead = common.kind === 'recurring' ? Number(body.ahead || 0) : 0
+  if (!Number.isInteger(ahead) || ahead < 0 || ahead > MAX_SERIES) fail('Informe um número válido de ocorrências futuras.')
+  const seriesId = ahead ? randomUUID() : null
+  // Each occurrence is issued in its own month, so the DRE by competência spreads the contract over its months.
+  const step = common.recurrence === 'yearly' ? 12 : 1
+  const occurrences = ahead ? Array.from({ length: ahead + 1 }, (_, index) => ({ valueCents: common.valueCents, issueDate: shiftMonth(common.issueDate, index * step), dueDate: shiftMonth(common.dueDate, index * step) })) : parts
+  const splits = common.kind === 'installment' ? splitInstallments(common.classificationSplit, occurrences.map((part) => part.valueCents)) : occurrences.map(() => common.classificationSplit)
+  const plan = groupId ? checked(() => planNumbers(parts.length, planNumbering(body, parts.length))) : null
+  const proposed = occurrences.map((part, index) => ({ ...common, ...part, classificationSplit: splits[index], groupId, installmentNumber: seriesId ? 1 : plan ? plan.numbers[index] : index + 1, installmentCount: seriesId ? 1 : plan ? plan.total : parts.length, realNumbering: Boolean(plan?.real), seriesId, seriesIndex: seriesId ? index + 1 : null, seriesCount: seriesId ? occurrences.length : null, originalTotalCents: common.valueCents, previousId: index === 0 ? previous?.id || null : null, inactive: false, payment: null, attachments: [], createdAt: new Date().toISOString() }))
+  const accepted = treasury ? [] : duplicates(store, proposed, [], request.allowDuplicate === true)
+  const attachments = [...(extra.files || []), ...claimFiles(store, request.fileIds || [], actor)]
+  for (const [index, row] of proposed.entries()) {
+    if (extra.stockEntryId) row.stockEntryId = extra.stockEntryId
+    row.attachments = seriesId && index > 0 ? [] : [...attachments]
+    if (treasury) Object.assign(row, { treasury: true, payment: treasuryPayment(request, row.valueCents, store) })
+    store.payableSequence = (store.payableSequence || 0) + 1; row.id = `PAG-${String(store.payableSequence).padStart(6, '0')}`; row.lastStatus = payableStatus(row); store.payables.push(row)
+    event(store, actor, 'created', row.id, { details: acceptedDetails(accepted[index], { valueCents: row.valueCents, dueDate: row.dueDate, previousId: row.previousId, text: extra.text ? extra.text : treasury ? 'Saída lançada na Tesouraria, já baixada' : previous ? `Criada a partir de ${previous.id}` : seriesId ? `Recorrência ${index + 1} de ${proposed.length}, gerada antecipadamente` : '' }) })
+    if (treasury) event(store, actor, 'paid', row.id, { details: { ...row.payment, treasury: true } })
+    if (!seriesId || index === 0) for (const file of attachments) event(store, actor, 'attachment_added', row.id, { details: { name: file.name } })
+  }
+  return proposed
+}
+
 export default function createPayablesRouter(accounts, requireAdmin) {
   const router = express.Router()
   router.use(['/payables', '/suppliers'], requireAdmin)
@@ -344,9 +402,9 @@ export default function createPayablesRouter(accounts, requireAdmin) {
       return store
     })
   }
-  router.get('/payables', handle(async (req, res) => { const store = await sweep(); res.json({ items: req.actor.role === 'staff' ? [] : store.payables.map((r) => view(r, store)), classifications: classificationList(store), suppliers: sortedByName(store.suppliers), orders: (store.orders || []).map((order) => ({ code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting' })) }) }))
+  router.get('/payables', handle(async (req, res) => { await ensureCfops(); const store = await sweep(); res.json({ items: req.actor.role === 'staff' ? [] : store.payables.map((r) => view(r, store)), classifications: classificationList(store), cfops: cfopList(store), suppliers: sortedByName(store.suppliers), orders: (store.orders || []).map((order) => ({ code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting' })) }) }))
   router.get('/payables/history', handle(async (_req, res) => { const store = await sweep(); res.json({ items: [...store.payableEvents].reverse() }) }))
-  router.get('/payables/order-costs', handle(async (_req, res) => { const store = await sweep(); res.json({ items: (store.orders || []).map((order) => { const { payables, extraCount, ...summary } = orderCosts(store, order); return { ...summary, payableCount: extraCount } }) }) }))
+  router.get('/payables/order-costs', handle(async (_req, res) => { const store = await sweep(); res.json({ items: (store.orders || []).map((order) => { const { payables, extraCosts, extraCount, ...summary } = orderCosts(store, order); return { ...summary, payableCount: extraCount } }) }) }))
   router.get('/payables/order-costs/:code', handle(async (req, res) => { const store = await sweep(); const order = (store.orders || []).find((item) => item.code === req.params.code); if (!order) fail('OS não encontrada.', 404); res.json({ item: orderCosts(store, order) }) }))
   router.get('/payables/notifications', handle(async (req, res) => { const store = await sweep(req.actor.id); res.set('Cache-Control', 'no-store').json({ items: notificationItems(store, req.actor.id) }) }))
   router.post('/payables/notifications/read-all', handle(async (req, res) => {
@@ -396,40 +454,8 @@ export default function createPayablesRouter(accounts, requireAdmin) {
   }))
   router.get('/payables/:id', handle(async (req, res) => { const store = await sweep(), row = find(store, req.params.id); const siblings = row.groupId ? store.payables.filter((r) => r.groupId === row.groupId).sort((a, b) => a.installmentNumber - b.installmentNumber) : []; res.json({ item: view(row, store), siblings: siblings.map((r) => view(r, store)), structureLocked: siblings.some((r) => r.payment || r.partialPaidCents), partials: (row.partialIds || []).map((id) => store.payables.find((item) => item.id === id)).filter(Boolean).map((item) => view(item, store)), canDelete: !payableDeleteBlock(store, row), deleteBlock: payableDeleteBlock(store, row), deleteOthers: deletablePayables(store, row).filter((r) => r.id !== row.id).length, history: store.payableEvents.filter((e) => e.accountId === row.id).reverse() }) }))
   router.post('/payables', handle(async (req, res) => {
-    const result = await mutateStore((store) => {
-      init(store)
-      const treasury = req.body.treasury === true
-      // The date and the way of paying are checked before the account fields that derive from them.
-      if (treasury) treasuryPayment(req.body, 0, store)
-      const body = treasury ? treasuryBody(req.body) : req.body
-      const common = fields(store, body)
-      const parts = common.kind === 'installment' ? installments(body, common.valueCents, common.dueDate) : [{ valueCents: common.valueCents, dueDate: common.dueDate }]
-      if (common.kind !== 'installment' && (Number(body.count || 1) !== 1 || body.installments?.length > 1)) fail('Recorrência e parcelamento não podem ser combinados.')
-      const previous = body.previousId ? find(store, body.previousId) : null
-      if (previous && (!previous.payment || previous.kind !== 'recurring' || common.kind !== 'recurring')) fail('Origem recorrente inválida.')
-      const groupId = common.kind === 'installment' ? randomUUID() : null
-      // Recurring accounts can be generated ahead so future months show up in planning; each occurrence stays independent.
-      const ahead = common.kind === 'recurring' ? Number(body.ahead || 0) : 0
-      if (!Number.isInteger(ahead) || ahead < 0 || ahead > MAX_SERIES) fail('Informe um número válido de ocorrências futuras.')
-      const seriesId = ahead ? randomUUID() : null
-      // Each occurrence is issued in its own month, so the DRE by competência spreads the contract over its months.
-      const step = common.recurrence === 'yearly' ? 12 : 1
-      const occurrences = ahead ? Array.from({ length: ahead + 1 }, (_, index) => ({ valueCents: common.valueCents, issueDate: shiftMonth(common.issueDate, index * step), dueDate: shiftMonth(common.dueDate, index * step) })) : parts
-      const splits = common.kind === 'installment' ? splitInstallments(common.classificationSplit, occurrences.map((part) => part.valueCents)) : occurrences.map(() => common.classificationSplit)
-      const plan = groupId ? checked(() => planNumbers(parts.length, planNumbering(body, parts.length))) : null
-      const proposed = occurrences.map((part, index) => ({ ...common, ...part, classificationSplit: splits[index], groupId, installmentNumber: seriesId ? 1 : plan ? plan.numbers[index] : index + 1, installmentCount: seriesId ? 1 : plan ? plan.total : parts.length, realNumbering: Boolean(plan?.real), seriesId, seriesIndex: seriesId ? index + 1 : null, seriesCount: seriesId ? occurrences.length : null, originalTotalCents: common.valueCents, previousId: index === 0 ? previous?.id || null : null, inactive: false, payment: null, attachments: [], createdAt: new Date().toISOString() }))
-      const accepted = treasury ? [] : duplicates(store, proposed, [], req.body.allowDuplicate === true)
-      const attachments = claimFiles(store, req.body.fileIds || [], req.actor)
-      for (const [index, row] of proposed.entries()) {
-        row.attachments = seriesId && index > 0 ? [] : [...attachments]
-        if (treasury) Object.assign(row, { treasury: true, payment: treasuryPayment(req.body, row.valueCents, store) })
-        store.payableSequence = (store.payableSequence || 0) + 1; row.id = `PAG-${String(store.payableSequence).padStart(6, '0')}`; row.lastStatus = payableStatus(row); store.payables.push(row)
-        event(store, req.actor, 'created', row.id, { details: acceptedDetails(accepted[index], { valueCents: row.valueCents, dueDate: row.dueDate, previousId: row.previousId, text: treasury ? 'Saída lançada na Tesouraria, já baixada' : previous ? `Criada a partir de ${previous.id}` : seriesId ? `Recorrência ${index + 1} de ${proposed.length}, gerada antecipadamente` : '' }) })
-        if (treasury) event(store, req.actor, 'paid', row.id, { details: { ...row.payment, treasury: true } })
-        if (!seriesId || index === 0) for (const file of attachments) event(store, req.actor, 'attachment_added', row.id, { details: { name: file.name } })
-      }
-      return proposed
-    }); res.status(201).json({ items: result })
+    const result = await mutateStore((store) => postPayables(store, req.actor, req.body))
+    res.status(201).json({ items: result })
   }))
   router.put('/payables/:id', handle(async (req, res) => {
     const result = await mutateStore((store) => {

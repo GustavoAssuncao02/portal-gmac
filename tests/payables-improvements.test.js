@@ -58,7 +58,7 @@ test('the Excel of Contas a Pagar has Completo and Resumo: interest or discount 
     assert.deepEqual(values((await workbook({ variant: 'summary', ids: ['PAG-000002'] })).sheet).at(-1), ['TOTAL', '1 conta', '', 200, 3.5, 203.5, ''])
     const full = await workbook({})
     assert.match(full.name, /gmac-contas-a-pagar\.xlsx/)
-    assert.equal(values(full.sheet)[0].length, 19, 'Completo keeps every column')
+    assert.equal(values(full.sheet)[0].length, 20, 'Completo keeps every column')
     assert.equal(values(full.sheet).length, 4, 'no TOTAL line in Completo')
   } finally { await f.close() }
 })

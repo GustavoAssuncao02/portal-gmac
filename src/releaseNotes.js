@@ -4,6 +4,25 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.36',
+    date: '2026-12-04',
+    notes: [
+      'Planejamento: ajuste automático dos horários, cadeado para fixar etapas, aviso de OS que vai passar do prazo, feriados e "Agora" sempre na lista',
+      'Serviços em andamento e concluídos: números da cotação, pedido de compra, nota de entrada e etiqueta abaixo do código, cidade do cliente, operador acima da etapa e tempo previsto',
+      'Modo de exibição: nova ordem das OS e rolagem automática',
+      'Tela do operador: OS concluída sai da lista e cada operador usa só as máquinas liberadas para ele',
+      'Funcionários: máquinas e serviços liberados para cada operador',
+      'Clientes: cidade/UF com busca pelo CNPJ e mais dados na escolha do cliente',
+      'Ordem de serviço: custos adicionais na margem real, operação lançada à mão com início às 07:30 e pausa às 17:30',
+      'Ofertas: caixa de horas da etapa maior, número da solicitação da Nestlé pode repetir com aviso',
+      'Estoque, Estoque Administrativo e Pedidos de material: entrada pela nota do fornecedor (PDF), vários materiais de uma vez, conferência dos valores e entradas ligadas à conta a pagar',
+      'Contas a Pagar: importar nota do fornecedor (PDF), CFOP opcional no lugar de "OS vinculada" (também na Tesouraria)',
+      'Cadastros: nova lista de CFOP',
+      'Configurações: opção para ligar ou desligar os avisos do planejamento',
+      'Melhorias gerais: tradução automática do navegador desligada, aviso com "Recarregar" quando uma tela falha, correções de problemas e maior estabilidade do sistema',
+    ],
+  },
+  {
     version: '1.0.35',
     date: '2026-12-02',
     notes: [

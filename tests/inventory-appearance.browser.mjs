@@ -62,7 +62,7 @@ try {
   for (const [engine, device] of [[chromium, null], [webkit, 'iPhone 15'], [webkit, 'iPhone 15 Pro Max']]) {
     browser = await engine.launch()
     const context = await browser.newContext(device ? devices[device] : { viewport: { width: 1366, height: 900 } })
-    await context.route('**/api/**', async (route) => {
+    await context.route('**/api/**', async (route) => { if (route.request().url().includes('/api/live')) return route.abort();
       const response = await route.fetch({ url: apiUrl + new URL(route.request().url()).pathname + new URL(route.request().url()).search })
       await route.fulfill({ response })
     })

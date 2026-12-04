@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Save, Plus, Trash2 } from 'lucide-react'
 import { PayableModal, FilePicker } from './PayableModal.jsx'
+import SupplierQuickForm from './SupplierQuickForm.jsx'
+import CfopSelect from './CfopSelect.jsx'
+import InvoiceReading from './InvoiceReading.jsx'
 import MoneyInput from './MoneyInput.jsx'
 import { payableRequest, uploadPayableFiles, decimal, money, dateLabel } from './payablesApi.js'
 import { todayBahia, makeInstallments, cents, shiftMonth, settlementMethods, treasuryEntry, scaleSplit } from '../server/payableRules.js'
@@ -9,30 +12,11 @@ import ClassificationSelect from './ClassificationSelect.jsx'
 import { byName } from './byName.js'
 import { DuplicateWarning, DuplicateConfirm, duplicateOf } from './DuplicateAccount.jsx'
 import InstallmentNumbering, { installmentNumbers, installmentTotal, numberingDraft, numberingPayload } from './InstallmentNumbering.jsx'
-import { upper } from './displayCase.js'
 import PlanChangesConfirm from './PlanChangesConfirm.jsx'
 import { planChanges } from './planChanges.js'
 
-const empty = () => ({ supplierId: '', description: '', classificationId: '', split: [], documentNumber: '', issueDate: todayBahia(), value: '', dueDate: '', kind: 'normal', recurrence: 'monthly', ahead: 11, orderCode: '', count: 1, installments: [], date: todayBahia(), method: 'pix', installmentStart: '1', installmentTotal: '' })
+const empty = () => ({ supplierId: '', description: '', classificationId: '', split: [], documentNumber: '', cfop: '', issueDate: todayBahia(), value: '', dueDate: '', kind: 'normal', recurrence: 'monthly', ahead: 11, orderCode: '', count: 1, installments: [], date: todayBahia(), method: 'pix', installmentStart: '1', installmentTotal: '' })
 const safeCents = (value) => { try { return cents(value) } catch { return null } }
-
-// Created over the account form so the draft is kept while a supplier is registered.
-function SupplierQuickForm({ onClose, onCreated }) {
-  const formId = useId(), [draft, setDraft] = useState({ name: '', document: '', email: '', phone: '' }), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  async function save(event) {
-    event.preventDefault(); setBusy(true); setError('')
-    try { const result = await payableRequest('/suppliers', 'POST', draft); await onCreated(result.item) } catch (caught) { setError(caught.message) } finally { setBusy(false) }
-  }
-  return <PayableModal title="Novo fornecedor" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy}><Save size={16} />Salvar fornecedor</button></>}>
-    <form id={formId} className="payable-form" onSubmit={save}><fieldset disabled={busy}>
-      <label>Nome / razão social<input required maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-      <label>CPF/CNPJ<input required inputMode="numeric" maxLength={18} value={draft.document} onChange={(event) => setDraft({ ...draft, document: event.target.value.replace(/\D/g, '') })} /></label>
-      <label>E-mail<input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></label>
-      <label>Telefone<input type="tel" maxLength={30} value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /></label>
-      {error && <p className="admin-tool-error" role="alert">{error}</p>}
-    </fieldset></form>
-  </PayableModal>
-}
 
 // The division of an account among classifications, as typed in the form: the parts of an installment are shown for
 // the whole agreement (`total`), which is what the form edits.
@@ -42,8 +26,9 @@ function splitDraft(source, total = source.groupId ? source.originalTotalCents :
 const sumCents = (installments) => installments.reduce((sum, r) => sum + cents(r.value), 0)
 
 // `treasury` posts a payment that already happened (Tesouraria): the same account data, with the payment date and
-// the way of paying in place of due date and type. `prefill` starts a new account from another screen.
-export default function PayableForm({ suppliers, classifications, orders = [], items = [], source, edit = false, siblings = [], structureLocked, treasury: asTreasury = false, prefill, single = false, onClose, onSaved, onSupplierCreated }) {
+// the way of paying in place of due date and type. `prefill` starts a new account from another screen; `reading` is the note
+// read from a PDF (it goes attached, in `initialFiles`) and `endpoint` where the new account is posted (a stock entry).
+export default function PayableForm({ suppliers, classifications, cfops = [], items = [], reading = null, initialFiles = [], endpoint = '/payables', source, edit = false, siblings = [], structureLocked, treasury: asTreasury = false, prefill, single = false, onClose, onSaved, onSupplierCreated }) {
   const formId = useId()
   const treasury = asTreasury || Boolean(edit && treasuryEntry(source))
   // Editing an installment plan (2026-11-29): its total is the sum of the installments, so changing one installment (a loan
@@ -53,12 +38,12 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
   const ordered = [...siblings].sort((a, b) => a.installmentNumber - b.installmentNumber)
   const planCents = ordered.reduce((sum, r) => sum + (r.fullValueCents ?? r.valueCents), 0)
   const settledAt = (index) => editingPlan && structureLocked && Boolean(ordered[index]?.payment || ordered[index]?.partialPaidCents)
-  const initial = source ? { ...empty(), ...source, ...numberingDraft(edit ? source : null, ordered), orderCode: source.orderCode || '', ahead: 0, previousId: source.nextRecurrence ? source.id : edit ? source.previousId : undefined, value: decimal(editingPlan ? planCents : source.groupId ? source.originalTotalCents : source.fullValueCents ?? source.valueCents), count: source.kind === 'installment' ? (edit && siblings.length ? siblings.length : source.installmentCount) || 1 : 1, kind: source.kind, installments: edit ? ordered.map((r) => ({ value: decimal(r.fullValueCents ?? r.valueCents), dueDate: r.dueDate })) : [], date: edit && source.payment ? source.payment.date : todayBahia(), method: edit && source.payment ? source.payment.method : 'pix', bankId: edit && source.payment ? source.payment.bankId || '' : '', split: editingPlan ? splitDraft(source, planCents) : splitDraft(source) } : { ...empty(), ...prefill }
-  const [draft, setDraft] = useState(initial), [files, setFiles] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const initial = source ? { ...empty(), ...source, ...numberingDraft(edit ? source : null, ordered), orderCode: source.orderCode || '', cfop: source.cfop || '', ahead: 0, previousId: source.nextRecurrence ? source.id : edit ? source.previousId : undefined, value: decimal(editingPlan ? planCents : source.groupId ? source.originalTotalCents : source.fullValueCents ?? source.valueCents), count: source.kind === 'installment' ? (edit && siblings.length ? siblings.length : source.installmentCount) || 1 : 1, kind: source.kind, installments: edit ? ordered.map((r) => ({ value: decimal(r.fullValueCents ?? r.valueCents), dueDate: r.dueDate })) : [], date: edit && source.payment ? source.payment.date : todayBahia(), method: edit && source.payment ? source.payment.method : 'pix', bankId: edit && source.payment ? source.payment.bankId || '' : '', split: editingPlan ? splitDraft(source, planCents) : splitDraft(source) } : { ...empty(), ...prefill }
+  const [draft, setDraft] = useState(initial), [files, setFiles] = useState(initialFiles), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [creatingSupplier, setCreatingSupplier] = useState(false), [newSuppliers, setNewSuppliers] = useState([]), [suggested, setSuggested] = useState(false)
   // A supplier registered here joins the list in its alphabetical place right away.
   const supplierOptions = [...suppliers, ...newSuppliers.filter((row) => !suppliers.some((item) => item.id === row.id))].sort(byName)
-  useEffect(() => { if (!edit && !treasury && draft.kind === 'installment') recalculate(draft) }, [])
+  useEffect(() => { if (!edit && !treasury && draft.kind === 'installment' && !reading) recalculate(draft) }, [])
   function recalculate(next) {
     try { if (next.value && next.dueDate) next = { ...next, installments: makeInstallments(cents(next.value), next.dueDate, Number(next.count)).map((r) => ({ value: decimal(r.valueCents), dueDate: r.dueDate })) } } catch { next = { ...next, installments: [] } }
     setDraft(next)
@@ -91,7 +76,7 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
   const [duplicate, setDuplicate] = useState(null), [confirmingDuplicate, setConfirmingDuplicate] = useState(false)
   useEffect(() => { setDuplicate(null) }, [draft, files])
   async function send(payload, another) {
-    const result = await payableRequest(edit ? `/payables/${source.id}` : '/payables', edit ? 'PUT' : 'POST', payload)
+    const result = await payableRequest(edit ? `/payables/${source.id}` : endpoint, edit ? 'PUT' : 'POST', payload)
     await onSaved(result.items, !another)
     if (another) { setDraft(empty()); setFiles([]); setSuggested(false) }
   }
@@ -153,8 +138,9 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
   const lastDue = draft.dueDate && aheadCount ? shiftMonth(draft.dueDate, aheadCount * step) : null
   return <PayableModal title={edit ? `Editar ${source.id}` : treasury ? 'Nova saída' : 'Nova conta a pagar'} className="payable-modal--form" wide busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" form={formId} type="submit" disabled={busy}><Save size={16} />{busy ? 'Salvando...' : treasury ? 'Salvar saída' : 'Salvar conta'}</button>{!edit && !single && <button className="admin-tool-button" form={formId} type="submit" value="another" disabled={busy}><Plus size={16} />Salvar e criar outra</button>}</>}>
     <form id={formId} onSubmit={save} className="payable-form payable-entry-form"><fieldset disabled={busy}>
-      <div className="payable-supplier-field"><label>Fornecedor<select aria-label="Fornecedor" required value={draft.supplierId} onChange={(event) => chooseSupplier(event.target.value)}><option value="">Selecione</option>{supplierOptions.map((s) => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label><button type="button" className="payable-link" onClick={() => setCreatingSupplier(true)}>Cadastrar fornecedor</button></div>
-      <label>OS vinculada (custo)<select aria-label="OS vinculada (custo)" value={draft.orderCode} onChange={(event) => change('orderCode', event.target.value)}><option value="">Nenhuma</option>{orders.map((order) => <option key={order.code} value={order.code}>{order.code} · {upper(order.service)}{order.company ? ` · ${order.company}` : ''}</option>)}</select>{draft.materialRequestId && draft.orderCode && draft.orderCode === initial.orderCode ? <small className="payable-hint">Compra do pedido de material desta OS: já entra no custo real do material, não como custo adicional.</small> : null}</label>
+      {reading && <InvoiceReading note={reading} supplierId={draft.supplierId} disabled={busy} onRegister={(initial) => setCreatingSupplier(initial)} />}
+      <div className="payable-supplier-field"><label>Fornecedor<select aria-label="Fornecedor" required value={draft.supplierId} onChange={(event) => chooseSupplier(event.target.value)}><option value="">Selecione</option>{supplierOptions.map((s) => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label><button type="button" className="payable-link" onClick={() => setCreatingSupplier({})}>Cadastrar fornecedor</button></div>
+      <label>CFOP<CfopSelect cfops={cfops} uf={reading?.supplierUf} value={draft.cfop} onChange={(cfop) => change('cfop', cfop)} /></label>
       <label className="payable-form-wide">Descrição<textarea aria-label="Descrição" rows={1} value={draft.description} maxLength={5000} onChange={(event) => change('description', event.target.value)} /></label>
       {divided ? <fieldset className="payable-form-wide classification-split"><legend>Classificações</legend>
         {draft.split.map((part, index) => <div className="classification-split-row" key={index}>
@@ -182,6 +168,6 @@ export default function PayableForm({ suppliers, classifications, orders = [], i
     </fieldset></form>
     {review && <PlanChangesConfirm changes={review} classifications={classifications} paidKept={structureLocked} onClose={() => setReview(null)} onConfirm={() => { setReview(null); submit(false, true) }} />}
     {confirmingDuplicate && duplicate && <DuplicateConfirm duplicate={duplicate} kind="payable" edit={edit} onClose={() => setConfirmingDuplicate(false)} onConfirm={confirmDuplicate} />}
-    {creatingSupplier &&<SupplierQuickForm onClose={() => setCreatingSupplier(false)} onCreated={async (supplier) => { setNewSuppliers((rows) => [...rows, supplier]); setCreatingSupplier(false); chooseSupplier(supplier.id); await onSupplierCreated?.() }} />}
+    {creatingSupplier && <SupplierQuickForm initial={creatingSupplier} onClose={() => setCreatingSupplier(false)} onCreated={async (supplier) => { setNewSuppliers((rows) => [...rows, supplier]); setCreatingSupplier(false); chooseSupplier(supplier.id); await onSupplierCreated?.() }} />}
   </PayableModal>
 }

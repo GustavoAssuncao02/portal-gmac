@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSavedState } from './savedListState.js'
-import { AlertTriangle, ArrowLeft, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, FileText, Gauge, ListChecks, Package, Plus, Trash2, Truck, Wrench, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, FileText, Gauge, History, ListChecks, Lock, Package, Plus, Trash2, Truck, Wrench, X } from 'lucide-react'
 import { PayableModal } from './PayableModal.jsx'
 import { backdropClose } from './dialogBackdrop.js'
 import { payableRequest } from './payablesApi.js'
 import { pollWhileVisible } from './polling.js'
 import { DAY_MS, SLOT_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, planningSnapshot, resourceKey, workHoursText, workPieces } from '../server/planningRules.js'
+import { offDays } from '../server/holidays.js'
+import { HolidayQuestions, HolidaysModal, MovesModal, movedText, touchedDays } from './PlanningAdjustments.jsx'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import './adminTools.css'
 import './planning.css'
@@ -45,7 +47,11 @@ function rangeOf(view, date) {
 // `orders` (the OS of the portal) fill Entregas: the open OS on their delivery day.
 export default function PlanningScreen({ Sidebar, WorkspaceTabs, navigationProps, renderOrder, orders = [], ordersLoading = false }) {
   const [view, setView] = useSavedState('planning', 'view', 'day')
-  const [date, setDate] = useSavedState('planning', 'date', () => localDay(Date.now()))
+  // Empty = today, by the clock of the server: the screen follows it and turns the day by itself at midnight.
+  const [chosenDate, setChosenDate] = useSavedState('planning', 'day', '')
+  const [serverDay, setServerDay] = useState(() => localDay(Date.now()))
+  const date = chosenDate || serverDay
+  const setDate = (day) => setChosenDate(day === serverDay ? '' : day)
   const [sector, setSector] = useSavedState('planning', 'sector', '')
   const [machine, setMachine] = useSavedState('planning', 'machine', '')
   const [data, setData] = useState(null)
@@ -59,6 +65,8 @@ export default function PlanningScreen({ Sidebar, WorkspaceTabs, navigationProps
   const [fit, setFit] = useState(null)
   const [kind, setKind] = useSavedState('planning', 'kind', '')
   const [orderOpen, setOrderOpen] = useState(null)
+  // Feriados ('holidays') or Ajustes automáticos ('moves').
+  const [tool, setTool] = useState(null)
   const [from, to] = rangeOf(view, date)
   const request = useRef(0)
   // Blocks dragged on the agenda that the server has not confirmed yet: they stay where they were dropped, even when a
@@ -71,7 +79,7 @@ export default function PlanningScreen({ Sidebar, WorkspaceTabs, navigationProps
     try {
       const result = await payableRequest(`/planning?from=${from}&to=${to}`)
       if (id !== request.current) return
-      setData(withMoves(result)); setError('')
+      setData(withMoves(result)); setServerDay(localDay(result.now)); setError('')
     } catch (caught) { if (id === request.current) setError(caught.message) }
   }
   // The block goes to its new place at once and the server confirms behind; if it refuses, the block goes back and the
@@ -120,12 +128,14 @@ export default function PlanningScreen({ Sidebar, WorkspaceTabs, navigationProps
     <header className="planning-heading">
       <div><h1>Planejamento</h1><p>Organize os serviços por máquina e acompanhe a execução ao longo do dia.</p></div>
       <div className="planning-heading-actions">
+        <button className="admin-tool-button" type="button" disabled={!data} onClick={() => setTool('moves')}><History size={17} aria-hidden="true" />Ajustes automáticos</button>
+        <button className="admin-tool-button" type="button" disabled={!data} onClick={() => setTool('holidays')}><CalendarDays size={17} aria-hidden="true" />Feriados</button>
         <button className="admin-tool-button admin-tool-button--primary" type="button" disabled={!data} onClick={() => setEditing({ plan: {} })}><Plus size={17} aria-hidden="true" />Planejar OS</button></div>
     </header>
     <FactoryMap />
     <div className="planning-toolbar">
       <div className="planning-views" role="group" aria-label="Período">{[['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês'], ['deliveries', 'Entregas']].map(([value, label]) => <button key={value} type="button" className={value === 'deliveries' ? 'planning-view-deliveries' : undefined} aria-pressed={view === value} onClick={() => setView(value)}>{value === 'deliveries' && <Truck size={16} aria-hidden="true" />}{label}</button>)}</div>
-      <div className="planning-date"><button type="button" aria-label="Anterior" title="Anterior" onClick={() => move(-1)}><ChevronLeft size={18} /></button><input type="date" aria-label="Data" value={date} onChange={(event) => event.target.value && setDate(event.target.value)} /><button type="button" aria-label="Próximo" title="Próximo" onClick={() => move(1)}><ChevronRight size={18} /></button><button type="button" className="planning-today" onClick={() => setDate(localDay(Date.now()))}>Hoje</button></div>
+      <div className="planning-date"><button type="button" aria-label="Anterior" title="Anterior" onClick={() => move(-1)}><ChevronLeft size={18} /></button><input type="date" aria-label="Data" value={date} onChange={(event) => event.target.value && setDate(event.target.value)} /><button type="button" aria-label="Próximo" title="Próximo" onClick={() => move(1)}><ChevronRight size={18} /></button><button type="button" className="planning-today" onClick={() => setChosenDate('')}>Hoje</button></div>
       <strong className="planning-period">{view === 'day' ? longDate(date) : view === 'week' ? `Semana de ${shortDate(from)} a ${shortDate(to)}` : monthLabel(date)}</strong>
       {view === 'deliveries' ? <div className="planning-filters"><select aria-label="Tipo" value={kind} onChange={(event) => setKind(event.target.value)}><option value="">Serviços e produtos</option><option value="service">Só serviços</option><option value="product">Só produtos</option></select></div> : <div className="planning-filters">
         <select aria-label="Setor" value={sector} onChange={(event) => { setSector(event.target.value); setMachine('') }}><option value="">Todos os setores</option>{allSectors.map((name) => <option key={name} value={name}>{name}</option>)}</select>
@@ -142,7 +152,7 @@ export default function PlanningScreen({ Sidebar, WorkspaceTabs, navigationProps
       <div className="planning-lower">
         <Backlog rows={backlog} resources={data.resources} fit={fit} onClearFit={() => setFit(null)} onPlan={(item) => setEditing({ plan: { item, resourceKey: fit?.resourceKey, start: fit?.start } })} />
         <div className="planning-side">
-          {view === 'day' && <Snapshot date={date} today={today} now={now} selectedAt={selectedAt} onSelect={setSelectedAt} resources={resources} blocks={[...blocks, ...(data.holding || []).filter((block) => keys.has(resourceKey(block.resourceType, block.resourceId)))]} actual={data.actual} onFit={setFit} />}
+          {view === 'day' && <Snapshot date={date} today={today} now={now} selectedAt={selectedAt} onSelect={setSelectedAt} onNow={() => { setChosenDate(''); setSelectedAt(null) }} resources={resources} blocks={[...blocks, ...(data.holding || []).filter((block) => keys.has(resourceKey(block.resourceType, block.resourceId)))]} actual={data.actual} onFit={setFit} />}
           <OperatorPreview sectors={allSectors} sector={preview || sector || allSectors[0] || ''} onSector={setPreview} resources={data.resources} blocks={data.blocks} now={now} />
         </div>
       </div>
@@ -150,6 +160,8 @@ export default function PlanningScreen({ Sidebar, WorkspaceTabs, navigationProps
     {editing && data && (editing.block
       ? <BlockModal data={data} block={editing.block} renderOrder={renderOrder} onClose={() => { setEditing(null); refresh() }} onSaved={() => { setEditing(null); refresh() }} />
       : <OrderPlanModal data={data} initial={editing.plan} date={date} onClose={() => setEditing(null)} onSaved={(moved) => { setEditing(null); setFit(null); setNotice(moved || ''); refresh() }} />)}
+    {tool === 'holidays' && data && <HolidaysModal items={data.holidays || []} today={today} onChanged={(holidays) => { setData((current) => current && { ...current, holidays }); refresh() }} onClose={() => setTool(null)} />}
+    {tool === 'moves' && <MovesModal onClose={() => setTool(null)} />}
     {orderOpen && <OrderWindow code={orderOpen} renderOrder={renderOrder} backLabel={null} onBack={() => setOrderOpen(null)} onClose={() => setOrderOpen(null)} />}
   </main></div>
 }
@@ -201,7 +213,7 @@ function DayAgenda({ date, today, now, resources, blocks, holding = [], actual, 
   const selectedLeft = selectedAt != null && selectedAt >= from && selectedAt < from + DAY_MS ? (selectedAt - from) / 60000 * PX_PER_MINUTE : null
   return <section className="planning-agenda" aria-labelledby="planning-agenda-title">
     <header><h2 id="planning-agenda-title">Agenda por máquina</h2><p>Planejado × realizado · arraste um bloco para mudar o horário, ou clique num espaço vazio para planejar uma OS nesta máquina.</p>
-      <ul className="planning-legend"><li><i className="planning-dot planning-dot--done" />Concluído</li><li><i className="planning-dot planning-dot--running" />Em execução</li><li><i className="planning-dot planning-dot--planned" />Planejado</li><li><i className="planning-dot planning-dot--late" />Atrasado</li><li><i className="planning-dot planning-dot--overrun" />Tempo em atraso</li><li><i className="planning-dot planning-dot--early" />Concluído antes do previsto</li><li><i className="planning-dot planning-dot--actual" />Realizado</li></ul></header>
+      <ul className="planning-legend"><li><i className="planning-dot planning-dot--done" />Concluído</li><li><i className="planning-dot planning-dot--running" />Em execução</li><li><i className="planning-dot planning-dot--planned" />Planejado</li><li><i className="planning-dot planning-dot--late" />Atrasado</li><li><i className="planning-dot planning-dot--overrun" />Tempo em atraso</li><li><i className="planning-dot planning-dot--early" />Concluído antes do previsto</li><li><i className="planning-dot planning-dot--actual" />Realizado</li><li><i className="planning-dot planning-dot--past" />Passa do prazo</li></ul></header>
     <div className="planning-scroll" ref={scroller}>
       <div className="planning-grid" style={{ '--timeline-width': `${width}px`, '--hour-width': `${HOUR_WIDTH}px` }}>
         <div className="planning-corner">Máquina / setor</div>
@@ -241,10 +253,10 @@ function DayAgenda({ date, today, now, resources, blocks, holding = [], actual, 
                 const end = blockEnd(block), dayEnd = from + DAY_MS
                 const overrun = block.status === 'late' && drag?.id !== block.id ? [Math.max(end, from), Math.min(now, dayEnd)] : null
                 const early = block.earlyMinutes > 0 && drag?.id !== block.id ? [Math.max(Date.parse(block.doneAt), start), Math.min(end, dayEnd)] : null
-                return [<button key={block.id} type="button" className={`planning-block planning-block--${block.status}${drag?.id === block.id ? ' planning-block--dragging' : ''}`} style={{ left: (start - from) / 60000 * PX_PER_MINUTE + shift * PX_PER_MINUTE, width: Math.max(18, overlap(blockStart(block), blockEnd(block), from) * PX_PER_MINUTE - 2) }}
-                  title={`${block.orderCode} · ${upper(block.service)} · ${upper(block.stageName)}\n${clockTime(blockStart(block))}–${clockTime(blockEnd(block))} (${duration(block.minutes)}) · ${statusLabels[block.status]}${block.delayMinutes ? ` · ${duration(block.delayMinutes)} de atraso` : ''}${block.earlyMinutes ? ` · ${duration(block.earlyMinutes)} antes do previsto` : ''}`}
+                return [<button key={block.id} type="button" className={`planning-block planning-block--${block.status}${block.pastDeadline ? ' planning-block--past' : ''}${drag?.id === block.id ? ' planning-block--dragging' : ''}`} style={{ left: (start - from) / 60000 * PX_PER_MINUTE + shift * PX_PER_MINUTE, width: Math.max(18, overlap(blockStart(block), blockEnd(block), from) * PX_PER_MINUTE - 2) }}
+                  title={`${block.orderCode} · ${upper(block.service)} · ${upper(block.stageName)}\n${clockTime(blockStart(block))}–${clockTime(blockEnd(block))} (${duration(block.minutes)}) · ${statusLabels[block.status]}${block.delayMinutes ? ` · ${duration(block.delayMinutes)} de atraso` : ''}${block.earlyMinutes ? ` · ${duration(block.earlyMinutes)} antes do previsto` : ''}${block.pastDeadline ? `\nPassa do prazo de entrega (${shortDate(block.deliveryDay)})` : ''}${block.plan ? `\n${movedText(block)}` : ''}${block.locked ? '\nCadeado: o sistema não move este bloco' : ''}`}
                   onPointerDown={(event) => pointerDown(event, block)} onPointerMove={drag?.id === block.id ? pointerMove : undefined} onPointerUp={(event) => pointerUp(event, block)} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onEdit(block) } }}>
-                  <strong>{block.orderCode} · {upper(block.stageName)}</strong><span>{shift ? `→ ${clockTime(blockStart(block) + shift * 60000)}` : `${clockTime(blockStart(block))}–${clockTime(blockEnd(block))}`}{block.urgency === 'emergency' ? ' · Emergência' : ''}{block.status === 'late' && block.delayMinutes > 0 && <b> · {duration(block.delayMinutes)} de atraso</b>}{block.status === 'running' && ` · ${block.progress}%`}</span>
+                  <strong>{block.locked && <Lock className="planning-lock" size={11} aria-label="Cadeado" />}{block.orderCode} · {upper(block.stageName)}</strong><span>{shift ? `→ ${clockTime(blockStart(block) + shift * 60000)}` : `${clockTime(blockStart(block))}–${clockTime(blockEnd(block))}`}{block.urgency === 'emergency' ? ' · Emergência' : ''}{block.pastDeadline && <b className="planning-past"> · passa do prazo</b>}{block.status === 'late' && block.delayMinutes > 0 && <b> · {duration(block.delayMinutes)} de atraso</b>}{block.status === 'running' && ` · ${block.progress}%`}</span>
                   {block.status === 'running' && <i className="planning-progress" style={{ width: `${block.progress}%` }} aria-hidden="true" />}
                 </button>,
                 overrun && overrun[1] > overrun[0] && <span key={`${block.id}-overrun`} className="planning-overrun" style={{ left: (overrun[0] - from) / 60000 * PX_PER_MINUTE - 2, width: (overrun[1] - overrun[0]) / 60000 * PX_PER_MINUTE + 2 }}
@@ -429,7 +441,7 @@ function SnapshotList({ children }) {
 
 // One moment of the day (the one clicked on the ruler, or now): which machines are planned busy, idle (and until when)
 // or unavailable; up to now, also what really happened.
-function Snapshot({ date, today, now, selectedAt, onSelect, resources, blocks, actual, onFit }) {
+function Snapshot({ date, today, now, selectedAt, onSelect, onNow, resources, blocks, actual, onFit }) {
   const from = dayStart(date)
   const at = selectedAt ?? (date === today ? now : null)
   const machines = resources.filter((item) => item.type === 'machine')
@@ -439,7 +451,7 @@ function Snapshot({ date, today, now, selectedAt, onSelect, resources, blocks, a
   return <section className="planning-snapshot" aria-labelledby="planning-snapshot-title">
     <header><h2 id="planning-snapshot-title">{at == null ? 'Escolha um horário' : selectedAt == null ? `Agora · ${clockTime(at)}` : `${past ? 'Às' : 'Previsão às'} ${clockTime(at)}`}</h2>
       <label className="sr-only" htmlFor="planning-snapshot-time">Horário</label>
-      <select id="planning-snapshot-time" value={selectedAt == null ? '' : clockTime(Math.floor(selectedAt / SLOT_MS) * SLOT_MS)} onChange={(event) => onSelect(event.target.value ? Date.parse(`${date}T${event.target.value}:00-03:00`) : null)}><option value="">{date === today ? 'Agora' : 'Horário'}</option>{slots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}</select></header>
+      <select id="planning-snapshot-time" value={selectedAt != null ? clockTime(Math.floor(selectedAt / SLOT_MS) * SLOT_MS) : date === today ? 'now' : ''} onChange={(event) => event.target.value === 'now' ? onNow() : onSelect(Date.parse(`${date}T${event.target.value}:00-03:00`))}>{/* Agora is always there: from another day it goes back to today. */}{date !== today && selectedAt == null && <option value="" hidden>--:--</option>}<option value="now">Agora</option>{slots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}</select></header>
     {at == null ? <p className="planning-muted">Clique na régua de horas da agenda, ou escolha o horário acima, para ver quais máquinas estarão ocupadas e quais estarão livres.</p>
       : groups.map(([state, title]) => { const list = rows.filter((row) => row.state === state); return list.length > 0 && <div key={state} className={`planning-snapshot-group planning-snapshot-group--${state}`}><h3>{title} ({list.length} de {rows.length})</h3><SnapshotList>{list.map((row) => <li key={row.resource.id}>
         <strong>{upper(row.resource.name)}</strong>
@@ -549,7 +561,11 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
   const [now, setNow] = useState(data.now)
   const today = localDay(now)
   const [agenda, setAgenda] = useState(null)
-  const [hours, setHours] = useState(data.workHours || WORK_HOURS)
+  // The holidays answered "não vai trabalhar" are skipped; one nobody answered is asked when the plan uses it.
+  const [workHours, setWorkHours] = useState(data.workHours || WORK_HOURS)
+  const [holidays, setHolidays] = useState(data.holidays || [])
+  const refusedDays = offDays(holidays, { unanswered: false }).join()
+  const hours = useMemo(() => refusedDays ? { ...workHours, offDays: refusedDays.split(',') } : workHours, [workHours, refusedDays])
   const [rows, setRows] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -559,7 +575,7 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
   useEffect(() => {
     let active = true
     const from = addDays(date < today ? date : today, -8)
-    const read = () => payableRequest(`/planning?from=${from}&to=${addDays(from, 61)}`).then((result) => { if (!active) return; skew.current = result.now - Date.now(); setNow(result.now); setHours(result.workHours || WORK_HOURS); setAgenda([...result.blocks, ...(result.holding || [])]) }).catch(() => { if (active) setAgenda((current) => current || [...data.blocks, ...(data.holding || [])]) })
+    const read = () => payableRequest(`/planning?from=${from}&to=${addDays(from, 61)}`).then((result) => { if (!active) return; skew.current = result.now - Date.now(); setNow(result.now); setWorkHours((current) => JSON.stringify(current) === JSON.stringify(result.workHours || WORK_HOURS) ? current : result.workHours || WORK_HOURS); setHolidays(result.holidays || []); setAgenda([...result.blocks, ...(result.holding || [])]) }).catch(() => { if (active) setAgenda((current) => current || [...data.blocks, ...(data.holding || [])]) })
     read()
     const stop = pollWhileVisible(read, 30000)
     const clock = window.setInterval(() => setNow(Date.now() + skew.current), 10000)
@@ -662,6 +678,8 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
   // The first free time for a stage from `after` on, as the system suggests it (in the working hours).
   const suggestionOf = (stage, after) => schedule({ ...rows, [stage.stageCode]: { ...rows[stage.stageCode], touched: false, after } })[stage.stageCode]
   const workText = workHoursText(hours)
+  const days = touchedDays(planned.filter((item) => item.minutes).flatMap((item) => item.pieces))
+  const asked = holidays.filter((item) => item.work == null && days.has(item.date))
   async function submit(event) {
     event.preventDefault()
     if (!planned.length) return setError('Marque pelo menos uma etapa para planejar.')
@@ -669,6 +687,7 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
     if (missing) return setError(`Escolha a máquina ou o serviço da etapa ${missing.stage.stageName}.`)
     const empty = planned.find((item) => !item.minutes)
     if (empty) return setError(`Informe a duração da etapa ${empty.stage.stageName}.`)
+    if (asked.length) return setError(`Responda se a fábrica vai trabalhar em ${shortDate(asked[0].date)} (${asked[0].name}).`)
     setBusy(true); setError('')
     try {
       // The times not changed by hand go as suggestions: the server puts each one at the first free time from there.
@@ -689,6 +708,7 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
         {order && <p className="planning-order-facts">{order.stages.length} {order.stages.length === 1 ? 'etapa' : 'etapas'} a planejar · prazo {order.deadline ? fullDate(order.deadline) : 'não informado'}{order.urgency === 'emergency' && <span className="planning-emergency">Emergência</span>}</p>}
         {!agenda ? <p className="planning-muted">Carregando a agenda das máquinas...</p> : order && <>
           <p className="planning-muted">Cada etapa já vem com a máquina ou o serviço da OS: escolha o dia e o horário, ou arraste a barra azul. A etapa seguinte começa quando a anterior termina, na primeira hora livre da máquina (contando os serviços em atraso), até você mudar o horário dela.{workText && <> As sugestões ficam no horário de trabalho ({workText}): o que não cabe até o fim do dia continua no próximo dia de trabalho. À mão, você pode escolher qualquer horário.</>}{planned.some((item) => item.row.touched) && <> <button type="button" className="planning-link" onClick={rechain}>Encadear de novo</button></>}</p>
+          <HolidayQuestions holidays={holidays} days={days} onAnswered={setHolidays} />
           <ol className="planning-stage-rows">{order.stages.map((stage) => {
             const row = rows[stage.stageCode]
             if (!row) return null
@@ -749,18 +769,24 @@ function BlockModal({ data, block, renderOrder, onClose, onSaved }) {
   const [hours, setHours] = useState(String(Math.floor(block.minutes / 60)))
   const [minutes, setMinutes] = useState(String(block.minutes % 60))
   const [quantity, setQuantity] = useState(block.quantity ? String(block.quantity) : '')
+  const [locked, setLocked] = useState(Boolean(block.locked))
+  const [holidays, setHolidays] = useState(data.holidays || [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const total = Math.max(0, Math.floor(Number(hours) || 0)) * 60 + Math.max(0, Math.floor(Number(minutes) || 0))
   const start = Date.parse(`${day}T${time}:00-03:00`), end = start + total * 60000
   const chosen = data.resources.find((item) => resourceKey(item.type, item.id) === resource)
+  const days = touchedDays(total && block.status !== 'done' ? [{ start, end }] : [])
+  const asked = holidays.filter((item) => item.work == null && days.has(item.date))
+  const movedHere = block.plan && start === blockStart(block) && total === block.minutes
   async function submit(event) {
     event.preventDefault()
     if (!total) return setError('Informe a duração.')
+    if (asked.length) return setError(`Responda se a fábrica vai trabalhar em ${shortDate(asked[0].date)} (${asked[0].name}).`)
     const [type, ...id] = resource.split(':')
     setBusy(true); setError('')
     try {
-      await payableRequest(`/planning/blocks/${block.id}`, 'PUT', { orderCode: block.orderCode, stageCode: block.stageCode, resourceType: type, resourceId: id.join(':'), start: new Date(start).toISOString(), minutes: total, quantity: quantity ? Number(quantity) : null })
+      await payableRequest(`/planning/blocks/${block.id}`, 'PUT', { orderCode: block.orderCode, stageCode: block.stageCode, resourceType: type, resourceId: id.join(':'), start: new Date(start).toISOString(), minutes: total, quantity: quantity ? Number(quantity) : null, locked })
       onSaved()
     } catch (caught) { setError(caught.message); setBusy(false) }
   }
@@ -784,6 +810,9 @@ function BlockModal({ data, block, renderOrder, onClose, onSaved }) {
       <div className="planning-form-row"><label>Dia<input type="date" value={day} onChange={(event) => event.target.value && setDay(event.target.value)} required /></label><label>Início<select value={time} onChange={(event) => setTime(event.target.value)}>{slots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}</select></label></div>
       <div className="planning-form-row"><label>Duração (horas)<input type="number" min="0" step="1" inputMode="numeric" value={hours} onChange={(event) => setHours(event.target.value)} /></label><label>Minutos<input type="number" min="0" max="59" step="1" inputMode="numeric" value={minutes} onChange={(event) => setMinutes(event.target.value)} /></label><label>Peças (opcional)<input type="number" min="1" step="1" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label></div>
       <p className="planning-form-summary">{total ? <>Termina às <strong>{clockTime(end)}</strong>{localDay(end) !== day ? ` de ${shortDate(localDay(end))}` : ''} · {duration(total)}</> : 'Informe a duração.'}</p>
+      {movedHere && <p className="planning-moved"><History size={14} aria-hidden="true" /><span>{movedText(block)}</span></p>}
+      <label className="planning-lock-field"><input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} /><Lock size={14} aria-hidden="true" /><span>Não mover automaticamente (cadeado)</span></label>
+      <HolidayQuestions holidays={holidays} days={days} locked={locked} onAnswered={setHolidays} />
       {chosen?.maintenance && <p className="planning-warning" role="status"><Wrench size={14} aria-hidden="true" /> {chosen.name} está em manutenção: {chosen.maintenance.reason}</p>}
       {block.deadline && total > 0 && localDay(end) > block.deadline && <p className="planning-warning" role="status"><AlertTriangle size={14} aria-hidden="true" /> Termina depois do prazo da OS ({fullDate(block.deadline)}).</p>}
       {error && <p className="admin-tool-error" role="alert">{error}</p>}

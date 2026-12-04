@@ -70,7 +70,7 @@ try {
   await page.evaluate(() => window.scrollTo(0, 500))
   await page.screenshot({ path: 'test-results/workspace-tabs-fixed.png' })
   await openSidebarItem(page, 'Estoque')
-  await page.locator('.inventory-add-button').click()
+  await page.locator('.inventory-header').getByRole('button', { name: 'Adicionar material', exact: true }).click()
   await page.getByRole('dialog', { name: 'Adicionar material', exact: true }).waitFor()
   assert.ok(await bar.evaluate((node) => { const { left, width } = node.getBoundingClientRect(); return document.elementFromPoint(left + width / 2, 20)?.closest('.modal-backdrop') !== null }), 'The modal backdrop covers the bar')
   await page.getByRole('dialog', { name: 'Adicionar material', exact: true }).getByRole('button', { name: 'Fechar', exact: true }).click()

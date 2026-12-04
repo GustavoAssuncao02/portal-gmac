@@ -59,12 +59,12 @@ const sections = {
 const areaNames = {
   account: 'Minha conta', admins: 'Administradores', 'admin-inventory': 'Estoque administrativo',
   'account-groups': 'Plano de contas', 'bank-statements': 'Extratos bancários', classifications: 'Classificações',
-  clients: 'Clientes', developer: 'Desenvolvedor', dre: 'DRE', 'dre-adjustments': 'DRE', 'email-templates': 'Modelos de e-mail',
+  cfops: 'CFOP', clients: 'Clientes', developer: 'Desenvolvedor', dre: 'DRE', 'dre-adjustments': 'DRE', 'email-templates': 'Modelos de e-mail',
   employees: 'Funcionários', inventory: 'Estoque', 'labor-services': 'Serviços de hora homem',
   machines: 'Máquinas', 'material-requests': 'Solicitações de materiais', notes: 'Anotações e tarefas',
   notifications: 'Notificações', 'operator-account': 'Conta do operador', orders: 'Ordens de serviço',
   planning: 'Planejamento', 'proposal-settings': 'Configurações de proposta', reports: 'Relatórios',
-  requesters: 'Solicitantes', stages: 'Etapas', suppliers: 'Fornecedores', 'support-tickets': 'Tickets',
+  requesters: 'Solicitantes', stages: 'Etapas', 'stock-entries': 'Entradas do estoque', 'supplier-invoices': 'Leitura de notas', suppliers: 'Fornecedores', 'support-tickets': 'Tickets',
 }
 const actionNames = { POST: 'Ação registrada', PUT: 'Alteração registrada', PATCH: 'Alteração registrada', DELETE: 'Exclusão registrada' }
 const sessionActions = { login: 'Login realizado', 'operator-login': 'Login no tablet realizado', logout: 'Sessão encerrada' }

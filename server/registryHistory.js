@@ -5,7 +5,7 @@ import { readStore } from './store.js'
 // Cadastros: who created, changed or deleted each registration and when, with each field before and after. One list in
 // the store (registryEvents) for clients, administrators, sectors, banks, pause reasons, requesters and buyers. The
 // suppliers already keep theirs in the Contas a Pagar history (payableEvents) and are read here in the same shape.
-export const registryNames = ['clients', 'admins', 'sectors', 'banks', 'pauseReasons', 'requesters', 'buyers', 'suppliers']
+export const registryNames = ['clients', 'admins', 'sectors', 'banks', 'pauseReasons', 'requesters', 'buyers', 'suppliers', 'cfops']
 // Not shown as changes: identifiers, dates kept by the system and secrets (a new password shows only as "Senha alterada").
 const hidden = new Set(['id', 'createdAt', 'updatedAt', 'passwordHash', 'password', 'source', 'clientId', 'role'])
 const text = (value) => value == null ? '' : String(value)

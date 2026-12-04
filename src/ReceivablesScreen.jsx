@@ -10,6 +10,7 @@ import { numberingDraft } from './InstallmentNumbering.jsx'
 import { amountOf, sumOf, dueShortcuts } from './financeFilters.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import ReceivableForecast from './ReceivableForecast.jsx'
+import { upper } from './displayCase.js'
 import BankSelect, { useBanks, bankOptionLabel } from './BankSelect.jsx'
 import ClassificationSelect, { RevenueTermHint } from './ClassificationSelect.jsx'
 import { byName } from './byName.js'
@@ -97,7 +98,7 @@ export function ReceivableForm({ source, siblings = [], structureLocked: receive
   return <PayableModal title={source ? `Editar ${source.id}` : treasury ? 'Nova entrada' : 'Nova conta a receber'} className="payable-modal--form" wide busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" form={formId} type="submit" disabled={busy}><Save size={16} />{busy ? 'Salvando...' : treasury ? 'Salvar entrada' : 'Salvar conta'}</button></>}>
     <form id={formId} onSubmit={save} className="payable-form payable-entry-form"><fieldset disabled={busy}>
       {fromOrder ? <p className="payable-form-wide receivable-origin">Pagador da {source.orderCode}: <strong>{source.customerName}</strong>{source.customerDocument ? ` · ${documentLabel(source.customerDocument)}` : ''}</p> : <>
-        <div className="payable-supplier-field payable-form-wide"><label>Cliente cadastrado<select aria-label="Cliente cadastrado" value={draft.clientId} onChange={(event) => chooseClient(event.target.value)}><option value="">Outro pagador (informar abaixo)</option>{clientOptions.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label><button type="button" className="payable-link" onClick={() => setCreatingClient(true)}>Cadastrar cliente</button></div>
+        <div className="payable-supplier-field payable-form-wide"><label>Cliente cadastrado<select aria-label="Cliente cadastrado" value={draft.clientId} onChange={(event) => chooseClient(event.target.value)}><option value="">Outro pagador (informar abaixo)</option>{clientOptions.map((row) => <option key={row.id} value={row.id}>{row.name}{row.city ? ` · ${upper(row.city)}` : ''}</option>)}</select></label><button type="button" className="payable-link" onClick={() => setCreatingClient(true)}>Cadastrar cliente</button></div>
         {!draft.clientId && <><label>Nome do pagador<input required maxLength={160} value={draft.customerName} onChange={(event) => change('customerName', event.target.value)} /></label><label>CPF/CNPJ do pagador<input inputMode="numeric" maxLength={18} value={draft.customerDocument} onChange={(event) => change('customerDocument', event.target.value.replace(/\D/g, ''))} /></label></>}
       </>}
       <label className="payable-form-wide">Descrição<textarea aria-label="Descrição" rows={1} maxLength={5000} value={draft.description} onChange={(event) => change('description', event.target.value)} /></label>

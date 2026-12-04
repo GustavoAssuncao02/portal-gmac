@@ -63,7 +63,7 @@ try {
   assert.deepEqual(await offerCodes(), [review.code], 'an attachment of the offer')
   await page.screenshot({ path: 'test-results/work-search-offers.png' })
 
-  const orderCodes = () => page.locator('.admin-os-table tbody tr td:first-child small').allTextContents().then((rows) => rows.map((text) => text.split(' ·')[0]))
+  const orderCodes = () => page.locator('.admin-os-table tbody tr td:first-child small:not(.work-number)').allTextContents().then((rows) => rows.map((text) => text.split(' ·')[0]))
   await openSidebarItem(page, 'Serviços em andamento')
   const panelSearch = await headerSearch('.dashboard-header', 'Buscar serviços', '.admin-os-header-tools')
   await panelSearch.fill('pão de forma')

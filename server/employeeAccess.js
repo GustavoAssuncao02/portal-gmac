@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { randomInt } from 'node:crypto'
 import { mutateStore, readStore } from './offers.js'
+import { allowedResources } from './operatorResources.js'
 
 // `both`: the same person works at the machines (4-digit code) and in the office (CPF and password).
 export const employeeTypes = ['operator', 'administrative', 'both']
@@ -18,9 +19,9 @@ const sectorIdsOf = (list, single) => {
   return Array.isArray(ids) ? ids.map(String) : single ? [String(single)] : []
 }
 export async function employeeRecords(pool) {
-  if (!pool) return ((await readStore()).employees || []).map((item) => ({ ...item, type: item.type || 'operator', sectorId: item.sectorId ?? null, sectorIds: sectorIdsOf(item.sectorIds, item.sectorId), active: item.active !== false }))
-  const [rows] = await pool.execute("SELECT id, name, DATE_FORMAT(birth_date, '%Y-%m-%d') AS birthDate, cpf, email, i_identificacao AS identification, employee_type AS type, access_code AS accessCode, password_hash AS passwordHash, sector_id AS sectorId, sector_ids AS sectorIds, active FROM employees ORDER BY name")
-  return rows.map((row) => ({ ...row, sectorIds: sectorIdsOf(row.sectorIds, row.sectorId), active: Boolean(Number(row.active)) }))
+  if (!pool) return ((await readStore()).employees || []).map((item) => ({ ...item, type: item.type || 'operator', sectorId: item.sectorId ?? null, sectorIds: sectorIdsOf(item.sectorIds, item.sectorId), allowedResources: allowedResources(item.allowedResources), active: item.active !== false }))
+  const [rows] = await pool.execute("SELECT id, name, DATE_FORMAT(birth_date, '%Y-%m-%d') AS birthDate, cpf, email, i_identificacao AS identification, employee_type AS type, access_code AS accessCode, password_hash AS passwordHash, sector_id AS sectorId, sector_ids AS sectorIds, allowed_resources AS allowedResources, active FROM employees ORDER BY name")
+  return rows.map((row) => ({ ...row, sectorIds: sectorIdsOf(row.sectorIds, row.sectorId), allowedResources: allowedResources(row.allowedResources), active: Boolean(Number(row.active)) }))
 }
 
 // Preferences and read marks are not work: they do not stop an employee from being deleted.
@@ -90,7 +91,7 @@ export async function ensureEmployeeAccess(pool) {
   // Databases created before the `both` type have the two-value ENUM.
   const typeColumn = columns.find((column) => column.name === 'employee_type')
   if (typeColumn && !String(typeColumn.type).includes("'both'")) await pool.execute(`ALTER TABLE employees MODIFY employee_type ${typeDefinition}`)
-  for (const [name, definition] of [['employee_type', typeDefinition], ['access_code', 'CHAR(4) NULL UNIQUE'], ['password_hash', 'VARCHAR(255) NULL'], ['sector_id', 'VARCHAR(64) NULL'], ['sector_ids', 'TEXT NULL'], ['active', 'TINYINT(1) NOT NULL DEFAULT 1']]) {
+  for (const [name, definition] of [['employee_type', typeDefinition], ['access_code', 'CHAR(4) NULL UNIQUE'], ['password_hash', 'VARCHAR(255) NULL'], ['sector_id', 'VARCHAR(64) NULL'], ['sector_ids', 'TEXT NULL'], ['allowed_resources', 'TEXT NULL'], ['active', 'TINYINT(1) NOT NULL DEFAULT 1']]) {
     if (names.has(name)) continue
     try { await pool.execute(`ALTER TABLE employees ADD COLUMN ${name} ${definition}`) }
     catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error }

@@ -4,6 +4,7 @@ import { readStore, mutateStore } from './offers.js'
 import { requireAdminOrOperator } from './access.js'
 import { employeeRecords } from './employeeAccess.js'
 import { bankInUse } from './banks.js'
+import { ensureCfops, validCfopName } from './cfops.js'
 import { refreshStageCatalog } from './stageCatalog.js'
 import { actorOf, recordRegistryChange } from './registryHistory.js'
 
@@ -80,18 +81,22 @@ export async function pauseReasonStats(pool) {
 }
 
 // `fields`: text fields besides the name ([key, limit]); `sameKey` tells which fields make two registrations the same.
-function registryRoutes(router, { path, key, label, requireAdmin, readAccess = requireAdmin, inUse, decorate = async (items) => items, fields = [], sameKey = (row) => row.name, onSave = () => {}, afterChange = async () => {} }) {
+function registryRoutes(router, { path, key, label, requireAdmin, readAccess = requireAdmin, inUse, decorate = async (items) => items, fields = [], sameKey = (row) => row.name, check = () => '', onSave = () => {}, afterChange = async () => {} }) {
   const handle = (task) => async (request, response, next) => {
     try { await task(request, response) } catch (error) { error.status ? response.status(error.status).json({ message: error.message }) : next(error) }
   }
   router.get(path, readAccess, handle(async (_request, response) => {
     if (key === 'pauseReasons') await ensurePauseReasons()
+    if (key === 'cfops') await ensureCfops()
     const items = ((await readStore())[key] || []).slice().sort(byName)
     response.set('Cache-Control', 'no-store').json({ items: await decorate(items) })
   }))
   for (const method of ['post', 'put']) router[method](method === 'post' ? path : `${path}/:id`, requireAdmin, handle(async (request, response) => {
     const name = clean(request.body?.name)
     if (!name) fail(400, 'Informe o nome.')
+    const problem = check(name)
+    if (problem) fail(400, problem)
+    if (key === 'cfops') await ensureCfops()
     if (key === 'pauseReasons' && sameName(name, SWITCH_PAUSE_REASON)) fail(409, `"${SWITCH_PAUSE_REASON}" é registrado pelo sistema quando o operador muda de OS.`)
     const extra = Object.fromEntries(fields.map(([field, limit]) => [field, clean(request.body?.[field], limit)]))
     const item = await mutateStore((store) => {
@@ -166,6 +171,8 @@ export default function createRegistriesRouter(requireAdmin, pool) {
     decorate: async (items) => { const store = await readStore(); return items.map((item) => ({ ...item, settlements: bankInUse(store, item.id) })) },
     inUse: async (bank) => { const count = bankInUse(await readStore(), bank.id); return count ? `Este banco está em ${count} ${count === 1 ? 'baixa' : 'baixas'} de contas. Ele continua no histórico e não pode ser excluído.` : null },
   })
+  // CFOP de entrada: the code is the name. The records keep the code as it was chosen, so one removed here stays in them.
+  registryRoutes(router, { path: '/cfops', key: 'cfops', label: 'CFOP', requireAdmin, fields: [['description', 120]], check: validCfopName, inUse: async () => null })
   router.get('/pause-reasons/stats', requireAdmin, async (_request, response, next) => {
     try { response.set('Cache-Control', 'no-store').json({ items: await pauseReasonStats(pool) }) } catch (error) { next(error) }
   })

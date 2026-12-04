@@ -193,7 +193,7 @@ function tableDocument(model, draft, settings) {
   return { labor: rowsOf('labor'), materials: rowsOf('materials'), freight: model === 'etiqueta' ? { ...draft.freight, places: table.freight } : undefined }
 }
 
-function TableForm({ model, draft, setDraft, settings, assignments, setAssignments, usageTitle = 'Registrado no sistema (previsto na oferta)' }) {
+function TableForm({ model, draft, setDraft, settings, assignments, setAssignments, repeatedOn, usageTitle = 'Registrado no sistema (previsto na oferta)' }) {
   const table = settings.tables[model]
   const [filled, setFilled] = useState(false)
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
@@ -217,7 +217,7 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
     <section className="proposal-doc-section"><h3>{model === 'nestle' ? 'Dados da solicitação (células amarelas)' : 'Identificação da etiqueta'}</h3><div className="proposal-doc-grid">
       <label>Empresa emissora<select aria-label="Empresa emissora" value={draft.issuerId} onChange={(event) => { const issuer = settings.issuers.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, issuerId: event.target.value, contact: issuer.contact })) }}>{settings.issuers.map((item) => <option key={item.id} value={item.id}>{item.label} · {item.cnpj}</option>)}</select></label>
       <label>Data<input type="date" required value={draft.date} onChange={(event) => set('date', event.target.value)} /></label>
-      {model === 'nestle' ? <label>Nº da solicitação<input required maxLength={40} value={draft.number} onChange={(event) => set('number', event.target.value)} /></label> : <label>Etiqueta<input required maxLength={40} value={draft.labelNumber} onChange={(event) => set('labelNumber', event.target.value)} /></label>}
+      {model === 'nestle' ? <label>Nº da solicitação<input required maxLength={40} value={draft.number} onChange={(event) => set('number', event.target.value)} />{repeatedOn && <small className="proposal-number-repeated" role="status">Este número já foi usado na {repeatedOn}. O PDF vai sair com o número repetido.</small>}</label> : <label>Etiqueta<input required maxLength={40} value={draft.labelNumber} onChange={(event) => set('labelNumber', event.target.value)} /></label>}
       {model === 'etiqueta' && <><label className="proposal-doc-wide">Nome do componente<input required maxLength={120} value={draft.componentName} onChange={(event) => set('componentName', event.target.value)} /></label>
         <label>Equipamento<input maxLength={120} value={draft.equipment} onChange={(event) => set('equipment', event.target.value)} /></label>
         <label>Componente<input maxLength={120} value={draft.component} onChange={(event) => set('component', event.target.value)} /></label>
@@ -273,7 +273,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
       const next = data.draft
       // Units are limited to unit, kg and metre; older proposals with other units reopen as unit.
       if (next.items) next.items = next.items.map((item) => ({ ...item, unit: proposalUnit(item.unit), unitPrice: apiMoney(item.unitPrice) }))
-      setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setModel(key)
+      setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setUsedNumbers(data.usedNumbers || {}); setModel(key)
     } catch (caught) { setError(caught.message) } finally { setLoading(false) }
   }
 
@@ -286,15 +286,19 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
     }
     setBusy(true); setError('')
     const document = draft.items ? { ...draft, scope: draft.scope.map((line) => line.trim()).filter(Boolean), items: draft.items.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) || 0 })) } : draft
+    const repeated = repeatedOn ? { repeatNumber: draft.number } : {}
     const learned = Object.entries(assignments).map(([id, rowId]) => ({ name: draft.usage.find((item) => item.id === id)?.name, rowId })).filter((item) => item.name && item.rowId)
     try {
       const result = orderCode
-        ? await payableRequest(`/orders/${encodeURIComponent(orderCode)}/label-quote-document`, 'POST', { model, document, assignments: learned })
-        : await payableRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model, document, option, assignments: learned })
+        ? await payableRequest(`/orders/${encodeURIComponent(orderCode)}/label-quote-document`, 'POST', { model, document, assignments: learned, ...repeated })
+        : await payableRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model, document, option, assignments: learned, ...repeated })
       await onSaved(orderCode ? result : result.item, model)
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
 
+  // The Nº da solicitação of another Nestlé proposal may be repeated; the form says whose it is.
+  const [usedNumbers, setUsedNumbers] = useState({})
+  const repeatedOn = model === 'nestle' ? usedNumbers[String(draft?.number ?? '').trim()] : null
   useEffect(() => { if (initialModel) load(initialModel) }, [])
   // Letter models charge what is typed in their items. A price list (Nestlé) charges the contract prices: its total is
   // shown against the option, as it becomes the Valor da OS of the option once the PDF is generated. The etiqueta quote of
@@ -315,7 +319,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
         {loading && <p className="payable-hint" role="status">Carregando dados do sistema...</p>}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </div> : <form id={formId} onSubmit={submit}><fieldset disabled={busy}>
-        {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} assignments={assignments} setAssignments={setAssignments} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
+        {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} assignments={assignments} setAssignments={setAssignments} repeatedOn={repeatedOn} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </fieldset></form>}
     </PayableModal>

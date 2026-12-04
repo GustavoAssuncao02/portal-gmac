@@ -70,13 +70,13 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [String(name).trim(), unit, initialQuantity, Number(minimum) || 0, Number(unitPrice) || 0, appearance.icon || 'sheet', appearance.photo || null],
         )
-        await connection.execute(
+        const [movement] = await connection.execute(
           `INSERT INTO inventory_movements
             (material_id, movement_type, quantity_kg, unit_price_kg, balance_after_kg, destination, order_code)
            VALUES (?, 'creation', ?, ?, ?, ?, ?)`,
           [result.insertId, initialQuantity, Number(unitPrice) || 0, initialQuantity, order ? 'Entrada de material para a OS' : 'Cadastro inicial', order?.code || null],
         )
-        return { id: result.insertId, receivedQuantity: initialQuantity, purchaseUnitPrice: Number(unitPrice) || 0 }
+        return { id: result.insertId, movementId: movement?.insertId, receivedQuantity: initialQuantity, purchaseUnitPrice: Number(unitPrice) || 0 }
       }, { commit: () => connection?.commit(), rollback: () => connection?.rollback(), receiptId: request.body.materialReceiptId, adminName: request.adminName, allocate: (result, context) => allocateReceivedMaterial(connection, result, context) })
       if (!receipt.alreadyReceived) await recordInventoryNotification({ id: receipt.id, name: String(name).trim(), quantity: receipt.balance ?? initialQuantity, minimum: Number(minimum) || 0 }, false)
       return response.status(201).json(receipt)
@@ -186,14 +186,14 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
           'UPDATE inventory_materials SET quantity_kg = ?, unit_price = ? WHERE id = ?',
           [nextBalance, nextUnitPrice, request.params.materialId],
         )
-        await connection.execute(
+        const [movement] = await connection.execute(
           `INSERT INTO inventory_movements
             (material_id, movement_type, quantity_kg, unit_price_kg, balance_after_kg, destination, order_code, notes)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [request.params.materialId, type, quantity, type === 'entry' ? incomingUnitPrice : currentUnitPrice, nextBalance, order ? 'Entrada de material para a OS' : destination || null, order?.code || orderCode || null, notes || null],
         )
         notification = { row: { id: material.id, name: material.name, quantity: nextBalance, minimum: Number(material.minimum_kg) }, previousLow: currentBalance <= Number(material.minimum_kg) }
-        return { materialId: Number(request.params.materialId), balance: nextBalance, unitPrice: nextUnitPrice, receivedQuantity: quantity, ...(type === 'entry' && Number.isFinite(incomingUnitPrice) && incomingUnitPrice >= 0 ? { purchaseUnitPrice: incomingUnitPrice } : {}) }
+        return { materialId: Number(request.params.materialId), movementId: movement?.insertId, balance: nextBalance, unitPrice: nextUnitPrice, receivedQuantity: quantity, ...(type === 'entry' && Number.isFinite(incomingUnitPrice) && incomingUnitPrice >= 0 ? { purchaseUnitPrice: incomingUnitPrice } : {}) }
       }, { commit: () => connection?.commit(), rollback: () => connection?.rollback(), receiptId: request.body.materialReceiptId, adminName: request.adminName, allocate: (result, context) => allocateReceivedMaterial(connection, result, context) })
       if (notification) await recordInventoryNotification({ ...notification.row, quantity: receipt.balance }, notification.previousLow)
       return response.status(201).json(receipt)

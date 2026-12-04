@@ -8,6 +8,7 @@ import { missingPurchaseInfo } from './purchaseOrders.js'
 import { isEmergency } from './serviceProgress.js'
 import { byLongestWait, invoiceWait } from './invoiceWaiting.js'
 import { upper } from './displayCase.js'
+import WorkNumbers from './WorkNumbers.jsx'
 
 const completedLabel = (order) => {
   const at = Date.parse(order.operation.completedAt)
@@ -19,7 +20,7 @@ const completedLabel = (order) => {
 // missing (purchase order, nota de entrada, material, the quote of an etiqueta) and the same green button as before,
 // which asks for the NF-e (src/OrderInvoiceModal.jsx): attached, it generates the account receivable and concludes the OS,
 // taking it out of the panel. `open` and `onToggle`: the block can be collapsed.
-export default function InvoiceWaitingBlock({ orders, now, open, onToggle, onSelectOrder, onCompletedStatus, onMaterialAlert }) {
+export default function InvoiceWaitingBlock({ orders, now, open, cityOf, onToggle, onSelectOrder, onCompletedStatus, onMaterialAlert }) {
   const today = todayBahia(new Date(now))
   // Without a title chosen, the one waiting longest first; numbers and dates start from the largest, text from A.
   const [sort, setSort] = useSavedState('services-panel', 'invoice-sort', null)
@@ -40,8 +41,8 @@ export default function InvoiceWaitingBlock({ orders, now, open, onToggle, onSel
       const missing = missingPurchaseInfo(order)
       const quote = labelQuotePending(order)
       return <tr key={order.code} className={isEmergency(order) ? 'admin-invoice-row--emergency' : undefined}>
-        <td><strong>{upper(order.service)}</strong><small>{order.code}{order.labelNumber ? ` · Etiqueta ${order.labelNumber}` : ''}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small></td>
-        <td data-label="Cliente">{order.company}</td>
+        <td><strong>{upper(order.service)}</strong><small>{order.code}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><WorkNumbers record={order} /></td>
+        <td data-label="Cliente">{order.company}{cityOf(order.cnpj) && <small className="client-city">{upper(cityOf(order.cnpj))}</small>}</td>
         <td data-label="Concluída em">{completedLabel(order)}</td>
         <td data-label="Esperando">{wait ? <span className={`admin-invoice-wait admin-invoice-wait--${wait.tone}`}>{wait.label}</span> : '—'}</td>
         <td data-label="Pendências">{materials.length || missing.length || quote ? <span className="admin-invoice-pending">

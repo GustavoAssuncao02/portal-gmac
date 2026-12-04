@@ -2,6 +2,7 @@ export const notificationOptions = [
   ['materialRequests', 'Novos pedidos de material'],
   ['serviceCompleted', 'Serviços concluídos pelo operador'],
   ['lowStock', 'Estoque baixo de materiais'],
+  ['planningNotices', 'Planejamento: OS que vai passar do prazo e feriado sem resposta'],
   ['serviceAdded', 'Novos serviços em andamento'],
   ['proposalSaved', 'Propostas salvas'],
   ['siteOffers', 'Ofertas recebidas pelo site'],
@@ -20,7 +21,7 @@ export const alwaysShownNotices = new Set(['release', 'system-update'])
 // is always sent; e-mails someone writes (a proposal to a client) are not affected.
 export const emailNotificationsLabel = 'Notificações do sistema por e-mail'
 export const emailNotificationsOff = 'Notificações por e-mail desativadas nas configurações da conta.'
-export const notificationPreference = { 'material-request': 'materialRequests', 'service-completed': 'serviceCompleted', 'low-stock': 'lowStock', 'service-added': 'serviceAdded', 'proposal-saved': 'proposalSaved', 'site-offer': 'siteOffers', 'open-offer': 'openOffers', 'offer-rejected': 'rejectedOffers', 'offer-unrejected': 'rejectedOffers', 'offer-rejection-updated': 'rejectedOffers', 'ticket-opened': 'supportTickets', 'ticket-status': 'supportTickets', 'ticket-comment': 'supportTickets', 'note-invite': 'notesNotifications', 'note-answer': 'notesNotifications', 'note-change': 'notesNotifications', 'note-done': 'notesNotifications', 'note-removed': 'notesNotifications', 'note-reminder': 'notesNotifications', 'note-due': 'notesNotifications', 'proposal-deadline-first': 'proposalDeadlineFirst', 'proposal-deadline-second': 'proposalDeadlineSecond', 'proposal-deadline-due': 'proposalDeadlineDueDay' }
+export const notificationPreference = { 'material-request': 'materialRequests', 'service-completed': 'serviceCompleted', 'low-stock': 'lowStock', 'planning-deadline': 'planningNotices', 'planning-holiday': 'planningNotices', 'service-added': 'serviceAdded', 'proposal-saved': 'proposalSaved', 'site-offer': 'siteOffers', 'open-offer': 'openOffers', 'offer-rejected': 'rejectedOffers', 'offer-unrejected': 'rejectedOffers', 'offer-rejection-updated': 'rejectedOffers', 'ticket-opened': 'supportTickets', 'ticket-status': 'supportTickets', 'ticket-comment': 'supportTickets', 'note-invite': 'notesNotifications', 'note-answer': 'notesNotifications', 'note-change': 'notesNotifications', 'note-done': 'notesNotifications', 'note-removed': 'notesNotifications', 'note-reminder': 'notesNotifications', 'note-due': 'notesNotifications', 'proposal-deadline-first': 'proposalDeadlineFirst', 'proposal-deadline-second': 'proposalDeadlineSecond', 'proposal-deadline-due': 'proposalDeadlineDueDay' }
 // Anotações e Tarefas (Configurações): the round button in the corner of the screens, its notices (bell and e-mail) and
 // the notice of a task near its day (how many days before). Kept with the notification preferences of the account.
 export const notesPreferenceDefaults = { notesButton: true, notesNotifications: true, notesDueReminder: true, notesDueDays: 1 }

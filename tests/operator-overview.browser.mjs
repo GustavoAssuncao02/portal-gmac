@@ -36,7 +36,7 @@ try {
     if (index === 0) {
       assert.equal((await fixture.request(`/operations/orders/${order.code}/start`, 'POST', { employeeId: ana.id, laborServiceId: service.id }, { Authorization: `Bearer ${fixture.operatorToken}` })).status, 200)
     }
-    await row.getByText('Ana Teste', { exact: true }).waitFor({ timeout: 15000 })
+    await row.getByText('ANA TESTE', { exact: true }).waitFor({ timeout: 15000 })
 
     // The entry stays below the list and inside the screen.
     const entry = page.locator('.operator-entry-card')

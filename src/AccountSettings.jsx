@@ -23,7 +23,7 @@ const sectionKey = 'gmac-settings-section'
 
 // The notices of the bell, by subject. A new option of notificationRules.js without a group shows in "Outros avisos".
 const groups = [
-  ['production', 'Produção e estoque', Factory, ['materialRequests', 'serviceCompleted', 'serviceAdded', 'lowStock']],
+  ['production', 'Produção e estoque', Factory, ['materialRequests', 'serviceCompleted', 'serviceAdded', 'lowStock', 'planningNotices']],
   ['commercial', 'Comercial', Tag, ['proposalSaved', 'siteOffers', 'openOffers', 'rejectedOffers']],
   ['support', 'Suporte', LifeBuoy, ['supportTickets']],
 ]

@@ -38,6 +38,23 @@ export function download(url, { redirects = 5, timeout = 60000 } = {}) {
   })
 }
 
+// Cidade / UF of a company by its CNPJ, from the same public services of the activities ("CANDEIAS / BA").
+export async function cityOfCnpj(cnpj, fetcher = (url) => download(url, { timeout: 15000 })) {
+  const code = digits(cnpj)
+  if (code.length !== 14) throw Object.assign(new Error('Informe um CNPJ com 14 números.'), { status: 400 })
+  let found = false
+  for (const source of fiscalSources.company) {
+    try {
+      const { status, body } = await fetcher(source(code))
+      if (status === 404) found = true
+      if (status !== 200) continue
+      const data = parseJson(body), city = data.municipio || data.estabelecimento?.cidade?.nome, state = data.uf || data.estabelecimento?.estado?.sigla
+      if (city) return [city, state].filter(Boolean).join(' / ').toLocaleUpperCase('pt-BR')
+    } catch { /* the next service may answer */ }
+  }
+  throw Object.assign(new Error(found ? 'Este CNPJ não foi encontrado na consulta pública.' : 'A consulta do CNPJ não respondeu agora. Tente de novo ou digite a cidade.'), { status: found ? 404 : 502 })
+}
+
 async function fetchOk(fetcher, url) {
   const { status, body } = await fetcher(url)
   if (status !== 200) throw new Error(`${new URL(url).host} respondeu ${status}.`)

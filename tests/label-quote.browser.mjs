@@ -35,7 +35,7 @@ try {
 
   // The offer list marks it and opens the OS straight away, without proposal.
   await openSidebarItem(page, 'Ofertas e serviços')
-  const offerRow = page.locator('.offers-table-row').filter({ hasText: 'Etiqueta 4521' })
+  const offerRow = page.locator('.offers-table-row').filter({ hasText: 'Etiqueta: 4521' })
   await offerRow.locator('.offer-review-button').click()
   await page.getByRole('button', { name: 'Abrir OS da etiqueta', exact: true }).click()
   const opening = page.getByRole('dialog', { name: 'Abrir a OS da etiqueta?', exact: true })

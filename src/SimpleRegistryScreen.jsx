@@ -7,7 +7,7 @@ import PauseReasonsChart from './PauseReasonsChart.jsx'
 import { SortableRows, SortHeader, cellValue } from './RegistryList.jsx'
 import RegistryHistoryModal, { RegistryInfoButton } from './RegistryHistoryModal.jsx'
 
-const historyKeys = { '/sectors': 'sectors', '/banks': 'banks', '/pause-reasons': 'pauseReasons' }
+const historyKeys = { '/sectors': 'sectors', '/banks': 'banks', '/pause-reasons': 'pauseReasons', '/cfops': 'cfops' }
 
 // A registration made only of names (Setores, Razões de pausas): list, add, rename and delete in a modal, like Classificações.
 // `countLabel`/`count` show how many records use each item, when the screen has that information; `fields` adds text

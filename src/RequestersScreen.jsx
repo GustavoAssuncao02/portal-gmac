@@ -7,8 +7,9 @@ import { payableRequest } from './payablesApi.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { RegistryToolbar, SortHeader, documentLabel, useRegistryList } from './RegistryList.jsx'
 import RegistryHistoryModal, { RegistryInfoButton } from './RegistryHistoryModal.jsx'
-import { normalizeSearch } from './offerResources.js'
-import { documentDigits, documentKind, maskClientDocument } from '../server/clientDocument.js'
+import { documentKind, maskClientDocument } from '../server/clientDocument.js'
+import { ClientOption, ClientOptionsHeader } from './ClientOptions.jsx'
+import { clientMatches } from './clientMatches.js'
 
 // Cadastros > Solicitantes: who asks for the service on behalf of a client. Each requester belongs to one client (a client
 // has many); name and client are required, CPF, e-mail and phone are optional. Same pattern as Clientes: the list on
@@ -106,11 +107,10 @@ function RequesterForm({ kind, source, clients, onClose, onSave }) {
   </PayableModal>
 }
 
-// Only registered clients can be chosen: typing searches them by name or CPF/CNPJ, and changing the text clears the choice.
+// Only registered clients can be chosen: typing searches them by name, CPF/CNPJ, city or note, and changing the text clears the choice.
 function ClientPicker({ clients, text, selectedId, onText, onSelect }) {
   const [open, setOpen] = useState(false), listId = useId(), hintId = useId()
-  const query = normalizeSearch(text), digits = documentDigits(text)
-  const matches = clients.filter((client) => !query || normalizeSearch(client.name).includes(query) || (digits.length >= 3 && documentDigits(client.document).includes(digits))).slice(0, 8)
+  const matches = clientMatches(clients, text)
   const selected = clients.find((client) => String(client.id) === selectedId)
   const choose = (client) => { onSelect(client); setOpen(false) }
   return <div className="material-autocomplete client-autocomplete">
@@ -121,10 +121,11 @@ function ClientPicker({ clients, text, selectedId, onText, onSelect }) {
         onKeyDown={(event) => { if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); setOpen(false) } if (event.key === 'ArrowDown' && matches.length) { event.preventDefault(); setOpen(true); requestAnimationFrame(() => document.getElementById(listId)?.querySelector('button')?.focus()) } if (event.key === 'Enter' && open && !selectedId && matches.length === 1) { event.preventDefault(); choose(matches[0]) } }} />
       <span>⌄</span>
     </div>
-    {open && <div className="material-suggestions" id={listId} role="listbox" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}>
+    {open && <div className="material-suggestions client-suggestions" id={listId} role="listbox" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}>
+      {matches.length > 0 && <ClientOptionsHeader />}
       {matches.length > 0 ? matches.map((client) => <button type="button" role="option" aria-selected={selectedId === String(client.id)} key={client.id} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(client)}
         onKeyDown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); const buttons = [...event.currentTarget.parentElement.querySelectorAll('button')]; const next = buttons.indexOf(event.currentTarget) + (event.key === 'ArrowDown' ? 1 : -1); buttons[(next + buttons.length) % buttons.length]?.focus() } if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false) } }}>
-        <strong>{client.name}</strong><small>{documentKind(client.document)} {maskClientDocument(client.document)}</small></button>)
+        <ClientOption client={client} /></button>)
         : <div className="material-suggestion-empty"><strong>Nenhum cliente encontrado</strong><span>Cadastre o cliente em Cadastros › Clientes.</span></div>}
     </div>}
     <small className="piece-autocomplete-hint" id={hintId}>{selected ? `Vinculado a ${selected.name} · ${documentKind(selected.document)} ${maskClientDocument(selected.document)}` : 'Escolha um cliente cadastrado na lista.'}</small>

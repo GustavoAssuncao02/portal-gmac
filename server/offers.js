@@ -27,7 +27,7 @@ import { currentServiceLocation, serviceLocationLabel, validServiceLocation } fr
 import { formatQuantity, materialUnit, validMaterialUnit, validQuantityFor } from './materialUnits.js'
 import { labelEstimate, labelPlaceholderProposal } from './labelQuoteRules.js'
 import { quantityLabel, quantityUnitMessage, quantityUnitOf, validQuantityUnit } from './quantityUnits.js'
-import { todayBahia } from './payableRules.js'
+import { cents, todayBahia } from './payableRules.js'
 import { requestDay, retroactiveOrderDay } from './retroactiveEntry.js'
 import { parseProposalDeadline, proposalDeadlineMessage } from './proposalDeadlineRules.js'
 import { createOfferPresence } from './offerPresence.js'
@@ -715,7 +715,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   })
   // Nº do pedido de compra and Nota de entrada: asked when the offer is accepted ("Gerar OS com informações pendentes"
   // leaves them for later) and filled in or corrected in Ver OS. A field left out of the body is not touched; an empty
-  // one is removed. Like the Anexos administrativos, they never reach the operators (operatorOrder).
+  // one is removed. The operators see only the two numbers, below the code of the OS (2026-12-03).
   // [field, history type, label, gender ending of its words]
   const purchaseFields = [['purchaseOrderNumber', 'purchase_order_number', 'Nº do pedido de compra', 'o'], ['entryInvoiceNumber', 'entry_invoice_number', 'Nota de entrada', 'a']]
   configured.put('/orders/:code/purchase-info', requireAdmin, async (request, response) => {
@@ -737,6 +737,47 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       response.json({ item: order })
     } catch (error) { handleError(response, error) }
   })
+  // Custos adicionais typed in Ver OS (2026-12-03): a title and a value that lower the real margin of the OS. They are not an
+  // account payable. Added, corrected and removed by whoever opens Ver OS, also in a concluded OS; the history keeps who.
+  const extraCostFields = (body) => {
+    const title = clean(body?.title, 120)
+    if (!title) throw Object.assign(new Error('Informe o título do custo.'), { status: 400 })
+    let valueCents = 0
+    try { valueCents = cents(body?.value) } catch (error) { throw Object.assign(error, { status: 400 }) }
+    if (!valueCents) throw Object.assign(new Error('Informe um valor maior que zero.'), { status: 400 })
+    return { title, valueCents }
+  }
+  const costText = (cost) => `${cost.title} (${(cost.valueCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`
+  const changeExtraCosts = async (request, response, status, change) => {
+    try {
+      const item = await mutateStore((store) => {
+        const order = store.orders.find((entry) => entry.code === request.params.code)
+        if (!order) throw Object.assign(new Error('OS não encontrada.'), { status: 404 })
+        order.extraCosts ||= []
+        const index = request.params.costId ? order.extraCosts.findIndex((cost) => cost.id === request.params.costId) : -1
+        if (request.params.costId && index < 0) throw Object.assign(new Error('Este custo não está mais na OS.'), { status: 404 })
+        change(order, index)
+        return { code: order.code, extraCosts: order.extraCosts }
+      })
+      response.status(status).json({ item })
+    } catch (error) { handleError(response, error) }
+  }
+  configured.post('/orders/:code/extra-costs', requireAdmin, (request, response) => changeExtraCosts(request, response, 201, (order) => {
+    if (order.extraCosts.length >= 200) throw Object.assign(new Error('Esta OS já tem 200 custos adicionais.'), { status: 409 })
+    const cost = { id: randomUUID(), ...extraCostFields(request.body), at: new Date().toISOString(), by: request.adminName || 'Administrador' }
+    order.extraCosts.push(cost)
+    recordOrderEvent(order, 'extra_cost_added', request.adminName, `Custo adicional incluído: ${costText(cost)}.`)
+  }))
+  configured.put('/orders/:code/extra-costs/:costId', requireAdmin, (request, response) => changeExtraCosts(request, response, 200, (order, index) => {
+    const before = order.extraCosts[index], fields = extraCostFields(request.body)
+    if (before.title === fields.title && before.valueCents === fields.valueCents) return
+    order.extraCosts[index] = { ...before, ...fields, updatedAt: new Date().toISOString(), updatedBy: request.adminName || 'Administrador' }
+    recordOrderEvent(order, 'extra_cost_edited', request.adminName, `Custo adicional alterado: ${costText(before)} → ${costText(fields)}.`)
+  }))
+  configured.delete('/orders/:code/extra-costs/:costId', requireAdmin, (request, response) => changeExtraCosts(request, response, 200, (order, index) => {
+    const [removed] = order.extraCosts.splice(index, 1)
+    recordOrderEvent(order, 'extra_cost_removed', request.adminName, `Custo adicional excluído: ${costText(removed)}.`)
+  }))
   // Interno/Externo of the OS: each switch is kept with who made it, to measure the time spent in each one.
   configured.put('/orders/:code/location', requireAdmin, async (request, response) => {
     if (!validServiceLocation(request.body?.location)) return response.status(400).json({ message: 'Escolha se o serviço é interno ou externo.' })
@@ -991,6 +1032,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         if ((order.resources?.materials || []).some((material) => material.requestReceipt || material.requestReceipts?.length) || (store.materialRequestStatuses || []).some((status) => String(status.id).startsWith(`${item.id}-`) && ['received', 'partially-received'].includes(status.status))) blockers.push('já foi recebido material de compra para a OS')
         if ((store.payables || []).some((row) => row.orderCode === order.code && !row.inactive)) blockers.push('há contas a pagar ligadas à OS')
         if ((store.receivables || []).some((row) => row.orderCode === order.code && !row.inactive)) blockers.push('há contas a receber ligadas à OS')
+        if (order.extraCosts?.length) blockers.push('há custos adicionais lançados na OS')
         if (blockers.length) throw Object.assign(new Error(`Não é possível desfazer o aceite: ${blockers.join('; ')}. Confira a OS ${order.code}.`), { status: 409 })
         const returned = []
         if (connection) {

@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS employees (
   password_hash VARCHAR(255) NULL,
   sector_id VARCHAR(64) NULL,
   sector_ids TEXT NULL,
+  -- Machines and services the operator may start on; empty while all are allowed. Added by the API when missing.
+  allowed_resources TEXT NULL,
   active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id)
@@ -40,6 +42,8 @@ CREATE TABLE IF NOT EXISTS clients (
   notes VARCHAR(1000) NULL,
   -- Payment term in days (only the number; the proposal PDF writes "45 dias"). Added by the API when missing.
   payment_days SMALLINT UNSIGNED NULL,
+  -- Cidade / UF, shown to tell apart branches with the same name. Added by the API when missing.
+  city VARCHAR(120) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

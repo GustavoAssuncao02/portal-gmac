@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { moneyInWords } from '../server/moneyWords.js'
-import { claimNestleNumber, matchRow, nextNestleNumber, proposalSettings, remember } from '../server/proposalDocuments.js'
+import { claimNestleNumber, matchRow, nextNestleNumber, proposalSettings, remember, usedNestleNumbers } from '../server/proposalDocuments.js'
 import { etiquetaLabor, etiquetaMaterials, nestleLabor, nestleMaterials } from '../server/proposalDefaults.js'
-import { syncFiscalCatalog, searchFiscal, nextWeeklyRun, normalizeNbs, readFiscalCatalog, fiscalSources } from '../server/fiscalCatalog.js'
+import { cityOfCnpj, syncFiscalCatalog, searchFiscal, nextWeeklyRun, normalizeNbs, readFiscalCatalog, fiscalSources } from '../server/fiscalCatalog.js'
 
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 
@@ -52,12 +52,33 @@ test('Nestlé request numbers follow their own sequence, editable, without repea
   const again = { model: 'nestle', number: '2022952' }
   claimNestleNumber(store, again, 'b')
   assert.equal(again.number, '2022952')
+  // The form warns about a number of another offer; whoever chose to repeat it keeps it (2026-12-03).
+  assert.deepEqual(usedNestleNumbers({ offers: [...store.offers.slice(1).map((item) => ({ ...item, code: `OF-${item.id}` }))] }, 'b'), { 2022953: 'OF-c' })
+  const repeated = { model: 'nestle', number: '2022953' }
+  claimNestleNumber(store, repeated, 'd', '2022953')
+  assert.equal(repeated.number, '2022953')
+  const changed = { model: 'nestle', number: '2022953' }
+  claimNestleNumber(store, changed, 'd', '2022952')
+  assert.equal(changed.number, '2022954', 'the choice holds only for the number of the warning')
   // Text that is not a number is left alone and does not touch the sequence.
   const text = { model: 'nestle', number: 'SC-77' }
   claimNestleNumber(store, text, 'f')
   remember(store, 'nestle', text)
   assert.equal(text.number, 'SC-77')
   assert.equal(store.proposalSettings.lastNestleNumber, 2022952)
+})
+
+test('city of a CNPJ: the next public service answers when one fails', async () => {
+  const body = (data) => Buffer.from(JSON.stringify(data))
+  const calls = []
+  const first = fiscalSources.company[0]('11222333000181')
+  const city = await cityOfCnpj('11.222.333/0001-81', async (url) => { calls.push(url); return url === first ? { status: 500, body: body({}) } : { status: 200, body: body({ estabelecimento: { cidade: { nome: 'Candeias' }, estado: { sigla: 'BA' } } }) } })
+  assert.equal(city, 'CANDEIAS / BA')
+  assert.equal(calls.length, 2)
+  assert.equal(await cityOfCnpj('11222333000181', async () => ({ status: 200, body: body({ municipio: 'Itabuna', uf: 'BA' }) })), 'ITABUNA / BA')
+  await assert.rejects(cityOfCnpj('123'), { status: 400 })
+  await assert.rejects(cityOfCnpj('11222333000181', async () => ({ status: 404, body: body({}) })), { status: 404 })
+  await assert.rejects(cityOfCnpj('11222333000181', async () => { throw new Error('offline') }), { status: 502 })
 })
 
 test('weekly fiscal catalog: Sunday midnight in Bahia, failures keep the previous lists', async () => {

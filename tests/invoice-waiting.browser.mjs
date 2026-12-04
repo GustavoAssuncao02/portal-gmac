@@ -67,7 +67,7 @@ try {
   const [table, blockBox] = await Promise.all([page.locator('.admin-os-table-wrap').boundingBox(), block.boundingBox()])
   assert.ok(blockBox.y > table.y + table.height - 1, 'below the production')
   const invoiceRows = block.locator('tbody tr')
-  const codes = async () => (await invoiceRows.locator('td:first-child small').allInnerTexts()).map((text) => text.slice(0, 12))
+  const codes = async () => (await invoiceRows.locator('td:first-child small:not(.work-number)').allInnerTexts()).map((text) => text.slice(0, 12))
   assert.deepEqual(await codes(), [old.code, week.code, today.code])
   assert.deepEqual(await invoiceRows.locator('.admin-invoice-wait').allInnerTexts(), ['há 12 dias', 'há 6 dias', 'hoje'])
   assert.deepEqual(await invoiceRows.locator('.admin-invoice-wait').evaluateAll((items) => items.map((item) => item.className.split('--')[1])), ['late', 'warn', 'ok'])
@@ -127,6 +127,7 @@ try {
   // Modo de exibição (TV of the factory): only the production, no block and no filter of the NF-e.
   await page.getByRole('button', { name: 'Modo de exibição', exact: true }).click()
   await page.waitForFunction(() => document.fullscreenElement?.classList.contains('admin-os-main'))
+  await block.waitFor({ state: 'detached' })
   assert.equal(await block.count(), 0)
   assert.equal(await chip('Aguardando NF-e').count(), 0)
   assert.equal(await productionRows.count(), 1)

@@ -22,57 +22,96 @@ export async function saveRequestedMaterial(id, adminId, save, { commit, rollbac
   }
   if (typeof id !== 'string' || !id || id.length > 160) fail(400, 'Pedido de material inválido.')
   if (receiptId != null && (typeof receiptId !== 'string' || !receiptId || receiptId.length > 100)) fail(400, 'Identificação de recebimento inválida.')
-  return mutateStore(async (store) => {
-    const materials = requestedMaterials(store, id)
-    if (!materials.length) fail(404, 'Pedido de material não encontrado.')
-    const previous = materials.find((material) => material.requestReceipt)?.requestReceipt
-    const repeated = receiptId ? materials.flatMap((material) => material.requestReceipts || (material.requestReceipt ? [material.requestReceipt] : [])).find((receipt) => receipt.id === receiptId) : previous
-    if (repeated) return { ...repeated.result, alreadyReceived: true }
-    if (materials.some((material) => material.requestRejection)) fail(409, 'Este pedido de material foi recusado.')
-    if (!materials.some((material) => Number(material.purchaseQuantity ?? (material.stockStatus === 'available' ? 0 : Number(material.quantity) - Number(material.stockAvailable || 0))) > 0)) fail(409, 'Este material não possui pedido pendente.')
-    const order = (store.orders || []).find((item) => (item.resources?.materials || []).some((material) => `${item.offerId}-${material.id}` === id))
-    const material = order?.resources.materials.find((item) => `${order.offerId}-${item.id}` === id) || materials[0]
-    const remainingQuantity = Math.max(0, Number(material.purchaseQuantity ?? (material.stockStatus === 'available' ? 0 : Number(material.quantity) - Number(material.inventoryConsumedQuantity ?? material.stockAvailable ?? 0))))
-    const context = { order, material, remainingQuantity, requestId: id }
-    const result = await save(context)
-    const allocation = await allocate?.(result, context) || { allocatedQuantity: 0 }
-    if (order && !allocate) fail(503, 'A entrada precisa registrar também a saída para a OS.')
-    Object.assign(result, allocation)
-    const supplied = order ? Number(allocation.allocatedQuantity) : Math.min(Number(result.receivedQuantity), remainingQuantity)
-    const pending = Number(Math.max(0, remainingQuantity - supplied).toFixed(3))
-    const receipt = { id: receiptId, receivedAt: new Date().toISOString(), receivedBy: adminId, receivedByName: adminName || null, inventoryId: result.materialId ?? result.id, quantity: result.receivedQuantity, allocatedQuantity: Number(allocation.allocatedQuantity), orderCode: order?.code ?? null, result }
-    const consumed = Number(material.inventoryConsumedQuantity ?? (Number(material.quantity) - remainingQuantity))
-    // The real cost of the OS material: what it already had, plus this purchase at the price paid.
-    const consumedValue = material.inventoryConsumedCost != null ? Number(material.inventoryConsumedCost) : consumed * (Number(material.unitPrice) || 0)
-    const cost = Number((consumedValue + supplied * Number(allocation.allocatedUnitPrice ?? material.unitPrice ?? 0)).toFixed(4))
-    for (const entry of materials) {
-      entry.inventoryId = receipt.inventoryId
-      entry.purchaseQuantity = pending
-      entry.stockStatus = pending > 0 ? 'partial' : 'available'
-      if (order) { entry.inventoryConsumedQuantity = Number((consumed + supplied).toFixed(3)); entry.inventoryConsumedCost = cost; entry.stockAvailable = entry.inventoryConsumedQuantity }
-      else entry.stockAvailable = Number(entry.stockAvailable || 0) + supplied
-      entry.requestReceipts = [...(entry.requestReceipts || (entry.requestReceipt ? [entry.requestReceipt] : [])), receipt]
-      entry.requestReceipt = receipt
+  return mutateStore((store) => receiveRequestedMaterial(store, id, adminId, save, { allocate, receiptId, adminName }), { commit, rollback })
+}
+
+// The receipt itself, inside a change of the store already open (the entry of a note receives several materials at once).
+export async function receiveRequestedMaterial(store, id, adminId, save, { allocate, receiptId, adminName } = {}) {
+  const materials = requestedMaterials(store, id)
+  if (!materials.length) fail(404, 'Pedido de material não encontrado.')
+  const previous = materials.find((material) => material.requestReceipt)?.requestReceipt
+  const repeated = receiptId ? materials.flatMap((material) => material.requestReceipts || (material.requestReceipt ? [material.requestReceipt] : [])).find((receipt) => receipt.id === receiptId) : previous
+  if (repeated) return { ...repeated.result, alreadyReceived: true }
+  if (materials.some((material) => material.requestRejection)) fail(409, 'Este pedido de material foi recusado.')
+  if (!materials.some((material) => Number(material.purchaseQuantity ?? (material.stockStatus === 'available' ? 0 : Number(material.quantity) - Number(material.stockAvailable || 0))) > 0)) fail(409, 'Este material não possui pedido pendente.')
+  const order = (store.orders || []).find((item) => (item.resources?.materials || []).some((material) => `${item.offerId}-${material.id}` === id))
+  const material = order?.resources.materials.find((item) => `${order.offerId}-${item.id}` === id) || materials[0]
+  const remainingQuantity = Math.max(0, Number(material.purchaseQuantity ?? (material.stockStatus === 'available' ? 0 : Number(material.quantity) - Number(material.inventoryConsumedQuantity ?? material.stockAvailable ?? 0))))
+  const context = { order, material, remainingQuantity, requestId: id }
+  const result = await save(context)
+  const allocation = await allocate?.(result, context) || { allocatedQuantity: 0 }
+  if (order && !allocate) fail(503, 'A entrada precisa registrar também a saída para a OS.')
+  Object.assign(result, allocation)
+  const supplied = order ? Number(allocation.allocatedQuantity) : Math.min(Number(result.receivedQuantity), remainingQuantity)
+  const pending = Number(Math.max(0, remainingQuantity - supplied).toFixed(3))
+  const receipt = { id: receiptId, receivedAt: new Date().toISOString(), receivedBy: adminId, receivedByName: adminName || null, inventoryId: result.materialId ?? result.id, quantity: result.receivedQuantity, allocatedQuantity: Number(allocation.allocatedQuantity), orderCode: order?.code ?? null, suppliedQuantity: supplied, result }
+  const consumed = Number(material.inventoryConsumedQuantity ?? (Number(material.quantity) - remainingQuantity))
+  // The real cost of the OS material: what it already had, plus this purchase at the price paid.
+  const consumedValue = material.inventoryConsumedCost != null ? Number(material.inventoryConsumedCost) : consumed * (Number(material.unitPrice) || 0)
+  const cost = Number((consumedValue + supplied * Number(allocation.allocatedUnitPrice ?? material.unitPrice ?? 0)).toFixed(4))
+  for (const entry of materials) {
+    entry.inventoryId = receipt.inventoryId
+    entry.purchaseQuantity = pending
+    entry.stockStatus = pending > 0 ? 'partial' : 'available'
+    if (order) { entry.inventoryConsumedQuantity = Number((consumed + supplied).toFixed(3)); entry.inventoryConsumedCost = cost; entry.stockAvailable = entry.inventoryConsumedQuantity }
+    else entry.stockAvailable = Number(entry.stockAvailable || 0) + supplied
+    entry.requestReceipts = [...(entry.requestReceipts || (entry.requestReceipt ? [entry.requestReceipt] : [])), receipt]
+    entry.requestReceipt = receipt
+  }
+  if (order) {
+    for (const entry of order.resources.materials) {
+      const group = order.resources.materials.filter((item) => item.inventoryId === entry.inventoryId)
+      entry.groupPurchaseQuantity = Number(group.reduce((total, item) => total + Number(item.purchaseQuantity || 0), 0).toFixed(3))
+      entry.groupStockStatus = entry.groupPurchaseQuantity > 0 ? 'partial' : 'available'
     }
-    if (order) {
-      for (const entry of order.resources.materials) {
-        const group = order.resources.materials.filter((item) => item.inventoryId === entry.inventoryId)
-        entry.groupPurchaseQuantity = Number(group.reduce((total, item) => total + Number(item.purchaseQuantity || 0), 0).toFixed(3))
-        entry.groupStockStatus = entry.groupPurchaseQuantity > 0 ? 'partial' : 'available'
-      }
-      for (const entry of materials) { entry.groupPurchaseQuantity = material.groupPurchaseQuantity; entry.groupStockStatus = material.groupStockStatus }
-      const summary = order.inventoryConsumption?.materials?.find((entry) => entry.inventoryId === receipt.inventoryId || entry.inventoryId == null && entry.name === material.name)
-      if (summary) {
-        const group = order.resources.materials.filter((entry) => entry.inventoryId === receipt.inventoryId)
-        Object.assign(summary, { inventoryId: receipt.inventoryId, consumedQuantity: Number(group.reduce((total, entry) => total + Number(entry.inventoryConsumedQuantity || 0), 0).toFixed(3)), purchaseQuantity: material.groupPurchaseQuantity, balance: result.balance })
-      }
+    for (const entry of materials) { entry.groupPurchaseQuantity = material.groupPurchaseQuantity; entry.groupStockStatus = material.groupStockStatus }
+    const summary = order.inventoryConsumption?.materials?.find((entry) => entry.inventoryId === receipt.inventoryId || entry.inventoryId == null && entry.name === material.name)
+    if (summary) {
+      const group = order.resources.materials.filter((entry) => entry.inventoryId === receipt.inventoryId)
+      Object.assign(summary, { inventoryId: receipt.inventoryId, consumedQuantity: Number(group.reduce((total, entry) => total + Number(entry.inventoryConsumedQuantity || 0), 0).toFixed(3)), purchaseQuantity: material.groupPurchaseQuantity, balance: result.balance })
     }
-    store.materialRequestStatuses ||= []
-    let status = store.materialRequestStatuses.find((item) => item.id === id)
-    if (!status) { status = { id }; store.materialRequestStatuses.push(status) }
-    Object.assign(status, receipt, { status: pending > 0 ? 'partially-received' : 'received' })
-    return result
-  }, { commit, rollback })
+  }
+  store.materialRequestStatuses ||= []
+  let status = store.materialRequestStatuses.find((item) => item.id === id)
+  if (!status) { status = { id }; store.materialRequestStatuses.push(status) }
+  Object.assign(status, receipt, { status: pending > 0 ? 'partially-received' : 'received' })
+  return result
+}
+
+// "Desfazer entrada" of a material that answered a request: the request is open again with that quantity, and the OS no
+// longer counts the material (nor its cost). Returns what had gone to the OS; null when the receipt is no longer there.
+export function undoRequestedReceipt(store, id, receiptId) {
+  const materials = requestedMaterials(store, id)
+  const receipt = materials.flatMap((material) => material.requestReceipts || []).find((item) => item.id === receiptId)
+  if (!receipt) return null
+  const order = (store.orders || []).find((item) => (item.resources?.materials || []).some((material) => `${item.offerId}-${material.id}` === id))
+  if (order?.operation?.status === 'completed') fail(409, `A ${order.code} já foi concluída: o material desta entrada não pode voltar.`)
+  const material = order?.resources.materials.find((item) => `${order.offerId}-${item.id}` === id) || materials[0]
+  const round = (value) => Number(Math.max(0, value).toFixed(3))
+  const supplied = Number(receipt.suppliedQuantity ?? receipt.allocatedQuantity ?? 0)
+  const pending = round(Number(material.purchaseQuantity || 0) + supplied), consumed = round(Number(material.inventoryConsumedQuantity || 0) - supplied)
+  if (pending > Number(material.quantity) + 1e-6) fail(409, `O pedido de ${material.name} mudou depois desta entrada: ela não pode mais ser desfeita.`)
+  const cost = Number(Math.max(0, Number(material.inventoryConsumedCost || 0) - supplied * Number(receipt.result?.allocatedUnitPrice ?? material.unitPrice ?? 0)).toFixed(4))
+  for (const entry of materials) {
+    const receipts = (entry.requestReceipts || []).filter((item) => item.id !== receiptId)
+    entry.purchaseQuantity = pending
+    entry.requestReceipts = receipts
+    if (receipts.length) entry.requestReceipt = receipts.at(-1); else { delete entry.requestReceipt; delete entry.requestReceipts }
+    if (order) { entry.inventoryConsumedQuantity = consumed; entry.inventoryConsumedCost = cost; entry.stockAvailable = consumed; entry.stockStatus = consumed > 0 ? 'partial' : 'missing' }
+    else { entry.stockAvailable = round(Number(entry.stockAvailable || 0) - supplied); entry.stockStatus = entry.stockAvailable > 0 ? 'partial' : 'missing' }
+  }
+  if (order) {
+    const group = order.resources.materials.filter((item) => item.inventoryId === material.inventoryId)
+    const groupPending = round(group.reduce((total, item) => total + Number(item.purchaseQuantity || 0), 0))
+    for (const entry of [...group, ...materials]) Object.assign(entry, { groupPurchaseQuantity: groupPending, groupStockStatus: 'partial' })
+    const summary = order.inventoryConsumption?.materials?.find((entry) => entry.inventoryId === material.inventoryId)
+    if (summary) Object.assign(summary, { consumedQuantity: round(group.reduce((total, item) => total + Number(item.inventoryConsumedQuantity || 0), 0)), purchaseQuantity: groupPending })
+  }
+  const last = material.requestReceipts?.at(-1)
+  const status = (store.materialRequestStatuses || []).find((item) => item.id === id)
+  if (status && last) Object.assign(status, last, { status: 'partially-received' })
+  if (status && !last) store.materialRequestStatuses = store.materialRequestStatuses.filter((item) => item !== status)
+  return { orderCode: order?.code || null, allocatedQuantity: Number(receipt.allocatedQuantity || 0) }
 }
 
 export default function createMaterialRequestsRouter(requireAdmin, pool, accounts) {

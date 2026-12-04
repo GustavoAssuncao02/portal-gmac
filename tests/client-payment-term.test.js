@@ -30,6 +30,17 @@ test('the client keeps its term, fills the proposal and learns it from the first
   await request(`/clients/${belgo.id}`, 'PUT', { name: 'Belgo Bekaert', documentType: 'cnpj', document: '11222333000181', notes: 'Sem o campo' })
   assert.equal((await clientOf(belgo.id)).paymentDays, 45, 'a save without the term keeps it')
 
+  // Cidade / UF (2026-12-03): kept in the same way, a save without the field does not erase it.
+  assert.equal((await clientOf(belgo.id)).city, '')
+  const base = { name: 'Belgo Bekaert', documentType: 'cnpj', document: '11222333000181' }
+  await request(`/clients/${belgo.id}`, 'PUT', { ...base, city: ' Candeias / BA ' })
+  assert.equal((await clientOf(belgo.id)).city, 'Candeias / BA')
+  await request(`/clients/${belgo.id}`, 'PUT', base)
+  assert.equal((await clientOf(belgo.id)).city, 'Candeias / BA')
+  await request(`/clients/${belgo.id}`, 'PUT', { ...base, city: '' })
+  assert.equal((await clientOf(belgo.id)).city, '')
+  assert.equal((await request('/clients/city/123')).status, 400, 'an incomplete CNPJ does not reach the public service')
+
   // The letter model comes with the client's term.
   const offer = (await request('/offers', 'POST', { ...offerDraft, cnpj: '11.222.333/0001-81', company: 'Belgo Bekaert' })).data.item
   const draft = (await request(`/offers/${offer.id}/proposal-draft?model=model-a&value=1000&deadline=15 dias`)).data

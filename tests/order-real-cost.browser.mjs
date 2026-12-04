@@ -6,7 +6,7 @@ import { openSidebarItem } from './sidebarNavigation.js'
 
 // The user's case of 2026-11-15: 20 kg of steel not in stock, estimated at R$ 120 in the proposal, bought at R$ 130.
 // The receipt of the material request updates the real cost of the OS (margin R$ 150), and the purchase posted from
-// "Lançar esta compra no financeiro?" goes on that OS as the request's purchase, not again as an extra cost.
+// "Dar entrada" goes on that OS as the request's purchase, not again as an extra cost.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 const stock = await createTestDatabase('gmac_test_real_cost_ui')
 const fixture = await createWorkflowFixture({ accountsEnv: env, inventoryPool: stock.pool })
@@ -41,22 +41,16 @@ try {
   await openSidebarItem(page, 'Pedidos de material')
   const row = page.locator('.material-orders-table tbody tr').filter({ hasText: 'Aço SAE 1020' })
   await row.getByRole('button', { name: 'Adicionar material', exact: true }).click()
-  const modal = page.getByRole('dialog', { name: 'Adicionar material', exact: true })
-  await modal.getByLabel('Valor por kg', { exact: true }).fill('6.5')
-  await modal.getByRole('button', { name: 'Adicionar material', exact: true }).click()
-  await modal.waitFor({ state: 'hidden' })
-
-  // The purchase goes to Contas a Pagar already on the OS, marked as the purchase of the request.
-  const finance = page.getByRole('dialog', { name: 'Lançar esta compra no financeiro?', exact: true })
-  await finance.getByRole('button', { name: /Conta a pagar/ }).click()
-  const form = page.getByRole('dialog', { name: 'Nova conta a pagar', exact: true })
-  assert.equal(await form.getByLabel('OS vinculada (custo)', { exact: true }).inputValue(), order.code)
-  await form.getByText('Compra do pedido de material desta OS: já entra no custo real do material, não como custo adicional.', { exact: true }).waitFor()
+  // The entry and its account in the same window: the account goes on the OS, marked as the purchase of the request.
+  const form = page.getByRole('dialog', { name: 'Dar entrada', exact: true })
+  await form.getByText(`Pedido da ${order.code}`, { exact: true }).waitFor()
+  await form.getByLabel('Valor unitário do material 1', { exact: true }).fill('6,5')
+  assert.equal(await form.getByLabel('Valor total do material 1', { exact: true }).inputValue(), '130,00')
   await form.getByLabel('Fornecedor', { exact: true }).selectOption(String(supplier.id))
-  await form.getByLabel('Classificação', { exact: true }).selectOption(classification.id)
+  await form.getByLabel('Classificação do material 1', { exact: true }).selectOption(classification.id)
   await form.getByLabel('Vencimento', { exact: true }).fill('2026-12-15')
   await page.screenshot({ path: 'test-results/order-real-cost-payable.png' })
-  await form.getByRole('button', { name: 'Salvar conta', exact: true }).click()
+  await form.getByRole('button', { name: 'Salvar entrada', exact: true }).click()
   await form.waitFor({ state: 'detached' })
   const purchase = (await api('/payables')).items.find((item) => item.orderCode === order.code)
   assert.equal(purchase.materialRequestId, `${offer.id}-aco`)

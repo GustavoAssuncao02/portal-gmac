@@ -3,12 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { readStore, mutateStore } from './offers.js'
 import { ordersWithOperations, workIntervals } from './reportData.js'
 import { requireAdminOrOperator } from './access.js'
-import { employeeRecords } from './employeeAccess.js'
+import { employeeRecords, isOperator } from './employeeAccess.js'
 import { sectorRows } from './registries.js'
 import { machineSectors } from './machines.js'
 import { sortedByName } from './byName.js'
 import { activeSessions } from './operationSessions.js'
-import { DAY_MS, SLOT_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderForecast, orderStages, planningBacklog, workPieces } from './planningRules.js'
+import { addNotification } from './notificationEvents.js'
+import { dayLabel, holidaysBetween, offDays, validDay } from './holidays.js'
+import { adjustPlan } from './planningAdjust.js'
+import { DAY_MS, SLOT_MS, STALE_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderDeadline, orderForecast, orderStages, pastDeadline, planningBacklog, workPieces } from './planningRules.js'
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(dayStart(value)) && localDay(dayStart(value)) === value
@@ -36,12 +39,34 @@ function decorate(blocks, orders, resources, now) {
     const working = stages[index]?.key ? activeSessions(order.operation).filter((session) => session.stageKey === stages[index].key) : []
     const workers = [...new Set(working.map((session) => session.employeeName).filter(Boolean))].join(', ')
     const workingSince = working.map((session) => session.startedAt).filter(Boolean).sort()[0] || null
-    return [{ ...block, end: new Date(blockEnd(block)).toISOString(), ...blockState(block, order, now), stageResource, position: index + 1, workers, workingSince, service: order.service, company: order.company, deadline: order.deadline, urgency: order.resources?.urgency === 'emergency' ? 'emergency' : 'normal', quantityTotal: Number(order.quantity) || 0, resourceName: resource?.name || 'Fora do cadastro' }]
+    const state = blockState(block, order, now)
+    return [{ ...block, end: new Date(blockEnd(block)).toISOString(), ...state, pastDeadline: state.status !== 'done' && pastDeadline(order, blockEnd(block)), deliveryDay: orderDeadline(order), stageResource, position: index + 1, workers, workingSince, service: order.service, company: order.company, deadline: order.deadline, urgency: order.resources?.urgency === 'emergency' ? 'emergency' : 'normal', quantityTotal: Number(order.quantity) || 0, resourceName: resource?.name || 'Fora do cadastro' }]
   })
 }
 
 // The working hours the suggestions keep to (planningRules WORK_HOURS, or the setting kept in the store).
 const workHoursOf = (store) => store.planningWorkHours?.days ? store.planningWorkHours : WORK_HOURS
+// The holidays from today on (a year) and the working hours without them. `unanswered`: a holiday nobody
+// answered yet is not worked (the automatic adjustment, with nobody there to ask); Planejar OS asks before it saves.
+const holidaysOf = (store, now) => holidaysBetween(store, localDay(now), addDays(localDay(now), 365), workHoursOf(store).days)
+const hoursWithHolidays = (store, now, { unanswered }) => { const list = holidaysOf(store, now); return { ...workHoursOf(store), offDays: offDays(list, { unanswered }), refusedDays: offDays(list, { unanswered: false }) } }
+// What the automatic adjustment did, for Planejamento › Ajustes automáticos: the last ones, the same stage moved again for
+// the same reason within 12 hours in one line.
+const MOVES_KEPT = 400
+function recordMoves(store, changes, at) {
+  store.planningMoves ||= []
+  for (const change of changes) {
+    const same = store.planningMoves.findLast((item) => item.orderCode === change.orderCode && item.stageCode === change.stageCode && item.resourceId === change.resourceId && item.toEnd === change.fromEnd && item.cause?.kind === change.cause?.kind && at - Date.parse(item.at) < 12 * 3600000)
+    if (same) Object.assign(same, { to: change.to, toEnd: change.toEnd, at: new Date(at).toISOString(), cause: change.cause })
+    else store.planningMoves.push({ id: randomUUID(), at: new Date(at).toISOString(), ...change })
+  }
+  store.planningMoves = store.planningMoves.sort((left, right) => left.at.localeCompare(right.at)).slice(-MOVES_KEPT)
+}
+// A person placed a block: where it is now is what they want, for it and for the pieces it was divided into.
+function forgetAutomaticMove(blocks, block) {
+  const job = block.plan?.job
+  for (const item of blocks) if (item === block || job && item.plan?.job === job) delete item.plan
+}
 
 export default function createPlanningRouter(requireAdmin, pool) {
   const router = express.Router()
@@ -73,6 +98,7 @@ export default function createPlanningRouter(requireAdmin, pool) {
       // screens suggest and check the times against them too, as the server does (2026-11-28).
       holding: decorate(blocks.filter((block) => block.resourceType === 'machine' && blockStart(block) < start && !inPeriod(block)), orders, resources, now)
         .filter((block) => { const held = blockOccupancy(block, block, now); return held && held.end > start && held.start < end }),
+      holidays: holidaysOf(store, now),
       actual,
       backlog: planningBacklog(orders, blocks, now),
     })
@@ -148,7 +174,7 @@ export default function createPlanningRouter(requireAdmin, pool) {
     const at = new Date().toISOString(), by = request.adminName || 'Administrador'
     const created = await mutateStore((store) => {
       store.planningBlocks ||= []
-      const orderOf = new Map(loaded.orders.map((order) => [order.code, order])), now = Date.now(), hours = workHoursOf(store)
+      const orderOf = new Map(loaded.orders.map((order) => [order.code, order])), now = Date.now(), hours = hoursWithHolidays(store, now, { unanswered: false })
       let previousEnd = 0
       return prepared.flatMap(({ block, resource }, index) => {
         const pieces = items[index]?.suggested === true
@@ -173,19 +199,113 @@ export default function createPlanningRouter(requireAdmin, pool) {
       const current = (store.planningBlocks || []).find((entry) => entry.id === request.params.id)
       if (!current) fail(404, 'Bloco do planejamento não encontrado.')
       assertFree(store.planningBlocks, block, resource, current.id, loaded)
-      return Object.assign(current, block, { updatedAt: new Date().toISOString(), updatedBy: request.adminName || 'Administrador' })
+      // The padlock ("não mover"): the automatic adjustment leaves the block where it is. A change that keeps the time and
+      // the padlock is not a new place: what the system moved goes on following the plan.
+      const locked = typeof request.body?.locked === 'boolean' ? request.body.locked : Boolean(current.locked)
+      const samePlace = ['start', 'minutes', 'resourceType'].every((key) => current[key] === block[key]) && String(current.resourceId) === String(block.resourceId) && locked === Boolean(current.locked)
+      const placedAt = samePlace ? current.placedAt || current.updatedAt || current.createdAt : null
+      if (!samePlace) forgetAutomaticMove(store.planningBlocks, current)
+      const { locked: _locked, placedAt: _placedAt, ...kept } = current
+      for (const key of Object.keys(current)) delete current[key]
+      return Object.assign(current, kept, block, locked ? { locked: true } : {}, placedAt ? { placedAt } : {}, { updatedAt: new Date().toISOString(), updatedBy: request.adminName || 'Administrador' })
     })
     response.json({ item })
   }))
   router.delete('/planning/blocks/:id', requireAdmin, handle(async (request, response) => {
     const removed = await mutateStore((store) => {
       const before = (store.planningBlocks || []).length
+      const gone = (store.planningBlocks || []).find((entry) => entry.id === request.params.id)
+      if (gone) forgetAutomaticMove(store.planningBlocks, gone)
       store.planningBlocks = (store.planningBlocks || []).filter((entry) => entry.id !== request.params.id)
       return store.planningBlocks.length < before
     })
     if (!removed) fail(404, 'Bloco do planejamento não encontrado.')
     response.status(204).end()
   }))
+
+  // Feriados (2026-12-03): the answer "vai trabalhar?" of a day (null takes it back), and the holidays the company registers
+  // (state, city, its own). The plan is adjusted right after.
+  router.put('/planning/holidays/:date', requireAdmin, handle(async (request, response) => {
+    const date = request.params.date, work = request.body?.work, now = Date.now()
+    if (work !== true && work !== false && work !== null) fail(400, 'Responda se a fábrica vai trabalhar nesse dia.')
+    const items = await mutateStore((store) => {
+      if (!holidaysOf(store, now).some((item) => item.date === date)) fail(404, 'Feriado não encontrado.')
+      store.planningHolidayAnswers ||= {}
+      if (work === null) delete store.planningHolidayAnswers[date]
+      else store.planningHolidayAnswers[date] = { work, at: new Date(now).toISOString(), by: request.adminName || 'Administrador' }
+      return holidaysOf(store, now)
+    })
+    await sweep(now)
+    response.json({ items })
+  }))
+  router.post('/planning/holidays', requireAdmin, handle(async (request, response) => {
+    const date = request.body?.date, name = String(request.body?.name || '').trim().slice(0, 60), now = Date.now()
+    if (!validDay(date) || date < localDay(now) || date > addDays(localDay(now), 365)) fail(400, 'Informe um dia a partir de hoje, até um ano à frente.')
+    if (!name) fail(400, 'Informe o nome do feriado.')
+    const items = await mutateStore((store) => {
+      if (!workHoursOf(store).days.includes(new Date(`${date}T12:00:00Z`).getUTCDay())) fail(400, 'Esse dia já não é dia de trabalho da fábrica.')
+      if (holidaysOf(store, now).some((item) => item.date === date)) fail(409, `O dia ${dayLabel(date)} já está na lista de feriados.`)
+      store.planningHolidays = [...store.planningHolidays || [], { date, name, createdBy: request.adminName || 'Administrador' }]
+      return holidaysOf(store, now)
+    })
+    response.status(201).json({ items })
+  }))
+  router.delete('/planning/holidays/:date', requireAdmin, handle(async (request, response) => {
+    const now = Date.now()
+    const items = await mutateStore((store) => {
+      if (!(store.planningHolidays || []).some((item) => item.date === request.params.date)) fail(404, 'Só os feriados cadastrados pela empresa podem ser retirados.')
+      store.planningHolidays = store.planningHolidays.filter((item) => item.date !== request.params.date)
+      delete store.planningHolidayAnswers?.[request.params.date]
+      return holidaysOf(store, now)
+    })
+    await sweep(now)
+    response.json({ items })
+  }))
+  // Ajustes automáticos: what the plan moved by itself, the newest first.
+  router.get('/planning/moves', requireAdmin, handle(async (_request, response) => {
+    const store = await readStore(), resources = planningResources(store)
+    response.set('Cache-Control', 'no-store').json({ items: [...store.planningMoves || []].reverse().slice(0, 150).map((item) => ({ ...item, resourceName: resources.find((entry) => entry.type === item.resourceType && entry.id === String(item.resourceId))?.name || 'Fora do cadastro' })) })
+  }))
+
+  // The plan adjusts itself (planningAdjust.js), checked every minute: what ended early pulls what comes after it, what is
+  // late pushes it. An OS that goes past its delivery day warns in the bell, once; a holiday skipped without an answer too.
+  let sweeping = null
+  async function adjust(now) {
+    const snapshot = await readStore()
+    if (!(snapshot.planningBlocks || []).some((block) => blockEnd(block) > now)) return []
+    const recent = new Set(snapshot.planningBlocks.filter((block) => blockEnd(block) > now - STALE_MS - DAY_MS).map((block) => block.orderCode))
+    const orders = await ordersWithOperations((snapshot.orders || []).filter((order) => recent.has(order.code)), pool)
+    const run = (store) => adjustPlan({ blocks: store.planningBlocks || [], orders, now, hours: hoursWithHolidays(store, now, { unanswered: true }) })
+    const orderOf = new Map(orders.map((order) => [order.code, order]))
+    // When the plan of each OS that was moved ends, and whether that is past its delivery day.
+    const lateOrders = (blocks, codes) => [...codes].flatMap((code) => {
+      const order = orderOf.get(code), end = Math.max(0, ...blocks.filter((block) => block.orderCode === code && blockState(block, order, now).status !== 'done').map(blockEnd))
+      return [{ order, end, late: pastDeadline(order, end) }]
+    })
+    const first = run(snapshot)
+    const known = snapshot.planningLate || {}
+    if (!first.changes.length && !Object.keys(known).length) return []
+    if (!first.changes.length && !lateOrders(first.blocks, Object.keys(known).filter((code) => orderOf.has(code))).some((item) => !item.late || known[item.order.code] !== orderDeadline(item.order)) && Object.keys(known).every((code) => orderOf.has(code))) return []
+    return mutateStore((store) => {
+      const result = run(store)
+      store.planningBlocks = result.blocks
+      recordMoves(store, result.changes, now)
+      store.planningLate ||= {}
+      for (const code of Object.keys(store.planningLate)) if (!orderOf.has(code)) delete store.planningLate[code]
+      for (const { order, end, late } of lateOrders(result.blocks, new Set([...result.changes.map((item) => item.orderCode), ...Object.keys(store.planningLate)]))) {
+        const deadline = orderDeadline(order)
+        if (!late) { delete store.planningLate[order.code]; continue }
+        if (store.planningLate[order.code] === deadline) continue
+        store.planningLate[order.code] = deadline
+        if (result.changes.some((item) => item.orderCode === order.code)) addNotification(store, { type: 'planning-deadline', at: new Date(now).toISOString(), orderCode: order.code, title: 'OS vai passar do prazo', description: `${order.code} · ${order.service}: com o ajuste automático, o planejamento termina em ${dayLabel(localDay(end))} às ${clockTime(end)}. O prazo é ${dayLabel(deadline)}.` })
+      }
+      const names = new Map(holidaysOf(store, now).map((item) => [item.date, item.name]))
+      for (const date of result.changes.length ? result.skipped : []) addNotification(store, { id: `planning-holiday:${date}`, type: 'planning-holiday', at: new Date(now).toISOString(), title: `Feriado em ${dayLabel(date)}: a fábrica vai trabalhar?`, description: `${names.get(date) || 'Feriado'}. Ninguém respondeu ainda, então o ajuste automático pulou esse dia. Responda em Planejamento, no botão Feriados.` })
+      return result.changes
+    })
+  }
+  const sweep = (now = Date.now()) => sweeping ||= adjust(now).finally(() => { sweeping = null })
+  router.sweep = sweep
 
   // Planejamento > Entregas (2026-11-28): when each open OS should be ready if everything goes as planned (orderForecast),
   // or how much of it is planned.
@@ -200,10 +320,12 @@ export default function createPlanningRouter(requireAdmin, pool) {
     const employee = (await employeeRecords(pool)).find((item) => String(item.id) === String(request.query.employeeId ?? ''))
     if (!employee || !employee.active) fail(404, 'Funcionário não encontrado.')
     const names = (await sectorRows()).filter((sector) => employee.sectorIds.includes(sector.id)).map((sector) => sector.name)
+    // Some machines unmarked in the registration: the queue follows the marked ones (of the sectors, or all without a sector).
+    const allowed = isOperator(employee) ? employee.allowedResources : null
     const { store, orders, resources } = await load()
     const now = Date.now()
     const blocks = decorate((store.planningBlocks || []).filter((block) => blockEnd(block) > now - DAY_MS && blockStart(block) < now + 2 * DAY_MS), orders, resources, now)
-    response.set('Cache-Control', 'no-store').json({ sectors: names, items: names.length ? operatorQueue(blocks, resources, names, now) : [] })
+    response.set('Cache-Control', 'no-store').json({ sectors: names, allowed, items: names.length || allowed ? operatorQueue(blocks, resources, names, now, 6, allowed) : [] })
   }))
   return router
 }

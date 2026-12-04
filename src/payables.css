@@ -409,3 +409,84 @@
 .complete-operator-sessions { padding:10px 14px; border:1px solid #f1d08a; border-radius:6px; background:#fffaf0; }
 .payable-modal .complete-operator-sessions h3 { margin:0 0 6px; font-size:14px; color:#8a5a00; }
 .complete-operator-sessions ul { display:grid; gap:4px; margin:0; padding-left:18px; color:#5c4300; }
+/* Entradas do estoque: the window "Dar entrada", the list of entries and the note read from a PDF. */
+.invoice-reading { display:grid; gap:8px; padding:10px 12px; border:1px solid #d7e3ef; border-left:3px solid #1f5fa8; border-radius:6px; background:#f6f9fc; font-size:13px; }
+.invoice-reading p { margin:0; }
+.invoice-reading-file { display:flex; align-items:flex-start; gap:6px; overflow-wrap:anywhere; }.invoice-reading-file svg { flex:none; margin-top:1px; color:#1f5fa8; }
+.stock-entry-choices { display:flex; flex-wrap:wrap; gap:8px; }
+.payable-modal--wide.stock-entry-modal { width:min(1080px,calc(100vw - 24px)); }
+.payable-form.stock-entry-form { max-width:none; container:stock-entry / inline-size; }
+.payable-modal--form .stock-entry-form > fieldset { grid-template-columns:minmax(0,1fr); gap:16px; }
+.stock-entry-section { display:grid; gap:10px; min-width:0; }
+.stock-entry-section + .stock-entry-section,.payable-modal--form .stock-entry-form .payable-files { padding-top:14px; border-top:1px solid #e0e8f0; }
+.stock-entry-heading { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+.payable-modal .stock-entry-heading h3 { margin:0; }.stock-entry-heading > button { margin-left:auto; }
+.stock-entry-account { margin-left:auto; color:#0c4c91; font-size:16px; font-variant-numeric:tabular-nums; }
+.stock-entry-note { display:grid; grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)); gap:10px 14px; }
+.stock-entry-note .stock-entry-cfop { grid-column:span 2; }
+.stock-entry-line { display:grid; gap:8px; padding:10px 12px 12px; border:1px solid #d7e3ef; border-radius:8px; background:#fbfdff; }
+.stock-entry-line > header { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; color:#234768; }
+.stock-entry-line > header > div { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-width:0; }.stock-entry-line > header strong { min-width:0; overflow-wrap:anywhere; }
+.stock-entry-tag { padding:2px 7px; border-radius:4px; background:#eaf3fc; color:#0c4c91; font-size:11px; font-weight:600; }
+.stock-entry-fields { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:10px 12px; align-items:start; }
+.stock-entry-name { grid-column:span 9; }.stock-entry-fields--new .stock-entry-name { grid-column:span 5; }.stock-entry-stock,.stock-entry-half { grid-column:span 3; }.stock-entry-new,.stock-entry-amount { grid-column:span 2; }
+.payable-modal .stock-entry-section > .payable-hint { margin:0; }
+.payable-modal--form .stock-entry-form .material-suggestions { max-height:230px; }
+.payable-modal--form .stock-entry-form .material-suggestions button { min-height:40px; }
+.payable-modal--form .stock-entry-form .material-suggestions small { font-size:11px; }
+.stock-entry-add { justify-self:start; }
+.stock-entry-check { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px 14px; align-items:end; }
+.stock-entry-check p { display:flex; flex-direction:column; justify-content:space-between; gap:4px; min-height:52px; margin:0; font-size:12px; color:#5c7288; }
+.stock-entry-check p strong { color:#234768; font-size:16px; font-variant-numeric:tabular-nums; line-height:32px; }
+.stock-entry-status { display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px 8px; margin:0; font-size:13px; line-height:1.4; }.stock-entry-status svg { flex:none; margin-top:1px; }
+.stock-entry-status p { flex:1 1 260px; margin:0; }
+.stock-entry-status--ok { align-items:center; color:#1d6a53; font-weight:600; }
+.stock-entry-status--off { padding:8px 10px; border-left:3px solid #e0a440; background:#fff3d9; color:#7a4f05; }
+.stock-entry-status--ask { border-left-color:#c2483f; background:#fdeeed; color:#8a2a22; }
+.stock-entry-status > div { display:flex; flex-wrap:wrap; gap:8px; }
+.stock-entry-finance { grid-template-columns:repeat(4,minmax(0,1fr)); }.stock-entry-finance--three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.payable-modal--form .stock-entry-finance button { padding:10px 12px; gap:9px; }.stock-entry-finance strong { font-size:13px; }
+.stock-entry-due { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 14px; }.stock-entry-due .stock-entry-description { grid-column:span 2; }
+.stock-entry-due .bank-select-empty { align-self:end; margin:0; }
+.stock-entry-installments { display:grid; gap:8px; }.stock-entry-installments > div { display:grid; grid-template-columns:48px repeat(2,minmax(0,220px)); gap:12px; align-items:end; }.stock-entry-installments > div > strong { line-height:32px; }
+.stock-entry-installments p { margin:0; font-size:13px; }
+.account-picker { display:grid; gap:10px; min-width:0; }
+.account-picker-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.payable-modal :is(.account-picker,.stock-entries-tools) .payable-search { display:flex; flex:1 1 260px; flex-direction:row; align-items:center; gap:8px; min-width:0; max-width:520px; padding-left:12px; border:1px solid #ccdae7; border-radius:5px; background:#fff; }
+.payable-modal :is(.account-picker,.stock-entries-tools) .payable-search input { border:0; background:none; }.payable-search svg { flex:none; }
+.payable-modal label.account-picker-all,.payable-modal .account-picker li label { flex-direction:row; align-items:center; gap:10px; }
+.payable-modal .account-picker input[type=checkbox] { flex:none; width:17px; height:17px; min-height:0; margin:0; padding:0; accent-color:#0c4c91; }
+.account-picker ul { display:grid; max-height:280px; margin:0; padding:0; overflow:auto; border:1px solid #d7e3ef; border-radius:6px; list-style:none; }
+.account-picker li + li { border-top:1px solid #e5edf4; }.payable-modal .account-picker li label { padding:9px 12px; cursor:pointer; }
+.account-picker li label > span { display:grid; gap:2px; flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }.account-picker li small { color:#5f7489; font-size:12px; }
+.account-picker li .account-picker-value { flex:none; text-align:right; font-variant-numeric:tabular-nums; }
+.stock-entry-badge { display:inline-block; width:fit-content; padding:3px 8px; border-radius:4px; font-size:11.5px; font-weight:600; white-space:nowrap; }
+.stock-entry-badge--on { background:#e9f7ee; color:#137b44; }.stock-entry-badge--off { background:#fff3d9; color:#8a5a00; }.stock-entry-badge--undone { background:#edf0f3; color:#6a7480; }
+.payable-modal--wide.stock-entries-modal { width:min(1180px,calc(100vw - 24px)); }
+.stock-entries-tools { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin-bottom:14px; }.stock-entries-tools .payable-status-filters { padding:0; }
+.stock-entries-table small,.stock-entry-lines small { display:block; margin-top:3px; color:#5f7489; font-size:11.5px; }
+.payable-table.stock-entries-table :is(td:first-child,th:first-child),.payable-table.stock-entry-lines :is(td:first-child,th:first-child) { width:auto; }
+.payable-table.stock-entries-table td { padding:11px 12px; }.stock-entries-action { text-align:right; }
+.payable-table.stock-entry-lines tbody tr { cursor:default; }
+.stock-entries-more { margin-top:12px; }
+.stock-entry-undone { margin:0 0 18px; padding:9px 12px; border-left:3px solid #8b98a6; background:#edf0f3; font-size:13px; }
+.stock-entry-extras { margin:10px 0 0; }
+.stock-entry-undo,.stock-entry-accounts { display:grid; gap:8px; margin:0 0 14px; padding:0; list-style:none; }.stock-entry-undo li,.stock-entry-accounts li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; padding-bottom:8px; border-bottom:1px solid #e5edf4; font-size:13px; }
+.inventory-history-account { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:5px; }
+.inventory-history-link { display:inline-flex; align-items:center; gap:4px; padding:2px 7px; border:1px solid #c6d9ea; border-radius:4px; background:#fff; color:#0c4c91; font:inherit; font-size:11.5px; font-weight:600; cursor:pointer; }.inventory-history-link svg { width:12px; height:12px; }
+@container stock-entry (max-width: 47.5rem) {
+  .stock-entry-note { grid-template-columns:repeat(2,minmax(0,1fr)); }.stock-entry-note .stock-entry-supplier { grid-column:1 / -1; }
+  .stock-entry-fields { grid-template-columns:repeat(6,minmax(0,1fr)); }.stock-entry-name,.stock-entry-fields--new .stock-entry-name { grid-column:span 4; }.stock-entry-stock { grid-column:span 2; }.stock-entry-new { grid-column:span 3; }
+  .stock-entry-check { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .stock-entry-finance,.stock-entry-finance--three { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .stock-entry-due { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container stock-entry (max-width: 35rem) {
+  .stock-entry-note,.stock-entry-check,.stock-entry-due { grid-template-columns:minmax(0,1fr); }
+  .stock-entry-note .stock-entry-cfop,.stock-entry-due .stock-entry-description { grid-column:auto; }
+  .stock-entry-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .stock-entry-fields > label,.stock-entry-fields--new .stock-entry-name { grid-column:1 / -1; }.stock-entry-fields > .stock-entry-new { grid-column:auto; }
+  .stock-entry-finance,.stock-entry-finance--three { grid-template-columns:minmax(0,1fr); }
+  .stock-entry-installments > div { grid-template-columns:38px repeat(2,minmax(0,1fr)); gap:8px; }
+}
+@media(max-width:760px) { .stock-entries-action { text-align:left; }.account-picker li label { flex-wrap:wrap; }.account-picker li .account-picker-value { text-align:left; margin-left:27px; } }

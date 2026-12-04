@@ -206,6 +206,22 @@
 .os-cost-list li > div:last-child { flex-shrink: 0; align-items: flex-end; text-align: right; }
 .os-cost-list span { color: #6c8092; font-size: 12px; overflow-wrap: anywhere; }
 .os-cost-list small { color: #2f6f8f; font-size: 11.5px; font-weight: 600; }
+/* Custos adicionais typed in Ver OS. */
+.os-extra-costs { margin-top: 14px; }
+.os-extra-costs .os-cost-list { margin: 0 0 12px; }
+.os-extra-cost-actions { display: inline-flex; gap: 6px; }
+.os-extra-cost-actions button { display: inline-grid; width: 28px; height: 28px; padding: 0; place-items: center; border: 1px solid #d9e3ec; border-radius: 6px; background: #fff; color: #0c4c91; cursor: pointer; }
+.os-extra-cost-actions button:last-child { color: #b42318; }
+.os-extra-cost-actions button:disabled { opacity: .5; cursor: default; }
+.os-extra-cost-add { display: inline-flex; align-items: center; gap: 6px; }
+.os-extra-cost-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 180px); gap: 10px 12px; width: 100%; padding: 12px; border: 1px solid #d9e3ec; border-radius: 8px; background: #f7fafd; }
+.os-extra-cost-form label { display: grid; gap: 4px; color: #5b7690; font-size: 12px; font-weight: 600; }
+.os-extra-cost-form input { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid #cbd9e6; border-radius: 6px; background: #fff; color: #173f6a; font: inherit; font-size: 13px; }
+.os-extra-cost-form .money-input { min-height: 36px; }
+.os-extra-cost-form .money-input input { min-height: 34px; padding: 0 8px 0 6px; border: 0; background: transparent; }
+.os-extra-cost-form > div { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 8px; }
+.os-extra-cost-save { border-color: #0c4c91; background: #0c4c91; color: #fff; }
+@media (max-width: 560px) { .os-extra-cost-form { grid-template-columns: minmax(0, 1fr); } }
 .os-purchase-orders .os-section-heading { gap:12px; }.os-purchase-add { margin-left:auto; padding:6px 12px; border:1px solid #0c4c91; border-radius:6px; background:#0c4c91; color:#fff; font:inherit; font-size:12px; cursor:pointer; }.os-purchase-add:disabled { opacity:.6; cursor:default; }
 .os-purchase-hint { margin:0 0 10px; color:#6b84a0; font-size:12px; }
 .os-purchase-orders li { display:flex; align-items:center; gap:8px; }.os-purchase-file { display:flex; flex:1; align-items:center; gap:8px; min-width:0; padding:8px 0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }.os-purchase-file span { overflow-wrap:anywhere; }.os-purchase-file small { margin-left:auto; color:#6b84a0; white-space:nowrap; }

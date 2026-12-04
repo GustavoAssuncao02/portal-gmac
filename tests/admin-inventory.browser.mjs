@@ -19,7 +19,7 @@ const rows = () => page.locator('.inventory-row:not(.inventory-row--header) .inv
 await mkdir('test-results', { recursive: true })
 
 async function addMaterial({ icon, name, quantity, minimum, price }) {
-  await page.locator('.inventory-header .inventory-add-button').click()
+  await page.locator('.inventory-header').getByRole('button', { name: 'Adicionar material', exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Adicionar material', exact: true })
   assert.deepEqual(await modal.getByRole('group', { name: 'Ícones do material', exact: true }).locator('button span').allTextContents(), officeIcons.slice(1))
   assert.equal(await modal.getByLabel('Unidade (un)', { exact: true }).isChecked(), true, 'office supplies are counted by unit')

@@ -96,7 +96,7 @@ try {
   await admin.reload()
   const row = admin.locator('.admin-os-table tbody tr').filter({ hasText: order.service })
   await row.waitFor()
-  assert.equal(await row.locator('td').nth(4).innerText(), '0/20')
+  assert.equal(await row.locator('td').nth(3).innerText(), '0/20')
   await admin.screenshot({ path: 'test-results/process-mode-admin-count.png' })
   for (const width of [1366, 390, 320]) {
     await operator.setViewportSize({ width, height: 900 })

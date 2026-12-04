@@ -35,6 +35,8 @@ import InvoiceWaitingBlock from './InvoiceWaitingBlock.jsx'
 import { awaitingInvoice } from './invoiceWaiting.js'
 import PieceNameInput from './PieceNameInput.jsx'
 import ClientNameInput from './ClientNameInput.jsx'
+import WorkNumbers from './WorkNumbers.jsx'
+import { useClientCity } from './clientCity.js'
 import RequesterNameInput, { RequesterListInput } from './RequesterNameInput.jsx'
 import { offerRequesterNames, requestersLabel } from '../server/offerRequesters.js'
 import ProposalEmailModal, { ProposalEmailHistory } from './ProposalEmailModal.jsx'
@@ -60,6 +62,8 @@ import { SESSION_EXPIRED_EVENT, installApiSession } from './apiSession.js'
 import { useUserActivity } from './useUserActivity.js'
 import CashFlowScreen from './CashFlowScreen.jsx'
 import StockPurchaseFinance, { purchasedQuantity } from './StockPurchaseFinance.jsx'
+import StockEntryModal from './StockEntryModal.jsx'
+import StockEntriesModal, { StockEntryBadge, canLinkEntry, loadStockEntries } from './StockEntriesModal.jsx'
 import BankStatementsScreen from './BankStatementsScreen.jsx'
 import OrderInvoiceModal from './OrderInvoiceModal.jsx'
 import LabelQuoteModal from './LabelQuoteModal.jsx'
@@ -77,6 +81,7 @@ import VexoSignature from './VexoSignature.jsx'
 import { SeasonBackdrop, SeasonCardDecor, loginSeason, seasonClassName } from './loginThemes/LoginSeason.jsx'
 import { BirthdayGreeting, birthdayPreview, firstName, isBirthday } from './loginThemes/Birthday.jsx'
 import SectorPicker from './SectorPicker.jsx'
+import OperatorMachinePicker from './OperatorMachinePicker.jsx'
 import PlanningScreen from './PlanningScreen.jsx'
 import ServiceStageEditor from './ServiceStageEditor.jsx'
 import MaterialAppearance, { MaterialIconFilter, MaterialVisual } from './MaterialAppearance.jsx'
@@ -86,19 +91,21 @@ import RegistryHistoryModal, { RegistryInfoButton } from './RegistryHistoryModal
 import { upper } from './displayCase.js'
 import OfferInfoEditModal from './OfferInfoEditModal.jsx'
 import MachineUsageBI from './MachineUsageBI.jsx'
+import ScreenErrorBoundary from './ScreenErrorBoundary.jsx'
 import NewVersionPrompt, { OutdatedVersionButton } from './NewVersionPrompt.jsx'
 import { useMobileModal } from './useMobileModal.js'
 import { ThemeContext, useAccountTheme } from './accountTheme.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { newId } from './newId.js'
-import { PackageMinus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
+import { ClipboardList, Hash, Link2, PackageMinus, PackagePlus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
 import { proposalCosts, proposalPricing, osValueOf, hoursText, marginLimits, PROPOSAL_MARGIN_GAP } from '../server/proposalMath.js'
 import { stageLabel, serviceDetails, serviceDescriptionText, readStageLayout, orderedStageSelection, stagePlanProblem, stagePlanPlace, setStageCatalog, onStageCatalogChange, defaultStageResource, stageContract, stageContractRow } from '../server/serviceStages.js'
 import { contractMaterialUnit, contractOf, contractTitles } from '../server/contractTables.js'
 import { findInventoryMaterial, materialsStock, normalizeSearch, purchaseMaterialRequests } from './offerResources.js'
 import { deadlineCategories } from './serviceDeadline.js'
 import { currentPieceProgress, emergenciesFirst } from './serviceProgress.js'
-import { servicePanelOrders } from './servicePanels.js'
+import { displayOrder, servicePanelOrders } from './servicePanels.js'
+import useAutoScroll from './useAutoScroll.js'
 import { pendingOrderMaterials } from '../server/pendingMaterials.js'
 import { operationElapsed } from '../server/operationSessions.js'
 import { formatQuantity, materialUnit, materialUnits, quantityStep, unitPriceLabel, wholeUnit } from '../server/materialUnits.js'
@@ -209,6 +216,7 @@ const navigation = [
   ['Setores', 'sectors'],
   ['Razões de pausas', 'pause-reasons'],
   ['Bancos', 'banks'],
+  ['CFOP', 'cfops'],
   ['Administradores', 'admins'],
   ['Serviços em andamento', 'services'],
   ['Serviços concluídos', 'completed-services'],
@@ -243,7 +251,7 @@ const navigation = [
 // Estoque Administrativo is not part of it: it comes right below the group, as an item of its own.
 const operationalNavigation = ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos'].map((label) => navigation.find(([name]) => name === label))
 const isOperationalPage = (label) => operationalNavigation.some(([name]) => name === label)
-const registrationNavigation = ['Fornecedores', 'Administradores', 'Funcionários', 'Setores', 'Clientes', 'Solicitantes', 'Compradores', 'Modelos de e-mail', 'Bancos', 'Razões de pausas'].map((label) => navigation.find(([name]) => name === label))
+const registrationNavigation = ['Fornecedores', 'Administradores', 'Funcionários', 'Setores', 'Clientes', 'Solicitantes', 'Compradores', 'Modelos de e-mail', 'Bancos', 'CFOP', 'Razões de pausas'].map((label) => navigation.find(([name]) => name === label))
 const isRegistrationPage = (label) => registrationNavigation.some(([name]) => name === label)
 const financialNavigation = ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Grupos de contas', 'Classificações'].map((label) => navigation.find(([name]) => name === label))
 const isFinancialPage = (label) => financialNavigation.some(([name]) => name === label)
@@ -405,7 +413,7 @@ function Sidebar({ collapsed, onToggle, activeNav, onNavigate, onLogout }) {
   }
   function navigationItem([label, icon]) {
     return <button className={`nav-item ${activeNav === label ? 'nav-item--active' : ''}`} key={label} type="button" title={pageLabel(label)} aria-label={pageLabel(label)} onClick={() => { setMobileOpen(false); onNavigate(label) }}>
-      {['payables', 'receivables', 'treasury', 'cash-flow', 'batch', 'bank', 'bi', 'dre', 'dre-adjustments', 'account-groups', 'classifications', 'suppliers', 'completed-services', 'sectors', 'pause-reasons', 'banks', 'planning', 'requesters', 'buyers', 'stages', 'ticket', 'email-templates', 'developer', 'notes'].includes(icon) ? (() => { const NavIcon = { planning: CalendarClock, payables: CreditCard, receivables: HandCoins, treasury: Banknote, 'cash-flow': ChartNoAxesCombined, batch: Layers, bank: Landmark, bi: ChartColumn, dre: FileChartColumn, 'dre-adjustments': FilePenLine, 'account-groups': FolderTree, classifications: Tags, suppliers: Truck, 'completed-services': ListChecks, sectors: Building2, 'pause-reasons': CirclePause, banks: Landmark, requesters: Contact, buyers: ShoppingCart, stages: ListOrdered, ticket: Ticket, 'email-templates': Mail, developer: Terminal, notes: NotebookPen }[icon]; return <NavIcon className="icon nav-icon" size={20} /> })() : <Icon name={icon} className="nav-icon" />}
+      {['payables', 'receivables', 'treasury', 'cash-flow', 'batch', 'bank', 'bi', 'dre', 'dre-adjustments', 'account-groups', 'classifications', 'suppliers', 'completed-services', 'sectors', 'pause-reasons', 'banks', 'cfops', 'planning', 'requesters', 'buyers', 'stages', 'ticket', 'email-templates', 'developer', 'notes'].includes(icon) ? (() => { const NavIcon = { cfops: Hash, planning: CalendarClock, payables: CreditCard, receivables: HandCoins, treasury: Banknote, 'cash-flow': ChartNoAxesCombined, batch: Layers, bank: Landmark, bi: ChartColumn, dre: FileChartColumn, 'dre-adjustments': FilePenLine, 'account-groups': FolderTree, classifications: Tags, suppliers: Truck, 'completed-services': ListChecks, sectors: Building2, 'pause-reasons': CirclePause, banks: Landmark, requesters: Contact, buyers: ShoppingCart, stages: ListOrdered, ticket: Ticket, 'email-templates': Mail, developer: Terminal, notes: NotebookPen }[icon]; return <NavIcon className="icon nav-icon" size={20} /> })() : <Icon name={icon} className="nav-icon" />}
       <span>{pageLabel(label)}</span>
     </button>
   }
@@ -552,7 +560,7 @@ function WorkspaceTabs({ tabs, activeNav, onNavigate, onCloseTab, onReorderTabs 
     {tabs.length > 3 && <button className="workspace-tabs-control workspace-tabs-close-all" type="button" aria-label="Fechar todas as abas" title="Fechar todas as abas" onClick={closeAllTabs}><X size={17} aria-hidden="true" /></button>}
     <UpdateCountdown />
     <OutdatedVersionButton />
-    <NotificationsButton onOpenAccount={(id) => { sessionStorage.setItem('gmac-payable-open', id); onNavigate('Contas a Pagar'); window.dispatchEvent(new CustomEvent('gmac-payable-open', { detail: id })) }} onOpenReceivable={(id) => { sessionStorage.setItem('gmac-receivable-open', id); onNavigate('Contas a Receber'); window.dispatchEvent(new CustomEvent('gmac-receivable-open', { detail: id })) }} onOpenNotice={(notice) => notice.type === 'system-update' ? (notice.developer ? onNavigate('Desenvolvedor') : undefined) : notice.type === 'note-removed' ? onNavigate('Anotações e Tarefas') : String(notice.type).startsWith('note-') ? (sessionStorage.setItem('gmac-note-open', notice.noteId), onNavigate('Anotações e Tarefas'), window.dispatchEvent(new CustomEvent('gmac-note-open', { detail: notice.noteId }))) : ['ticket-opened', 'ticket-status', 'ticket-comment'].includes(notice.type) ? (sessionStorage.setItem('gmac-ticket-open', notice.ticketId), onNavigate('Ticket'), window.dispatchEvent(new CustomEvent('gmac-ticket-open', { detail: notice.ticketId }))) : String(notice.type).startsWith('proposal-deadline-') ? window.dispatchEvent(new CustomEvent('gmac-offer-open', { detail: notice.offerId })) : ['offer-rejected', 'offer-rejection-updated'].includes(notice.type) ? (sessionStorage.setItem(rejectionOpenKey, notice.offerId), onNavigate('Ofertas e serviços'), window.dispatchEvent(new CustomEvent(rejectionOpenKey, { detail: notice.offerId }))) : notice.type === 'offer-unrejected' ? window.dispatchEvent(new CustomEvent('gmac-offer-open', { detail: notice.offerId })) : notice.type === 'proposal-saved' ? window.dispatchEvent(new CustomEvent('gmac-proposal-open', { detail: notice.offerId })) : notice.type === 'release' ? (sessionStorage.setItem('gmac-release-notes-open', '1'), onNavigate('Configurações'), window.dispatchEvent(new CustomEvent('gmac-release-notes-open'))) : onNavigate(notice.type === 'low-stock' && notice.admin ? 'Estoque Administrativo' : { 'material-request': 'Pedidos', 'low-stock': 'Estoque', 'service-completed': 'Serviços em andamento', 'service-added': 'Serviços em andamento', 'site-offer': 'Ofertas e serviços', 'open-offer': 'Ofertas e serviços' }[notice.type] || 'Dashboard')} />
+    <NotificationsButton onOpenAccount={(id) => { sessionStorage.setItem('gmac-payable-open', id); onNavigate('Contas a Pagar'); window.dispatchEvent(new CustomEvent('gmac-payable-open', { detail: id })) }} onOpenReceivable={(id) => { sessionStorage.setItem('gmac-receivable-open', id); onNavigate('Contas a Receber'); window.dispatchEvent(new CustomEvent('gmac-receivable-open', { detail: id })) }} onOpenNotice={(notice) => notice.type === 'system-update' ? (notice.developer ? onNavigate('Desenvolvedor') : undefined) : notice.type === 'note-removed' ? onNavigate('Anotações e Tarefas') : String(notice.type).startsWith('note-') ? (sessionStorage.setItem('gmac-note-open', notice.noteId), onNavigate('Anotações e Tarefas'), window.dispatchEvent(new CustomEvent('gmac-note-open', { detail: notice.noteId }))) : ['ticket-opened', 'ticket-status', 'ticket-comment'].includes(notice.type) ? (sessionStorage.setItem('gmac-ticket-open', notice.ticketId), onNavigate('Ticket'), window.dispatchEvent(new CustomEvent('gmac-ticket-open', { detail: notice.ticketId }))) : String(notice.type).startsWith('proposal-deadline-') ? window.dispatchEvent(new CustomEvent('gmac-offer-open', { detail: notice.offerId })) : ['offer-rejected', 'offer-rejection-updated'].includes(notice.type) ? (sessionStorage.setItem(rejectionOpenKey, notice.offerId), onNavigate('Ofertas e serviços'), window.dispatchEvent(new CustomEvent(rejectionOpenKey, { detail: notice.offerId }))) : notice.type === 'offer-unrejected' ? window.dispatchEvent(new CustomEvent('gmac-offer-open', { detail: notice.offerId })) : notice.type === 'proposal-saved' ? window.dispatchEvent(new CustomEvent('gmac-proposal-open', { detail: notice.offerId })) : notice.type === 'release' ? (sessionStorage.setItem('gmac-release-notes-open', '1'), onNavigate('Configurações'), window.dispatchEvent(new CustomEvent('gmac-release-notes-open'))) : onNavigate(notice.type === 'low-stock' && notice.admin ? 'Estoque Administrativo' : { 'material-request': 'Pedidos', 'low-stock': 'Estoque', 'service-completed': 'Serviços em andamento', 'service-added': 'Serviços em andamento', 'planning-deadline': 'Planejamento', 'planning-holiday': 'Planejamento', 'site-offer': 'Ofertas e serviços', 'open-offer': 'Ofertas e serviços' }[notice.type] || 'Dashboard')} />
     <div className="workspace-tabs-clock" aria-label="Data e hora atual"><strong>{currentTime.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</strong><span>{currentTime.toLocaleDateString('pt-BR')}</span></div>
   </div>
 }
@@ -767,13 +775,14 @@ function Machines({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, 
   )
 }
 
-// Purchase to offer to the financial module once the material is in stock; only an administrator can post it.
-// A plain stock entry is not linked to an OS. The receipt of a material request of an OS (link) posts the purchase of
-// that request: it goes on the OS, already counted in its real material cost, not again as an extra cost.
-function stockPurchase(item, link = null) {
+// Purchase to offer to the financial module once the material is in stock ("Adicionar material"); only an administrator can
+// post it. Its account is linked to the movement saved (`ref`), which becomes the entry of the stock.
+function stockPurchase(item, kind, movementId) {
   const quantity = purchasedQuantity(item)
-  return quantity > 0 && window.sessionStorage.getItem('gmac-admin-token') ? { name: item.name, unit: materialUnit(item.unit), quantity, unitPrice: item.unitPrice, link } : null
+  return quantity > 0 && window.sessionStorage.getItem('gmac-admin-token') ? { ref: movementId ? `${kind}:${movementId}` : null, name: item.name, unit: materialUnit(item.unit), quantity, unitPrice: item.unitPrice } : null
 }
+
+const entryNotice = (entry) => `Entrada ${entry.id} salva${entry.accounts.length ? ` com a conta ${entry.accounts[0].id}${entry.accounts.length > 1 ? ` e mais ${entry.accounts.length - 1}` : ''}` : ' sem conta'}.`
 
 async function saveAdminMaterial(item) {
   if (item.id && Number(item.stockEntryQuantity) > 0) return apiRequest(`/api/admin-inventory/${item.id}/movements`, jsonOptions('POST', { type: 'entry', quantity: Number(item.stockEntryQuantity), unitPrice: Number(item.unitPrice) }))
@@ -788,13 +797,10 @@ const stockKinds = {
   admin: { api: '/api/admin-inventory', title: 'Estoque Administrativo', kicker: 'Materiais do escritório', text: 'Papel, canetas, limpeza e copa: registre as entradas e dê baixa no que for usado.', iconSet: adminMaterialIcons, unit: 'un', exits: true, load: () => apiRequest('/api/admin-inventory'), save: saveAdminMaterial },
 }
 
-async function saveInventoryMaterial(item, materialRequestId, materialReceiptId) {
-  if (item.id && Number(item.stockEntryQuantity) > 0) {
-    await apiRequest(`/api/inventory/${item.id}/movements`, jsonOptions('POST', { type: 'entry', quantityKg: Number(item.stockEntryQuantity), unitPrice: Number(item.unitPrice), destination: 'Entrada de estoque', materialRequestId, materialReceiptId }))
-  } else {
-    const body = { name: item.name, unit: materialUnit(item.unit), minimum: item.minimum, unitPrice: item.unitPrice, icon: item.icon || 'sheet', photo: item.photo || null, materialRequestId, materialReceiptId, ...(!item.id ? { quantity: item.quantity } : {}) }
-    await apiRequest(item.id ? `/api/inventory/${item.id}` : '/api/inventory', jsonOptions(item.id ? 'PATCH' : 'POST', body))
-  }
+async function saveInventoryMaterial(item) {
+  if (item.id && Number(item.stockEntryQuantity) > 0) return apiRequest(`/api/inventory/${item.id}/movements`, jsonOptions('POST', { type: 'entry', quantityKg: Number(item.stockEntryQuantity), unitPrice: Number(item.unitPrice), destination: 'Entrada de estoque' }))
+  const body = { name: item.name, unit: materialUnit(item.unit), minimum: item.minimum, unitPrice: item.unitPrice, icon: item.icon || 'sheet', photo: item.photo || null, ...(!item.id ? { quantity: item.quantity } : {}) }
+  return apiRequest(item.id ? `/api/inventory/${item.id}` : '/api/inventory', jsonOptions(item.id ? 'PATCH' : 'POST', body))
 }
 
 const inventoryColumns = [
@@ -804,7 +810,7 @@ const inventoryColumns = [
   { key: 'unitPrice', label: 'Valor unitário', value: (item) => Number(item.unitPrice), numeric: true },
   { key: 'status', label: 'Status', value: (item) => Number(item.quantity) <= Number(item.minimum) ? 0 : 1 },
 ]
-function InventoryScreen({ kind = 'factory', collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, onSelectOrder }) {
+function InventoryScreen({ kind = 'factory', canLink = false, collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, onSelectOrder }) {
   const stock = stockKinds[kind]
   const [items, setItems] = useState([])
   const [search, setSearch] = useSavedState(`inventory-${kind}`, 'search', '')
@@ -816,6 +822,10 @@ function InventoryScreen({ kind = 'factory', collapsed, onToggle, activeNav, onN
   const [error, setError] = useState('')
   const [savingInventory, setSavingInventory] = useState(false)
   const [purchase, setPurchase] = useState(null)
+  // "Dar entrada" (the whole purchase, with its account) and the list of entries.
+  const [entering, setEntering] = useState(false), [listingEntries, setListingEntries] = useState(false), [notice, setNotice] = useState('')
+  useEffect(() => { if (!notice) return undefined; const timer = window.setTimeout(() => setNotice(''), 5000); return () => window.clearTimeout(timer) }, [notice])
+  const reload = async () => setItems((await stock.load()).items)
   const filteredItems = items.filter((item) => item.name.toLowerCase().includes(search.trim().toLowerCase()) && (!iconFilter || iconIn(stock.iconSet, item.icon).key === iconFilter))
   const inventoryList = useTableSort(filteredItems, inventoryColumns, null, `inventory-${kind}`)
   // Kilos, metres and units are added up apart: their sum would mean nothing.
@@ -842,9 +852,9 @@ function InventoryScreen({ kind = 'factory', collapsed, onToggle, activeNav, onN
     setSavingInventory(true)
     setError('')
     try {
-      await stock.save(item)
+      const saved = await stock.save(item)
       setModalItem(undefined)
-      setPurchase(stockPurchase(item))
+      setPurchase(stockPurchase(item, kind, saved?.movementId))
       setItems((await stock.load()).items)
     } catch (failure) { setError(failure.message) }
     finally { setSavingInventory(false) }
@@ -893,20 +903,23 @@ function InventoryScreen({ kind = 'factory', collapsed, onToggle, activeNav, onN
       <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
       <main className="inventory-main">
         <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
-        <div className="inventory-header"><div><span className="inventory-kicker">{stock.kicker}</span><h1>{stock.title}</h1><p>{stock.text}</p></div><button className="inventory-add-button" type="button" onClick={() => setModalItem(null)}><Icon name="plus" />Adicionar material</button></div>
+        <div className="inventory-header"><div><span className="inventory-kicker">{stock.kicker}</span><h1>{stock.title}</h1><p>{stock.text}</p></div><div className="inventory-header-actions"><button className="inventory-add-button inventory-add-button--outline" type="button" onClick={() => setListingEntries(true)}><ClipboardList className="icon" aria-hidden="true" />Entradas</button><button className="inventory-add-button" type="button" onClick={() => setEntering(true)}><PackagePlus className="icon" aria-hidden="true" />Dar entrada</button><button className="inventory-add-button" type="button" onClick={() => setModalItem(null)}><Icon name="plus" />Adicionar material</button></div></div>
         <div className="inventory-metrics"><div><span className="inventory-metric-icon">▰</span><div><small>Materiais cadastrados</small><strong>{items.length}</strong></div></div><div><span className="inventory-metric-icon inventory-metric-icon--green">▣</span><div><small>Quantidade total</small><strong>{totals.map(([unit, total]) => formatQuantity(total, unit)).join(' · ')}</strong></div></div><div><span className="inventory-metric-icon inventory-metric-icon--orange">!</span><div><small>Estoque baixo</small><strong>{lowStock}</strong></div></div></div>
         <section className="inventory-card"><div className="inventory-toolbar"><h2>Materiais em estoque</h2><label className="inventory-search"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar material..." /></label></div><MaterialIconFilter iconSet={stock.iconSet} items={items} value={iconFilter} onChange={setIconFilter} /><div className="inventory-table-scroll"><div className="inventory-table"><div className="inventory-row inventory-row--header">{inventoryColumns.map((column) => <SortHeader key={column.key} as="span" column={column} list={inventoryList} />)}<span>Ações</span></div>{inventoryList.rows.map((item) => <div className="inventory-row" key={item.id}><div className="inventory-material-name"><MaterialVisual {...item} iconSet={stock.iconSet} /><strong>{upper(item.name)}</strong></div><strong>{formatQuantity(item.quantity, item.unit)}</strong><span>{formatQuantity(item.minimum, item.unit)}</span><span>{Number(item.unitPrice).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/{materialUnit(item.unit)}</span><span className={`inventory-status inventory-status--${Number(item.quantity) <= Number(item.minimum) ? 'low' : 'available'}`}>{Number(item.quantity) <= Number(item.minimum) ? 'Estoque baixo' : 'Disponível'}</span><div className="inventory-row-actions">{stock.exits && <button className="inventory-exit" type="button" disabled={Number(item.quantity) <= 0} onClick={() => { setError(''); setExitItem(item) }} aria-label={`Dar baixa em ${item.name}`} title="Dar baixa"><PackageMinus className="icon" aria-hidden="true" /></button>}<button className="inventory-info" type="button" onClick={() => openHistory(item)} aria-label={`Ver histórico de ${item.name}`}><Icon name="info" /></button><button type="button" onClick={() => setModalItem(item)} aria-label={`Editar ${item.name}`}><Icon name="edit" /></button><button className="inventory-delete" type="button" onClick={() => removeItem(item)} aria-label={`Remover ${item.name}`}><Icon name="trash" /></button></div></div>)}</div></div>{filteredItems.length === 0 && <div className="inventory-empty">Nenhum material encontrado.</div>}</section>
         {error && modalItem === undefined && !exitItem && <p role="alert" className="workflow-error">{error}</p>}
       </main>
       {exitItem && <InventoryExitModal item={exitItem} iconSet={stock.iconSet} saving={savingInventory} error={error} onClose={() => { if (!savingInventory) { setExitItem(null); setError('') } }} onSave={saveExit} />}
       {modalItem !== undefined && <InventoryModal kicker={stock.title} iconSet={stock.iconSet} defaultUnit={stock.unit} item={modalItem} inventoryItems={items} saving={savingInventory || !loaded} error={error} onClose={() => { if (!savingInventory) setModalItem(undefined) }} onSave={saveItem} />}
-      {historyItem && <InventoryHistoryModal exits={stock.exits} item={historyItem} onClose={() => setHistoryItem(null)} onSelectOrder={(code) => { setHistoryItem(null); onSelectOrder(code) }} />}
-      {purchase && <StockPurchaseFinance purchase={purchase} onClose={() => setPurchase(null)} />}
+      {historyItem && <InventoryHistoryModal kind={kind} exits={stock.exits} item={historyItem} onClose={() => setHistoryItem(null)} onSelectOrder={(code) => { setHistoryItem(null); onSelectOrder(code) }} />}
+      {purchase && <StockPurchaseFinance purchase={purchase} canLink={canLink} onClose={() => setPurchase(null)} />}
+      {entering && <StockEntryModal stock={kind} onClose={() => setEntering(false)} onSaved={async (entry) => { setEntering(false); setNotice(entryNotice(entry)); await reload().catch((failure) => setError(failure.message)) }} />}
+      {listingEntries && <StockEntriesModal stock={kind} onClose={() => setListingEntries(false)} onChanged={() => reload().catch(() => {})} />}
+      {notice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{notice}</p>}
     </div>
   )
 }
 
-function InventoryHistoryModal({ item, exits = false, onClose, onSelectOrder }) {
+function InventoryHistoryModal({ kind = 'factory', item, exits = false, onClose, onSelectOrder }) {
   useMobileModal(true, '.inventory-history-modal', onClose)
   const history = [...(item.history || [])].sort((left, right) => new Date(right.date) - new Date(left.date))
   const formatDate = (value) => {
@@ -914,8 +927,13 @@ function InventoryHistoryModal({ item, exits = false, onClose, onSelectOrder }) 
     return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
   }
   const movementLabel = { creation: 'Criação do material', entry: 'Entrada de material', exit: exits ? 'Baixa de material' : 'Saída de material' }
+  // Each entry of this material shows its account, or Vincular while it has none.
+  const [entries, setEntries] = useState(null), [linking, setLinking] = useState(null)
+  const loadEntries = () => loadStockEntries(kind, item.id).then(setEntries).catch(() => {})
+  useEffect(() => { let active = true; loadStockEntries(kind, item.id).then((result) => { if (active) setEntries(result) }).catch(() => {}); return () => { active = false } }, [kind, item.id])
+  const entryOf = (movement) => movement.type === 'exit' ? null : entries?.items.find((entry) => entry.lines.some((line) => line.stock === kind && Number(line.movementId) === Number(movement.id)))
 
-  return <div className="modal-backdrop inventory-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="inventory-history-modal" role="dialog" aria-modal="true" aria-labelledby="inventory-history-title" onMouseDown={(event) => event.stopPropagation()}><button className="inventory-modal-close" type="button" onClick={onClose} aria-label="Fechar">×</button><span className="inventory-kicker">Rastreabilidade do estoque</span><h2 id="inventory-history-title">Histórico do material</h2><div className="inventory-history-summary"><div><small>Material</small><strong>{upper(item.name)}</strong></div><div><small>Saldo atual</small><strong>{formatQuantity(item.quantity, item.unit)}</strong></div></div><div className="inventory-history-heading"><h3>Movimentações registradas</h3><span>{history.length} {history.length === 1 ? 'registro' : 'registros'}</span></div><div className="inventory-history-table"><div className="inventory-history-row inventory-history-row--header"><span>Data</span><span>Movimentação</span><span>Quantidade</span><span>{unitPriceLabel(item.unit)}</span><span>Saldo após movimento</span><span>Destino / OS</span></div>{history.map((entry) => <div className="inventory-history-row" key={entry.id}><span>{formatDate(entry.date)}</span><strong className={`inventory-history-type inventory-history-type--${entry.type}`}>{movementLabel[entry.type] || 'Movimentação'}</strong><span className={entry.type === 'exit' ? 'inventory-history-quantity--exit' : 'inventory-history-quantity--entry'}>{entry.type === 'exit' ? '−' : '+'}{formatQuantity(entry.quantity, item.unit)}</span><strong className="inventory-history-price">{Number(entry.unitPrice || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/{materialUnit(item.unit)}</strong><span>{formatQuantity(entry.balance, item.unit)}</span><span>{entry.destination || '—'}{entry.notes && exits ? <small className="inventory-history-by">{entry.notes}</small> : null}{entry.userName ? <small className="inventory-history-by">por {entry.userName}</small> : null}{entry.order && entry.order !== '—' ? <button className="inventory-history-order-link" type="button" onClick={() => onSelectOrder(entry.order)}>{entry.order}</button> : null}</span></div>)}</div><p className="inventory-history-note">O valor exibido é o preço unitário praticado em cada movimentação. O saldo atual usa o preço médio ponderado.</p></section></div>
+  return <div className="modal-backdrop inventory-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="inventory-history-modal" role="dialog" aria-modal="true" aria-labelledby="inventory-history-title" onMouseDown={(event) => event.stopPropagation()}><button className="inventory-modal-close" type="button" onClick={onClose} aria-label="Fechar">×</button><span className="inventory-kicker">Rastreabilidade do estoque</span><h2 id="inventory-history-title">Histórico do material</h2><div className="inventory-history-summary"><div><small>Material</small><strong>{upper(item.name)}</strong></div><div><small>Saldo atual</small><strong>{formatQuantity(item.quantity, item.unit)}</strong></div></div><div className="inventory-history-heading"><h3>Movimentações registradas</h3><span>{history.length} {history.length === 1 ? 'registro' : 'registros'}</span></div><div className="inventory-history-table"><div className="inventory-history-row inventory-history-row--header"><span>Data</span><span>Movimentação</span><span>Quantidade</span><span>{unitPriceLabel(item.unit)}</span><span>Saldo após movimento</span><span>Destino / OS</span></div>{history.map((entry) => { const account = entryOf(entry); return <div className="inventory-history-row" key={entry.id}><span>{formatDate(entry.date)}</span><strong className={`inventory-history-type inventory-history-type--${entry.type}`}>{movementLabel[entry.type] || 'Movimentação'}</strong><span className={entry.type === 'exit' ? 'inventory-history-quantity--exit' : 'inventory-history-quantity--entry'}>{entry.type === 'exit' ? '−' : '+'}{formatQuantity(entry.quantity, item.unit)}</span><strong className="inventory-history-price">{Number(entry.unitPrice || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/{materialUnit(item.unit)}</strong><span>{formatQuantity(entry.balance, item.unit)}</span><span>{entry.destination || '—'}{entry.notes && exits ? <small className="inventory-history-by">{entry.notes}</small> : null}{entry.userName ? <small className="inventory-history-by">por {entry.userName}</small> : null}{entry.order && entry.order !== '—' ? <button className="inventory-history-order-link" type="button" onClick={() => onSelectOrder(entry.order)}>{entry.order}</button> : null}{account && <span className="inventory-history-account"><StockEntryBadge entry={account} />{canLinkEntry(account) && <button className="inventory-history-link" type="button" onClick={() => setLinking(account)}><Link2 aria-hidden="true" />Vincular</button>}</span>}</span></div> })}</div><p className="inventory-history-note">O valor exibido é o preço unitário praticado em cada movimentação. O saldo atual usa o preço médio ponderado.</p></section>{linking && <StockPurchaseFinance entry={linking} canLink={entries?.canManage} onClose={() => setLinking(null)} onSaved={loadEntries} />}</div>
 }
 
 function InventoryModal({ item, inventoryItems = [], initialExistingId = null, saving = false, error = '', onClose, onSave, kicker = 'Estoque', iconSet = materialIcons, defaultUnit = 'kg' }) {
@@ -1119,7 +1137,7 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
   const isClient = kind === 'client'
   const [records, setRecords] = useState([])
   const endpoint = isEmployee ? '/api/employees' : isClient ? '/api/clients' : '/api/admins'
-  const emptyForm = () => isClient ? { name: '', documentType: 'cnpj', document: '', email: '', notes: '' } : { name: '', birthDate: '', cpf: '', email: '', password: '', identification: '', ...(isEmployee ? { type: 'operator', accessCode: '', sectorId: '' } : {}) }
+  const emptyForm = () => isClient ? { name: '', documentType: 'cnpj', document: '', email: '', notes: '', city: '' } : { name: '', birthDate: '', cpf: '', email: '', password: '', identification: '', ...(isEmployee ? { type: 'operator', accessCode: '', sectorId: '' } : {}) }
   const [form, setForm] = useState(emptyForm)
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
@@ -1201,6 +1219,19 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
   }
   const setNotice = (text) => setMessage(text)
 
+  // The city of the CNPJ typed, from a public service (it receives only the CNPJ).
+  const [findingCity, setFindingCity] = useState(false)
+  async function findCity() {
+    const cnpj = String(form.document || '').replace(/\D/g, '')
+    if (cnpj.length !== 14) return setFormError('Digite o CNPJ completo para buscar a cidade.')
+    setFindingCity(true)
+    setFormError('')
+    try {
+      const { city } = await apiRequest(`/api/clients/city/${cnpj}`)
+      setForm((current) => String(current.document || '').replace(/\D/g, '') === cnpj ? { ...current, city } : current)
+    } catch (error) { setFormError(error.message) } finally { setFindingCity(false) }
+  }
+
   function newRecord() {
     clearForm()
     setMessage('')
@@ -1254,7 +1285,7 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
     const staff = role === 'staff' ? checked : worksInOffice(form.type)
     if (!operator && !staff) return
     update('type', employeeType(operator, staff))
-    if (!operator) update('sectorIds', [])
+    if (!operator) { update('sectorIds', []); update('allowedResources', null) }
   }
   function generateAccessCode() {
     const taken = new Set(records.filter((item) => item.id !== editingId).map((item) => item.accessCode))
@@ -1273,7 +1304,7 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
   const locked = (record) => isEmployee && staffViewer && worksInOffice(record.type)
   // The name has the room; documents are formatted; the actions stay at the right. Headers sort, the search finds any field.
   const listColumns = isClient
-    ? [{ key: 'name', label: 'Nome / razão social', value: (row) => row.name, search: true }, { key: 'notes', value: (row) => row.notes, search: true, hidden: true }, { key: 'document', label: 'CPF / CNPJ', value: (row) => row.document, search: true }, { key: 'email', label: 'E-mail', value: (row) => row.email || '', search: true }]
+    ? [{ key: 'name', label: 'Nome / razão social', value: (row) => row.name, search: true }, { key: 'notes', value: (row) => row.notes, search: true, hidden: true }, { key: 'document', label: 'CPF / CNPJ', value: (row) => row.document, search: true }, { key: 'city', label: 'Cidade', value: (row) => row.city || '', search: true }, { key: 'email', label: 'E-mail', value: (row) => row.email || '', search: true }]
     : [...(isEmployee ? [] : [{ key: 'id', label: 'ID', value: (row) => Number(row.id), numeric: true }]), { key: 'name', label: 'Nome', value: (row) => row.name, search: true },
       ...(isEmployee ? [{ key: 'type', label: 'Tipo', value: (row) => employeeTypeLabel(row.type) }, { key: 'sector', label: 'Setor', value: (row) => row.sectorName || '', search: true }, { key: 'accessCode', label: 'Código', value: (row) => row.accessCode || '', search: true }] : []),
       ...(readOnly ? [] : [{ key: 'cpf', label: 'CPF', value: (row) => row.cpf, search: true }, { key: 'email', label: 'E-mail', value: (row) => row.email || '', search: true }, { key: 'birthDate', label: 'Nascimento', value: (row) => row.birthDate || '' }])]
@@ -1284,13 +1315,14 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
   return <AdminWorkspace Sidebar={Sidebar} WorkspaceTabs={WorkspaceTabs} navigationProps={navigationProps} title={title}>
     <div className="payable-heading-actions">{kind === 'admin' && viewer?.role !== 'staff' && <button className="admin-tool-button" type="button" onClick={() => setPasswordHistory(true)}><History size={17} />Histórico de senhas</button>}{!readOnly && <button className="admin-tool-button admin-tool-button--primary" type="button" onClick={newRecord}><Plus size={17} />Novo {singular}</button>}</div>
     {message && <p className={`registration-message ${message.includes('sucesso') ? 'registration-message--success' : 'registration-message--error'}`} role="status">{message}</p>}
-    <RegistryToolbar list={list} total={records.length} singular={singular} plural={title.toLowerCase()} placeholder={isClient ? 'Nome, nome fantasia, CPF/CNPJ ou e-mail' : isEmployee ? 'Nome, código, CPF ou e-mail' : readOnly ? 'Nome' : 'Nome, CPF ou e-mail'} />
+    <RegistryToolbar list={list} total={records.length} singular={singular} plural={title.toLowerCase()} placeholder={isClient ? 'Nome, nome fantasia, CPF/CNPJ, cidade ou e-mail' : isEmployee ? 'Nome, código, CPF ou e-mail' : readOnly ? 'Nome' : 'Nome, CPF ou e-mail'} />
     <div className="payable-table-scroll"><table className={`payable-table payable-registry-table registration-table registry-table registry-table--${kind}`}><thead><tr>{shownColumns.map((column) => <SortHeader key={column.key} column={column} list={list} className={`registry-col-${column.key}`} />)}{!readOnly && <th className="registry-col-actions">Ações</th>}</tr></thead><tbody>
       {list.rows.map((record) => <tr key={record.id}>
         {!isEmployee && !isClient && <td data-label="ID" className="payable-id">{`ADM-${String(record.id).padStart(3, '0')}`}</td>}
         <td className="registry-name"><strong>{record.name}</strong>{isClient && record.preRegistered && <span className="registry-badge registry-badge--operator">Pré-cadastro</span>}{isClient && record.notes && <small title={record.notes}>{record.notes}</small>}{isEmployee && record.active === false && <small className="registry-inactive">Desativado</small>}</td>
         {isEmployee && <><td data-label="Tipo"><span className="registry-badges">{operatesMachines(record.type) && <span className="registry-badge registry-badge--operator">Operador</span>}{worksInOffice(record.type) && <span className="registry-badge registry-badge--admin">Administrativo</span>}</span></td><td data-label="Setor">{record.sectorName || <span className="registry-empty">—</span>}</td><td data-label="Código" className="registry-code">{!operatesMachines(record.type) ? <span className="registry-empty">—</span> : record.accessCode || <span className="registry-empty">—</span>}</td></>}
         {!readOnly && <><td data-label={isClient ? 'CPF / CNPJ' : 'CPF'} className="registry-document"><span>{isClient && <span className="registry-doc-type">{record.documentType === 'cpf' ? 'CPF' : 'CNPJ'}</span>}{documentLabel(isClient ? record.document : record.cpf)}</span></td>
+        {isClient && <td data-label="Cidade">{upper(record.city) || <span className="registry-empty">—</span>}</td>}
         <td data-label="E-mail">{record.email || <span className="registry-empty">—</span>}</td>
         {!isClient && <td data-label="Nascimento">{record.birthDate ? record.birthDate.split('-').reverse().join('/') : <span className="registry-empty">—</span>}</td>}</>}
         {!readOnly && <td className="registry-actions"><div className="payable-registry-actions">
@@ -1309,6 +1341,7 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
         {isClient ? <>
           <label>Tipo de documento<select value={form.documentType} onChange={(event) => { const documentType = event.target.value; update('documentType', documentType); update('document', formatClientDocument(form.document, documentType)) }}><option value="cnpj">CNPJ</option><option value="cpf">CPF</option></select></label>
           <label>{form.documentType === 'cnpj' ? 'CNPJ' : 'CPF'}<input value={form.document} onChange={(event) => update('document', formatClientDocument(event.target.value))} inputMode="numeric" placeholder={form.documentType === 'cnpj' ? '00.000.000/0000-00' : '000.000.000-00'} required /></label>
+          <label>Cidade / UF<span className="registration-access-code"><input className="upper-input" value={form.city || ''} maxLength={120} onChange={(event) => update('city', event.target.value)} placeholder="Opcional. Ex.: CANDEIAS / BA" />{form.documentType === 'cnpj' && <button type="button" disabled={findingCity} onClick={findCity}>{findingCity ? 'Buscando...' : 'Buscar pelo CNPJ'}</button>}</span><small className="payable-hint">Aparece só nas telas do sistema, não vai para o PDF nem para o e-mail.</small></label>
           <label>E-mail<input type="email" value={form.email || ''} onChange={(event) => update('email', event.target.value)} placeholder="Opcional" /></label>
           <label>Prazo de pagamento (dias)<input type="number" min={1} max={365} step={1} inputMode="numeric" value={form.paymentDays ?? ''} onChange={(event) => update('paymentDays', event.target.value)} placeholder="Opcional. Ex.: 45" /><small className="payable-hint">Preenche o pagamento da proposta (no PDF: "45 dias").</small></label>
           <label>Observação<textarea rows={3} maxLength={1000} value={form.notes || ''} onChange={(event) => update('notes', event.target.value)} placeholder="Opcional" /></label>
@@ -1318,6 +1351,7 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
             <small className="payable-hint">{[operatesMachines(form.type) && 'Operador: entra na conta do operador com o código de 4 dígitos.', worksInOffice(form.type) && 'Administrativo: entra no sistema com CPF e senha, sem a Gestão Financeira.', staffViewer && 'Somente administradores dão o acesso Administrativo.'].filter(Boolean).join(' ')}</small></fieldset>}
           {/* Setores são só dos operadores (fila do tablet); o administrativo não usa. */}
           {isEmployee && operatesMachines(form.type) && <SectorPicker by="id" value={form.sectorIds || []} onChange={(ids) => update('sectorIds', ids)} hint="Opcional. O operador vê no tablet a fila planejada dos seus setores. Para criar um setor novo, use Cadastros › Setores." />}
+          {isEmployee && operatesMachines(form.type) && <OperatorMachinePicker sectorIds={form.sectorIds || []} value={form.allowedResources || null} onChange={(allowed) => update('allowedResources', allowed)} />}
           {/* Operators may be registered without birth date and e-mail; administrative employees need the e-mail (the reset code goes to it) and administrators need both. */}
           <label>Data de nascimento<input type="date" aria-label="Data de nascimento" value={form.birthDate || ''} onChange={(event) => update('birthDate', event.target.value)} required={!isEmployee} />{isEmployee && <small className="payable-hint">Opcional.</small>}</label>
           <label>CPF<input value={form.cpf} onChange={(event) => update('cpf', cpfMask(event.target.value))} inputMode="numeric" placeholder="000.000.000-00" required /></label>
@@ -1384,6 +1418,7 @@ const offerColumns = [
   { key: 'origin', label: 'Origem', value: (offer) => offer.origin || offer.source },
 ]
 function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offers, orders = [], onRefresh, onSelectOffer, onSelectOrder, workflowError, user }) {
+  const cityOf = useClientCity()
   const [activeFilter, setActiveFilter] = useSavedState('offers', 'filter', 'all')
   const [search, setSearch] = useSavedState('offers', 'search', '')
   const [date, setDate] = useSavedState('offers', 'date', '')
@@ -1566,8 +1601,8 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
           <div className="offers-table-wrap"><div className="offers-table">
             <div className="offers-table-row offers-table-header">{offerColumns.map((column) => <SortHeader key={column.key} as="span" column={column} list={offerList} />)}<span>Ações</span></div>
             {offerList.rows.map((offer) => <div className={`offers-table-row${proposalDeadlineBadge(offer, today) ? ` offers-table-row--deadline-${proposalDeadlineBadge(offer, today).tone}` : ''}`} key={offer.id}>
-              <div className="offer-piece"><strong>{upper(offer.service)}</strong><span>{offer.code}</span>{offer.labelNumber && <span className="offer-piece-label">Etiqueta {offer.labelNumber}</span>}</div>
-              <span data-label="Cliente">{offer.company}</span><span data-label="Etiqueta">{offer.labelNumber || "—"}</span><span data-label="Quantidade">{quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
+              <div className="offer-piece"><strong>{upper(offer.service)}</strong><span>{offer.code}</span><WorkNumbers as="span" record={offer} order={offer.orderCode ? orders.find((order) => order.code === offer.orderCode) : null} /></div>
+              <span data-label="Cliente">{offer.company}{cityOf(offer.cnpj) && <small className="client-city">{upper(cityOf(offer.cnpj))}</small>}</span><span data-label="Etiqueta">{offer.labelNumber || "—"}</span><span data-label="Quantidade">{quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
               <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={offer.proposalEmails?.[0]?.sentAt || offer.proposal.generatedAt} sent={Boolean(offer.proposalEmails?.length)} />}</div>
               <span data-label="Origem">{offer.origin}</span>
               <div className={`offer-table-actions${isCreating(offer) ? ' offer-table-actions--creating' : ''}`}>
@@ -1643,6 +1678,7 @@ const offerDetails = (resources, description) => ({ ...serviceDetails(resources)
 function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, onRefresh, onSelectOrder }) {
   // "Criando oferta" in real time: only the person creating it tells the server they are here.
   const currentUser = useContext(AdminIdentityContext)
+  const cityOf = useClientCity()
   useOfferPresence(offer?.id, isCreating(offer) && offer?.editingBy?.id != null && currentUser?.id != null && String(offer.editingBy.id) === String(currentUser.id))
   const [laborServices, setLaborServices] = useState([])
   const [inventory, setInventory] = useState([])
@@ -2018,7 +2054,7 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
           ? <span className="offer-details-creating" title="Oferta em aberto: quem abrir primeiro pela lista assume a oferta"><Icon name="edit" />Em aberto · Aguardando responsável</span>
           : <span className="offer-details-creating" title="Só depois de clicar em Fazer proposta a oferta fica disponível na lista para todos"><Icon name="edit" />Criando oferta{offer.editingBy?.name ? ` · ${offer.editingBy.name}` : ''}</span>)}</div>
         <div className="offer-details-grid">
-          <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{offer.orderCode ? <small>Oferta aceita: corrija pela {offer.orderCode}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div><h2>{upper(offer.service)}</h2><p className="offer-details-description">{upper(offer.description)}</p><div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong><em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>Prazo solicitado pelo cliente</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
+          <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{offer.orderCode ? <small>Oferta aceita: corrija pela {offer.orderCode}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div><h2>{upper(offer.service)}</h2><p className="offer-details-description">{upper(offer.description)}</p><div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>Prazo solicitado pelo cliente</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
           <section className="offer-materials-card offer-resources-card">
             <fieldset className="offer-resource-fields" disabled={Boolean(offer.orderCode)}>
             <EntryModeChoice value={entryMode} onChange={changeEntryMode} />
@@ -2068,6 +2104,7 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
 }
 
 function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, onRefresh, onSelectOrder }) {
+  const cityOf = useClientCity()
   // The screen reopens as it was saved; a proposal generated after that save wins for its own option and the choice.
   const draft = offer?.proposalDraft
   const generatedLater = Boolean(offer?.proposal) && (!draft || String(offer.proposal.generatedAt || '') >= draft.savedAt)
@@ -2252,7 +2289,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       <main className="proposal-main">
         <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
         <div className="proposal-header"><div><button className="proposal-back-button" type="button" onClick={() => onNavigate('Detalhes da oferta')} aria-label="Voltar para detalhes"><ArrowLeft size={24} aria-hidden="true" /></button><div><h1>Fazer proposta</h1><p>Escolha uma das quatro opções e ajuste os valores para esta solicitação.</p></div></div></div>
-        <section className="proposal-service-summary"><div className="proposal-service-image">▰</div><div className="proposal-service-client"><h2>{upper(offer.service)}</h2><span>Cliente solicitante</span><strong>{offer.company}</strong><small>{documentKind(offer.cnpj)}: {offer.cnpj}</small>{offer.requester && <small>{requestersLabel(offerRequesterNames(offer).length)}: {offer.requester}</small>}<small>Etiqueta: {offer.labelNumber || 'não informada'}</small></div><div className="proposal-service-fact"><span>▣</span><div><small>Prazo solicitado</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div><span>◇</span><div><small>Quantidade</small><strong>{quantityText(offer)}</strong></div></div><div className="proposal-service-summary-copy"><strong>Resumo do serviço</strong><p>{upper(offer.description)}</p></div><div className="proposal-material-summary"><span>Materiais informados</span><strong>{formatMoney(materialCost)}</strong><button type="button" onClick={() => onNavigate('Detalhes da oferta')}>Ver detalhamento <span>›</span></button></div></section>
+        <section className="proposal-service-summary"><div className="proposal-service-image">▰</div><div className="proposal-service-client"><h2>{upper(offer.service)}</h2><span>Cliente solicitante</span><strong>{offer.company}</strong>{cityOf(offer.cnpj) && <small>{upper(cityOf(offer.cnpj))}</small>}<small>{documentKind(offer.cnpj)}: {offer.cnpj}</small>{offer.requester && <small>{requestersLabel(offerRequesterNames(offer).length)}: {offer.requester}</small>}<small>Etiqueta: {offer.labelNumber || 'não informada'}</small></div><div className="proposal-service-fact"><span>▣</span><div><small>Prazo solicitado</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div><span>◇</span><div><small>Quantidade</small><strong>{quantityText(offer)}</strong></div></div><div className="proposal-service-summary-copy"><strong>Resumo do serviço</strong><p>{upper(offer.description)}</p></div><div className="proposal-material-summary"><span>Materiais informados</span><strong>{formatMoney(materialCost)}</strong><button type="button" onClick={() => onNavigate('Detalhes da oferta')}>Ver detalhamento <span>›</span></button></div></section>
         {error && <p ref={errorRef} className="workflow-error" role="alert">{error}</p>}
         <h2 className="proposal-section-heading">Escolha uma das propostas abaixo ou personalize os valores</h2>
         <div className="proposal-card-grid">{visibleProposals.map((proposal) => <article className={`proposal-card proposal-card--${proposal.tone} ${selectedKey === proposal.key ? 'proposal-card--selected' : ''}`} key={proposal.key} onClick={() => { setSelectedKey(proposal.key); if (proposal.key !== selectedKey) { setGenerated(false); setUnsaved(true) } }}><div className="proposal-card-heading"><div><span className="proposal-card-label">PROPOSTA {proposal.key}</span><div className="proposal-card-intro"><span className="proposal-card-icon">{proposal.icon}</span><div><strong>{proposal.title}</strong><p>{proposal.description}</p></div></div></div><span className="proposal-card-tag">{proposal.tag}</span></div><div className="proposal-card-content"><div className="proposal-card-column"><div><span>◇</span><label>Materiais</label><strong>{formatMoney(proposal.materials)}</strong></div><div><span>♧</span><label>Mão de obra</label><strong>{formatMoney(proposal.labor)}</strong></div><div><span>＄</span><label>Valor do serviço</label><strong>{formatMoney(proposal.serviceValue)}</strong></div><div><span>▥</span><label>% de lucro bruto</label>{renderEditable(proposal, 'margin', `${Number(proposal.margin).toFixed(1).replace('.', ',')}%`, 'number')}</div>{marginStats && (() => { const stat = marginStats.find((item) => item.key === proposal.key); return stat && <small className="proposal-margin-hint">{stat.accepted ? `Média de ${stat.accepted} ${stat.accepted === 1 ? 'proposta aceita' : 'propostas aceitas'}` : 'Ainda sem propostas aceitas'}{stat.rate != null ? ` · ${stat.rate}% de aceite (${stat.won} de ${stat.won + stat.declined})` : ''}</small> })()}<div><span>◇</span><label>Desconto</label>{renderEditable(proposal, 'discount', `${Number(proposal.discount).toFixed(1).replace('.', ',')}%`, 'number')}</div></div><div className="proposal-card-column"><div><span>◷</span><label>Prazo de entrega</label>{renderEditable(proposal, 'deadline', proposal.deadline)}</div><div><span>⚙</span><label>Tempo de máquina</label><strong>{proposal.machine}</strong></div><div><span>◷</span><label>Tempo de serviço</label><strong>{proposal.serviceTime}</strong></div><div><span>◔</span><label>Horas totais</label><strong>{proposal.totalTime}</strong></div></div></div><div className="proposal-price"><strong>Valor da OS<small>valor cobrado do cliente</small></strong><b>{formatMoney(proposal.osValue)}</b></div><div className="proposal-profit"><strong>Lucro bruto esperado</strong><b>{formatMoney(proposal.profit)}</b></div></article>)}</div>
@@ -2334,35 +2371,28 @@ function OrdersScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, ta
   const [materialEntry, setMaterialEntry] = useState(null)
   const [materialEntryError, setMaterialEntryError] = useState('')
   const [openingMaterialId, setOpeningMaterialId] = useState(null)
-  const [savingMaterial, setSavingMaterial] = useState(false)
   const [rejectingRequest, setRejectingRequest] = useState(null)
-  const [purchase, setPurchase] = useState(null)
+  const [entryToast, setEntryToast] = useState('')
+  useEffect(() => { if (!entryToast) return undefined; const timer = window.setTimeout(() => setEntryToast(''), 5000); return () => window.clearTimeout(timer) }, [entryToast])
   useEffect(() => pollWhileVisible(() => onRefresh().catch(() => {}), 10000), [])
 
   async function openMaterialEntry(request) {
-    if (openingMaterialId || savingMaterial) return
+    if (openingMaterialId) return
     setOpeningMaterialId(request.id)
     setMaterialEntryError('')
     try {
       const inventory = await loadOverviewInventory()
-      const existing = findInventoryMaterial(request, inventory.items)
-      setMaterialEntry({ ...inventory, requestId: request.id, orderCode: request.orderCode || null, receiptId: newId(), existingId: existing?.id ?? null, form: { name: existing?.name || request.name || '', unit: materialUnit(existing?.unit ?? request.unit), quantity: request.quantity, minimum: existing?.minimum ?? '', unitPrice: request.unitPrice ?? existing?.unitPrice ?? '' } })
+      const existing = findInventoryMaterial(request, inventory.items), unitPrice = Number(request.unitPrice ?? existing?.unitPrice) || 0
+      // The window "Dar entrada" opens with the material of the request; other materials of the same note can be added to it.
+      setMaterialEntry({ materialId: existing?.id ?? null, name: existing?.name || request.name || '', unit: materialUnit(existing?.unit ?? request.unit), quantity: request.quantity, unitPrice: unitPrice ? unitPrice.toFixed(2) : '', materialRequestId: request.id, receiptId: newId(), orderCode: request.orderCode || '' })
     } catch (error) { setMaterialEntryError(error.message) }
     finally { setOpeningMaterialId(null) }
   }
 
-  async function saveMaterialEntry(item) {
-    if (savingMaterial || !materialEntry) return
-    setSavingMaterial(true)
-    setMaterialEntryError('')
-    try {
-      await saveInventoryMaterial(item, materialEntry.requestId, materialEntry.receiptId)
-      setMaterialEntry(null)
-      setPurchase(stockPurchase(item, materialEntry.orderCode ? { orderCode: materialEntry.orderCode, materialRequestId: materialEntry.requestId } : null))
-      await onRefresh()
-      await refreshMaterialRequests()
-    } catch (error) { setMaterialEntryError(error.message) }
-    finally { setSavingMaterial(false) }
+  async function materialEntered(entry) {
+    setMaterialEntry(null)
+    setEntryToast(entryNotice(entry))
+    try { await onRefresh(); await refreshMaterialRequests() } catch (error) { setMaterialEntryError(error.message) }
   }
 
   async function rejectMaterialRequest(request) {
@@ -2374,15 +2404,15 @@ function OrdersScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, ta
     <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
     <main className="orders-main"><WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
       <div className="orders-header"><h1>Pedidos de material</h1><button className="os-button os-button--primary material-request-create" type="button" disabled={openingRequest} onClick={openManualRequest}><Icon name="plus" />{openingRequest ? 'Carregando...' : 'Solicitar material'}</button></div>
-<div className="material-orders-table"><SortableRows rows={requests} columns={[{ key: "Código", label: "Código", value: (request) => request.code }, { key: "Material solicitado", label: "Material solicitado", value: (request) => request.name }, { key: "Especificação", label: "Especificação", value: (request) => request.detail }, { key: "Quantidade a pedir", label: "Quantidade a pedir", value: (request) => Number(request.quantity), numeric: true }, { key: "Quantidade necessária", label: "Quantidade necessária", value: (request) => Number(request.requiredQuantity), numeric: true }, { key: "OS / Oferta relacionada", label: "OS / Oferta relacionada", value: (request) => request.orderCode || request.offerCode }, { key: "Data", label: "Data", value: (request) => request.requestedAt, numeric: true }, { key: "Ações", label: "Ações" }, { key: "Histórico", label: "Histórico" }]}>{(sorted) => <table><thead><tr><SortHeader column={sorted.columns[0]} list={sorted} className="material-orders-code" /><SortHeader column={sorted.columns[1]} list={sorted} /><SortHeader column={sorted.columns[2]} list={sorted} /><SortHeader column={sorted.columns[3]} list={sorted} className="material-orders-quantity" /><SortHeader column={sorted.columns[4]} list={sorted} className="material-orders-quantity" /><SortHeader column={sorted.columns[5]} list={sorted} className="material-orders-order" /><SortHeader column={sorted.columns[6]} list={sorted} className="material-orders-date" /><th className="material-orders-actions">Ações</th><th className="material-orders-history">Histórico</th></tr></thead><tbody>{sorted.rows.map((request) => <tr key={request.id} ref={(node) => { if (node) requestRows.current.set(request.id, node); else requestRows.current.delete(request.id) }} className={highlightedRequests.includes(request.id) ? 'material-request--highlighted' : undefined}><td data-label="Código" className="material-orders-code"><strong>{request.code || '—'}</strong></td><td data-label="Material solicitado"><button className="material-order-link" type="button" onClick={() => onNavigate('Estoque')}><strong>{request.name}</strong></button></td><td data-label="Especificação">{request.detail || '—'}</td><td data-label="Quantidade a pedir"><strong>{formatQuantity(request.quantity, request.unit)}</strong></td><td data-label="Quantidade necessária">{formatQuantity(request.requiredQuantity, request.unit)}</td><td data-label="OS / Oferta relacionada">{request.manual ? <span>Sem OS vinculada<small>Pedido manual</small></span> : <><button className="material-order-link" type="button" onClick={() => request.orderCode ? onSelectOrder(request.orderCode) : onSelectOffer(request.offerId)}>{request.orderCode || request.offerCode}<Icon name="eye" /></button>{!request.orderCode && <small>Aguardando OS</small>}</>}</td><td data-label="Data">{displayDate(request.requestedAt)}</td><td data-label="Ações" className="material-orders-actions">{request.rejection ? <span className="material-order-refused" role="status"><CircleX size={16} aria-hidden="true" />Pedido recusado</span> : request.receipt && request.quantity <= 0 ? <span className="material-order-received" role="status"><CircleCheck size={16} aria-hidden="true" />Material solicitado adicionado</span> : <div className="material-orders-action-group"><button className="material-order-action material-order-action--add" type="button" disabled={Boolean(openingMaterialId) || savingMaterial} onClick={() => openMaterialEntry(request)}><Icon name="plus" />{openingMaterialId === request.id ? 'Carregando...' : 'Adicionar material'}</button><button className="material-order-action material-order-action--reject" type="button" disabled={Boolean(openingMaterialId) || savingMaterial} onClick={() => setRejectingRequest(request)}><X size={15} aria-hidden="true" />Recusar pedido</button></div>}</td><td data-label="Histórico" className="material-orders-history"><button className="os-icon-button material-request-history-button" type="button" title="Histórico do pedido" aria-label={`Ver histórico do pedido de ${request.name}`} onClick={() => setHistoryRequest(request)}><Info size={17} aria-hidden="true" /></button></td></tr>)}</tbody></table>}</SortableRows>{!requests.length && <p className="material-orders-empty">Nenhum pedido de material.</p>}</div>
+<div className="material-orders-table"><SortableRows rows={requests} columns={[{ key: "Código", label: "Código", value: (request) => request.code }, { key: "Material solicitado", label: "Material solicitado", value: (request) => request.name }, { key: "Especificação", label: "Especificação", value: (request) => request.detail }, { key: "Quantidade a pedir", label: "Quantidade a pedir", value: (request) => Number(request.quantity), numeric: true }, { key: "Quantidade necessária", label: "Quantidade necessária", value: (request) => Number(request.requiredQuantity), numeric: true }, { key: "OS / Oferta relacionada", label: "OS / Oferta relacionada", value: (request) => request.orderCode || request.offerCode }, { key: "Data", label: "Data", value: (request) => request.requestedAt, numeric: true }, { key: "Ações", label: "Ações" }, { key: "Histórico", label: "Histórico" }]}>{(sorted) => <table><thead><tr><SortHeader column={sorted.columns[0]} list={sorted} className="material-orders-code" /><SortHeader column={sorted.columns[1]} list={sorted} /><SortHeader column={sorted.columns[2]} list={sorted} /><SortHeader column={sorted.columns[3]} list={sorted} className="material-orders-quantity" /><SortHeader column={sorted.columns[4]} list={sorted} className="material-orders-quantity" /><SortHeader column={sorted.columns[5]} list={sorted} className="material-orders-order" /><SortHeader column={sorted.columns[6]} list={sorted} className="material-orders-date" /><th className="material-orders-actions">Ações</th><th className="material-orders-history">Histórico</th></tr></thead><tbody>{sorted.rows.map((request) => <tr key={request.id} ref={(node) => { if (node) requestRows.current.set(request.id, node); else requestRows.current.delete(request.id) }} className={highlightedRequests.includes(request.id) ? 'material-request--highlighted' : undefined}><td data-label="Código" className="material-orders-code"><strong>{request.code || '—'}</strong></td><td data-label="Material solicitado"><button className="material-order-link" type="button" onClick={() => onNavigate('Estoque')}><strong>{request.name}</strong></button></td><td data-label="Especificação">{request.detail || '—'}</td><td data-label="Quantidade a pedir"><strong>{formatQuantity(request.quantity, request.unit)}</strong></td><td data-label="Quantidade necessária">{formatQuantity(request.requiredQuantity, request.unit)}</td><td data-label="OS / Oferta relacionada">{request.manual ? <span>Sem OS vinculada<small>Pedido manual</small></span> : <><button className="material-order-link" type="button" onClick={() => request.orderCode ? onSelectOrder(request.orderCode) : onSelectOffer(request.offerId)}>{request.orderCode || request.offerCode}<Icon name="eye" /></button>{!request.orderCode && <small>Aguardando OS</small>}</>}</td><td data-label="Data">{displayDate(request.requestedAt)}</td><td data-label="Ações" className="material-orders-actions">{request.rejection ? <span className="material-order-refused" role="status"><CircleX size={16} aria-hidden="true" />Pedido recusado</span> : request.receipt && request.quantity <= 0 ? <span className="material-order-received" role="status"><CircleCheck size={16} aria-hidden="true" />Material solicitado adicionado</span> : <div className="material-orders-action-group"><button className="material-order-action material-order-action--add" type="button" disabled={Boolean(openingMaterialId)} onClick={() => openMaterialEntry(request)}><Icon name="plus" />{openingMaterialId === request.id ? 'Carregando...' : 'Adicionar material'}</button><button className="material-order-action material-order-action--reject" type="button" disabled={Boolean(openingMaterialId)} onClick={() => setRejectingRequest(request)}><X size={15} aria-hidden="true" />Recusar pedido</button></div>}</td><td data-label="Histórico" className="material-orders-history"><button className="os-icon-button material-request-history-button" type="button" title="Histórico do pedido" aria-label={`Ver histórico do pedido de ${request.name}`} onClick={() => setHistoryRequest(request)}><Info size={17} aria-hidden="true" /></button></td></tr>)}</tbody></table>}</SortableRows>{!requests.length && <p className="material-orders-empty">Nenhum pedido de material.</p>}</div>
       {materialEntryError && !materialEntry && <p role="alert" className="workflow-error">{materialEntryError}</p>}
       {requestListError && <p role="alert" className="workflow-error">{requestListError}</p>}
     </main>
-    {materialEntry && <InventoryModal item={materialEntry.form} inventoryItems={materialEntry.items} initialExistingId={materialEntry.existingId} saving={savingMaterial} error={materialEntryError} onClose={() => { if (!savingMaterial) setMaterialEntry(null) }} onSave={saveMaterialEntry} />}
+    {materialEntry && <StockEntryModal key={materialEntry.receiptId} stock="factory" first={materialEntry} onClose={() => setMaterialEntry(null)} onSaved={materialEntered} />}
     {manualInventory && <MaterialRequestModal inventory={manualInventory} onSave={saveManualRequest} onClose={() => setManualInventory(null)} />}
     {historyRequest && <MaterialRequestHistoryModal request={historyRequest} loadHistory={loadMaterialRequestHistory} onClose={() => setHistoryRequest(null)} />}
     {rejectingRequest && <RejectMaterialRequestModal request={rejectingRequest} onConfirm={rejectMaterialRequest} onClose={() => setRejectingRequest(null)} />}
-    {purchase && <StockPurchaseFinance purchase={purchase} onClose={() => setPurchase(null)} />}
+    {entryToast && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{entryToast}</p>}
   </div>
 }
 
@@ -2464,6 +2494,7 @@ function OrderScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, tab
 function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, orders, offers = [], onSelectOrder, onRefresh, workflowError, highlightCode, initialFilter, userId }) {
   const completedView = activeNav === 'Serviços concluídos'
   // Search, filters and order stay as they were when the person comes back (from Ver OS, from another tab).
+  const cityOf = useClientCity()
   const listScreen = completedView ? 'services-completed' : 'services-panel'
   const [search, setSearch] = useSavedState(listScreen, 'search', '')
   // The Início may open the panel on a filter (OS atrasadas › Ver todas: Atrasado).
@@ -2483,6 +2514,13 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   const displayRef = useRef(null)
   const [displayMode, setDisplayMode] = useState(false)
   const [displayError, setDisplayError] = useState('')
+  // Modo de exibição: the list rolls by itself, and starts from its own order whatever header was chosen before.
+  const listRef = useRef(null)
+  const [rolling, toggleRolling] = useAutoScroll(listRef, displayMode)
+  const [displaySort, setDisplaySort] = useState(null)
+  useEffect(() => { setDisplaySort(null) }, [displayMode])
+  const ownOrder = displayMode && !completedView
+  const listSort = ownOrder ? displaySort : sort
   const [pendingInspectionCode, setPendingInspectionCode] = useState(null)
   // "Concluir atividades do Operador": the OS whose completion is being confirmed.
   const [completingCode, setCompletingCode] = useState(null)
@@ -2528,12 +2566,12 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   // Headers of the finished services sort the table: numbers and dates start from the largest, text from A to Z.
   const sortValues = { code: (order) => order.code, company: (order) => order.company || '', collaborators: collaboratorNames, pieces: (order) => currentPieceProgress(order.operation, order.quantity).completedPieces, active: (order) => totalTime(order.operation), completion: (order) => completedView ? completionTime(order) || 0 : Date.parse(order.deliveryDeadline || order.deadline) || 0, stage: (order) => currentPieceProgress(order.operation, order.quantity).stages.find((stage) => !stage.filled)?.name || '', progress: (order) => currentPieceProgress(order.operation, order.quantity).completedPieces / (Number(order.quantity) || 1), status: (order) => order.operation?.status || '', purchase: (order) => order.purchaseOrders?.length || 0 }
   const largestFirst = new Set(['code', 'pieces', 'progress', 'active', 'completion', 'purchase'])
-  const sortBy = (key) => setSort((current) => ({ key, direction: current?.key === key ? -current.direction : largestFirst.has(key) ? -1 : 1 }))
-  const sorted = sort ? [...matching].sort((left, right) => { const a = sortValues[sort.key](left), b = sortValues[sort.key](right); return sort.direction * (typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true })) || left.code.localeCompare(right.code) }) : matching
-  const header = (label, key) => key ? <th key={label} aria-sort={sort?.key === key ? sort.direction === 1 ? 'ascending' : 'descending' : 'none'}><button className="admin-os-sort" type="button" onClick={() => sortBy(key)}>{label}{sort?.key !== key ? <ArrowUpDown size={12} aria-hidden="true" /> : sort.direction === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />}</button></th> : <th key={label}>{label}</th>
+  const sortBy = (key) => (ownOrder ? setDisplaySort : setSort)((current) => ({ key, direction: current?.key === key ? -current.direction : largestFirst.has(key) ? -1 : 1 }))
+  const sorted = listSort ? [...matching].sort((left, right) => { const a = sortValues[listSort.key](left), b = sortValues[listSort.key](right); return listSort.direction * (typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true })) || left.code.localeCompare(right.code) }) : matching
+  const header = (label, key) => key ? <th key={label} aria-sort={listSort?.key === key ? listSort.direction === 1 ? 'ascending' : 'descending' : 'none'}><button className="admin-os-sort" type="button" onClick={() => sortBy(key)}>{label}{listSort?.key !== key ? <ArrowUpDown size={12} aria-hidden="true" /> : listSort.direction === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />}</button></th> : <th key={label}>{label}</th>
   // A chosen header decides the order (emergencies stay highlighted in their row); without one, emergencies come first
   // while the work is in progress and finished services keep their order.
-  const visible = completedView || sort ? sorted : emergenciesFirst(matching)
+  const visible = completedView || listSort ? sorted : ownOrder ? displayOrder(matching) : emergenciesFirst(matching)
   async function completeOperator(code) {
     await apiRequest(`/api/operations/orders/${encodeURIComponent(code)}/admin-complete`, jsonOptions('POST', {}))
     setCompletingCode(null)
@@ -2544,13 +2582,13 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
     <main className="dashboard-main admin-os-main" ref={displayRef}>
       <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
       {/* Modo de exibição next to the search, in the top right corner; while it is on, the clock shows beside it. */}
-      <div className="dashboard-header"><div><h1>{completedView ? 'Serviços concluídos' : 'Painel de serviços em andamento'}</h1></div><div className="admin-os-header-tools"><label className="global-search"><Icon name="search" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={workSearchPlaceholder} aria-label="Buscar serviços" /></label><div className="admin-os-display-controls">{displayMode && <time>{new Date(now).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</time>}<button type="button" onClick={toggleDisplayMode}>{displayMode ? <Minimize2 size={18} /> : <Monitor size={18} />}{displayMode ? 'Sair do modo de exibição' : 'Modo de exibição'}</button></div></div></div>
+      <div className="dashboard-header"><div><h1>{completedView ? 'Serviços concluídos' : 'Painel de serviços em andamento'}</h1></div><div className="admin-os-header-tools"><label className="global-search"><Icon name="search" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={workSearchPlaceholder} aria-label="Buscar serviços" /></label><div className="admin-os-display-controls">{displayMode && <time>{new Date(now).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</time>}{displayMode && <button type="button" aria-pressed={rolling} onClick={toggleRolling}><ArrowDownUp size={18} aria-hidden="true" />Rolagem: {rolling ? 'ligada' : 'desligada'}</button>}<button type="button" onClick={toggleDisplayMode}>{displayMode ? <Minimize2 size={18} /> : <Monitor size={18} />}{displayMode ? 'Sair do modo de exibição' : 'Modo de exibição'}</button></div></div></div>
       {workflowError && <p className="workflow-error" role="alert">{workflowError}</p>}
       {!completedView && <div className="admin-os-filters deadline-filters">{[['all', 'Todos'], ...deadlineCategories, ...(displayMode ? [] : [['completed', 'Aguardando NF-e']])].map(([key, label]) => <button className={filter === key ? 'selected' : ''} type="button" key={key} onClick={() => setFilter(key)}><span className={`admin-os-filter-icon admin-os-filter-icon--${key}`} aria-hidden="true">{key === 'all' ? '◉' : ['at-deadline', 'late'].includes(key) ? '!' : key === 'completed' ? '✓' : '●'}</span>{label}<strong>{panelOrders.filter((order) => matchesFilter(order, key)).length}</strong></button>)}</div>}
       {!completedView && <div className="admin-os-filters">{[['open', 'Abertas'], ['waiting', 'Aguardando'], ['running', 'Em execução'], ['paused', 'Pausadas'], ['stage_done', 'Etapa concluída'], ['finalizing', 'Finalizando'], ['completed', 'Concluídas']].map(([key, label]) => <button className={filter === key ? 'selected' : ''} type="button" key={key} onClick={() => setFilter(key)}>{label}<strong>{orders.filter((order) => key === 'open' ? order.operation.status !== 'completed' : order.operation.status === key).length}</strong></button>)}</div>}
       {completedView && <div className="admin-os-collaborator-filter"><label>Colaborador<select aria-label="Filtrar por colaborador" value={collaborator} onChange={(event) => setCollaborator(event.target.value)}><option value="">Todos</option>{collaboratorOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>{collaborator && <span>{visible.length} {visible.length === 1 ? 'serviço' : 'serviços'}</span>}</div>}
-      {!invoiceOnly && <div className="admin-os-table-wrap"><table className="admin-os-table"><thead><tr>{header('OS / Serviço', 'code')}{header('Cliente', 'company')}{header(completedView ? 'Colaboradores' : 'Operador', 'collaborators')}{header('Etapa atual', 'stage')}{header('Peças concluídas', 'pieces')}{!completedView && header('Progresso', 'progress')}{header('Tempo ativo', 'active')}{header(completedView ? 'Conclusão' : 'Tempo restante', 'completion')}{header('Status', 'status')}{completedView && header('Anexos administrativos', 'purchase')}<th></th></tr></thead><tbody>{visible.map((order) => <ServicePanelRow key={order.code} order={order} now={now} completedView={completedView} highlighted={order.code === highlightCode} onSelectOrder={onSelectOrder} onMaterialAlert={setPendingInspectionCode} onCompletedStatus={openCompleted} onCompleteOperator={setCompletingCode} />)}</tbody></table>{!visible.length && <p className="admin-os-empty">{completedView ? 'Nenhum serviço concluído encontrado.' : 'Nenhuma OS real encontrada para este filtro.'}</p>}</div>}
-      {!completedView && !displayMode && (invoiceOrders.length > 0 || invoiceOnly) && <InvoiceWaitingBlock orders={invoiceOrders} now={now} open={invoiceOpen} onToggle={toggleInvoice} onSelectOrder={onSelectOrder} onCompletedStatus={openCompleted} onMaterialAlert={setPendingInspectionCode} />}
+      {!invoiceOnly && <div className="admin-os-table-wrap" ref={listRef}><table className="admin-os-table"><thead><tr>{header('OS / Serviço', 'code')}{header('Cliente', 'company')}{completedView && header('Colaboradores', 'collaborators')}{header('Etapa atual', 'stage')}{header('Peças concluídas', 'pieces')}{!completedView && header('Progresso', 'progress')}{header('Tempo ativo', 'active')}{header(completedView ? 'Conclusão' : 'Tempo restante', 'completion')}{header('Status', 'status')}{completedView && header('Anexos administrativos', 'purchase')}<th></th></tr></thead><tbody>{visible.map((order) => <ServicePanelRow key={order.code} order={order} now={now} completedView={completedView} highlighted={order.code === highlightCode} city={cityOf(order.cnpj)} onSelectOrder={onSelectOrder} onMaterialAlert={setPendingInspectionCode} onCompletedStatus={openCompleted} onCompleteOperator={setCompletingCode} />)}</tbody></table>{!visible.length && <p className="admin-os-empty">{completedView ? 'Nenhum serviço concluído encontrado.' : 'Nenhuma OS real encontrada para este filtro.'}</p>}</div>}
+      {!completedView && !displayMode && (invoiceOrders.length > 0 || invoiceOnly) && <InvoiceWaitingBlock orders={invoiceOrders} cityOf={cityOf} now={now} open={invoiceOpen} onToggle={toggleInvoice} onSelectOrder={onSelectOrder} onCompletedStatus={openCompleted} onMaterialAlert={setPendingInspectionCode} />}
       {completedView ? <div className="admin-os-summary admin-os-summary--completed"><div><strong>{panelOrders.length}</strong><span>Serviços concluídos</span></div><div><strong>{panelOrders.reduce((total, order) => total + currentPieceProgress(order.operation, order.quantity).completedPieces, 0)}</strong><span>Peças concluídas</span></div><div><strong>{panelDuration(panelOrders.reduce((total, order) => total + totalTime(order.operation), 0))}</strong><span>Tempo ativo somado</span></div></div> : <div className="admin-os-summary"><div><strong>{orders.filter((order) => order.operation.status !== 'completed').length}</strong><span>OS abertas</span></div><div><strong>{orders.filter((order) => order.operation.status === 'running' || order.operation.status === 'finalizing').length}</strong><span>Em execução</span></div><div><strong>{panelDuration(orders.reduce((total, order) => total + totalTime(order.operation), 0))}</strong><span>Tempo ativo somado</span></div><div><strong>{orders.filter((order) => order.operation.status === 'completed').length}</strong><span>Concluídas</span></div></div>}
       {displayError && <p className="workflow-error" role="alert">{displayError}</p>}
       {completingOrder && <CompleteOperatorModal key={completingOrder.code} order={completingOrder} onConfirm={completeOperator} onClose={() => setCompletingCode(null)} />}
@@ -2584,12 +2622,13 @@ function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavig
   if (activeNav === 'Compradores') return <RequestersScreen key="buyers" {...toolProps} kind={contactKinds.buyers} />
   if (activeNav === 'Modelos de e-mail') return <EmailTemplatesScreen {...toolProps} />
   if (activeNav === 'Bancos') return <SimpleRegistryScreen key="banks" {...toolProps} title="Bancos" singular="banco" endpoint="/banks" nameLabel="Nome do banco" fields={[['agency', 'Agência', 20], ['account', 'Conta', 30]]} countLabel="Baixas registradas" count={(item) => item.settlements} />
+  if (activeNav === 'CFOP') return <SimpleRegistryScreen key="cfops" {...toolProps} title="CFOP" singular="CFOP" endpoint="/cfops" nameLabel="CFOP" fields={[['description', 'Descrição', 120]]} />
   if (activeNav === 'Razões de pausas') return <SimpleRegistryScreen key="pause-reasons" {...toolProps} title="Razões de pausas" singular="razão de pausa" article="a" endpoint="/pause-reasons" nameLabel="Razão da pausa" chart />
   if (activeNav === 'Configurações') return <AccountSettings {...toolProps} user={user} onUpdateUser={onUpdateUser} />
   if (activeNav === 'Dashboard') return <AdminHome user={user} orders={orders} offers={offers} workflowError={workflowError} workflowLoading={workflowLoading} onRefresh={onRefresh} onNavigate={onNavigate} onSelectOrder={onSelectOrder} onSelectOffer={onSelectOffer} onOpenPayables={onOpenPayables} loadPayables={user?.role === 'staff' ? null : loadOverviewPayables} loadInventory={loadOverviewInventory} Sidebar={Sidebar} WorkspaceTabs={WorkspaceTabs} navigationProps={{ collapsed, onToggle, activeNav, onLogout, tabs, onCloseTab, onReorderTabs }} />
   if (activeNav === 'Máquinas') return <Machines collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
-  if (activeNav === 'Estoque Administrativo') return <InventoryScreen key="admin" kind="admin" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} onSelectOrder={onSelectOrder} />
-  if (activeNav === 'Estoque') return <InventoryScreen key="factory" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} onSelectOrder={onSelectOrder} />
+  if (activeNav === 'Estoque Administrativo') return <InventoryScreen key="admin" kind="admin" canLink={user?.role !== 'staff'} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} onSelectOrder={onSelectOrder} />
+  if (activeNav === 'Estoque') return <InventoryScreen key="factory" canLink={user?.role !== 'staff'} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} onSelectOrder={onSelectOrder} />
   if (activeNav === 'Calculadora de pesos e medidas') return <Calculator collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
   if (activeNav === 'Funcionários') return <RegistrationScreen key="employee" kind="employee" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
   if (activeNav === 'Administradores') return <RegistrationScreen key="admin" kind="admin" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
@@ -3030,7 +3069,7 @@ installApiSession()
 // The new version notice covers every screen: login, administrative portal and the operator's tablet.
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <ScreenErrorBoundary><App /></ScreenErrorBoundary>
     <NewVersionPrompt />
   </StrictMode>,
 )

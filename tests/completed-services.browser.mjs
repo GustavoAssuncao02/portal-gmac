@@ -43,7 +43,7 @@ try {
       await page.locator('.sidebar').getByRole('button', { name, exact: true }).click()
       await page.locator('.admin-os-table').waitFor()
     }
-    const codes = () => page.locator('.admin-os-table tbody tr td:first-child small').allTextContents().then((rows) => rows.map((text) => text.split(' \u00b7')[0]))
+    const codes = () => page.locator('.admin-os-table tbody tr td:first-child small:not(.work-number)').allTextContents().then((rows) => rows.map((text) => text.split(' \u00b7')[0]))
     await navigate('Servi\u00e7os conclu\u00eddos')
     assert.deepEqual(await codes(), [newCode, oldCode])
     assert.equal(await page.locator('.admin-os-table').getByRole('button', { name: 'Conclu\u00eddo', exact: true }).count(), 0)

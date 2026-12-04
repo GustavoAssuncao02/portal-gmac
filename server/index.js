@@ -37,6 +37,7 @@ import createFiscalRouter, { startFiscalCatalogSchedule, importJsonFiscalCatalog
 import createProposalDocumentsRouter from './proposalDocuments.js'
 import createInventoryImportRouter from './inventoryImport.js'
 import createInventoryRouter from './inventory.js'
+import createStockEntriesRouter from './stockEntries.js'
 import createAdminInventoryRouter, { ensureAdminInventory, loadAdminInventoryRows } from './adminInventory.js'
 import createMaterialRequestsRouter from './materialRequests.js'
 import createNotificationsRouter from './notifications.js'
@@ -166,7 +167,8 @@ app.use('/api', createRequestersRouter(accounts, requireAdmin))
 app.use('/api', createRegistryHistoryRouter(requireAdmin))
 app.use('/api', createProposalEmailsRouter(accounts, requireAdmin))
 app.use('/api', createStageCatalogRouter(requireAdmin, pool))
-app.use('/api', createPlanningRouter(requireAdmin, pool))
+const planningRouter = createPlanningRouter(requireAdmin, pool)
+app.use('/api', planningRouter)
 app.use('/api', createReportsRouter(pool, accounts, requireAdmin))
 app.use('/api', createInventoryImportRouter(pool, requireAdmin))
 app.use('/api', createMaterialRequestsRouter(requireAdmin, pool, accounts))
@@ -210,6 +212,8 @@ const refreshInventoryNotifications = () => notificationsRouter.sweepInventory()
 const recordInventoryNotification = (row, previousLow) => mutateStore((store) => inventorySignal(store, row, previousLow)).catch((error) => console.error('Falha ao registrar aviso de estoque:', error.message))
 await refreshInventoryNotifications()
 setInterval(refreshInventoryNotifications, 10000).unref()
+// O planejamento se ajusta sozinho: checked every minute.
+setInterval(() => planningRouter.sweep().catch((error) => console.error('Falha ao ajustar o planejamento:', error.message)), 60000).unref()
 setInterval(() => payablesRouter.sweep().catch((error) => console.error('Falha ao verificar vencimentos:', error.message)), 60000).unref()
 startDataBackups(dataDirectory, readStore)
 // Attachments live in the data folder. Without DATA_DIR on a volume a redeploy erases the files and keeps their records,
@@ -232,6 +236,7 @@ app.get('/api/health', async (_request, response) => {
 
 app.use('/api', createInventoryRouter(pool, requireAdmin, { recordInventoryNotification, refreshInventoryNotifications }))
 app.use('/api', createAdminInventoryRouter(pool, requireAdmin, { recordInventoryNotification }))
+app.use('/api', createStockEntriesRouter(pool, requireAdmin, accounts, { recordInventoryNotification }))
 
 const interfacePublished = serveInterface(app, path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist'))
 

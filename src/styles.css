@@ -1286,6 +1286,10 @@ button {
 .machine-sector-empty { margin: 0; color: #5f7489; font-size: 13px; }
 .machine-sector-picker .workflow-error { margin: 0; }
 .machine-sector-picker small { color: #5f7489; font-size: 12px; }
+.operator-machine-picker > div[role="group"] { display: grid; gap: 6px; }
+.operator-machine-all { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.machine-sector-picker .operator-machine-all button { min-height: 28px; padding: 0; border: 0; background: none; color: #0c4c91; text-decoration: underline; }
+.machine-sector-picker .operator-machine-all button:disabled { color: #8798a9; cursor: default; text-decoration: none; }
 .machine-sector-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .machine-sector-picker button { min-height: 36px; padding: 6px 16px; border: 1px solid #cfdbe7; border-radius: 999px; background: #fff; color: #31506f; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .machine-sector-picker button[aria-pressed="true"] { border-color: #0c4c91; background: #e8f1fb; color: #0c4c91; }
@@ -2646,6 +2650,9 @@ button {
   font-size: 13px;
   font-weight: 700;
 }
+
+.inventory-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.inventory-add-button--outline { color: #0c4c91; background: #ffffff; }
 
 .inventory-add-button .icon {
   width: 17px;
@@ -7439,7 +7446,11 @@ button {
 .admin-os-main:fullscreen .admin-os-table th, .admin-os-main:fullscreen .admin-os-table td { font-size: 12px; padding: 12px 6px; }
 .admin-os-main:fullscreen .admin-os-stage-label { font-size: 8px; }
 .admin-os-main:fullscreen .admin-os-table { min-width: 0; }
-.admin-os-main:fullscreen .admin-os-table-wrap { flex-shrink: 0; }
+/* The list rolls inside its own box, with the header fixed on top (src/useAutoScroll.js). */
+.admin-os-main:fullscreen > * { flex-shrink: 0; }
+.admin-os-main:fullscreen > .admin-os-table-wrap { flex: 0 1 auto; min-height: 220px; overflow: auto; overflow-anchor: none; }
+.admin-os-main:fullscreen .admin-os-table thead, .admin-os-main:fullscreen .admin-os-table thead th { position: sticky; top: 0; z-index: 3; }
+.admin-os-main:fullscreen .admin-os-table thead th { box-shadow: inset 0 -1px #dce5ef; }
 .admin-os-main .dashboard-header h1 { color: #0c4c91; font-size: 22px; letter-spacing: 0; }
 /* Ofertas e serviços follows the other Operação screens (Serviços em andamento e concluídos): same title and position. */
 .offers-main { padding: 70px 16px 28px; }
@@ -7466,17 +7477,18 @@ button {
 .admin-os-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; }
 .admin-os-table th { padding: 14px 6px; background: #f1f6fb; color: #0c4c91; border-bottom: 1px solid #dce5ef; font-size: 10px; text-align: left; }
 .admin-os-table td { padding: 14px 6px; border-top: 1px solid #e8eef4; color: #283e56; font-size: 10px; overflow-wrap: anywhere; }
-.admin-os-table th:nth-child(1) { width: 11%; }
-.admin-os-table th:nth-child(2) { width: 7%; }
-.admin-os-table th:nth-child(3), .admin-os-table th:nth-child(4), .admin-os-table th:nth-child(7), .admin-os-table th:nth-child(8) { width: 6%; }
-.admin-os-table th:nth-child(5), .admin-os-table th:nth-child(10) { width: 5%; }
-.admin-os-table th:nth-child(6) { width: 40%; }
-.admin-os-table th:nth-child(9) { width: 8%; }
-.admin-os-table th:nth-child(6) { text-align: center; }
-.admin-os-table td:nth-child(8) { padding-right: 6px; }
-.admin-os-table th:nth-child(9), .admin-os-table td:nth-child(9) { padding-left: 8px; }
-.admin-os-main:fullscreen .admin-os-table th:nth-child(8), .admin-os-main:fullscreen .admin-os-table td:nth-child(8) { padding-right: 8px; }
-.admin-os-main:fullscreen .admin-os-table th:nth-child(9), .admin-os-main:fullscreen .admin-os-table td:nth-child(9) { padding-left: 10px; }
+/* OS, client, stage, pieces, progress, active time, time left, status and actions (the operators are over their stages). */
+.admin-os-table th:nth-child(1) { width: 12%; }
+.admin-os-table th:nth-child(2) { width: 8%; }
+.admin-os-table th:nth-child(3), .admin-os-table th:nth-child(7) { width: 6%; }
+.admin-os-table th:nth-child(4), .admin-os-table th:nth-child(9) { width: 5%; }
+.admin-os-table th:nth-child(5) { width: 41%; }
+.admin-os-table th:nth-child(6), .admin-os-table th:nth-child(8) { width: 8%; }
+.admin-os-table th:nth-child(5) { text-align: center; }
+.admin-os-table td[data-label="Tempo restante"] { padding-right: 6px; }
+.admin-os-table th:nth-child(8), .admin-os-table td[data-label="Status"] { padding-left: 8px; }
+.admin-os-main:fullscreen .admin-os-table th:nth-child(7), .admin-os-main:fullscreen .admin-os-table td[data-label="Tempo restante"] { padding-right: 8px; }
+.admin-os-main:fullscreen .admin-os-table th:nth-child(8), .admin-os-main:fullscreen .admin-os-table td[data-label="Status"] { padding-left: 10px; }
 .admin-os-table td:first-child strong, .admin-os-table td:first-child small { display: block; }
 .admin-os-table td:first-child small { margin-top: 4px; color: #66809b; }
 .admin-os-table .admin-os-row--material-pending, .admin-os-table .admin-os-row--material-pending > td { background: #fff8e8; }
@@ -7496,7 +7508,7 @@ button {
 /* "Concluir atividades do Operador" below Ver OS, when every stage has every piece: wraps inside the narrow column. */
 .admin-os-table td button.admin-os-complete-operator { display: block; width: 100%; margin-top: 6px; padding: 6px 3px; border-color: #188449; color: #188449; font-size: 11px; white-space: normal; line-height: 1.2; text-align: center; }
 /* Below 1800px the column of the actions (5%) is narrower than "atividades": with the button it takes 2% of Progresso. */
-@media (max-width: 1799px) { .admin-os-table:has(.admin-os-complete-operator) th:nth-child(10) { width: 7%; } .admin-os-table:has(.admin-os-complete-operator) th:nth-child(6) { width: 38%; } }
+@media (max-width: 1799px) { .admin-os-table:has(.admin-os-complete-operator) th:nth-child(9) { width: 7%; } .admin-os-table:has(.admin-os-complete-operator) th:nth-child(5) { width: 39%; } }
 .admin-os-table td button.admin-os-complete-operator:hover { background: #e8f6ec; }
 .admin-os-status--deadline-on-time { background: #e8f6ec; color: #188449; }
 .admin-os-status--deadline-soon { background: #fff4dc; color: #a56c00; }
@@ -7522,6 +7534,26 @@ button {
 .admin-os-stage:only-child .admin-os-stage-block { border-radius: 4px; }
 .admin-os-stage--done .admin-os-stage-block, .admin-os-stage--started .admin-os-stage-block { background-color: var(--stage-color); }
 .admin-os-stage--started .admin-os-stage-block { background-image: repeating-linear-gradient(125deg, transparent 0 2px, #ffffff29 2px 3px); }
+.admin-os-stage { align-content: end; }
+/* Who is on the stage now, above it; the stages of the same row stay aligned at the bottom. */
+.admin-os-stage--worked { grid-template-rows: auto 22px 30px; }
+.admin-os-stage-workers { display: flex; min-width: 0; flex-direction: column; padding: 0 2px; color: #0c4c91; font-size: 10px; font-weight: 700; line-height: 14px; }
+.admin-os-stage-workers > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Below "Tempo ativo": the planned time of the stage of the moment and, with the mouse over it, every stage. */
+.planned-time { display: inline-flex; flex-direction: column; align-items: flex-start; cursor: default; }
+.planned-time:focus-visible { outline: 2px solid #0c4c91; outline-offset: 2px; border-radius: 3px; }
+.planned-time-label { margin-top: 3px; color: #66809b; font-size: 10px; line-height: 1.3; }
+.planned-time-popup { position: fixed; z-index: 400; width: max-content; max-width: min(440px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid #cfdbe7; border-radius: 8px; background: #fff; color: #283e56; font-size: 12px; box-shadow: 0 10px 28px #0f2a4733; pointer-events: none; }
+.planned-time-popup table { width: 100%; border-collapse: collapse; }
+.planned-time-popup :is(th, td) { padding: 4px 8px; text-align: left; white-space: nowrap; }
+.planned-time-popup :is(th, td):first-child { padding-left: 0; white-space: normal; }
+.planned-time-popup th { color: #66809b; font-size: 11px; font-weight: 600; }
+.planned-time-popup tbody td { border-top: 1px solid #e8eef4; }
+.planned-time-popup tfoot td { border-top: 2px solid #cfdbe7; font-weight: 700; }
+.planned-time-current td { color: #0c4c91; font-weight: 700; }
+.planned-time-left { color: #188449; }
+.planned-time-over { color: #c52d37; }
+.planned-time-popup p { margin: 6px 0 0; color: #66809b; font-size: 11px; }
 .admin-os-stage-check { display: grid; width: 17px; height: 17px; place-items: center; border-radius: 50%; background: #fff; color: var(--stage-color); font-size: 12px; font-weight: 800; line-height: 1; }
 .admin-os-stage-empty { color: #66809b; }
 .admin-os-status--running { background: #e4f6e9; color: #188449; }
@@ -7544,13 +7576,15 @@ button {
 @media (min-width: 1800px) {
   .admin-os-table th { padding: 16px 8px; font-size: 12px; }
   .admin-os-table td, .admin-os-main:fullscreen .admin-os-table td { padding: 20px 8px; font-size: 12px; line-height: 1.5; }
-  .admin-os-table th:nth-child(2) { width: 6%; }
-  .admin-os-table th:nth-child(3) { width: 5%; }
-  .admin-os-table th:nth-child(5) { width: 5%; }
-  .admin-os-table th:nth-child(6) { width: 44%; }
-  .admin-os-table th:nth-child(7), .admin-os-table th:nth-child(8) { width: 5%; }
-  .admin-os-table th:nth-child(10) { width: 5%; }
+  .admin-os-table th:nth-child(2) { width: 7%; }
+  .admin-os-table th:nth-child(5) { width: 44%; }
+  .admin-os-table th:nth-child(6) { width: 7%; }
+  .admin-os-table th:nth-child(7) { width: 5%; }
+  .admin-os-table th:nth-child(9) { width: 5%; }
   .admin-os-stage { grid-template-rows: 28px 34px; }
+  .admin-os-stage--worked { grid-template-rows: auto 28px 34px; }
+  .admin-os-stage-workers { font-size: 12px; line-height: 17px; }
+  .planned-time-label { font-size: 11px; }
   .admin-os-stage-label, .admin-os-main:fullscreen .admin-os-stage-label { color: #304e6b; font-size: 13px; line-height: 18px; padding-bottom: 8px; }
   .admin-os-stage-block { height: 34px; }
   .admin-os-stage-check { width: 20px; height: 20px; font-size: 13px; }
@@ -7563,7 +7597,8 @@ button {
   .admin-os-table td { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 0; border: 0; font-size: 12px; }
   .admin-os-table td::before { content: attr(data-label); color: #53677a; font-size: 10px; }
   .admin-os-table td:first-child, .admin-os-table td:nth-child(2) { grid-column: span 2; }
-  .admin-os-table td:nth-child(6) { grid-column: 1 / -1; }
+  .admin-os-table td[data-label="Progresso"], .admin-os-shell--completed .admin-os-table td:nth-child(6) { grid-column: 1 / -1; }
+  .admin-os-shell:not(.admin-os-shell--completed) .admin-os-table td:is([data-label="Etapa atual"], [data-label="Peças concluídas"]) { grid-column: span 2; }
   .admin-os-stage-label { font-size: 10px; }
   .admin-os-table td:last-child { justify-content: flex-end; }
   .admin-os-table td:first-child::before, .admin-os-table td:last-child::before { display: none; }
@@ -7673,6 +7708,7 @@ button {
 /* Serviços concluídos has no progress column: widths follow the content, with the purchase order last before the action. */
 .admin-os-shell--completed .admin-os-table th:nth-child(n) { width: auto; text-align: left; }
 .admin-os-shell--completed .admin-os-table th:nth-child(1) { width: 22%; }
+.admin-os-shell--completed .admin-os-table td:nth-child(8) { padding-left: 6px; padding-right: 6px; }
 .admin-os-shell--completed .admin-os-table td:nth-child(9) { padding-left: 0; }
 /* Sortable headers and the filter by employee of the finished services. */
 .admin-os-sort { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
@@ -7851,7 +7887,20 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
      screen, because below it these panels already have their tablet layout (unchanged). */
 .offers-board { container: offers-board / inline-size; }
 .admin-os-shell .admin-os-table-wrap { container: services-panel / inline-size; }
-.offer-piece-label { display: none; }
+/* The numbers of the job below its code, one per line, and the city of the client below its name. */
+.offers-board .offer-piece .work-number { display: block; }
+.client-city { display: block; margin-top: 3px; color: #66809b; font-size: 11px; font-weight: 400; }
+/* The list of clients while choosing one: Nome, CNPJ, Cidade and Observação. */
+.client-suggestions { right: auto; width: max(100%, min(720px, 86vw)); max-height: 260px; }
+.offer-form-grid .client-suggestions { right: 0; left: auto; }
+.client-options-header, .client-suggestions button { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(150px, 1fr) minmax(0, .9fr) minmax(0, 1.2fr); gap: 4px 12px; align-items: center; justify-items: start; }
+.client-options-header { position: sticky; z-index: 1; top: -4px; margin: -4px -4px 2px; padding: 8px 13px; background: #f2f6fa; color: #5b7690; font-size: 11px; font-weight: 700; }
+.client-suggestions .client-option-notes, .client-suggestions .client-option-city { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .client-suggestions { right: 0; width: auto; }
+  .client-options-header { display: none; }
+  .client-suggestions button { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+}
 /* The offers screen kept the 960 px minimum of the 761–1600 px density rule, so on an iPad standing (820 px) it ran
    off the right edge. Like the services panels, it follows the screen; from 960 px up nothing changes. */
 .dashboard-shell.offers-shell { min-width: 0; }
@@ -7885,8 +7934,7 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
     .offers-board .offer-piece { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
     .offers-board .offer-piece strong { flex-basis: 100%; font-size: 15px; line-height: 1.35; }
     .offers-board .offer-piece span { font-size: 12px; }
-    .offers-board .offer-piece .offer-piece-label { display: inline; }
-    .offers-board .offer-piece .offer-piece-label::before { content: '· '; }
+    .offers-board .offer-piece .work-number { flex-basis: 100%; }
     .offers-board .offer-status-cell { justify-items: stretch; }
     .offers-board .offer-table-status { min-height: 0; margin: 0; padding: 6px 8px; }
     .offers-board .offer-table-status strong { font-size: 13px; }
@@ -7910,14 +7958,14 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
     .admin-os-shell .admin-os-table thead .admin-os-sort { height: 30px; padding: 0 11px; border: 1px solid #d3deea; border-radius: 999px; background: #ffffff; color: #0c4c91; font-size: 12px; font-weight: 600; white-space: nowrap; }
     .admin-os-shell .admin-os-table tbody tr { display: grid; gap: 12px 14px; padding: 14px 16px; border-bottom: 1px solid #e8eef4; align-items: start; }
     .admin-os-shell .admin-os-table tbody tr:last-child { border-bottom: 0; }
-    .admin-os-shell:not(.admin-os-shell--completed) .admin-os-table tbody tr { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 84px 80px 84px 132px 76px; grid-template-areas: "name name name name name name status action" "client people stage pieces active time status action" "track track track track track track track track"; }
+    .admin-os-shell:not(.admin-os-shell--completed) .admin-os-table tbody tr { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 84px 110px 84px 132px 76px; grid-template-areas: "name name name name name status action" "client stage pieces active time status action" "track track track track track track track"; }
     .admin-os-shell--completed .admin-os-table tbody tr { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.3fr) 70px 80px 130px 112px 112px 70px; grid-template-areas: "name name name name name status order action" "client people pieces active time status order action"; }
     .admin-os-shell .admin-os-table tbody td:nth-child(n) { display: block; min-width: 0; padding: 0; border: 0 !important; font-size: 13px; }
     .admin-os-shell .admin-os-table tbody td:nth-child(n)[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: #66809b; font-size: 11px; font-weight: 500; }
     .admin-os-shell .admin-os-table tbody td:nth-child(n):is([data-label="Progresso"], [data-label="Status"], [data-label="Pedido de compra"])::before { display: none; }
     .admin-os-shell .admin-os-table tbody td:first-child { grid-area: name; }
     .admin-os-shell .admin-os-table tbody td[data-label="Cliente"] { grid-area: client; }
-    .admin-os-shell .admin-os-table tbody td:is([data-label="Operador"], [data-label="Colaboradores"]) { grid-area: people; }
+    .admin-os-shell .admin-os-table tbody td[data-label="Colaboradores"] { grid-area: people; }
     .admin-os-shell .admin-os-table tbody td[data-label="Etapa atual"] { grid-area: stage; }
     .admin-os-shell--completed .admin-os-table tbody td[data-label="Etapa atual"] { display: none; }
     .admin-os-shell .admin-os-table tbody td[data-label="Peças concluídas"] { grid-area: pieces; }
@@ -8028,3 +8076,9 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
   .admin-invoice-table .admin-invoice-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .admin-invoice-actions button { width: 100%; min-height: 42px; font-size: 14px; }
 }
+
+/* A screen that broke (src/ScreenErrorBoundary.jsx). */
+.screen-error { display: grid; gap: 12px; min-height: 100vh; padding: 24px; place-content: center; justify-items: center; background: #f4f7fa; color: #173f6a; text-align: center; }
+.screen-error h1 { margin: 0; font-size: 22px; }
+.screen-error p { margin: 0; color: #5b7690; font-size: 15px; }
+.screen-error button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #0c4c91; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }

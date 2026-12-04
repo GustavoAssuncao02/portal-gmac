@@ -42,7 +42,7 @@ try {
   await page.locator('.payable-table tbody tr').first().waitFor()
   assert.match(await page.locator('.payable-table tbody tr').first().innerText(), /Vence em 1 dia(?!s)/)
 
-  // New account: value mask, supplier created without losing the draft, OS link, classification suggestion.
+  // New account: value mask, supplier created without losing the draft, no OS link (2026-12-03), classification suggestion.
   await page.getByRole('button', { name: 'Nova conta a pagar', exact: true }).click()
   await modal().getByLabel('Descrição', { exact: true }).fill('Barras de aço para OS')
   await modal().getByLabel('Valor', { exact: true }).fill('1.234,56')
@@ -59,10 +59,12 @@ try {
   assert.equal(await form.getByLabel('Descrição', { exact: true }).inputValue(), 'Barras de aço para OS', 'The draft survives supplier creation')
   assert.equal(await form.getByLabel('Fornecedor', { exact: true }).locator('option:checked').innerText(), 'Aços do Nordeste')
   await form.getByLabel('Classificação', { exact: true }).selectOption({ label: '99.02 · Materiais' })
-  await form.getByLabel('OS vinculada (custo)', { exact: true }).selectOption('OS-2026-0001')
+  assert.equal(await form.getByLabel('OS vinculada (custo)', { exact: true }).count(), 0, 'the costs of an OS are added in Ver OS')
   await form.getByRole('button', { name: 'Salvar conta', exact: true }).click()
   await form.waitFor({ state: 'hidden' })
   assert.equal((await api('/payables')).data.items.find((row) => row.description === 'Barras de aço para OS').valueCents, 123456)
+  // The accounts already linked to an OS keep the link.
+  await fixture.mutateStore((store) => { store.payables.find((row) => row.description === 'Barras de aço para OS').orderCode = 'OS-2026-0001' })
   await page.getByRole('button', { name: 'Nova conta a pagar', exact: true }).click()
   await modal().getByLabel('Fornecedor', { exact: true }).selectOption({ label: 'Fornecedor habitual' })
   assert.equal(await modal().getByLabel('Classificação', { exact: true }).locator('option:checked').innerText(), '99.01 · Energia')

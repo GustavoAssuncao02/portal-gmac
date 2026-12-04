@@ -15,6 +15,7 @@ import { orderHistory } from './orderHistory.js'
 import { pieceCatalog, pieceKey, pieceSuggestion, pieceLeadTime } from './pieces.js'
 import { contractOf } from './contractTables.js'
 import { sheetRows } from './stageLabor.js'
+import { allowedResources, resourceAllowed } from './operatorResources.js'
 import { accessFields, employeeRecords, employeesWithActivity, isOperator, isStaff, publicEmployee, staffAccountId } from './employeeAccess.js'
 import { editOrder } from './orderEditing.js'
 import { pendingOrderMaterials } from './pendingMaterials.js'
@@ -28,6 +29,7 @@ import { invoiceTitle, removeInvoiceFiles } from './orderInvoices.js'
 import { pauseReasonNames, sectorRows, SWITCH_PAUSE_REASON } from './registries.js'
 import { formatQuantity } from './materialUnits.js'
 import { recordPasswordChange } from './passwordReset.js'
+import { quoteNumberOf } from './workNumbers.js'
 
 // The reasons to pause come from the registry (Cadastros > Razões de pausas). SWITCH_PAUSE_REASON is not chosen by the
 // operator: it is recorded when starting another OS pauses the current one.
@@ -170,7 +172,9 @@ function publicOperation(order, stored) {
 function operatorOrder(order, operation) {
   return {
     code: order.code, offerId: order.offerId, service: order.service, description: order.description,
-    company: order.company, cnpj: order.cnpj, labelNumber: order.labelNumber, quantity: order.quantity, quantityUnit: order.quantityUnit,
+    company: order.company, cnpj: order.cnpj, labelNumber: order.labelNumber,
+    // The numbers below the code, also on the tablet and TV (2026-12-03). The proposal and its values stay out.
+    quoteNumber: quoteNumberOf(order), purchaseOrderNumber: order.purchaseOrderNumber, entryInvoiceNumber: order.entryInvoiceNumber, quantity: order.quantity, quantityUnit: order.quantityUnit,
     requestedAt: order.requestedAt, createdAt: order.createdAt, deadline: order.deadline,
     deliveryDeadline: order.proposal?.deadline || order.deadline,
     kind: order.resources?.kind || order.proposal?.kind || 'service',
@@ -356,6 +360,14 @@ export default function createOperationsRouter(pool) {
     if (normalized.identification && !/^\d{3}$/.test(normalized.identification)) throw new OperationError(400, 'A identificação deve ter 3 dígitos.')
     return normalized
   }
+  // The machines and services the operator may start on (server/operatorResources.js): `null` while all of them are marked. A
+  // request without the field keeps what is registered.
+  function employeeResources(body, current, type) {
+    if (!isOperator({ type })) return null
+    const allowed = body?.allowedResources === undefined ? current?.allowedResources ?? null : allowedResources(body.allowedResources)
+    if (allowed && !allowed.machines.length && !allowed.laborServices.length) throw new OperationError(400, 'Marque pelo menos uma máquina ou serviço para o operador.')
+    return allowed
+  }
   const duplicateEmployee = (store, current, fields) => {
     if (store.employees.some((item) => item !== current && (item.cpf === fields.cpf || fields.email && item.email === fields.email || fields.identification && item.identification === fields.identification))) throw new OperationError(409, 'CPF, e-mail ou identificação já cadastrados.')
     if (fields.accessCode && store.employees.some((item) => item !== current && item.accessCode === fields.accessCode)) throw new OperationError(409, 'Este código já está em uso por outro operador.')
@@ -374,11 +386,11 @@ export default function createOperationsRouter(pool) {
     try {
       onlyAdministratorsFor(request, { type: request.body?.type })
       const access = await accessFields(request.body, null, await employeeRows())
-      const fields = { ...await employeeFields(request.body), ...access, active: true }
+      const fields = { ...await employeeFields(request.body), ...access, allowedResources: employeeResources(request.body, null, access.type), active: true }
       requireStaffEmail(fields)
       let employee
       if (pool) {
-        const [result] = await pool.execute('INSERT INTO employees (name, birth_date, cpf, email, i_identificacao, employee_type, access_code, password_hash, sector_id, sector_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [fields.name, fields.birthDate, fields.cpf, fields.email, fields.identification, fields.type, fields.accessCode, fields.passwordHash, fields.sectorId, JSON.stringify(fields.sectorIds)])
+        const [result] = await pool.execute('INSERT INTO employees (name, birth_date, cpf, email, i_identificacao, employee_type, access_code, password_hash, sector_id, sector_ids, allowed_resources) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [fields.name, fields.birthDate, fields.cpf, fields.email, fields.identification, fields.type, fields.accessCode, fields.passwordHash, fields.sectorId, JSON.stringify(fields.sectorIds), fields.allowedResources ? JSON.stringify(fields.allowedResources) : null])
         employee = { id: result.insertId, ...fields }
       } else {
         employee = await mutateStore((store) => {
@@ -400,11 +412,11 @@ export default function createOperationsRouter(pool) {
       if (!previous) throw new OperationError(404, 'Funcionário não encontrado.')
       onlyAdministratorsFor(request, previous, { type: request.body?.type ?? previous.type })
       const access = await accessFields(request.body, previous, employees)
-      const fields = { ...await employeeFields(request.body, previous), ...access }
+      const fields = { ...await employeeFields(request.body, previous), ...access, allowedResources: employeeResources(request.body, previous, access.type) }
       requireStaffEmail(fields)
       let employee
       if (pool) {
-        const [result] = await pool.execute('UPDATE employees SET name = ?, birth_date = ?, cpf = ?, email = ?, i_identificacao = ?, employee_type = ?, access_code = ?, password_hash = ?, sector_id = ?, sector_ids = ? WHERE id = ?', [fields.name, fields.birthDate, fields.cpf, fields.email, fields.identification, fields.type, fields.accessCode, fields.passwordHash, fields.sectorId, JSON.stringify(fields.sectorIds), request.params.id])
+        const [result] = await pool.execute('UPDATE employees SET name = ?, birth_date = ?, cpf = ?, email = ?, i_identificacao = ?, employee_type = ?, access_code = ?, password_hash = ?, sector_id = ?, sector_ids = ?, allowed_resources = ? WHERE id = ?', [fields.name, fields.birthDate, fields.cpf, fields.email, fields.identification, fields.type, fields.accessCode, fields.passwordHash, fields.sectorId, JSON.stringify(fields.sectorIds), fields.allowedResources ? JSON.stringify(fields.allowedResources) : null, request.params.id])
         if (!result.affectedRows) throw new OperationError(404, 'Funcionário não encontrado.')
         employee = { id: Number(request.params.id), ...fields, active: previous.active }
       } else {
@@ -725,6 +737,13 @@ export default function createOperationsRouter(pool) {
     return { machine: machines, 'labor-service': laborServices }
   }
 
+  // Only the machines and services marked in the employee's registration (all of them when nothing was unmarked).
+  function assertAllowed(employee, type, resource) {
+    if (!resource || resourceAllowed(employee?.allowedResources, type, resource.id)) return
+    throw new OperationError(403, `${type === 'machine' ? `A máquina ${resource.name} não está liberada` : `O serviço ${resource.name} não está liberado`} para ${employee.name}. Procure o administrador.`)
+  }
+  const employeeOf = (employees, session) => employees.find((item) => String(item.id) === String(session.employeeId))
+
   async function selectedResource(type, id) {
     if (id == null || id === '') return null
     const rows = type === 'machine' ? await machineRows() : await laborServiceRows()
@@ -767,6 +786,8 @@ export default function createOperationsRouter(pool) {
       const machine = await selectedResource('machine', request.body?.machineId)
       const laborService = await selectedResource('labor-service', request.body?.laborServiceId)
       if (machine && laborService) throw new OperationError(400, 'Selecione a máquina ou o serviço de hora homem, não os dois.')
+      assertAllowed(employee, 'machine', machine)
+      assertAllowed(employee, 'labor-service', laborService)
       const elsewhere = await workElsewhere(employee, request.params.code, request.body?.switchFrom)
       const ownSession = (session) => String(session.employeeId) === String(employee.id)
       await assertMachineFree(machine, ownSession, request.params.code)
@@ -814,11 +835,14 @@ export default function createOperationsRouter(pool) {
       if (!['machine', 'labor-service'].includes(type)) throw new OperationError(400, 'Selecione se vai usar uma máquina ou um serviço de hora homem.')
       if (request.body?.resourceId == null || request.body.resourceId === '') throw new OperationError(400, type === 'machine' ? 'Selecione a máquina.' : 'Selecione o serviço de hora homem.')
       const resource = await selectedResource(type, request.body.resourceId)
+      const employees = await employeeRows()
       const sameSession = (session) => session.id === request.body?.sessionId
       if (type === 'machine') await assertMachineFree(resource, sameSession, request.params.code)
       const catalog = await resourceCatalog()
       const result = await changeOperation(request.params.code, (state, order) => {
-        assertFreeChoice(state, order, assertSession(state, request.body?.sessionId, request.body?.sessionToken), catalog)
+        const session = assertSession(state, request.body?.sessionId, request.body?.sessionToken)
+        assertAllowed(employeeOf(employees, session), type, resource)
+        assertFreeChoice(state, order, session, catalog)
         const taken = type === 'machine' && machineTakenIn(state, resource, sameSession)
         if (taken) throw Object.assign(new OperationError(409, `A máquina ${resource.name} está sendo usada por ${taken.employeeName || 'outro funcionário'} na ${order.code}.`), { code: 'MACHINE_BUSY' })
         return changeSessionResource(state, request, type === 'machine' ? resource : null, type === 'labor-service' ? resource : null)
@@ -832,11 +856,14 @@ export default function createOperationsRouter(pool) {
       const machineId = request.body?.machineId
       if (machineId === undefined) throw new OperationError(400, 'Selecione a máquina ou o trabalho manual.')
       const machine = await selectedResource('machine', machineId)
+      const employees = machine ? await employeeRows() : []
       const sameSession = (session) => session.id === request.body?.sessionId
       await assertMachineFree(machine, sameSession, request.params.code)
       const catalog = await resourceCatalog()
       const result = await changeOperation(request.params.code, (state, order) => {
-        assertFreeChoice(state, order, assertSession(state, request.body?.sessionId, request.body?.sessionToken), catalog)
+        const session = assertSession(state, request.body?.sessionId, request.body?.sessionToken)
+        assertAllowed(employeeOf(employees, session), 'machine', machine)
+        assertFreeChoice(state, order, session, catalog)
         const taken = machineTakenIn(state, machine, sameSession)
         if (taken) throw Object.assign(new OperationError(409, `A máquina ${machine.name} está sendo usada por ${taken.employeeName || 'outro funcionário'} na ${order.code}.`), { code: 'MACHINE_BUSY' })
         const current = state.activeSessions.find((item) => item.id === request.body?.sessionId)
@@ -852,9 +879,12 @@ export default function createOperationsRouter(pool) {
       const laborServiceId = request.body?.laborServiceId
       if (laborServiceId === undefined) throw new OperationError(400, 'Selecione o serviço ou a opção sem serviço de hora homem.')
       const service = await selectedResource('labor-service', laborServiceId)
+      const employees = service ? await employeeRows() : []
       const catalog = await resourceCatalog()
       const result = await changeOperation(request.params.code, (state, order) => {
-        assertFreeChoice(state, order, assertSession(state, request.body?.sessionId, request.body?.sessionToken), catalog)
+        const session = assertSession(state, request.body?.sessionId, request.body?.sessionToken)
+        assertAllowed(employeeOf(employees, session), 'labor-service', service)
+        assertFreeChoice(state, order, session, catalog)
         const current = state.activeSessions.find((item) => item.id === request.body?.sessionId)
         const machine = service || current?.machineId == null ? null : { id: current.machineId, name: current.machineName }
         return changeSessionResource(state, request, machine, service)
@@ -871,12 +901,15 @@ export default function createOperationsRouter(pool) {
       const catalog = await resourceCatalog()
       const sameSession = (session) => session.id === request.body?.sessionId
       const current = (await operationOrders()).find((order) => order.code === request.params.code)
-      await assertMachineFree(stagePlan(current, current?.operation.stages.find((stage) => stage.key === request.body?.stageKey), catalog)?.machine, sameSession, request.params.code)
+      const chosen = stagePlan(current, current?.operation.stages.find((stage) => stage.key === request.body?.stageKey), catalog)
+      const employees = chosen ? await employeeRows() : []
+      await assertMachineFree(chosen?.machine, sameSession, request.params.code)
       const result = await changeOperation(request.params.code, (state, order) => {
         const session = assertSession(state, request.body?.sessionId, request.body?.sessionToken)
         const stage = workStage(state, order, request.body?.stageKey)
         if (stage.key === session.stageKey) throw new OperationError(409, 'Selecione uma etapa diferente da atual.')
         const plan = stagePlan(order, stage, catalog)
+        if (plan) assertAllowed(employeeOf(employees, session), plan.machine ? 'machine' : 'labor-service', plan.machine || plan.laborService)
         const taken = machineTakenIn(state, plan?.machine, sameSession)
         if (taken) throw Object.assign(new OperationError(409, `A máquina ${plan.name} está sendo usada por ${taken.employeeName || 'outro funcionário'} na ${order.code}.`), { code: 'MACHINE_BUSY' })
         const at = new Date().toISOString(), previous = session.stageName || 'Sem etapa'

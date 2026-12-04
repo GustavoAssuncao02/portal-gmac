@@ -115,13 +115,16 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-stage-target { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-stage-here { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-stage-pick { font-size: inherit; font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .operator-stage small.operator-stage-locked { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .operator-not-mine, :root:is([data-font-size="small"], [data-font-size="large"]) .operator-project span.operator-not-mine { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) p.operator-not-mine { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview-header h1 { font-size: calc(22px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview-header p { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-display-controls time { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-display-button { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview--display .operator-overview-header h1 { font-size: calc(26px * var(--account-font-scale)); }
 @media (max-width: 1799px) {:root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview .admin-os-table :is(th, td) { font-size: calc(12px * var(--account-font-scale)); } }
-@media (max-width: 1799px) {:root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview .admin-os-table td:first-child small, :root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview .admin-os-stage-label { font-size: calc(11px * var(--account-font-scale)); } }
+@media (max-width: 1799px) {:root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview .admin-os-table td:first-child small, :root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview .admin-os-stage-label, :root:is([data-font-size="small"], [data-font-size="large"]) .operator-overview :is(.admin-os-stage-workers, .planned-time-label) { font-size: calc(11px * var(--account-font-scale)); } }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-idle-notice { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-entry-card .operator-idle-notice { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .operator-plan h2 { font-size: calc(16px * var(--account-font-scale)); }
@@ -225,6 +228,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-cost-list li { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-cost-list span { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-cost-list small { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .os-extra-cost-form label { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .os-extra-cost-form input { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-purchase-add { font-size: inherit; font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-purchase-hint { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-purchase-file { font-size: inherit; }
@@ -556,6 +561,23 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .bulk-action-blocked h3 { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .bulk-action-blocked ul { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .complete-operator-sessions h3 { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .invoice-reading { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-account { font-size: calc(16px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-line > header { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-tag { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal--form .stock-entry-form .material-suggestions small { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-check p { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-check p strong { font-size: calc(16px * var(--account-font-scale)); line-height: calc(32px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-status { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-finance strong { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-installments > div > strong { line-height: calc(32px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-installments p { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .account-picker li small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-badge { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entries-table small, :root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-lines small { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-undone { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-undo li, :root:is([data-font-size="small"], [data-font-size="large"]) .stock-entry-accounts li { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .inventory-history-link { font-size: inherit; font-size: calc(11.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-model-step > p { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-model-card { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-model-card strong { font-size: calc(16px * var(--account-font-scale)); }
@@ -790,6 +812,13 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-forecast { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-strip-axis { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .planning-strip-wrap small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-moved { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-holiday { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-holiday-list strong, :root:is([data-font-size="small"], [data-font-size="large"]) .planning-move-list strong { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-holiday-list small, :root:is([data-font-size="small"], [data-font-size="large"]) .planning-move-list small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-holiday-choice button { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-move-list li { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planning-move-list time { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .ticket-form h2, :root:is([data-font-size="small"], [data-font-size="large"]) .ticket-list h2 { font-size: calc(18px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .ticket-guidance { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .ticket-choice legend { font-size: calc(13px * var(--account-font-scale)); }
@@ -1395,12 +1424,19 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-status--deadline-late::before { font-size: calc(9px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-days { font-size: calc(10px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-stage-label { font-size: calc(8px * var(--account-font-scale)); line-height: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-stage-workers { font-size: calc(10px * var(--account-font-scale)); line-height: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planned-time-label { font-size: calc(10px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planned-time-popup { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planned-time-popup th { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .planned-time-popup p { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-stage-check { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-table td .admin-os-status--completed { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-summary strong { font-size: calc(24px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-summary span { font-size: calc(12px * var(--account-font-scale)); }
 @media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-table th { font-size: calc(12px * var(--account-font-scale)); } }
 @media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-table td, :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-main:fullscreen .admin-os-table td { font-size: calc(12px * var(--account-font-scale)); } }
+@media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-stage-workers { font-size: calc(12px * var(--account-font-scale)); line-height: calc(17px * var(--account-font-scale)); } }
+@media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .planned-time-label { font-size: calc(11px * var(--account-font-scale)); } }
 @media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-stage-label, :root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-main:fullscreen .admin-os-stage-label { font-size: calc(13px * var(--account-font-scale)); line-height: calc(18px * var(--account-font-scale)); } }
 @media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-stage-check { font-size: calc(13px * var(--account-font-scale)); } }
 @media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-os-table td button { font-size: calc(12px * var(--account-font-scale)); } }
@@ -1467,6 +1503,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-details-creating { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-discard-button { font-size: inherit; font-size: calc(16px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-creating-note { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .client-city { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .client-options-header { font-size: calc(11px * var(--account-font-scale)); }
 @media (min-width: 761px) {@container offers-board (max-width: 77.5rem) {:root:is([data-font-size="small"], [data-font-size="large"]) .offers-board .offers-table-header::before { font-size: calc(12px * var(--account-font-scale)); } } }
 @media (min-width: 761px) {@container offers-board (max-width: 77.5rem) {:root:is([data-font-size="small"], [data-font-size="large"]) .offers-board .offers-table-header .sort-header-button { font-size: calc(12px * var(--account-font-scale)); } } }
 @media (min-width: 761px) {@container offers-board (max-width: 77.5rem) {:root:is([data-font-size="small"], [data-font-size="large"]) .offers-board .offers-table-row:not(.offers-table-header) { font-size: calc(13px * var(--account-font-scale)); } } }
@@ -1502,6 +1540,9 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-actions .admin-os-status--completed { font-size: inherit; font-size: calc(12px * var(--account-font-scale)); }
 @media (max-width: 1150px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-table td[data-label]::before { font-size: calc(11px * var(--account-font-scale)); } }
 @media (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-actions button { font-size: calc(14px * var(--account-font-scale)); } }
+:root:is([data-font-size="small"], [data-font-size="large"]) .screen-error h1 { font-size: calc(22px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .screen-error p { font-size: calc(15px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .screen-error button { font-size: inherit; font-size: calc(15px * var(--account-font-scale)); }
 @media (min-width: 1101px) {:root:is([data-font-size="small"], [data-font-size="large"]) .sidebar .nav-item { font-size: calc(14px * var(--account-font-scale)); } }
 @media (min-width: 1101px) {:root:is([data-font-size="small"], [data-font-size="large"]) .sidebar .sidebar-submenu .nav-item { font-size: calc(13px * var(--account-font-scale)); } }
 @media (min-width: 1101px) {:root:is([data-font-size="small"], [data-font-size="large"]) .offers-board .offers-search input { font-size: calc(14px * var(--account-font-scale)); } }

@@ -28,3 +28,9 @@ export function activeEmployeeNames(operation) {
 export function sessionResourceName(session) {
   return session?.machineName || session?.laborServiceName || ''
 }
+
+// Time already spent on a stage, people added up (two people for one hour are two hours).
+export function stageElapsedMs(operation, stageKey, now = Date.now()) {
+  const open = activeSessions(operation).filter((session) => session.stageKey === stageKey).reduce((sum, session) => sum + Math.max(0, now - Date.parse(session.stageSince || session.startedAt)), 0)
+  return Number(operation?.stageTimeMs?.[stageKey] || 0) + open
+}

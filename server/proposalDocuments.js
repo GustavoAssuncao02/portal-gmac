@@ -201,15 +201,19 @@ export function claimQuoteNumber(store, document) {
 
 // Nestlé sheets follow their own sequence (Nº da solicitação): the form comes with the number after the last one issued,
 // and the user may type another one.
-const nestleNumbers = (store, exceptOfferId = null) => store.offers
-  .filter((item) => item.id !== exceptOfferId && item.proposal?.document?.model === 'nestle')
+const nestleOffers = (store, exceptOfferId = null) => store.offers.filter((item) => item.id !== exceptOfferId && item.proposal?.document?.model === 'nestle')
+const nestleNumbers = (store, exceptOfferId = null) => nestleOffers(store, exceptOfferId)
   .map((item) => String(item.proposal.document.number || '').trim()).filter((number) => /^\d{1,15}$/.test(number)).map(Number)
+// The numbers of the other Nestlé proposals and the offer of each one: the form warns before repeating one (2026-12-03).
+export const usedNestleNumbers = (store, exceptOfferId = null) => Object.fromEntries(nestleOffers(store, exceptOfferId).map((item) => [String(item.proposal.document.number || '').trim(), item.code]).filter(([number]) => number))
 export function nextNestleNumber(store, settings = proposalSettings(store)) {
   return String(Math.max(settings.lastNestleNumber, ...nestleNumbers(store)) + 1)
 }
 // A number another proposal already has (someone generated one while this form was open) moves to the next free one.
-// Any other number typed by hand is kept, also a lower one; the same offer may keep its own number.
-export function claimNestleNumber(store, document, offerId) {
+// Any other number typed by hand is kept, also a lower one; the same offer may keep its own number. `repeated` is the number
+// the person was warned about on the form and chose to repeat: it is kept too.
+export function claimNestleNumber(store, document, offerId, repeated = null) {
+  if (repeated != null && String(repeated).trim() === String(document.number ?? '').trim()) return
   if (document.model !== 'nestle' || !/^\d{1,15}$/.test(String(document.number || '').trim())) return
   if (nestleNumbers(store, offerId).includes(Number(document.number))) document.number = nextNestleNumber(store)
 }
@@ -459,11 +463,11 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     const fresh = await buildDraft({ model, store, offer, value: request.query.value, deadline: request.query.deadline, client })
     // Reopening the saved document keeps what was typed, but a new PDF takes the next quote number.
     const draft = offer.proposal?.document?.model === model && !request.query.fresh ? { ...fromSaved(offer.proposal.document, proposalSettings(store)), ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
-    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client) })
+    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, offer.id) } : {}) })
   }))
 
   router.post('/offers/:id/proposal-document', requireAdmin, handle(async (request, response) => {
-    const { model, document: input, option = {}, assignments } = request.body || {}
+    const { model, document: input, option = {}, assignments, repeatNumber } = request.body || {}
     const before = await readStore()
     const offer = before.offers.find((item) => item.id === request.params.id)
     if (!offer || offer.orderCode || offer.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
@@ -482,7 +486,7 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       if (item.status === 'creating') fail(stillCreating, 409)
       if (!isDay(item.deadline)) fail(deadlineRequired)
       claimQuoteNumber(store, document)
-      claimNestleNumber(store, document, item.id)
+      claimNestleNumber(store, document, item.id, repeatNumber)
       // An option with no delivery term takes the requested deadline: it is the "Prazo acordado" of the OS.
       const chosen = option && typeof option === 'object' ? option : {}
       const agreed = chosen.deadline == null || String(chosen.deadline).trim() === '' ? { ...chosen, deadline: item.deadline } : chosen

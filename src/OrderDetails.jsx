@@ -8,11 +8,11 @@ import { piecesText } from './pieceWorkText.js'
 import { osValueOf, proposalCosts, hoursText } from '../server/proposalMath.js'
 import { labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { pollWhileVisible } from './polling.js'
-import { Info, Pencil, Plus } from 'lucide-react'
+import { Info, Pencil, Plus, Trash2 } from 'lucide-react'
 import PieceTrack, { workingStageKeys } from './PieceTrack.jsx'
 import { UndoAcceptModal } from './DeclineProposalModal.jsx'
 import DownloadLink from './DownloadLink.jsx'
-import { cachedResource, downloadFile, payableRequest } from './payablesApi.js'
+import { cachedResource, decimal, downloadFile, payableRequest } from './payablesApi.js'
 import { documentKind } from '../server/clientDocument.js'
 import { offerRequesterNames, requestersLabel } from '../server/offerRequesters.js'
 import { quantityWord } from '../server/quantityUnits.js'
@@ -22,6 +22,9 @@ import { SortableRows, SortHeader } from './RegistryList.jsx'
 import { upper } from './displayCase.js'
 import { backdropClose } from './dialogBackdrop.js'
 import { PayableModal } from './PayableModal.jsx'
+import MoneyInput from './MoneyInput.jsx'
+import { quoteNumberOf } from '../server/workNumbers.js'
+import { useClientCity } from './clientCity.js'
 import { savePurchaseInfo, uploadPurchaseOrders } from './purchaseOrders.js'
 import OrderInvoiceModal, { OrderInvoiceReceivableModal, OrderInvoiceRemoveModal, invoiceNotCompleted, invoiceTitle, receivablePending } from './OrderInvoiceModal.jsx'
 import { labelQuoteRequired } from '../server/labelQuoteRules.js'
@@ -34,7 +37,7 @@ const duration = (value) => {
   return [Math.floor(seconds / 3600), Math.floor(seconds % 3600 / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':')
 }
 const statusLabels = { waiting: 'Aguardando', running: 'Em execução', paused: 'Pausado', stage_done: 'Etapa concluída', finalizing: 'Finalizando', completed: 'Concluído' }
-const eventLabels = { started: 'Início', resumed: 'Retomada', paused: 'Pausa', stage_completed: 'Etapa concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço de hora homem', resource_changed: 'Troca entre máquina e serviço', session_ended: 'Sessão encerrada na conclusão', stage_progress: 'Peças registradas', completed: 'Conclusão', completion_acknowledged: 'Conclusão confirmada no painel', admin_interrupted: 'Interrupção administrativa', stages_configured: 'Etapas configuradas', order_edited: 'OS editada', order_reopened: 'OS reaberta', order_created: 'OS criada', attachment_added: 'Anexo incluído', purchase_order_added: 'Anexo administrativo adicionado', purchase_order_number: 'Nº do pedido de compra', entry_invoice_number: 'Nota de entrada',purchase_order_removed: 'Anexo administrativo removido', payable_event: 'Contas a pagar', receivable_event: 'Contas a receber', stage_changed: 'Troca de etapa', marked_atypical: 'Marcada como OS atípica', unmarked_atypical: 'Desmarcada como OS atípica', location_changed: 'Tipo de serviço alterado', attachment_removed: 'Anexo removido', invoice_added: 'NF-e anexada', invoice_removed: 'NF-e removida', invoice_receivable: 'Conta a receber da NF-e' }
+const eventLabels = { started: 'Início', resumed: 'Retomada', paused: 'Pausa', stage_completed: 'Etapa concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço de hora homem', resource_changed: 'Troca entre máquina e serviço', session_ended: 'Sessão encerrada na conclusão', stage_progress: 'Peças registradas', completed: 'Conclusão', completion_acknowledged: 'Conclusão confirmada no painel', admin_interrupted: 'Interrupção administrativa', stages_configured: 'Etapas configuradas', order_edited: 'OS editada', order_reopened: 'OS reaberta', order_created: 'OS criada', attachment_added: 'Anexo incluído', purchase_order_added: 'Anexo administrativo adicionado', purchase_order_number: 'Nº do pedido de compra', entry_invoice_number: 'Nota de entrada',purchase_order_removed: 'Anexo administrativo removido', payable_event: 'Contas a pagar', receivable_event: 'Contas a receber', stage_changed: 'Troca de etapa', marked_atypical: 'Marcada como OS atípica', unmarked_atypical: 'Desmarcada como OS atípica', location_changed: 'Tipo de serviço alterado', attachment_removed: 'Anexo removido', invoice_added: 'NF-e anexada', invoice_removed: 'NF-e removida', invoice_receivable: 'Conta a receber da NF-e', extra_cost_added: 'Custo adicional incluído', extra_cost_edited: 'Custo adicional alterado', extra_cost_removed: 'Custo adicional excluído' }
 
 const moment = (value) => new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })
 // Operation times are typed and shown in Bahia time (UTC-3, without daylight saving time).
@@ -46,20 +49,21 @@ const fromCents = (cents) => currency(cents / 100)
 const payableState = (row) => row.inactive ? 'Desativada' : row.payment ? 'Paga' : row.status === 'overdue' ? 'Vencida' : 'A pagar'
 
 // Real cost of the OS: the cost planned in the proposal, with the material at what it really cost (stock price when it
-// left, price paid when it was bought for the OS), plus the payables linked to it later, compared with the OS price.
+// left, price paid when it was bought for the OS), plus the extra costs added here and the payables linked to it, compared
+// with the OS price.
 // The purchase of a material request of the OS is listed but already counted in the material.
 const signedCents = (cents) => `${cents < 0 ? '−' : '+'} ${fromCents(Math.abs(cents))}`
 function OrderCosts({ code }) {
-  const [data, setData] = useState(null), [error, setError] = useState('')
+  const [data, setData] = useState(null), [error, setError] = useState(''), [version, setVersion] = useState(0)
   useEffect(() => {
     let active = true
     fetch(`/api/payables/order-costs/${encodeURIComponent(code)}`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}` } }).then(async (response) => {
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.message || 'Não foi possível carregar os custos da OS.')
-      if (active) setData(body.item)
+      if (active) { setData(body.item); setError('') }
     }).catch((caught) => { if (active) setError(caught.message) })
     return () => { active = false }
-  }, [code])
+  }, [code, version])
   const pending = Boolean(data?.labelQuotePending)
   const materialDelta = data ? data.materialCostCents - data.materialEstimatedCents : 0, extraCount = data?.extraCount ?? data?.payables.length ?? 0
   const launched = [materialDelta ? `${signedCents(materialDelta)} no material` : '', data?.extraCostCents ? `+ ${fromCents(data.extraCostCents)} de custos adicionais${data.pendingCostCents ? ` (${fromCents(data.pendingCostCents)} a pagar)` : ''}` : ''].filter(Boolean)
@@ -72,9 +76,37 @@ function OrderCosts({ code }) {
         ['Custos lançados', fromCents(data.costCents), launched.length ? `Previsto ${launched.join(' ')}` : 'Igual ao previsto na proposta'], ['Margem real', pending ? 'Calculada com o orçamento da etiqueta' : <span className={`order-margin order-margin--${tone}`}>{fromCents(data.marginCents)}{data.marginPercent == null ? '' : ` · ${String(data.marginPercent).replace('.', ',')}%`}</span>],
         ['Margem prevista', `${String(data.expectedMarginPercent).replace('.', ',')}%`], ['Recebimento do cliente', data.receivableCents ? `${fromCents(data.receivedCents)} recebido` : 'Nada lançado ainda', data.receivableCents ? `de ${fromCents(data.receivableCents)} lançado no contas a receber${data.receivableCents > data.receivedCents ? ` · faltam ${fromCents(data.receivableCents - data.receivedCents)}` : ' · tudo recebido'}` : 'O recebimento é programado no contas a receber quando a OS é concluída.'],
       ]} />
-      {data.payables.length ? <ul className="os-cost-list">{data.payables.map((row) => <li key={row.id}><div><strong>{row.id} · {row.supplierName}</strong><span>{row.description || row.classificationName}</span>{row.materialPurchase && <small>Compra do pedido de material: já está no custo do material</small>}</div><div><strong>{fromCents(row.payment ? row.payment.finalCents : row.valueCents)}</strong><span>{payableState(row)}</span></div></li>)}</ul> : <p className="os-empty">Nenhum custo adicional. Os custos previstos na proposta já estão lançados; se surgir uma compra além do previsto, vincule a conta a esta OS no campo "OS vinculada (custo)".</p>}
+      {data.payables.length > 0 && <ul className="os-cost-list">{data.payables.map((row) => <li key={row.id}><div><strong>{row.id} · {row.supplierName}</strong><span>{row.description || row.classificationName}</span>{row.materialPurchase && <small>Compra do pedido de material: já está no custo do material</small>}</div><div><strong>{fromCents(row.payment ? row.payment.finalCents : row.valueCents)}</strong><span>{payableState(row)}</span></div></li>)}</ul>}
+      <ExtraCosts code={code} items={data.extraCosts || []} empty={!data.payables.length} onChanged={() => setVersion((value) => value + 1)} />
     </>}
   </section>
+}
+
+// Custos adicionais typed here (2026-12-03): title and value. They lower the real margin and are not an account payable.
+function ExtraCosts({ code, items, empty, onChanged }) {
+  const [form, setForm] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const base = `/orders/${encodeURIComponent(code)}/extra-costs`
+  async function run(task) {
+    if (busy) return
+    setBusy(true); setError('')
+    try { await task(); setForm(null); onChanged() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+  }
+  const save = (event) => { event.preventDefault(); run(() => payableRequest(form.id ? `${base}/${form.id}` : base, form.id ? 'PUT' : 'POST', { title: form.title, value: form.value })) }
+  const remove = (cost) => { if (window.confirm(`Excluir o custo "${cost.title}" desta OS?`)) run(() => payableRequest(`${base}/${cost.id}`, 'DELETE')) }
+  const editor = form && <form className="os-extra-cost-form" onSubmit={save} aria-label={form.id ? 'Editar custo' : 'Adicionar custo'}>
+    <label>Título<input required autoFocus maxLength={120} value={form.title} disabled={busy} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
+    <label>Valor<MoneyInput aria-label="Valor do custo" required positive disabled={busy} value={form.value} onChange={(value) => setForm((current) => current && { ...current, value })} /></label>
+    <div><button className="os-button" type="button" disabled={busy} onClick={() => { setForm(null); setError('') }}>Cancelar</button><button className="os-button os-extra-cost-save" type="submit" disabled={busy}>{busy ? 'Salvando...' : 'Salvar custo'}</button></div>
+  </form>
+  return <div className="os-extra-costs">
+    {items.length > 0 && <ul className="os-cost-list">{items.map((cost) => <li key={cost.id}>{form?.id === cost.id ? editor : <>
+      <div><strong>{cost.title}</strong><span>Incluído por {cost.by} em {moment(cost.at)}{cost.updatedBy ? ` · alterado por ${cost.updatedBy}` : ''}</span></div>
+      <div><strong>{fromCents(cost.valueCents)}</strong><span className="os-extra-cost-actions"><button type="button" disabled={busy} title="Editar custo" aria-label={`Editar o custo ${cost.title}`} onClick={() => { setError(''); setForm({ id: cost.id, title: cost.title, value: decimal(cost.valueCents) }) }}><Pencil size={14} aria-hidden="true" /></button><button type="button" disabled={busy} title="Excluir custo" aria-label={`Excluir o custo ${cost.title}`} onClick={() => remove(cost)}><Trash2 size={14} aria-hidden="true" /></button></span></div>
+    </>}</li>)}</ul>}
+    {empty && !items.length && !form && <p className="os-empty">Nenhum custo adicional.</p>}
+    {error && <p className="os-interrupt-error" role="alert">{error}</p>}
+    {form && !form.id ? editor : <button className="os-button os-extra-cost-add" type="button" disabled={busy || Boolean(form)} onClick={() => { setError(''); setForm({ title: '', value: '' }) }}><Plus size={15} aria-hidden="true" />Adicionar custo</button>}
+  </div>
 }
 
 function Facts({ items, className = '' }) {
@@ -93,12 +125,19 @@ function stageAt(items, employeeId, value) {
     .sort((left, right) => Date.parse(left.at) - Date.parse(right.at)).at(-1)?.workStageKey || ''
 }
 
+// The form starts on today: the beginning or the end of the working day, or now while that time has not come.
+function todayAt(time) {
+  const now = bahiaInput(Date.now()).slice(0, 16), value = `${now.slice(0, 10)}T${time}`
+  return value < now ? value : now
+}
+const dayMoment = (type) => todayAt(type === 'start' ? '07:30' : '17:30')
+
 // An operation the employee wrote down (e.g. a service outside without access to the portal) typed in by the
 // administrator. Every field is a list of what is registered, so the record reads like the ones made on the operator screen.
 function ManualOperationForm({ order, items, onSave, onCancel }) {
   const [options, setOptions] = useState(null)
   const [loadError, setLoadError] = useState('')
-  const [form, setForm] = useState({ at: '', endAt: '', type: 'start', employeeId: '', stageKey: '', resource: '', quantity: '', reason: '' })
+  const [form, setForm] = useState(() => ({ at: dayMoment('start'), atTyped: false, endAt: dayMoment('end'), type: 'start', employeeId: '', stageKey: '', resource: '', quantity: '', reason: '' }))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -118,6 +157,8 @@ function ManualOperationForm({ order, items, onSave, onCancel }) {
     setForm((current) => {
       const next = { ...current, ...changes }
       if (next.type === 'pause' && !pendingManualStart(items, next.employeeId)) next.type = 'start'
+      if ('at' in changes) next.atTyped = true
+      else if (!next.atTyped && next.type !== current.type) next.at = dayMoment(next.type)
       // Pieces go to the stage the employee was on at that moment, as on the operator screen.
       if (next.type === 'pieces' && ('employeeId' in changes || 'at' in changes || 'type' in changes)) { const key = stageAt(items, next.employeeId, next.at); if (key) next.stageKey = key }
       if ('stageKey' in changes || 'type' in changes) next.quantity = ''
@@ -544,18 +585,17 @@ function StageList({ order, operation, onSave }) {
   </>
 }
 
-// Nº da cotação: the number of the proposal document (the quote of the letter models A/B, the number of the Nestlé form,
-// the label of the Etiqueta sheet). Proposals from before the documents have none; an etiqueta OS gets it with its quote.
+// Nº da cotação (server/workNumbers.js), with the model of the proposal it came from.
 const quoteModels = { 'model-a': 'Modelo A', 'model-b': 'Modelo B', nestle: 'Nestlé FS-3055', etiqueta: 'Etiqueta' }
 function quoteNumberFact(order) {
   if (order.labelQuote?.pending) return ['Nº da cotação', labelQuotePendingText]
-  const document = order.proposal?.document
-  const number = !document ? '' : document.model === 'nestle' ? document.number : document.model === 'etiqueta' ? document.labelNumber : document.quoteNumber
-  return ['Nº da cotação', String(number ?? '').trim() || null, number ? quoteModels[document.model] : null]
+  const number = quoteNumberOf(order)
+  return ['Nº da cotação', number || null, number ? quoteModels[order.proposal.document.model] : null]
 }
 
 // `offer`: the offer the OS came from, where the requesters and the buyer were registered.
 export default function OrderDetails({ order, offer, activeTime, stageNamesInput, onChangeStages, onConfigureStages, onInterrupt, onEdit, onReopen, onUpload, onEditEventTime, onAddEvent, onRefresh, operationError, onBack, Icon }) {
+  const cityOf = useClientCity()
   const [historyOpen, setHistoryOpen] = useState(false)
   const [unaccepting, setUnaccepting] = useState(false)
   const [interruptOpen, setInterruptOpen] = useState(false)
@@ -574,7 +614,7 @@ export default function OrderDetails({ order, offer, activeTime, stageNamesInput
   return <article className="order-detail-card os-detail">
     <header className="os-detail-heading"><div className="os-detail-title"><button className="os-icon-button" type="button" onClick={onBack} aria-label="Voltar para a tela anterior" title="Voltar para a tela anterior"><Icon name="collapse" /></button><div><span>{order.code}</span><h2>{upper(order.service)}</h2><AtypicalToggle order={order} onChanged={onRefresh} /></div></div><div className="os-detail-actions">{operation?.status === 'waiting' && !operation.startedAt && <button className="os-button os-undo-accept" type="button" aria-haspopup="dialog" onClick={() => setUnaccepting(true)}>Desfazer aceite</button>}<button className="os-button" type="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setEditConfirmed(false); if (operation?.status === 'completed') setAction('edit'); else setEditOpen(true) }}><Icon name="edit" />Editar OS</button>{operation?.status === 'completed' && <button className="os-button" type="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAction('reopen') }}><Icon name="expand" />Reabrir OS</button>}<button className="os-icon-button os-history-trigger os-info-trigger" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setHistoryOpen(true) }} aria-haspopup="dialog" aria-label="Histórico de operações" title="Histórico da OS: tudo o que foi feito, quem fez e quando"><Info size={20} aria-hidden="true" /></button></div></header>
     <Facts className="os-order-summary" items={[
-      ['Cliente', order.company, `${documentKind(order.cnpj)}: ${order.cnpj || 'Não informado'}`], [requestersLabel(requesters.length), requesters.map(upper).join(', ') || null], ['Comprador', upper(offer?.buyer) || null], quoteNumberFact(order),
+      ['Cliente', order.company, [upper(cityOf(order.cnpj)), `${documentKind(order.cnpj)}: ${order.cnpj || 'Não informado'}`].filter(Boolean).join(' · ')], [requestersLabel(requesters.length), requesters.map(upper).join(', ') || null], ['Comprador', upper(offer?.buyer) || null], quoteNumberFact(order),
       ['Nº do pedido de compra', order.purchaseOrderNumber || null, <button type="button" className="os-po-number-edit" aria-haspopup="dialog" aria-label={`${order.purchaseOrderNumber ? 'Alterar' : 'Informar'} o Nº do pedido de compra`} onClick={() => setPurchaseOrderOpen('purchase')}><Pencil size={13} aria-hidden="true" />{order.purchaseOrderNumber ? 'Alterar' : 'Informar'}</button>],
       ['Nota de entrada', order.entryInvoiceNumber || 'Não informada',<button type="button" className="os-po-number-edit" aria-haspopup="dialog" aria-label={`${order.entryInvoiceNumber ? 'Alterar' : 'Informar'} a nota de entrada`} onClick={() => setPurchaseOrderOpen('entry')}><Pencil size={13} aria-hidden="true" />{order.entryInvoiceNumber ? 'Alterar' : 'Informar'}</button>],
       ['Número da etiqueta', order.labelNumber], ['Quantidade', `${number(order.quantity)} ${quantityWord(order.quantity, order.quantityUnit)}`],

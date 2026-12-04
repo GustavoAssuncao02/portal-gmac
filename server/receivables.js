@@ -450,7 +450,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
     const store = await sweep(req.actor.id); init(store)
     let clients = []
     try { clients = await accounts.clients() } catch { /* The list still works when the client registry is unavailable. */ }
-    res.json({ items: store.receivables.map((row) => view(row, store)), clients: clients.map((row) => ({ id: String(row.id), name: row.name, document: row.document })), classifications: classificationList(store) })
+    res.json({ items: store.receivables.map((row) => view(row, store)), clients: clients.map((row) => ({ id: String(row.id), name: row.name, document: row.document, city: row.city || '' })), classifications: classificationList(store) })
   }))
   router.get('/receivables/history', handle(async (_req, res) => { const store = await readStore(); init(store); res.json({ items: [...store.receivableEvents].reverse() }) }))
   router.get('/receivables/order/:code', handle(async (req, res) => {

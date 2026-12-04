@@ -225,11 +225,11 @@
   .admin-os-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 18px 16px; gap: 14px 12px; border-bottom: 1px solid #dce5ee; }
   .admin-os-table td { display: flex; flex-direction: column; gap: 5px; min-width: 0; width: auto !important; padding: 0 !important; border: 0; font-size: 14px; overflow-wrap: anywhere; }
   .admin-os-table td::before { content: attr(data-label); color: #698097; font-size: 12px; }
-  .admin-os-table td:first-child, .admin-os-table td:nth-child(2), .admin-os-table td:nth-child(6) { grid-column: 1 / -1; }
+  .admin-os-table td:first-child, .admin-os-table td:nth-child(2), .admin-os-table td[data-label="Progresso"], .admin-os-shell--completed .admin-os-table td:nth-child(6) { grid-column: 1 / -1; }
   .admin-os-table td:first-child::before, .admin-os-table td:last-child::before { display: none; }
   .admin-os-table td:first-child strong { font-size: 16px; }
   .admin-os-table td small { font-size: 12px; }
-  .admin-os-table td:nth-child(9) { justify-content: flex-end; }
+  .admin-os-shell--completed .admin-os-table td:nth-child(9) { justify-content: flex-end; }
   .admin-os-table td:last-child { justify-content: flex-end; }
   .admin-os-table td button { font-size: 14px; }
   .admin-os-stage-track { width: 100%; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 2px; }

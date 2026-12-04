@@ -344,6 +344,10 @@
 .operator-stage-pick:disabled { opacity:.45; cursor:default; }
 :root[data-theme="dark"] .operator-stage-here { background:#1d3150; color:#cfe0f1; }
 :root[data-theme="dark"] .operator-stage-pick { border-color:#3b4d61; background:#18222d; color:#9cc3ec; }
+.operator-stage small.operator-stage-locked { color: #b4524f; font-size: 11px; font-weight: 600; }
+/* Nothing of the OS is on the machines marked for the operator. */
+.operator-not-mine, .operator-project span.operator-not-mine { display: inline-block; width: fit-content; max-width: 100%; margin: 0; padding: 4px 9px; border-radius: 5px; background: #fff4dc; color: #8a5a00; font-size: 12px; font-weight: 600; }
+p.operator-not-mine { margin: 12px 0 0; padding: 9px 12px; font-size: 13px; }
 .operator-project--emergency { box-shadow: inset 3px 0 0 #ef8a2e, 0 1px 5px #1e42630d; }
 .operator-project--mine.operator-project--emergency { box-shadow: inset 4px 0 0 #15508f, inset 7px 0 0 #ef8a2e; }
 
@@ -362,13 +366,19 @@
    fundo nem borda) e a margem negativa devolve o espaço: o título fica igual e cabe no padding (14px + borda) da célula. */
 .operator-app .admin-os-table th .sort-header-button { padding-block: 15px; margin-block: -15px; }
 /* On the television the list covers the whole page (sidebar and entry hidden under it). */
-.operator-overview--display { position: fixed; inset: 0; z-index: 80; align-content: start; padding: 24px 28px; overflow: auto; background: #f8fbfe; }
+.operator-overview--display { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; padding: 24px 28px; overflow: hidden; background: #f8fbfe; }
+/* The list rolls inside its own box, with the header fixed on top (src/useAutoScroll.js). */
+.operator-overview--display .operator-overview-header { flex-shrink: 0; }
+.operator-overview--display .operator-overview-header > div:first-child { flex: 1 1 280px; min-width: 0; }
+.operator-overview--display .admin-os-table-wrap { flex: 0 1 auto; min-height: 0; overflow: auto; overflow-anchor: none; }
+.operator-overview--display .admin-os-table thead, .operator-overview--display .admin-os-table thead th { position: sticky; top: 0; z-index: 3; }
+.operator-overview--display .admin-os-table thead th { box-shadow: inset 0 -1px #dce5ef; }
 .operator-overview--display .operator-overview-header h1 { font-size: 26px; }
 /* The panel is read from a step away on the shop floor: below 1800px (where the administrators' table grows by itself)
    its table is larger here than in the administrators' screen. */
 @media (max-width: 1799px) {
   .operator-overview .admin-os-table :is(th, td) { padding: 12px 8px; font-size: 12px; }
-  .operator-overview .admin-os-table td:first-child small, .operator-overview .admin-os-stage-label { font-size: 11px; }
+  .operator-overview .admin-os-table td:first-child small, .operator-overview .admin-os-stage-label, .operator-overview :is(.admin-os-stage-workers, .planned-time-label) { font-size: 11px; }
 }
 /* Idle, the entry is a bar under the list; with the keypad open it becomes the centered card. */
 .operator-entry--overview .operator-entry-card { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; width: 100%; padding: 14px 18px; text-align: left; box-shadow: 0 -4px 22px #0f2a4714, 0 12px 30px #0f2a4724; }
@@ -426,18 +436,17 @@
   .operator-entry--overview { gap: 10px; padding: 12px 12px 10px; }
   .operator-overview { gap: 10px; }
   .operator-overview-header h1 { font-size: 20px; }
-  .operator-overview .admin-os-table tbody tr { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-areas: "os os os client client status" "operator stage pieces active remaining remaining" "progress progress progress progress progress progress"; gap: 8px 14px; padding: 12px 14px; }
+  .operator-overview .admin-os-table tbody tr { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-areas: "os os os client client status" "stage stage pieces active remaining remaining" "progress progress progress progress progress progress"; gap: 8px 14px; padding: 12px 14px; }
   .operator-overview .admin-os-table :is(th, td) { padding: 0; }
   .operator-overview .admin-os-table td:nth-child(1) { grid-area: os; }
   .operator-overview .admin-os-table td:nth-child(2) { grid-area: client; }
-  .operator-overview .admin-os-table td:nth-child(3) { grid-area: operator; }
-  .operator-overview .admin-os-table td:nth-child(4) { grid-area: stage; }
-  .operator-overview .admin-os-table td:nth-child(5) { grid-area: pieces; }
-  .operator-overview .admin-os-table td:nth-child(6) { grid-area: progress; }
-  .operator-overview .admin-os-table td:nth-child(7) { grid-area: active; }
-  .operator-overview .admin-os-table td:nth-child(8) { grid-area: remaining; }
-  .operator-overview .admin-os-table td:nth-child(9) { grid-area: status; align-items: flex-end; justify-content: flex-start; }
-  .operator-overview .admin-os-table td:nth-child(6)::before { display: none; }
+  .operator-overview .admin-os-table td:nth-child(3) { grid-area: stage; }
+  .operator-overview .admin-os-table td:nth-child(4) { grid-area: pieces; }
+  .operator-overview .admin-os-table td:nth-child(5) { grid-area: progress; }
+  .operator-overview .admin-os-table td:nth-child(6) { grid-area: active; }
+  .operator-overview .admin-os-table td:nth-child(7) { grid-area: remaining; }
+  .operator-overview .admin-os-table td:nth-child(8) { grid-area: status; align-items: flex-end; justify-content: flex-start; }
+  .operator-overview .admin-os-table td:nth-child(5)::before { display: none; }
   .operator-overview .admin-os-table td:first-child strong { font-size: 14px; }
   .operator-entry--overview .operator-entry-card { padding: 10px 14px; }
   .operator-entry--overview .operator-entry-card > button { min-height: 44px; }

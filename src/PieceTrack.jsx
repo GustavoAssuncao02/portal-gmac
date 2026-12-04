@@ -1,6 +1,7 @@
 // Pieces of one stage: a slot per piece (up to 30; above that, a continuous bar). Pieces already made are dark blue while
 // someone is working on the OS and turn green when the work stops; a finished stage is all green; what is missing stays gray.
 import { stageCodeOf } from '../server/serviceStages.js'
+export { stageElapsedMs } from '../server/operationSessions.js'
 
 export const PIECE_SLOTS_LIMIT = 30
 
@@ -14,12 +15,8 @@ export function workingStageKeys(operation, quantity) {
   return new Set([first, ...sessions.flatMap((session) => [session.stageKey, ...(session.workedStages || [])])].filter((key) => key && unfinished(key)))
 }
 
-// Planned time of an operation stage (the OS stores it by stage code) and the time already spent on it, people added up.
+// Planned time of an operation stage (the OS stores it by stage code).
 export const stageCode = (stage) => stageCodeOf(stage)
-export function stageElapsedMs(operation, stageKey, now = Date.now()) {
-  const open = (operation?.activeSessions || []).filter((session) => session.stageKey === stageKey).reduce((sum, session) => sum + Math.max(0, now - Date.parse(session.stageSince || session.startedAt)), 0)
-  return Number(operation?.stageTimeMs?.[stageKey] || 0) + open
-}
 export const minutesLabel = (minutes) => { const value = Math.max(0, Math.round(minutes)); const hours = Math.floor(value / 60), rest = value % 60; return hours ? `${hours}h${rest ? ` ${rest}min` : ''}` : `${rest}min` }
 
 export function pieceTrackState(count, quantity, working, alert = false) {

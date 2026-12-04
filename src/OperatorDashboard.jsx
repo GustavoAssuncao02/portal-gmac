@@ -8,12 +8,16 @@ import StageGroupHeading from './OperatorStageGroup.jsx'
 import PieceTrack, { workingStageKeys, stageCode, stageElapsedMs, minutesLabel } from './PieceTrack.jsx'
 import { currentPieceProgress, groupProjectStages, stageGroupTone, isEmergency, emergenciesFirst } from './serviceProgress.js'
 import ServicePanelRow from './ServicePanelRow.jsx'
-import { byDeliveryDeadline, servicePanelOrders } from './servicePanels.js'
+import WorkNumbers from './WorkNumbers.jsx'
+import { displayOrder, servicePanelOrders } from './servicePanels.js'
+import { awaitingInvoice } from './invoiceWaiting.js'
+import { notAllowedLabel, resourceAllowed } from '../server/operatorResources.js'
+import useAutoScroll from './useAutoScroll.js'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import './operator.css'
 import { upper } from './displayCase.js'
 import { keepScreenOn } from './keepScreenOn.js'
-import { Minimize2, Monitor } from 'lucide-react'
+import { ArrowDownUp, Minimize2, Monitor } from 'lucide-react'
 
 // Every stage comes with its machine or service from the offer; an OS from before that rule may still lack one.
 const UNPLANNED_STAGE = 'Esta etapa não tem máquina ou serviço definido. Peça ao administrador para definir na edição da OS.'
@@ -55,7 +59,6 @@ const panelPieces = (order) => currentPieceProgress(order.operation, order.quant
 const panelColumns = [
   { key: 'code', label: 'OS / Serviço', value: (order) => order.code },
   { key: 'company', label: 'Cliente', value: (order) => order.company },
-  { key: 'operator', label: 'Operador', value: (order) => (order.operation?.activeSessions || []).map((session) => session.employeeName).join(', ') },
   { key: 'stage', label: 'Etapa atual', value: (order) => panelPieces(order).stages.find((stage) => !stage.filled)?.name },
   { key: 'pieces', label: 'Peças concluídas', value: (order) => panelPieces(order).completedPieces, numeric: true },
   { key: 'progress', label: 'Progresso', value: (order) => panelPieces(order).completedPieces / (Number(order.quantity) || 1), numeric: true },
@@ -90,15 +93,18 @@ function OperatorOverview({ orders, now }) {
     if (!displayFullscreen.current) return
     try { await document.documentElement.requestFullscreen?.() } catch { /* Sem tela cheia: a lista cobre a página. */ }
   }
-  const panel = servicePanelOrders(orders)
-  const rows = displayMode ? byDeliveryDeadline(panel) : emergenciesFirst(panel)
+  // A finished OS (waiting for its NF-e) has nothing left for the shop floor: it leaves the list right away.
+  const panel = servicePanelOrders(orders).filter((order) => !awaitingInvoice(order))
+  const rows = displayMode ? displayOrder(panel) : emergenciesFirst(panel)
+  const listRef = useRef(null)
+  const [rolling, toggleRolling] = useAutoScroll(listRef, displayMode)
   return <section className={`operator-overview${displayMode ? ' operator-overview--display' : ''}`} aria-labelledby="operator-entry-title">
     <header className="operator-overview-header">
-      <div><h1 id="operator-entry-title">Projetos em andamento</h1><p>{displayMode ? 'OS em andamento pelo prazo de entrega: a mais próxima primeiro.' : 'Acompanhamento em tempo real de todas as OS abertas.'}</p></div>
-      <div className="operator-display-controls">{displayMode && <time>{new Date(now).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</time>}<button type="button" className="operator-display-button" onClick={toggleDisplayMode}>{displayMode ? <Minimize2 size={18} aria-hidden="true" /> : <Monitor size={18} aria-hidden="true" />}{displayMode ? 'Sair do modo de exibição' : 'Modo de exibição'}</button></div>
+      <div><h1 id="operator-entry-title">Projetos em andamento</h1><p>{displayMode ? 'OS em execução primeiro, depois as emergenciais, as pausadas e as que ainda não começaram.' : 'Acompanhamento em tempo real de todas as OS abertas.'}</p></div>
+      <div className="operator-display-controls">{displayMode && <time>{new Date(now).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</time>}{displayMode && <button type="button" className="operator-display-button" aria-pressed={rolling} onClick={toggleRolling}><ArrowDownUp size={18} aria-hidden="true" />Rolagem: {rolling ? 'ligada' : 'desligada'}</button>}<button type="button" className="operator-display-button" onClick={toggleDisplayMode}>{displayMode ? <Minimize2 size={18} aria-hidden="true" /> : <Monitor size={18} aria-hidden="true" />}{displayMode ? 'Sair do modo de exibição' : 'Modo de exibição'}</button></div>
     </header>
-    {/* Entering the display mode starts again from the deadline order, whatever header was chosen before. */}
-    <div className="admin-os-table-wrap"><SortableRows key={displayMode ? 'display' : 'list'} rows={rows} columns={panelColumns}>{(sorted) => <table className="admin-os-table"><thead><tr>{sorted.columns.map((column) => <SortHeader key={column.key} column={column} list={sorted} />)}</tr></thead>
+    {/* Entering the display mode starts again from its own order, whatever header was chosen before. */}
+    <div className="admin-os-table-wrap" ref={listRef}><SortableRows key={displayMode ? 'display' : 'list'} rows={rows} columns={panelColumns}>{(sorted) => <table className="admin-os-table"><thead><tr>{sorted.columns.map((column) => <SortHeader key={column.key} column={column} list={sorted} />)}</tr></thead>
       <tbody>{sorted.rows.map((order) => <ServicePanelRow key={order.code} order={order} now={now} />)}</tbody></table>}</SortableRows>
       {!panel.length && <p className="admin-os-empty">Nenhuma OS em andamento.</p>}</div>
   </section>
@@ -294,7 +300,7 @@ export default function OperatorDashboard({ token, onLogout }) {
   const chosenResource = (resourceType === 'machine' ? machines : resourceType === 'labor-service' ? laborServices : []).find((item) => String(item.id) === resourceId)
   const currentSessionStart = activeSince(operation)
   // The stage this operator works on: theirs while working; before starting, the one chosen or the first unfinished.
-  const firstOpenStage = operation?.stages?.find((stage) => Number(operation.stageCounts[stage.key] || 0) < Number(selected?.quantity))?.key || operation?.stages?.[0]?.key || ''
+  const firstOpenStage = startingStage(selected) || ''
   const chosenStage = mySession ? mySession.stageKey || '' : stageChoice || firstOpenStage
   const plannedForStage = !mySession && selected ? stagePlan(selected, chosenStage) : null
   const chosenStageName = operation?.stages?.find((stage) => stage.key === chosenStage)?.name
@@ -310,7 +316,7 @@ export default function OperatorDashboard({ token, onLogout }) {
   const isMine = (order) => Boolean(employee) && activeSessions(order.operation).some((session) => String(session.employeeId) === String(employee.id))
   const mine = emergenciesFirst(visible.filter(isMine))
   const others = emergenciesFirst(visible.filter((order) => !isMine(order)))
-  const projectCard = (order) => <button className={`operator-project${isMine(order) ? " operator-project--mine" : ""}${isEmergency(order) ? ' operator-project--emergency' : ''}`} type="button" key={order.code} onClick={() => openOrder(order.code)}><div className="operator-project-visual">⚙</div><div className="operator-project-content"><div className="operator-project-top"><strong>{upper(order.service)}</strong><span className={`operator-status operator-status--${order.operation.status}`}>{statusLabels[order.operation.status]}</span></div><span>{order.company}</span><small>{order.code}{order.labelNumber ? ` · Etiqueta ${order.labelNumber}` : ''}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><div className="operator-project-bottom"><div><span>Etapa atual</span><strong>{currentStage(order)}</strong></div><div><span>Prazo</span><strong>{formatDate(order.deadline)}</strong></div><div><span>Produzido/total</span><strong>{currentPieceProgress(order.operation, order.quantity).completedPieces}/{order.quantity}</strong></div><div><span>Progresso</span><strong>{order.operation.progress}%</strong><i><b style={{ width: `${order.operation.progress}%` }} /></i></div></div></div></button>
+  const projectCard = (order) => <button className={`operator-project${isMine(order) ? " operator-project--mine" : ""}${isEmergency(order) ? ' operator-project--emergency' : ''}`} type="button" key={order.code} onClick={() => openOrder(order.code)}><div className="operator-project-visual">⚙</div><div className="operator-project-content"><div className="operator-project-top"><strong>{upper(order.service)}</strong><span className={`operator-status operator-status--${order.operation.status}`}>{statusLabels[order.operation.status]}</span></div><span>{order.company}</span><small>{order.code}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><WorkNumbers record={order} />{nothingForMe(order) && <span className="operator-not-mine">Não há atividade programada para você nesta OS</span>}<div className="operator-project-bottom"><div><span>Etapa atual</span><strong>{currentStage(order)}</strong></div><div><span>Prazo</span><strong>{formatDate(order.deadline)}</strong></div><div><span>Produzido/total</span><strong>{currentPieceProgress(order.operation, order.quantity).completedPieces}/{order.quantity}</strong></div><div><span>Progresso</span><strong>{order.operation.progress}%</strong><i><b style={{ width: `${order.operation.progress}%` }} /></i></div></div></div></button>
   const activeCount = orders.filter((order) => order.operation.status !== 'completed').length
   const runningCount = orders.filter((order) => order.operation.status === 'running' || order.operation.status === 'finalizing').length
   const totalMs = orders.reduce((sum, order) => sum + operationElapsed(order.operation, now), 0)
@@ -419,6 +425,7 @@ export default function OperatorDashboard({ token, onLogout }) {
   function begin(confirmed = {}) {
     if (!selected || !employee) return setError('Entre com o seu código para iniciar o trabalho.')
     if (!resourceType || !resourceId) return setError(UNPLANNED_STAGE)
+    if (plannedForStage?.locked) return setError(`${plannedForStage.locked}: ${upper(plannedForStage.name)}. Procure o administrador.`)
     if (plannedForStage?.maintenance) return setError(`A máquina ${upper(plannedForStage.name)} está em manutenção.`)
     if (plannedForStage?.holder) return setError(`A máquina ${upper(plannedForStage.name)} está sendo usada por ${plannedForStage.holder.employeeName} na ${plannedForStage.holder.orderCode}.`)
     if (confirmed.code && confirmed.code !== selected.code) {
@@ -508,14 +515,28 @@ export default function OperatorDashboard({ token, onLogout }) {
     const item = (plan.type === 'machine' ? machines : plan.type === 'labor-service' ? laborServices : []).find((entry) => String(entry.id) === String(plan.id))
     if (!item) return null
     const holder = plan.type === 'machine' ? item.inUseBy?.find((user) => String(user.employeeId) !== String(employee?.id)) || null : null
-    return { type: plan.type, id: String(item.id), name: item.name, holder, maintenance: plan.type === 'machine' && Boolean(item.maintenance) }
+    return { type: plan.type, id: String(item.id), name: item.name, holder, maintenance: plan.type === 'machine' && Boolean(item.maintenance), locked: !resourceAllowed(queue?.allowed, plan.type, item.id) && notAllowedLabel(plan.type) }
+  }
+
+  // Where the work begins: the first open stage. With machines unmarked in the registration, the first one the operator may
+  // start, when there is one.
+  function startingStage(order) {
+    const stages = order?.operation?.stages || []
+    const open = stages.filter((stage) => Number(order.operation.stageCounts[stage.key] || 0) < Number(order.quantity))
+    const mine = queue?.allowed ? open.find((stage) => stagePlan(order, stage.key)?.locked === false && !waitingFor(order, stages.indexOf(stage))) : null
+    return (mine || open[0] || stages[0])?.key
+  }
+  // Nothing left in this OS on the machines marked for the operator: the OS stays in the list, with the notice.
+  function nothingForMe(order) {
+    if (!queue?.allowed || order.operation?.status === 'completed') return false
+    const open = (order.operation?.stages || []).filter((stage) => Number(order.operation.stageCounts[stage.key] || 0) < Number(order.quantity))
+    return open.length > 0 && open.every((stage) => stagePlan(order, stage.key)?.locked)
   }
 
   // The OS opens on its first open stage, with the machine or service planned for it.
   function openOrder(code) {
     const order = orders.find((item) => item.code === code)
-    const firstOpen = order?.operation?.stages?.find((stage) => Number(order.operation.stageCounts[stage.key] || 0) < Number(order.quantity))?.key || order?.operation?.stages?.[0]?.key
-    const planned = stagePlan(order, firstOpen)
+    const planned = stagePlan(order, startingStage(order))
     setSelectedCode(code)
     setPicking('')
     setResourceType(planned?.type || '')
@@ -618,13 +639,13 @@ export default function OperatorDashboard({ token, onLogout }) {
         <header className="operator-header"><div><h1>Selecione uma OS</h1><p>Toque na OS em que você vai trabalhar.</p></div><label className="operator-search">⌕ <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por projeto, cliente ou código..." /></label></header>
         {queue && <section className="operator-plan" aria-labelledby="operator-plan-title">
           <h2 id="operator-plan-title">Planejado para você{queue.sectors.length ? <span> · {queue.sectors.join(', ')}</span> : null}</h2>
-          {!queue.sectors.length ? <p className="operator-plan-empty">Você ainda não tem setor no cadastro. Peça ao administrador para marcar o seu setor em Funcionários.</p>
+          {!queue.sectors.length && !queue.allowed ? <p className="operator-plan-empty">Você ainda não tem setor no cadastro. Peça ao administrador para marcar o seu setor em Funcionários.</p>
             : queue.items.length ? <ol>{queue.items.map((block, index) => <li key={block.id}><button type="button" className={`operator-plan-item${block.now ? ' operator-plan-item--now' : ''}${block.status === 'late' ? ' operator-plan-item--late' : ''}`} onClick={() => openPlanned(block)}>
               <b>{block.now ? 'Agora' : block.status === 'late' ? 'Atrasado' : index === 0 || queue.items[index - 1].now ? 'A seguir' : 'Depois'}</b>
               <span><strong>{block.orderCode} · {upper(block.stageName)}</strong><small>{upper(block.service)} · {block.resourceName}</small></span>
               <time>{new Date(block.start).toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}–{new Date(block.end).toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}</time>
             </button></li>)}</ol>
-            : <p className="operator-plan-empty">Nada planejado para o seu setor agora. Escolha uma OS na lista abaixo.</p>}
+            : <p className="operator-plan-empty">Nada planejado para {queue.allowed ? 'as suas máquinas' : 'o seu setor'} agora. Escolha uma OS na lista abaixo.</p>}
         </section>}
         <div className="operator-filters">{[['all', 'Todos'], ['waiting', 'Aguardando'], ['running', 'Em execução'], ['paused', 'Pausado'], ['stage_done', 'Etapa concluída'], ['finalizing', 'Finalizando']].map(([key, label]) => <button className={filter === key ? 'active' : ''} type="button" key={key} onClick={() => setFilter(key)}><span className={`operator-dot operator-dot--${key}`} />{label}</button>)}</div>
         <section className="operator-project-list" aria-label="Projetos abertos">
@@ -643,17 +664,18 @@ export default function OperatorDashboard({ token, onLogout }) {
           const waiting = waitingFor(selected, index)
           // A finished stage, one still waiting for the stage before it, one without its machine or service, or one whose
           // machine is in maintenance or in use by someone else, cannot be chosen.
-          const blocked = !plan || Boolean(plan.holder || plan.maintenance) || (done || waiting) && !current
-          return <button className={['operator-picker-option', current && 'operator-picker-option--current', blocked && 'operator-picker-option--taken'].filter(Boolean).join(' ')} type="button" key={stage.key} disabled={busy || blocked} aria-pressed={current} onClick={() => chooseStage(stage.key)}>{index + 1}. {upper(stage.name)}<small className="operator-picker-resource">{plan ? `${plan.type === 'machine' ? 'Máquina' : 'Serviço'}: ${upper(plan.name)}` : 'Sem máquina ou serviço definido'}</small>{done ? <small>Etapa concluída</small> : waiting ? <small>Libera ao concluir {upper(waiting.name)}</small> : plan?.maintenance ? <small>Máquina em manutenção</small> : plan?.holder && <small>Em uso por {plan.holder.employeeName} · {plan.holder.orderCode}</small>}</button>
+          const blocked = !plan || Boolean(plan.holder || plan.maintenance || plan.locked) || (done || waiting) && !current
+          return <button className={['operator-picker-option', current && 'operator-picker-option--current', blocked && 'operator-picker-option--taken'].filter(Boolean).join(' ')} type="button" key={stage.key} disabled={busy || blocked} aria-pressed={current} onClick={() => chooseStage(stage.key)}>{index + 1}. {upper(stage.name)}<small className="operator-picker-resource">{plan ? `${plan.type === 'machine' ? 'Máquina' : 'Serviço'}: ${upper(plan.name)}` : 'Sem máquina ou serviço definido'}</small>{done ? <small>Etapa concluída</small> : plan?.locked ? <small>{plan.locked}</small> : waiting ? <small>Libera ao concluir {upper(waiting.name)}</small> : plan?.maintenance ? <small>Máquina em manutenção</small> : plan?.holder && <small>Em uso por {plan.holder.employeeName} · {plan.holder.orderCode}</small>}</button>
         })}</div></section>
       </section> : <section className="operator-detail" aria-label="Detalhes do projeto">
         <div className="operator-detail-top"><button className="operator-back" type="button" onClick={() => openOrder(null)}>← Voltar para as OS</button><button className="operator-outline" type="button" onClick={() => setDialog('info')}>Visualizar informações do projeto</button></div>
         <div className="operator-detail-heading"><div><h2 ref={detailHeading} tabIndex={-1}>{upper(selected.service)}</h2><p><strong>{selected.code}</strong> · {selected.company}</p></div><span className={`operator-status operator-status--${operation.status}`}>{statusLabels[operation.status]}</span></div>
         <div className="operator-detail-facts"><div><span>▱ Material</span><strong>{selected.resources?.materials?.map((item) => item.name).join(', ') || 'Não informado'}</strong></div><div><span>♙ {sessions.length > 1 ? 'Responsáveis' : 'Responsável'}</span><strong>{activeEmployeeNames(operation) || 'Aguardando início'}</strong></div><div><span>▣ Previsão de entrega</span><strong>{formatDate(selected.deadline)}</strong></div><div><span>⚑ Etapa atual</span><strong>{currentStage(selected)}</strong></div><div><span>◷ Tempo do projeto</span><strong>{formatDuration(operationElapsed(operation, now))}</strong></div><div><span>◇ Quantidade</span><strong>{selected.quantity} peças</strong></div></div>
+        {nothingForMe(selected) && <p className="operator-not-mine" role="status">Não há atividade programada para você nesta OS.</p>}
         {operation.status !== 'completed' && <div className="operator-steps" aria-label="Passos do trabalho">
           <button className="operator-step operator-step--resource" type="button" disabled={busy || !operation.stages.length || Boolean(mySession && !myCredential)} onClick={openStagePicker}><strong>Selecionar etapa</strong><small>{chosenStageName && `${upper(chosenStageName)} · `}<span>{mySession ? resourceDescription(mySession) : chosenResource ? `${resourceType === 'machine' ? 'Máquina' : 'Serviço'}: ${upper(chosenResource.name)}` : 'Sem máquina ou serviço definido'}</span></small></button>
           {mySession ? <button className="operator-step operator-step--work operator-step--running" type="button" disabled={busy || !myCredential} onClick={() => openPause(mySession)}><strong>Pausar trabalho</strong><small>{myCredential ? `Trabalhando há ${formatDuration(now - Date.parse(mySession.startedAt))}` : 'Iniciado em outro dispositivo'}</small></button>
-            : <button className="operator-step operator-step--work" type="button" disabled={busy || !resourceId || !operation.stages.length || Boolean(plannedForStage?.holder || plannedForStage?.maintenance)} onClick={() => begin()}><strong>Iniciar trabalho</strong><small>{!operation.stages.length ? 'OS sem etapas definidas' : plannedForStage?.maintenance ? `${upper(plannedForStage.name)} em manutenção` : plannedForStage?.holder ? `${plannedForStage.name} em uso por ${plannedForStage.holder.employeeName}` : resourceId ? `Começar em ${chosenStageName || 'primeira etapa'}` : 'Etapa sem máquina ou serviço: fale com o administrador'}</small></button>}
+            : <button className="operator-step operator-step--work" type="button" disabled={busy || !resourceId || !operation.stages.length || Boolean(plannedForStage?.holder || plannedForStage?.maintenance || plannedForStage?.locked)} onClick={() => begin()}><strong>Iniciar trabalho</strong><small>{!operation.stages.length ? 'OS sem etapas definidas' : plannedForStage?.locked ? plannedForStage.locked : plannedForStage?.maintenance ? `${upper(plannedForStage.name)} em manutenção` : plannedForStage?.holder ? `${plannedForStage.name} em uso por ${plannedForStage.holder.employeeName}` : resourceId ? `Começar em ${chosenStageName || 'primeira etapa'}` : 'Etapa sem máquina ou serviço: fale com o administrador'}</small></button>}
           <button className="operator-step operator-step--finish" type="button" disabled={busy || !ownedSessions.length || operation.progress < 100} onClick={() => setDialog('complete')}><strong>Concluir serviço</strong><small>{operation.progress < 100 ? `${operation.progress}% das etapas concluídas` : ownedSessions.length ? 'Todas as peças prontas' : 'Inicie o trabalho para concluir'}</small></button>
         </div>}
         <div className="operator-stages-heading"><h3>Etapas do projeto</h3><strong>{operation.stages.length ? `${operation.stages.reduce((sum, stage) => sum + Number(operation.stageCounts[stage.key] || 0), 0)}/${operation.stages.length * selected.quantity} passagens` : 'Etapas pendentes'}</strong></div>
@@ -670,7 +692,8 @@ export default function OperatorDashboard({ token, onLogout }) {
               <span className={`operator-stage-number ${count === selected.quantity ? 'done' : ''}`}>{index + 1}</span>
               <strong>{upper(stage.name)}</strong><small>{count}/{selected.quantity} peças</small><PieceTrack count={count} quantity={selected.quantity} working={workingStageKeys(operation, selected.quantity).has(stage.key)} alert={alert} label={stage.name} className="operator-stage-pieces" />
               {target > 0 && <small className={`operator-stage-target${alert ? ' operator-stage-target--alert' : ''}`}>Meta {minutesLabel(target)} · {minutesLabel(elapsed / 60000)} feitos</small>}
-              {operation.status !== 'completed' && employee && (!mySession || myCredential) && (chosenStage === stage.key ? <span className="operator-stage-here">{mySession ? 'Você está nesta etapa' : 'Etapa escolhida para começar'}</span> : <button type="button" className="operator-stage-pick" disabled={busy || count >= selected.quantity || Boolean(waitingFor(selected, index)) || Boolean(stagePlan(selected, stage.key)?.holder)} title={waitingFor(selected, index) ? `Libera ao concluir ${waitingFor(selected, index).name}` : undefined} onClick={() => chooseStage(stage.key)}>Trabalhar nesta etapa</button>)}
+              {operation.status !== 'completed' && count < selected.quantity && stagePlan(selected, stage.key)?.locked && <small className="operator-stage-locked">{stagePlan(selected, stage.key).locked}</small>}
+              {operation.status !== 'completed' && employee && (!mySession || myCredential) && (chosenStage === stage.key ? !mySession && stagePlan(selected, stage.key)?.locked ? null : <span className="operator-stage-here">{mySession ? 'Você está nesta etapa' : 'Etapa escolhida para começar'}</span> : <button type="button" className="operator-stage-pick" disabled={busy || count >= selected.quantity || Boolean(waitingFor(selected, index)) || Boolean(stagePlan(selected, stage.key)?.holder || stagePlan(selected, stage.key)?.locked)} title={stagePlan(selected, stage.key)?.locked && count < selected.quantity ? stagePlan(selected, stage.key).locked : waitingFor(selected, index) ? `Libera ao concluir ${waitingFor(selected, index).name}` : undefined} onClick={() => chooseStage(stage.key)}>Trabalhar nesta etapa</button>)}
               {ownedSessions.some((session) => session.stageKey === stage.key) && operation.status !== 'completed' && <div className="operator-stage-action"><input type="number" min="1" max={available} step="1" value={stageQuantity[stage.key] || 1} onChange={(event) => setStageQuantity((current) => ({ ...current, [stage.key]: event.target.value }))} aria-label={`Quantidade concluída em ${stage.name}`} /><button type="button" disabled={busy || available < 1} onClick={() => registerStage(stage)}>Registrar</button></div>}
             </div>
           })}</div>

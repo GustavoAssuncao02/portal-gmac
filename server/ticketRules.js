@@ -17,7 +17,7 @@ export const ticketModules = [
 // The modules that are groups in the menu ask for the screen involved (the sub-module), in the order of the menu.
 export const ticketSubmodules = {
   operational: [['machines', 'Máquinas'], ['services', 'Serviços'], ['stages', 'Etapas'], ['stock', 'Estoque'], ['material-requests', 'Pedidos de material']],
-  registrations: [['suppliers', 'Fornecedores'], ['admins', 'Administradores'], ['employees', 'Funcionários'], ['sectors', 'Setores'], ['clients', 'Clientes'], ['requesters', 'Solicitantes'], ['buyers', 'Compradores'], ['banks', 'Bancos'], ['pause-reasons', 'Razões de pausas']],
+  registrations: [['suppliers', 'Fornecedores'], ['admins', 'Administradores'], ['employees', 'Funcionários'], ['sectors', 'Setores'], ['clients', 'Clientes'], ['requesters', 'Solicitantes'], ['buyers', 'Compradores'], ['banks', 'Bancos'], ['cfops', 'CFOP'], ['pause-reasons', 'Razões de pausas']],
   operation: [['services-in-progress', 'Serviços em andamento'], ['completed-services', 'Serviços concluídos'], ['offers', 'Ofertas e serviços'], ['planning', 'Planejamento']],
   finance: [['payables', 'Contas a Pagar'], ['receivables', 'Contas a Receber'], ['treasury', 'Tesouraria'], ['cash-flow', 'Fluxo de caixa'], ['batch', 'Baixa em Lote'], ['bank', 'Conciliação bancária'], ['bi', 'Business Intelligence'], ['dre', 'DRE'], ['dre-adjustments', 'Ajustes da DRE'], ['account-groups', 'Grupos de contas'], ['classifications', 'Classificações']],
 }

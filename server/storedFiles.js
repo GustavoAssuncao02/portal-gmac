@@ -22,6 +22,7 @@ export function storedFileInventory(store, dataDirectory) {
   const withPath = (directory, files, fileName = (file) => file.id) => files.map((file) => ({ ...file, path: path.join(directory, fileName(file)) }))
   return [
     { label: 'Contas a Pagar e Tesouraria', files: withPath(folder('payable-files'), accountFiles(store.payables, store.payableEvents, 'payment')) },
+    { label: 'Entradas do estoque (notas)', files: withPath(folder('payable-files'), (store.stockEntries || []).flatMap((entry) => (entry.files || []).map((file) => ({ id: file.id, name: file.name, where: entry.id, at: entry.createdAt || null })))) },
     { label: 'Contas a Receber', files: withPath(folder('receivable-files'), accountFiles(store.receivables, store.receivableEvents, 'receipt')) },
     { label: 'Ajustes da DRE', files: withPath(folder('dre-adjustment-files'), (store.dreAdjustments || []).flatMap((row) => (row.attachments || []).map((file) => ({ id: file.id, name: file.name, where: row.id, at: null })))) },
     { label: 'Ofertas e OS', files: withPath(folder('files'), [...offerFiles.values()]) },
