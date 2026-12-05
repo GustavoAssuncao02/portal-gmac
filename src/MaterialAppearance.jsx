@@ -1,14 +1,22 @@
 import { useRef, useState } from 'react'
-import { Layers, Minus, Cylinder, Columns3, Disc3, Box, Cog, Bolt, Hexagon, Link, Flame, PaintBucket, Disc, Wrench, PenLine, SprayCan, Coffee, SoapDispenserDroplet, CupSoda, Keyboard, Lightbulb, HardHat, BriefcaseMedical, Package, Hammer, Archive, Upload, Trash2, LayoutGrid } from 'lucide-react'
+import { Layers, Minus, Cylinder, Columns3, Disc3, Box, Cog, Bolt, Hexagon, Link, Flame, PaintBucket, Disc, Wrench, PenLine, SprayCan, Coffee, SoapDispenserDroplet, CupSoda, Keyboard, Lightbulb, HardHat, BriefcaseMedical, Package, Hammer, Archive, Upload, Trash2, LayoutGrid,
+  Spline, Plug, Cable, Gauge, Zap, Filter, Magnet, Tag, Ruler, Droplet, Fan, Shield, Star, Circle, Square, Triangle, Pipette, Anchor, Drill, Scissors, Battery, Truck, Recycle, Thermometer, Paintbrush, Waves, Shirt, Printer, Paperclip, Construction, Cuboid, Shapes, Spool, Nut, Unplug, Pickaxe, Brush, Container, Fuel, Wind } from 'lucide-react'
 import { iconIn, materialIcons } from '../server/materialIcons.js'
 
 // Factory stock icons and Estoque Administrativo icons (server/materialIcons.js names them).
-const icons = { Layers, Minus, Cylinder, Columns3, Disc3, Box, Cog, Bolt, Hexagon, Link, Flame, PaintBucket, Disc, Wrench, PenLine, SprayCan, Coffee, SoapDispenserDroplet, CupSoda, Keyboard, Lightbulb, HardHat, BriefcaseMedical, Package, Hammer, Archive }
+const icons = { Layers, Minus, Cylinder, Columns3, Disc3, Box, Cog, Bolt, Hexagon, Link, Flame, PaintBucket, Disc, Wrench, PenLine, SprayCan, Coffee, SoapDispenserDroplet, CupSoda, Keyboard, Lightbulb, HardHat, BriefcaseMedical, Package, Hammer, Archive,
+  // The gallery of the categories created on the stock screen (server/stockCategories.js categoryIcons).
+  Spline, Plug, Cable, Gauge, Zap, Filter, Magnet, Tag, Ruler, Droplet, Fan, Shield, Star, Circle, Square, Triangle, Pipette, Anchor, Drill, Scissors, Battery, Truck, Recycle, Thermometer, Paintbrush, Waves, Shirt, Printer, Paperclip, Trash2, Construction, Cuboid, Shapes, Spool, Nut, Unplug, Pickaxe, Brush, Container, Fuel, Wind }
+// The icon of a category by its name (an unknown one is drawn as Archive).
+export function CategorySymbol({ icon, size = 18, label }) {
+  const Symbol = icons[icon] || Archive
+  return <Symbol size={size} aria-hidden={label ? undefined : true} aria-label={label} />
+}
 
 export function MaterialVisual({ icon, photo, name = '', className = '', iconSet = materialIcons }) {
   const [failedPhoto, setFailedPhoto] = useState(null)
   const selected = iconIn(iconSet, icon)
-  const Symbol = icons[selected.icon]
+  const Symbol = icons[selected.icon] || Archive
   return <span className={`material-visual ${className}`}>
     {photo && photo !== failedPhoto ? <img src={photo} alt={`Foto de ${name || 'material'}`} onError={() => setFailedPhoto(photo)} /> : <Symbol size={22} aria-label={selected.label} />}
   </span>
@@ -72,7 +80,7 @@ export default function MaterialAppearance({ value, disabled, processing, onProc
     {error && <p className="workflow-error" role="alert">{error}</p>}
     <div className="material-icon-grid" role="group" aria-label="Ícones do material">
       {iconSet.map((item) => {
-        const Symbol = icons[item.icon]
+        const Symbol = icons[item.icon] || Archive
         return <button key={item.key} type="button" title={item.label} aria-label={item.label} aria-pressed={!value.photo && iconIn(iconSet, value.icon).key === item.key} onClick={() => { setError(''); onChange({ icon: item.key, photo: null }) }}><Symbol size={21} /><span>{item.label}</span></button>
       })}
     </div>
@@ -86,7 +94,7 @@ export function MaterialIconFilter({ iconSet, items, value, onChange }) {
   return <div className="material-icon-grid material-icon-filter" role="group" aria-label="Filtrar por tipo de material">
     <button type="button" aria-pressed={!value} onClick={() => onChange('')}><LayoutGrid size={21} /><span>Todos</span><small>{items.length}</small></button>
     {iconSet.map((item) => {
-      const Symbol = icons[item.icon], total = count(item.key)
+      const Symbol = icons[item.icon] || Archive, total = count(item.key)
       return <button key={item.key} type="button" aria-pressed={value === item.key} className={total ? '' : 'material-icon-filter-empty'} onClick={() => onChange(value === item.key ? '' : item.key)}><Symbol size={21} /><span>{item.label}</span><small>{total}</small></button>
     })}
   </div>

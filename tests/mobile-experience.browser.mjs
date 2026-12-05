@@ -192,6 +192,8 @@ try {
         // "Adicionar material" opens "Dar entrada"; the account is left out here.
         await page.getByRole('button', { name: 'Adicionar material', exact: true }).click()
         await dialog().getByRole('combobox', { name: 'Material', exact: true }).fill(`Aco mobile ${width}`)
+        await dialog().getByRole('button', { name: 'Categoria do material 1', exact: true }).click()
+        await dialog().getByRole('group', { name: 'Categoria do material 1', exact: true }).getByRole('button', { name: 'Chapas', exact: true }).click()
         await dialog().getByLabel('Estoque mínimo do material 1').fill('5')
         await dialog().getByLabel('Quantidade do material 1').fill('15')
         await dialog().getByLabel('Valor unitário do material 1').fill('20')

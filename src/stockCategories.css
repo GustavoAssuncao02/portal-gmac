@@ -1,0 +1,39 @@
+/* Categorias do estoque (2026-12-05): the window "Categorias" of each stock and the "Categoria" of the entry window. */
+.stock-category-form { display: grid; gap: 12px; }
+.stock-category-form > label { display: grid; gap: 6px; color: #31587f; font-size: 12.5px; font-weight: 700; }
+.stock-category-form > label input { box-sizing: border-box; width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbdbea; border-radius: 6px; background: #fff; color: #17324f; font: inherit; font-size: 14px; font-weight: 400; }
+.stock-category-form fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+.stock-category-form legend { margin-bottom: 6px; padding: 0; color: #31587f; font-size: 12.5px; font-weight: 700; }
+.stock-category-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; }
+.stock-category-icons button { display: flex; align-items: center; justify-content: center; height: 38px; padding: 0; border: 1px solid #dce6f0; border-radius: 6px; background: #fff; color: #53718e; cursor: pointer; }
+.stock-category-icons button:hover { background: #f1f7fd; border-color: #91b9dc; }
+.stock-category-icons button[aria-pressed='true'] { color: #0c4c91; background: #eaf4ff; border: 2px solid #1b62aa; }
+.stock-category-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.stock-categories-modal .payable-hint { margin: 0 0 12px; }
+.stock-categories-top { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.stock-categories-modal .stock-category-form { margin-bottom: 14px; padding: 14px; border: 1px solid #b9d2ea; border-radius: 8px; background: #f5f9fd; }
+.stock-categories-list { margin: 0; padding: 0; list-style: none; border: 1px solid #dce6f0; border-radius: 8px; overflow: hidden; }
+.stock-categories-list > li + li { border-top: 1px solid #e6edf4; }
+.stock-categories-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.stock-categories-icon { display: flex; align-items: center; justify-content: center; flex: 0 0 34px; height: 34px; border-radius: 8px; background: #eef4fa; color: #31587f; }
+.stock-categories-name { display: grid; flex: 1; min-width: 0; }
+.stock-categories-name strong { overflow-wrap: anywhere; color: #17324f; font-size: 13.5px; }
+.stock-categories-name small { color: #5a7391; font-size: 12px; }
+.stock-categories-row .admin-tool-button { display: inline-flex; align-items: center; gap: 5px; }
+.stock-categories-remove { display: grid; gap: 10px; padding: 12px 14px; border-top: 1px solid #f0c9c9; background: #fdf4f4; color: #17324f; font-size: 13px; }
+.stock-categories-remove label { display: grid; gap: 6px; }
+.stock-categories-remove select { height: 36px; padding: 0 8px; border: 1px solid #cbdbea; border-radius: 6px; background: #fff; color: #17324f; font: inherit; }
+.stock-categories-delete { border-color: #b33a3a; background: #b33a3a; color: #fff; }
+.stock-category-picker { position: relative; min-width: 0; }
+.stock-category-current { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid #cbdbea; border-radius: 6px; background: #fff; color: #17324f; font: inherit; font-size: 14px; font-weight: 400; text-align: left; cursor: pointer; }
+.stock-category-current > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-category-current.is-invalid { border-color: #c0392b; }
+.stock-category-placeholder { color: #7891aa; }
+.stock-category-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; box-sizing: border-box; width: max(100%, 300px); max-width: 360px; padding: 6px; border: 1px solid #cbdbea; border-radius: 8px; background: #fff; box-shadow: 0 14px 34px #0f2a4529; }
+.stock-category-options { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
+.stock-category-options button, .stock-category-new { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: #17324f; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.stock-category-options button:hover, .stock-category-new:hover { background: #f1f7fd; }
+.stock-category-options button[aria-pressed='true'] { background: #eaf4ff; color: #0c4c91; font-weight: 700; }
+.stock-category-new { margin-top: 4px; border-top: 1px solid #e6edf4; border-radius: 0 0 6px 6px; color: #0c4c91; font-weight: 700; }
+.stock-category-menu .stock-category-form { padding: 6px; }
+.stock-category-hint { color: #5a7391; font-size: 11.5px; font-weight: 400; }

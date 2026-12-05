@@ -92,6 +92,8 @@ try {
     await modal.getByText('Material novo').first().waitFor()
     const newName = `Titanio recebido ${width}`
     await modal.getByRole('combobox', { name: 'Material', exact: true }).fill(newName)
+    await modal.getByRole('button', { name: 'Categoria do material 1', exact: true }).click()
+    await modal.getByRole('group', { name: 'Categoria do material 1', exact: true }).getByRole('button', { name: 'Barras', exact: true }).click()
     await quantity.fill('6')
     await modal.getByRole('button', { name: /^Sem conta/ }).click()
     await modal.getByRole('button', { name: 'Salvar entrada', exact: true }).click()

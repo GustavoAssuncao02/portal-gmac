@@ -23,6 +23,8 @@ async function addMaterial({ icon, name, quantity, minimum, price }) {
   await page.locator('.inventory-header').getByRole('button', { name: 'Adicionar material', exact: true }).click()
   const entry = page.getByRole('dialog', { name: 'Dar entrada', exact: true })
   await entry.getByRole('combobox', { name: 'Material', exact: true }).fill(name)
+  await entry.getByRole('button', { name: 'Categoria do material 1', exact: true }).click()
+  await entry.getByRole('group', { name: 'Categoria do material 1', exact: true }).getByRole('button', { name: icon, exact: true }).click()
   assert.equal(await entry.getByLabel('Unidade do material 1').inputValue(), 'un', 'office supplies are counted by unit')
   await entry.getByLabel('Estoque mínimo do material 1').fill(String(minimum))
   await entry.getByLabel('Quantidade do material 1').fill(String(quantity))

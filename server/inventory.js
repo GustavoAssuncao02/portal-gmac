@@ -1,5 +1,6 @@
 import express from 'express'
 import { inventoryAppearance } from './inventoryAppearance.js'
+import { loadStockCategories } from './stockCategories.js'
 import { saveRequestedMaterial } from './materialRequests.js'
 import { allocateReceivedMaterial } from './orderMaterials.js'
 import { invalidUnitMessage, materialUnit, validMaterialUnit, validQuantityFor } from './materialUnits.js'
@@ -60,7 +61,8 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
 
     let connection
     try {
-      const appearance = await inventoryAppearance(request.body)
+      const categories = await loadStockCategories(pool, 'factory')
+      const appearance = await inventoryAppearance(request.body, categories)
       const receipt = await saveRequestedMaterial(request.body.materialRequestId, request.adminId, async ({ order } = {}) => {
         if (request.body.materialRequestId && initialQuantity <= 0) throw Object.assign(new Error('Informe uma quantidade de entrada maior que zero.'), { status: 400 })
         connection = await pool.getConnection()
@@ -68,7 +70,7 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
         const [result] = await connection.execute(
           `INSERT INTO inventory_materials (name, unit, quantity_kg, minimum_kg, unit_price, icon, photo)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [String(name).trim(), unit, initialQuantity, Number(minimum) || 0, Number(unitPrice) || 0, appearance.icon || 'sheet', appearance.photo || null],
+          [String(name).trim(), unit, initialQuantity, Number(minimum) || 0, Number(unitPrice) || 0, appearance.icon || categories[0].key, appearance.photo || null],
         )
         const [movement] = await connection.execute(
           `INSERT INTO inventory_movements
@@ -100,7 +102,7 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
       const unit = request.body?.unit ?? materialUnit(current.unit)
       if (unit !== materialUnit(current.unit) && Number(current.quantity) !== 0) return response.status(409).json({ message: 'A unidade só pode mudar com o saldo do material zerado.' })
       if (!validQuantityFor(Number(minimum) || 0, unit)) return response.status(400).json({ message: 'Material contado por unidade aceita só quantidades inteiras.' })
-      const appearance = await inventoryAppearance(request.body)
+      const appearance = await inventoryAppearance(request.body, await loadStockCategories(pool, 'factory'))
       const appearanceFields = Object.keys(appearance)
       const [result] = await pool.execute(
         `UPDATE inventory_materials

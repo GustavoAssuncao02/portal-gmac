@@ -40,6 +40,7 @@ import createInventoryImportRouter from './inventoryImport.js'
 import createInventoryRouter from './inventory.js'
 import createStockEntriesRouter from './stockEntries.js'
 import createAdminInventoryRouter, { ensureAdminInventory, loadAdminInventoryRows } from './adminInventory.js'
+import createStockCategoriesRouter, { ensureStockCategories } from './stockCategories.js'
 import createMaterialRequestsRouter from './materialRequests.js'
 import createNotificationsRouter from './notifications.js'
 import createSupportTicketsRouter from './supportTickets.js'
@@ -123,6 +124,7 @@ if (await importJsonStore(path.join(dataDirectory, 'offers.json'), path.join(dat
 if (await importJsonFiscalCatalog(path.join(dataDirectory, 'fiscal-catalog.json'))) console.log('Catálogo fiscal importado para o banco.')
 await ensureInventoryAppearance(pool)
 await ensureAdminInventory(pool)
+await ensureStockCategories(pool)
 
 await ensureEmployeeAccess(pool)
 await ensureLaborServices()
@@ -241,6 +243,7 @@ app.get('/api/health', async (_request, response) => {
 app.use('/api', createInventoryRouter(pool, requireAdmin, { recordInventoryNotification, refreshInventoryNotifications }))
 app.use('/api', createAdminInventoryRouter(pool, requireAdmin, { recordInventoryNotification }))
 app.use('/api', createStockEntriesRouter(pool, requireAdmin, accounts, { recordInventoryNotification }))
+app.use('/api', createStockCategoriesRouter(pool, requireAdmin))
 
 const interfacePublished = serveInterface(app, path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist'))
 

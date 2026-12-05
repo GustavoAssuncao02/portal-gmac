@@ -78,6 +78,8 @@ try {
   await line(2).getByText('Material novo').first().waitFor()
   assert.equal(await line(2).getByLabel('Classificação do material 2').inputValue(), steel.id, 'a new line starts with the classification of the one above')
   await line(2).getByLabel('Estoque do material 2').selectOption('admin')
+  await line(2).getByRole('button', { name: 'Categoria do material 2', exact: true }).click()
+  await line(2).getByRole('group', { name: 'Categoria do material 2', exact: true }).getByRole('button', { name: 'Material de expediente', exact: true }).click()
   assert.equal(await line(2).getByLabel('Unidade do material 2').inputValue(), 'un')
   await line(2).getByLabel('Quantidade do material 2').fill('2')
   await line(2).getByLabel('Valor unitário do material 2').fill('25')
@@ -138,6 +140,13 @@ try {
   assert.equal(await entry.getByLabel('Vencimento da parcela 3').inputValue(), '2027-03-10')
   assert.deepEqual(await entry.getByLabel('CFOP da nota').locator('optgroup').evaluateAll((list) => list.map((item) => item.label)), ['Fornecedor de SP', 'Outros'], 'another state: the codes starting with 2 come first')
   await line(1).getByRole('combobox', { name: 'Material', exact: true }).fill('Parafuso M8')
+  // Categoria (2026-12-05): a new material asks it; "+ Nova categoria" creates one there and uses it.
+  await line(1).getByRole('button', { name: 'Categoria do material 1', exact: true }).click()
+  await line(1).getByRole('button', { name: 'Nova categoria', exact: true }).click()
+  await line(1).getByLabel('Nome da categoria').fill('Fixadores')
+  await line(1).getByRole('button', { name: 'Ícone 8', exact: true }).click()
+  await line(1).getByRole('button', { name: 'Criar e usar', exact: true }).click()
+  await line(1).getByRole('button', { name: 'Categoria do material 1', exact: true }).filter({ hasText: 'Fixadores' }).waitFor()
   await line(1).getByLabel('Unidade do material 1').selectOption('un')
   await line(1).getByLabel('Quantidade do material 1').fill('100')
   await line(1).getByLabel('Valor total do material 1').fill('570')
@@ -160,7 +169,7 @@ try {
   assert.deepEqual(plan.map((row) => [row.valueCents, row.dueDate, row.attachments.length]), [[20000, '2027-01-10', 1], [20000, '2027-02-10', 1], [20000, '2027-03-10', 1]])
 
   // ——— Each entry in the history of its material: badge, details, Desfazer entrada, Vincular ———
-  assert.equal(await page.locator('.inventory-header button').count(), 1, 'one button only')
+  assert.deepEqual((await page.locator('.inventory-header button').allTextContents()).map((name) => name.trim()), ['Categorias', 'Adicionar material'], 'no list of entries: Categorias (2026-12-05) and Adicionar material only')
   const historyOf = async (name) => { await page.getByRole('button', { name: new RegExp(`^Ver histórico de ${name}$`, 'i') }).click(); return page.getByRole('dialog', { name: 'Histórico do material' }) }
   let history = await historyOf('Parafuso M8')
   await history.getByText(/^Com conta \(PAG-\d+ \+2\)$/).waitFor()

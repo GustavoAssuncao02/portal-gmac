@@ -149,3 +149,14 @@ CREATE TABLE IF NOT EXISTS admin_inventory_movements (
     FOREIGN KEY (material_id) REFERENCES admin_inventory_materials (id)
     ON DELETE CASCADE
 );
+
+-- Categorias do estoque (2026-12-05): one list per stock ('factory' or 'admin'); the `icon` column of each material
+-- keeps the key of its category. The portal fills each stock's first list when it starts (server/stockCategories.js).
+CREATE TABLE IF NOT EXISTS stock_categories (
+  stock VARCHAR(10) NOT NULL,
+  category_key VARCHAR(24) NOT NULL,
+  label VARCHAR(60) NOT NULL,
+  icon VARCHAR(40) NOT NULL,
+  position INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (stock, category_key)
+);

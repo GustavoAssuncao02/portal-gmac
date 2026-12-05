@@ -9,7 +9,7 @@ import { adminNoticeRow } from './adminInventory.js'
 import { allocateReceivedMaterial } from './orderMaterials.js'
 import { receiveRequestedMaterial, undoRequestedReceipt } from './materialRequests.js'
 import { formatQuantity, invalidUnitMessage, materialUnit, validMaterialUnit, validQuantityFor } from './materialUnits.js'
-import { adminMaterialIcons, defaultAdminMaterialIcon } from './materialIcons.js'
+import { categoryIcons, loadStockCategories } from './stockCategories.js'
 import { inventoryAppearance } from './inventoryAppearance.js'
 import { claimFiles, postPayables, removeEntryPayables } from './payables.js'
 import { accountList, invoiceNumber, payableStatus, scaleSplit, todayBahia, validDate } from './payableRules.js'
@@ -32,8 +32,8 @@ const MAX_LINES = 100
 const RETURNS = ['Devolução da OS', 'Estorno de OS']
 
 const stocks = {
-  factory: { label: 'Estoque', materials: 'inventory_materials', movements: 'inventory_movements', quantity: 'quantity_kg', minimum: 'minimum_kg', moved: 'quantity_kg', price: 'unit_price_kg', balance: 'balance_after_kg', author: false, icon: 'sheet', unit: 'kg' },
-  admin: { label: 'Estoque Administrativo', materials: 'admin_inventory_materials', movements: 'admin_inventory_movements', quantity: 'quantity', minimum: 'minimum', moved: 'quantity', price: 'unit_price', balance: 'balance_after', author: true, icon: defaultAdminMaterialIcon, unit: 'un', icons: adminMaterialIcons },
+  factory: { label: 'Estoque', materials: 'inventory_materials', movements: 'inventory_movements', quantity: 'quantity_kg', minimum: 'minimum_kg', moved: 'quantity_kg', price: 'unit_price_kg', balance: 'balance_after_kg', author: false, unit: 'kg' },
+  admin: { label: 'Estoque Administrativo', materials: 'admin_inventory_materials', movements: 'admin_inventory_movements', quantity: 'quantity', minimum: 'minimum', moved: 'quantity', price: 'unit_price', balance: 'balance_after', author: true, unit: 'un' },
 }
 
 const fail = (message, status = 400, extra) => { throw Object.assign(new Error(message), { status, ...(extra ? { extra } : {}) }) }
@@ -80,7 +80,7 @@ async function enterMaterial(connection, line, { order = null, actorName = null,
   }
   const before = Number(material.quantity), price = Number(material.unitPrice), balance = round(before + line.quantity)
   const average = balance > 0 ? (before * price + line.quantity * unitPrice) / balance : price
-  await connection.execute(`UPDATE ${stock.materials} SET ${stock.quantity} = ?, unit_price = ? WHERE id = ?`, [balance, average, material.id])
+  await connection.execute(`UPDATE ${stock.materials} SET ${stock.quantity} = ?, unit_price = ?${line.icon ? ', icon = ?' : ''} WHERE id = ?`, [balance, average, ...(line.icon ? [line.icon] : []), material.id])
   const movementId = await writeMovement(connection, stock, { ...movement, materialId: material.id, type: 'entry', balance })
   return { ...entered, materialId: material.id, movementId, name: material.name, created: false, previousUnitPrice: price, balance, minimum: Number(material.minimum), previousLow: before <= Number(material.minimum) }
 }
@@ -262,7 +262,8 @@ export default function createStockEntriesRouter(pool, requireAdmin, accounts, {
       if (entry.supplierUf && !supplierStates[entry.supplierId]) supplierStates[entry.supplierId] = entry.supplierUf
       for (const line of entry.lines) if (!memory.some((row) => row.supplierId === entry.supplierId && row.stock === line.stock && row.materialId === line.materialId)) memory.push({ supplierId: entry.supplierId, stock: line.stock, materialId: line.materialId, classificationId: line.classificationId || null, cfop: line.cfop || null, noteCfop: entry.cfop || null })
     }
-    response.set('Cache-Control', 'no-store').json({ suppliers: sortedByName(store.suppliers), classifications: classificationList(store), cfops: cfopList(store), materials, memory, supplierStates, canLink: request.actor.role !== 'staff' })
+    const categories = { factory: await loadStockCategories(pool, 'factory'), admin: await loadStockCategories(pool, 'admin') }
+    response.set('Cache-Control', 'no-store').json({ suppliers: sortedByName(store.suppliers), classifications: classificationList(store), cfops: cfopList(store), materials, categories, categoryIcons, memory, supplierStates, canLink: request.actor.role !== 'staff' })
   }))
 
   // Every entry of a stock (and of one material), newest first.
@@ -286,6 +287,8 @@ export default function createStockEntriesRouter(pool, requireAdmin, accounts, {
     if (issueDate && !validDate(issueDate)) fail('Informe uma data de emissão válida.')
     const extras = { freightCents: centsOf(body.freightCents, 'Frete'), taxesCents: centsOf(body.taxesCents, 'Impostos'), discountCents: centsOf(body.discountCents, 'Desconto') }
     const typed = []
+    // Categoria (2026-12-05): a new material needs one; for a material already in the stock, another one reclassifies it.
+    const categories = { factory: await loadStockCategories(pool, 'factory'), admin: await loadStockCategories(pool, 'admin') }
     for (const [index, raw] of body.lines.entries()) {
       const stock = raw?.stock
       if (!Object.hasOwn(stocks, stock || '')) fail(`Escolha o estoque do material ${index + 1}.`)
@@ -293,10 +296,11 @@ export default function createStockEntriesRouter(pool, requireAdmin, accounts, {
       if (!name && fresh) fail(`Informe o material da linha ${index + 1}.`)
       if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 999999999) fail(`Informe a quantidade de ${name || `material ${index + 1}`}.`)
       if (fresh && raw.unit != null && !validMaterialUnit(raw.unit)) fail(invalidUnitMessage)
-      const look = fresh && raw.icon ? await inventoryAppearance({ icon: raw.icon }, stocks[stock].icons) : {}
+      if (fresh && !raw.icon) fail(`Escolha a categoria de ${name}.`)
+      const look = raw.icon ? await inventoryAppearance({ icon: raw.icon }, categories[stock]) : {}
       const materialRequestId = raw.materialRequestId == null ? null : clean(raw.materialRequestId, 160)
       if (materialRequestId && stock !== 'factory') fail(`${name}: o pedido de material entra no Estoque.`)
-      typed.push({ id: randomUUID(), stock, materialId: fresh ? null : Number(raw.materialId), name, unit: materialUnit(raw.unit ?? stocks[stock].unit), minimum: Math.max(0, Number(raw.minimum) || 0), icon: look.icon || stocks[stock].icon, quantity, totalCents: centsOf(raw.totalCents, `Valor de ${name || `material ${index + 1}`}`), classificationId: clean(raw.classificationId, 80) || null, cfop: raw.cfop ?? null, materialRequestId, receiptId: materialRequestId ? clean(raw.receiptId, 100) || randomUUID() : null })
+      typed.push({ id: randomUUID(), stock, materialId: fresh ? null : Number(raw.materialId), name, unit: materialUnit(raw.unit ?? stocks[stock].unit), minimum: Math.max(0, Number(raw.minimum) || 0), icon: look.icon || null, quantity, totalCents: centsOf(raw.totalCents, `Valor de ${name || `material ${index + 1}`}`), classificationId: clean(raw.classificationId, 80) || null, cfop: raw.cfop ?? null, materialRequestId, receiptId: materialRequestId ? clean(raw.receiptId, 100) || randomUUID() : null })
     }
     const sumCents = typed.reduce((sum, line) => sum + line.totalCents, 0)
     const costCents = sumCents + extras.freightCents + extras.taxesCents - extras.discountCents

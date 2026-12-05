@@ -165,11 +165,13 @@ try {
 
   // Stock: "Dar entrada" of a purchase already paid becomes a settled exit here.
   await navigate('Estoque')
-  await page.getByRole('button', { name: 'Dar entrada', exact: true }).click()
+  await page.locator('.inventory-header').getByRole('button', { name: 'Adicionar material', exact: true }).click()
   const purchase = page.getByRole('dialog', { name: 'Dar entrada', exact: true })
   await purchase.getByLabel('Fornecedor', { exact: true }).selectOption({ label: 'Posto Avenida' })
   const line = purchase.getByRole('article', { name: 'Material 1', exact: true })
   await line.getByRole('combobox', { name: 'Material', exact: true }).fill('Aço 1020 para teste')
+  await line.getByRole('button', { name: 'Categoria do material 1', exact: true }).click()
+  await line.getByRole('group', { name: 'Categoria do material 1', exact: true }).getByRole('button', { name: 'Chapas', exact: true }).click()
   await line.getByLabel('Unidade do material 1').selectOption('kg')
   await line.getByLabel('Quantidade do material 1').fill('10')
   await line.getByLabel('Valor unitário do material 1').fill('12,50')

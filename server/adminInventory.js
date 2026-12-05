@@ -1,6 +1,7 @@
 import express from 'express'
 import { inventoryAppearance } from './inventoryAppearance.js'
-import { adminMaterialIcons, defaultAdminMaterialIcon } from './materialIcons.js'
+import { loadStockCategories } from './stockCategories.js'
+import { defaultAdminMaterialIcon } from './materialIcons.js'
 import { invalidUnitMessage, materialUnit, validMaterialUnit, validQuantityFor } from './materialUnits.js'
 
 // Estoque Administrativo: office, cleaning and pantry supplies (papel higiênico, lápis, caneta...). It works like the
@@ -61,7 +62,7 @@ const movementColumns = `id, movement_type AS type, created_at AS date, quantity
 export default function createAdminInventoryRouter(pool, requireAdmin, { recordInventoryNotification = async () => {} } = {}) {
   const router = express.Router()
   router.use('/admin-inventory', requireAdmin)
-  const appearance = (body) => inventoryAppearance(body, adminMaterialIcons)
+  const appearance = async (body) => inventoryAppearance(body, await loadStockCategories(pool, 'admin'))
   const answer = (response, error, message) => {
     if (error.status) return response.status(error.status).json({ message: error.message })
     console.error(`${message}:`, error)
@@ -99,7 +100,7 @@ export default function createAdminInventoryRouter(pool, requireAdmin, { recordI
       if (!validQuantityFor(quantity, unit) || !validQuantityFor(minimum, unit)) fail('Material contado por unidade aceita só quantidades inteiras.')
       const look = await appearance(body)
       const { id, movementId } = await transaction(async (connection) => {
-        const [result] = await connection.execute('INSERT INTO admin_inventory_materials (name, unit, quantity, minimum, unit_price, icon, photo) VALUES (?, ?, ?, ?, ?, ?, ?)', [name, unit, quantity, minimum, unitPrice, look.icon || defaultAdminMaterialIcon, look.photo || null])
+        const [result] = await connection.execute('INSERT INTO admin_inventory_materials (name, unit, quantity, minimum, unit_price, icon, photo) VALUES (?, ?, ?, ?, ?, ?, ?)', [name, unit, quantity, minimum, unitPrice, look.icon || (await loadStockCategories(pool, 'admin'))[0].key, look.photo || null])
         const [movement] = await connection.execute(`INSERT INTO admin_inventory_movements (material_id, movement_type, quantity, unit_price, balance_after, destination, user_name)
                                   VALUES (?, 'creation', ?, ?, ?, 'Cadastro inicial', ?)`, [result.insertId, quantity, unitPrice, quantity, request.adminName || null])
         return { id: result.insertId, movementId: movement.insertId }

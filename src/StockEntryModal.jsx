@@ -17,6 +17,7 @@ import { latestOnly, pollWhileVisible } from './polling.js'
 import { byName } from './byName.js'
 import { newId } from './newId.js'
 import { upper } from './displayCase.js'
+import { CategoryPicker } from './StockCategories.jsx'
 import './payables.css'
 
 // "Dar entrada" (Estoque, Estoque Administrativo and Pedidos de material, 2026-12-03): the person types every material of
@@ -24,7 +25,7 @@ import './payables.css'
 // account are saved together.
 const stockNames = { factory: 'Estoque', admin: 'Estoque Administrativo' }
 const safeCents = (value) => { try { return value ? cents(value) : 0 } catch { return 0 } }
-const emptyLine = (stock, patch = {}) => ({ key: newId(), stock, materialId: null, name: '', unit: stock === 'admin' ? 'un' : 'kg', minimum: '', quantity: '', unitPrice: '', total: '', typed: 'unit', classificationId: '', cfop: '', ...patch })
+const emptyLine = (stock, patch = {}) => ({ key: newId(), stock, materialId: null, name: '', unit: stock === 'admin' ? 'un' : 'kg', minimum: '', quantity: '', unitPrice: '', total: '', typed: 'unit', classificationId: '', cfop: '', category: '', ...patch })
 // The total is the truth of the line: the unit value and the total follow each other, from the one typed last.
 function withValues(line, patch) {
   const next = { ...line, ...patch }, quantity = Number(next.quantity) || 0
@@ -48,7 +49,7 @@ function MaterialName({ line, options, bought, onChange, disabled }) {
   const known = options.filter((item) => item.stock === line.stock)
   const isBought = (item) => bought.some((row) => row.stock === item.stock && Number(row.materialId) === Number(item.id))
   const matches = known.filter((item) => line.materialId != null || !term || normalizeSearch(item.name).includes(term)).sort((left, right) => isBought(right) - isBought(left) || byName(left, right)).slice(0, 60)
-  const choose = (item) => { onChange({ materialId: item.id, name: item.name, unit: item.unit }); setOpen(false) }
+  const choose = (item) => { onChange({ materialId: item.id, name: item.name, unit: item.unit, category: '' }); setOpen(false) }
   // A name typed in full is the registered material itself, so the same material is never registered twice by accident.
   function leave() {
     setTimeout(() => setOpen(false), 120)
@@ -62,17 +63,22 @@ function MaterialName({ line, options, bought, onChange, disabled }) {
   </div>
 }
 
-function EntryLine({ line, index, count, options, noteCfop, uf, bought, disabled, classified, onChange, onRemove }) {
+function EntryLine({ line, index, count, options, noteCfop, uf, bought, disabled, classified, missingCategory = false, onCategories, onChange, onRemove }) {
   const unit = materialUnit(line.unit), step = quantityStep(unit), number = index + 1
   const material = line.materialId != null ? options.materials.find((item) => item.stock === line.stock && Number(item.id) === Number(line.materialId)) : null
   const fresh = line.materialId == null && line.name.trim()
   const quantity = Number(line.quantity) || 0
+  // Categoria (2026-12-05): chosen for a new material (no default); a material of the stock comes with its own, and
+  // another one chosen here reclassifies it in the stock.
+  const categories = options.categories?.[line.stock] || [], own = material ? (categories.some((item) => item.key === material.icon) ? material.icon : categories[0]?.key || '') : ''
   return <article className="stock-entry-line" aria-label={`Material ${number}`}>
     <header><div><strong>{number}. {line.name.trim() ? upper(line.name.trim()) : 'Material'}</strong>{fresh && <span className="stock-entry-tag">Material novo</span>}{line.orderCode && <span className="stock-entry-tag">Pedido da {line.orderCode}</span>}</div>
       <button type="button" className="payable-icon" title="Remover material" aria-label={`Remover material ${number}`} disabled={disabled || count === 1} onClick={onRemove}><Trash2 size={16} /></button></header>
     <div className={`stock-entry-fields ${fresh ? 'stock-entry-fields--new' : ''}`}>
       <label className="stock-entry-name">Material *<MaterialName line={line} options={options.materials} bought={bought} disabled={disabled} onChange={onChange} /></label>
-      <label className="stock-entry-stock">Entra em<select aria-label={`Estoque do material ${number}`} value={line.stock} disabled={disabled || Boolean(line.materialRequestId)} onChange={(event) => onChange({ stock: event.target.value, materialId: null, unit: event.target.value === 'admin' ? 'un' : 'kg' })}>{Object.entries(stockNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label className="stock-entry-stock">Entra em<select aria-label={`Estoque do material ${number}`} value={line.stock} disabled={disabled || Boolean(line.materialRequestId)} onChange={(event) => onChange({ stock: event.target.value, materialId: null, unit: event.target.value === 'admin' ? 'un' : 'kg', category: '' })}>{Object.entries(stockNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <div className="stock-entry-category"><span>Categoria{material ? '' : ' *'}</span><CategoryPicker stock={line.stock} categories={categories} icons={options.categoryIcons || []} value={line.category || own} label={`Categoria do material ${number}`} invalid={missingCategory} disabled={disabled} onChange={(category) => onChange({ category })} onCreated={onCategories} />
+        <small className="stock-category-hint">{material ? (line.category && line.category !== own ? 'A categoria do material muda no estoque.' : 'Já cadastrado: vem com a categoria dele.') : `Onde o material aparece no ${stockNames[line.stock]}.`}</small></div>
       {fresh && <><label className="stock-entry-new">Unidade<select aria-label={`Unidade do material ${number}`} value={unit} disabled={disabled} onChange={(event) => onChange({ unit: event.target.value })}>{materialUnits.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="stock-entry-new">Estoque mínimo<input type="number" aria-label={`Estoque mínimo do material ${number}`} min="0" step={step} value={line.minimum} disabled={disabled} onChange={(event) => onChange({ minimum: event.target.value })} /></label></>}
       <label className="stock-entry-amount">Quantidade ({unit}) *<input type="number" aria-label={`Quantidade do material ${number}`} required min={step} step={step} inputMode={wholeUnit(unit) ? 'numeric' : 'decimal'} value={line.quantity} disabled={disabled} onChange={(event) => onChange({ quantity: event.target.value })} />{material && <small className="payable-hint">No estoque: {formatQuantity(material.quantity, unit)}{quantity > 0 ? ` → ${formatQuantity(material.quantity + quantity, unit)}` : ''}</small>}</label>
@@ -94,7 +100,7 @@ export default function StockEntryModal({ stock = 'factory', first = null, onClo
   const [payment, setPayment] = useState({ date: todayBahia(), method: 'pix', bankId: '' }), [payableIds, setPayableIds] = useState([])
   const [files, setFiles] = useState([]), [reading, setReading] = useState(null), [choices, setChoices] = useState(null), [readingFile, setReadingFile] = useState(false)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [askDifference, setAskDifference] = useState(false), [registering, setRegistering] = useState(null)
-  const [duplicate, setDuplicate] = useState(null), [confirmingDuplicate, setConfirmingDuplicate] = useState(false)
+  const [duplicate, setDuplicate] = useState(null), [confirmingDuplicate, setConfirmingDuplicate] = useState(false), [checked, setChecked] = useState(false)
   const fileInput = useRef(null), differenceBox = useRef(null), touched = useRef(false)
   const [readOptions] = useState(() => latestOnly(() => payableRequest('/stock-entries/options')))
   useEffect(() => {
@@ -195,6 +201,7 @@ export default function StockEntryModal({ stock = 'factory', first = null, onClo
     for (const [index, line] of lines.entries()) {
       if (!line.name.trim()) return `Informe o material ${index + 1}.`
       if (!(Number(line.quantity) > 0)) return `Informe a quantidade de ${upper(line.name.trim())}.`
+      if (line.materialId == null && !line.category) return `Escolha a categoria de ${upper(line.name.trim())}.`
       if (!validQuantityFor(line.quantity, line.unit)) return `${upper(line.name.trim())}: material contado por unidade aceita só quantidades inteiras.`
     }
     if (typedCents < 0) return 'O desconto é maior que o valor dos materiais. Confira a conferência.'
@@ -210,6 +217,7 @@ export default function StockEntryModal({ stock = 'factory', first = null, onClo
   }
   async function submit(accepted = false) {
     const message = problem()
+    setChecked(true)
     if (message) { setError(message); return }
     setError('')
     if (difference && !accepted) { setAskDifference(true); setTimeout(() => differenceBox.current?.scrollIntoView({ block: 'center' }), 0); return }
@@ -220,7 +228,7 @@ export default function StockEntryModal({ stock = 'factory', first = null, onClo
       payload = {
         clientKey, finance, supplierId: note.supplierId || null, supplierUf: uf, documentNumber: note.documentNumber, accessKey: note.accessKey, issueDate: note.issueDate || null, totalCents: noteCents, freightCents: safeCents(note.freight), taxesCents: safeCents(note.taxes), discountCents: safeCents(note.discount), cfop: note.cfop || null, fileIds, description,
         installments: installments.length > 1 ? installments : [{ dueDate: installments[0].dueDate, value: decimal(accountCents) }], ...payment, payableIds,
-        lines: lines.map((line) => ({ stock: line.stock, materialId: line.materialId, name: line.name.trim(), unit: line.unit, minimum: Number(line.minimum) || 0, quantity: Number(line.quantity), totalCents: safeCents(line.total), classificationId: line.classificationId || null, cfop: line.cfop || null, materialRequestId: line.materialRequestId || null, receiptId: line.receiptId || null })),
+        lines: lines.map((line) => ({ stock: line.stock, materialId: line.materialId, name: line.name.trim(), icon: line.category || null, unit: line.unit, minimum: Number(line.minimum) || 0, quantity: Number(line.quantity), totalCents: safeCents(line.total), classificationId: line.classificationId || null, cfop: line.cfop || null, materialRequestId: line.materialRequestId || null, receiptId: line.receiptId || null })),
       }
       await send(payload)
     } catch (caught) { const found = duplicateOf(caught, payload); if (found) setDuplicate(found); else setError(caught.message); setBusy(false) }
@@ -250,7 +258,7 @@ export default function StockEntryModal({ stock = 'factory', first = null, onClo
       </section>
 
       <section className="stock-entry-section"><div className="stock-entry-heading"><h3>Materiais</h3><span className="payable-hint">Digite todos os materiais da nota.</span></div>
-        {lines.map((line, index) => <div key={line.key} data-stock-line={line.key}><EntryLine line={line} index={index} count={lines.length} options={options} noteCfop={note.cfop} uf={uf} bought={memory} disabled={busy} classified={generates} onChange={(patch) => changeLine(line.key, patch)} onRemove={() => { touched.current = true; setLines((current) => current.filter((item) => item.key !== line.key)) }} /></div>)}
+        {lines.map((line, index) => <div key={line.key} data-stock-line={line.key}><EntryLine line={line} index={index} count={lines.length} options={options} missingCategory={checked && line.materialId == null && Boolean(line.name.trim()) && !line.category} onCategories={(stock, result) => setOptions((current) => ({ ...current, categories: { ...current.categories, [stock]: result.items } }))} noteCfop={note.cfop} uf={uf} bought={memory} disabled={busy} classified={generates} onChange={(patch) => changeLine(line.key, patch)} onRemove={() => { touched.current = true; setLines((current) => current.filter((item) => item.key !== line.key)) }} /></div>)}
         <button type="button" className="admin-tool-button stock-entry-add" disabled={lines.length >= 100} onClick={addLine}><Plus size={16} />Adicionar material</button>
       </section>
 

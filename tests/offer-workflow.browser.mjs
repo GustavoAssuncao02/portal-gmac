@@ -58,6 +58,8 @@ try {
   await page.getByRole('button', { name: 'Adicionar material', exact: true }).click()
   const inventoryDialog = page.getByRole('dialog', { name: 'Dar entrada', exact: true })
   await inventoryDialog.getByRole('combobox', { name: 'Material', exact: true }).fill('Alumínio cadastrado teste')
+  await inventoryDialog.getByRole('button', { name: 'Categoria do material 1', exact: true }).click()
+  await inventoryDialog.getByRole('group', { name: 'Categoria do material 1', exact: true }).getByRole('button', { name: 'Chapas', exact: true }).click()
   await inventoryDialog.getByLabel('Quantidade do material 1').fill('15')
   await inventoryDialog.getByLabel('Valor unitário do material 1').fill('40')
   await inventoryDialog.getByRole('button', { name: /^Sem conta/ }).click()

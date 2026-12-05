@@ -63,7 +63,7 @@ test('one entry puts every material in its stock and creates a single account, d
 
 test('new materials typed in the entry are registered once, and a note that does not close keeps its total', async (t) => {
   const { api, steel, entry } = await setup(t)
-  const line = { stock: 'factory', name: 'Barra chata 1/2', unit: 'm', quantity: 2, totalCents: 4000, classificationId: steel.id }
+  const line = { stock: 'factory', name: 'Barra chata 1/2', icon: 'bar', unit: 'm', quantity: 2, totalCents: 4000, classificationId: steel.id }
   const created = (await api('/stock-entries', 'POST', entry({ freightCents: 0, totalCents: 10000, installments: [{ dueDate: '2026-12-10', value: '50.00' }, { dueDate: '2027-01-10', value: '50.00' }], lines: [line, { ...line, name: 'BARRA CHATA 1/2', quantity: 1, totalCents: 2000 }] }))).item
   assert.equal(created.differenceCents, 4000)
   const items = (await api('/inventory')).items.filter((row) => row.name.toLowerCase() === 'barra chata 1/2')
@@ -167,7 +167,7 @@ test('a material request of an OS is received by the same entry and comes back w
   await api(`/offers/${offer.id}/finish`, 'POST', {})
   await api(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', deadline: offer.deadline, materials: 120, labor: 200, serviceValue: 320, margin: 50, discount: 0, osValue: 480 } })
   const order = (await api(`/offers/${offer.id}/accept`, 'POST')).item, requestId = `${offer.id}-bronze`
-  const line = { stock: 'factory', name: 'Bronze TM23', unit: 'kg', quantity: 25, totalCents: 16250, classificationId: steel.id, materialRequestId: requestId, receiptId: 'r1' }
+  const line = { stock: 'factory', name: 'Bronze TM23', icon: 'bar', unit: 'kg', quantity: 25, totalCents: 16250, classificationId: steel.id, materialRequestId: requestId, receiptId: 'r1' }
   const created = (await api('/stock-entries', 'POST', entry({ freightCents: 0, totalCents: 16250, installments: [{ dueDate: '2026-12-24', value: '162.50' }], lines: [line] }))).item
   assert.equal(created.lines[0].orderCode, order.code)
   const bronze = async () => (await api('/inventory')).items.find((row) => row.name === 'Bronze TM23')

@@ -1,5 +1,6 @@
 import express from 'express'
 import { inventoryAppearance } from './inventoryAppearance.js'
+import { loadStockCategories } from './stockCategories.js'
 import { materialUnit } from './materialUnits.js'
 
 export function importedInventory(body) {
@@ -31,7 +32,8 @@ export default function createInventoryImportRouter(pool, requireAdmin) {
     let items
     try {
       items = importedInventory(request.body)
-      for (const item of items) Object.assign(item, await inventoryAppearance(item))
+      const categories = await loadStockCategories(pool, 'factory')
+      for (const item of items) Object.assign(item, await inventoryAppearance(item, categories))
     } catch (error) { return response.status(400).json({ message: error.message }) }
     let connection, locked = false
     try {

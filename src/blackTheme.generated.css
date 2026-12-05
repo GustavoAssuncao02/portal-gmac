@@ -5070,6 +5070,94 @@
 :root[data-theme="dark"][data-tone="black"] .calendar-dot--projected {
     background: #232425
 }
+:root[data-theme="dark"][data-tone="black"] .stock-category-form > label {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-form > label input {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-form legend {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-icons button {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-icons button:hover {
+    background: #232425;
+    border-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-icons button[aria-pressed='true'] {
+    color: #ebebec;
+    background: #232425;
+    border: 2px solid #47494c
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-modal .stock-category-form {
+    border: 1px solid #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-list {
+    border: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-list > li + li {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-icon {
+    background: #232425;
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-name strong {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-name small {
+    color: #bec1c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-remove {
+    border-top: 1px solid #303133;
+    background: #301a1a;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-remove select {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-categories-delete {
+    border-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-current {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-placeholder {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-menu {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    box-shadow: 0 14px 34px #0a0a0b29
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-options button, :root[data-theme="dark"][data-tone="black"] .stock-category-new {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-options button:hover, :root[data-theme="dark"][data-tone="black"] .stock-category-new:hover {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-options button[aria-pressed='true'] {
+    background: #232425;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-new {
+    border-top: 1px solid #303133;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .stock-category-hint {
+    color: #bec1c5
+}
 :root[data-theme="dark"][data-tone="black"] {
     color: #cdcfd2;
     background: #1a1b1c
