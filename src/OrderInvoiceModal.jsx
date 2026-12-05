@@ -53,6 +53,16 @@ function Question({ ask, order, busy, onAnswer, onClose }) {
       <p>Tem certeza que deseja continuar?</p>
     </PayableModal>
   }
+  // Another NF-e for an OS that already has an account receivable (2026-12-05): asked, note by note, before posting.
+  if (ask.kind === 'again') return <PayableModal title="Esta OS já tem conta a receber" busy={busy} onClose={onClose} footer={<>
+    <button type="button" className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button>
+    <button type="button" className="admin-tool-button" disabled={busy} onClick={() => onAnswer('again-attach')}>Só anexar na OS</button>
+    <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy} onClick={() => onAnswer('again-post')}>Gerar conta a receber</button>
+  </>}>
+    <p>A {order.code} já tem {ask.posted.length === 1 ? 'a' : 'as'} {ask.posted.map((file, index) => <span key={file.id}>{index ? index === ask.posted.length - 1 ? ' e ' : ', ' : ''}<strong>{invoiceTitle(file)}</strong> ({file.accounts.map((row) => row.id).join(', ')} · {money(file.accounts.reduce((sum, row) => sum + (Number(row.valueCents) || 0), 0))})</span>)}.</p>
+    <p>Deseja gerar outra conta a receber para a <strong>{ask.row.label} {ask.row.documentNumber}</strong> ({money(safeCents(ask.row.value))})?</p>
+    <p className="payable-hint"><strong>Só anexar na OS</strong> guarda a NF-e na OS sem criar conta; ela pode ser gerada depois, em Ver OS › NF-e.</p>
+  </PayableModal>
   if (ask.kind === 'client') return <PayableModal title="NF-e de outra empresa" busy={busy} onClose={onClose} footer={<><button type="button" className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button><button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy} onClick={() => onAnswer('confirm')}>Continuar</button></>}>
     <p>A <strong>{ask.row.label} {ask.row.documentNumber}</strong> é de <strong>{ask.row.customerName || 'outro cliente'}</strong> ({documentLabel(ask.row.customerDocument)}), e a OS é de <strong>{order.company}</strong> ({documentLabel(order.cnpj)}).</p>
     <p>Deseja anexar esta nota na {order.code} mesmo assim?</p>
@@ -114,6 +124,10 @@ export default function OrderInvoiceModal({ code, onClose, onDone }) {
     }
     const other = list.find((row) => row.otherClient && !row.clientConfirmed)
     if (other) return setAsk({ kind: 'client', row: other })
+    // The OS already has an NF-e with its account receivable: each new note asks before generating another one.
+    const posted = attached.filter((file) => file.accounts?.length)
+    const again = posted.length ? list.find((row) => !row.unread && row.mode !== 'attach' && !row.againConfirmed) : null
+    if (again) return setAsk({ kind: 'again', row: again, posted, list })
     const unread = list.filter((row) => row.unread)
     if (unread.some((row) => !row.confirmed)) return setAsk({ kind: 'unread', rows: unread, list })
     setBusy(true)
@@ -148,7 +162,7 @@ export default function OrderInvoiceModal({ code, onClose, onDone }) {
       setRows(next)
       return conclude(next)
     }
-    const patch = choice === 'confirm' ? { clientConfirmed: true } : choice === 'attach' ? { mode: 'attach', allowDuplicate: false } : { mode: 'post', allowDuplicate: true }
+    const patch = choice === 'confirm' ? { clientConfirmed: true } : choice === 'again-post' ? { againConfirmed: true } : choice === 'attach' || choice === 'again-attach' ? { mode: 'attach', allowDuplicate: false } : { mode: 'post', allowDuplicate: true }
     const next = (current.list || rows).map((row) => row.key === current.row.key ? { ...row, ...patch } : row)
     setRows(next)
     await conclude(next)
@@ -178,7 +192,7 @@ export default function OrderInvoiceModal({ code, onClose, onDone }) {
             <p className="invoice-import-warning" role="note"><TriangleAlert size={14} aria-hidden="true" />{row.message}</p>
             <p className="order-invoice-unread-note">Será anexado na OS <strong>sem gerar conta a receber</strong>. A conta pode ser gerada depois, em Ver OS › NF-e, ou em Contas a Receber.</p>
           </article> : <InvoiceCard key={row.key} row={row} client={clientOf(row)} classifications={info.classifications} disabled={busy} selectable={false} onChange={(patch) => update(row.key, patch)} onRegister={() => setRegistering(row)}
-            extra={<span className="order-invoice-card-actions">{row.mode === 'attach' && <em className="order-invoice-mode">Só anexar, sem conta a receber <button type="button" className="payable-link" onClick={() => update(row.key, { mode: 'post', allowDuplicate: false })}>desfazer</button></em>}<button type="button" className="payable-link" disabled={busy} onClick={() => takeOut(row)}>Tirar da lista</button></span>} />)}</div>
+            extra={<span className="order-invoice-card-actions">{row.mode === 'attach' && <em className="order-invoice-mode">Só anexar, sem conta a receber <button type="button" className="payable-link" onClick={() => update(row.key, { mode: 'post', allowDuplicate: false, againConfirmed: false })}>desfazer</button></em>}<button type="button" className="payable-link" disabled={busy} onClick={() => takeOut(row)}>Tirar da lista</button></span>} />)}</div>
           {differs ? <p className="bank-warning bank-warning--warning" role="note"><TriangleAlert size={16} aria-hidden="true" />O total {rows.length + attached.length > 1 ? 'das notas' : 'da nota'} ({money(notesCents)}) é diferente do valor da OS ({money(order.valueCents)}). Vale o valor {rows.length + attached.length > 1 ? 'das notas' : 'da nota'}.</p> : null}
         </>}
       {error && <p className="admin-tool-error" role="alert">{error}</p>}

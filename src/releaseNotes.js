@@ -4,6 +4,13 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.38',
+    date: '2026-12-05',
+    notes: [
+      'NF-e da OS: aviso antes de gerar outra conta a receber quando a OS já tem uma',
+    ],
+  },
+  {
     version: '1.0.37',
     date: '2026-12-04',
     notes: [

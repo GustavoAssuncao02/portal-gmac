@@ -110,6 +110,13 @@ try {
   await modal.getByRole('article', { name: title, exact: true }).getByLabel(`Classificação de ${title}`, { exact: true }).selectOption({ label: '98.01 · Receita de teste' })
   await modal.getByRole('button', { name: 'Anexar NF-e', exact: true }).click()
   await other.getByRole('button', { name: 'Continuar', exact: true }).click()
+  // The OS already has an account receivable: asked before generating another one (2026-12-05).
+  const again = page.getByRole('dialog', { name: 'Esta OS já tem conta a receber', exact: true })
+  await again.getByText(new RegExp(account.id)).waitFor()
+  assert.match(plain(await again.innerText()), /Deseja gerar outra conta a receber para a NFS-e 2026000000777 \(R\$\s?1\.500,00\)\?/)
+  assert.deepEqual(await again.locator('footer button').allInnerTexts(), ['Cancelar', 'Só anexar na OS', 'Gerar conta a receber'])
+  await page.screenshot({ path: 'test-results/order-invoice/again-1440.png' })
+  await again.getByRole('button', { name: 'Gerar conta a receber', exact: true }).click()
   const duplicate = page.getByRole('dialog', { name: 'Possível lançamento duplicado', exact: true })
   await duplicate.getByText(new RegExp(account.id)).waitFor()
   assert.deepEqual(await duplicate.locator('footer button').allInnerTexts(), ['Cancelar', 'Só anexar na OS', 'Lançar mesmo assim'])
