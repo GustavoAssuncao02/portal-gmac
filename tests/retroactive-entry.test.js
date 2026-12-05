@@ -4,7 +4,7 @@ import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { todayBahia } from '../server/payableRules.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 
-// Lançamento retroativo (2026-11-25): "Inserir oferta manualmente" takes the day of the request (today by default),
+// Lançamento retroativo (2026-11-25): "Inserir oferta" takes the day of the request (today by default),
 // which cannot be after today, and the deadline cannot come before it. A retroactive offer opens its OS on that same
 // day, with nothing asked again on the acceptance. The real moment of each entry is kept apart (createdAt of the offer, registeredAt of the
 // OS), and the bell tells about the new service now, not on the retroactive day.

@@ -258,7 +258,7 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
 }
 
 // ---------- Normalization of what the user confirmed in the form; prices always come from the saved price list.
-export async function normalizeDocument(model, input, store) {
+export async function normalizeDocument(model, input, store, { labelOptional = false } = {}) {
   if (!documentModels.includes(model)) fail('Modelo de proposta inválido.')
   if (!input || typeof input !== 'object') fail('Preencha os dados do documento.')
   const settings = proposalSettings(store)
@@ -287,7 +287,7 @@ export async function normalizeDocument(model, input, store) {
     }
     if (model === 'nestle') document.number = text(input.number, 40, 'o número da solicitação', { required: true })
     else {
-      Object.assign(document, { labelNumber: text(input.labelNumber, 40, 'o número da etiqueta', { required: true }), componentName: text(input.componentName, 120, 'o nome do componente', { required: true }), equipment: text(input.equipment, 120, 'o equipamento'), component: text(input.component, 120, 'o componente'), responsible: text(input.responsible, 80, 'o responsável') })
+      Object.assign(document, { labelNumber: text(input.labelNumber, 40, 'o número da etiqueta', { required: !labelOptional }), componentName: text(input.componentName, 120, 'o nome do componente', { required: true }), equipment: text(input.equipment, 120, 'o equipamento'), component: text(input.component, 120, 'o componente'), responsible: text(input.responsible, 80, 'o responsável') })
       const place = text(input.freight?.place, 30, 'o local do frete')
       if (place && !table.freight.some((item) => item.name === place)) fail('Local de frete inválido.')
       document.freight = { places: table.freight, place, charge: Boolean(input.freight?.charge && place) }

@@ -4,7 +4,9 @@ import { hoursText, proposalCosts, proposalPricing } from './proposalMath.js'
 // material and hours, without a proposal; at the end the quote ("orçamento da etiqueta") is generated from the hours really
 // worked and the material really used, sent to the client, and only then the OS is concluded. Offers that already had a
 // proposal when this came (or that got one) keep the normal flow. Shared by the server and the browser.
-export const labelQuoteOffer = (offer) => Boolean(String(offer?.labelNumber ?? '').trim()) && !offer?.proposal && !offer?.orderCode
+// "Tratar como OS de etiqueta" (2026-12-05): an offer of a client without a label number may follow the same flow.
+export const labelMarked = (item) => Boolean(String(item?.labelNumber ?? '').trim()) || item?.labelWithoutNumber === true
+export const labelQuoteOffer = (offer) => labelMarked(offer) && !offer?.proposal && !offer?.orderCode
 export const labelQuotePending = (item) => Boolean(item?.labelQuote?.pending)
 export const labelQuotePendingText = 'Orçamento pendente'
 export const labelQuoteRequired = 'Gere o orçamento da etiqueta antes de concluir a OS.'

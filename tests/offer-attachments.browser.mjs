@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createWorkflowFixture } from './workflowFixture.js'
 
-// "Inserir Oferta Manualmente" takes several attachments: picked together or in more than one pick, each with an X to take
+// "Inserir oferta" takes several attachments: picked together or in more than one pick, each with an X to take
 // it out before saving; all of them go to the new offer.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
@@ -25,8 +25,8 @@ try {
     await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
 
     const service = `Oferta com anexos ${viewport.width}`
-    await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
-    const form = page.getByRole('dialog', { name: 'Inserir oferta manualmente' })
+    await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
+    const form = page.getByRole('dialog', { name: 'Inserir oferta' })
     await form.getByLabel('CNPJ/CPF *', { exact: true }).fill('12345678000190')
     await form.getByLabel('Empresa *', { exact: true }).fill('Cliente teste')
     await form.getByLabel('Peça/Serviço *', { exact: true }).fill(service)

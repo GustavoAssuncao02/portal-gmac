@@ -8,6 +8,7 @@ export const releaseNotes = [
     date: '2026-12-05',
     notes: [
       'NF-e da OS: aviso antes de gerar outra conta a receber quando a OS já tem uma',
+      'Ofertas: botão "Inserir oferta" (antes "Inserir Oferta Manualmente") e opção "Tratar como OS de etiqueta" para o cliente sem número de etiqueta',
     ],
   },
   {

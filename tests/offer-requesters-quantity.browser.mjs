@@ -25,8 +25,8 @@ try {
     await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
 
     const service = `Tubo injetor ${viewport.width}`
-    await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
-    const form = page.getByRole('dialog', { name: 'Inserir oferta manualmente' })
+    await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
+    const form = page.getByRole('dialog', { name: 'Inserir oferta' })
     await form.getByLabel('CNPJ/CPF *', { exact: true }).fill('12345678000190')
     await form.getByLabel('Empresa *', { exact: true }).fill('Cliente teste')
 

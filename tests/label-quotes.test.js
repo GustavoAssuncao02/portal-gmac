@@ -128,6 +128,46 @@ test('an offer with a proposal keeps the normal flow, and the etiqueta of an OS 
   assert.deepEqual([back.status, back.labelQuote, back.orderCode], ['review', undefined, null])
 })
 
+test('"Tratar como OS de etiqueta": an offer without a label number follows the etiqueta flow (2026-12-05)', async (t) => {
+  const fixture = await createWorkflowFixture({ accountsEnv: env })
+  t.after(() => fixture.close())
+  const request = await signedIn(fixture)
+  // The box only counts without a number; a number already makes it an etiqueta.
+  const offer = (await request('/offers', 'POST', { ...offerDraft, labelNumber: '', labelWithoutNumber: true })).data.item
+  assert.deepEqual([offer.labelNumber, offer.labelWithoutNumber], ['', true])
+  assert.equal((await request('/offers', 'POST', { ...offerDraft, labelNumber: '55', labelWithoutNumber: true })).data.item.labelWithoutNumber, undefined)
+  assert.equal((await request('/offers', 'POST', { ...offerDraft, labelNumber: '' })).data.item.labelWithoutNumber, undefined)
+  // The Belgo sheet of the etiqueta, as with a number.
+  assert.equal((await request('/offers', 'POST', { ...offerDraft, cnpj: '61.074.506/0001-30', labelNumber: '', labelWithoutNumber: true })).data.item.contract, 'etiqueta')
+
+  await request(`/offers/${offer.id}/resources`, 'PUT', { materials: [], laborEntries: [], kind: 'service', stages: ['turning'] })
+  await request(`/offers/${offer.id}/finish`, 'POST', {})
+  const accepted = await request(`/offers/${offer.id}/accept`, 'POST')
+  assert.equal(accepted.status, 201, JSON.stringify(accepted.data))
+  const order = accepted.data.item
+  assert.deepEqual([order.labelQuote.pending, order.labelWithoutNumber, order.labelNumber], [true, true, ''])
+  const created = await fixture.mutateStore((store) => store.orders.find((item) => item.code === order.code).auditEvents.find((event) => event.type === 'order_created').details)
+  assert.match(created, /^OS de etiqueta sem número aberta sem proposta/)
+
+  // Editar OS keeps the number blank.
+  const draft = draftFor((await request('/operations/orders')).data.items.find((item) => item.code === order.code))
+  const saved = await request(`/operations/orders/${order.code}`, 'PUT', draft)
+  assert.equal(saved.status, 200, JSON.stringify(saved.data))
+
+  // The quote at the end, without a number.
+  const operation = (await request('/operations/orders')).data.items.find((item) => item.code === order.code).operation
+  await fixture.mutateStore((store) => { store.orders.find((item) => item.code === order.code).operation = { ...operation, status: 'completed', startedAt: '2026-11-10T10:00:00Z', completedAt: '2026-11-10T12:00:00Z', stageTimeMs: { [operation.stages[0].key]: 60 * 60000 } } })
+  assert.equal((await request(`/orders/${order.code}/label-quote`)).data.order.labelWithoutNumber, true)
+  const quote = (await request(`/orders/${order.code}/label-quote-draft?model=etiqueta`)).data.draft
+  assert.equal(quote.labelNumber, '')
+  const generated = await request(`/orders/${order.code}/label-quote-document`, 'POST', { model: 'etiqueta', document: { ...quote, labor: quote.labor.map((row, index) => index === 0 ? { ...row, quantity: 1 } : row) } })
+  assert.equal(generated.status, 200, JSON.stringify(generated.data))
+  assert.equal(generated.data.quote.pending, false)
+  const pdf = await fetch(`${fixture.url}/api/offers/${offer.id}/proposal.pdf`, { headers: { Authorization: `Bearer ${(await fixture.request('/auth/login', 'POST', { cpf: env.DEMO_ADMIN_CPF, password: env.DEMO_ADMIN_PASSWORD })).data.token}` } })
+  assert.equal(pdf.status, 200)
+  assert.match(pdf.headers.get('content-disposition') || '', new RegExp(`Etiqueta-${order.code}`))
+})
+
 test('e-mail templates: the two of the portal, others created by anyone of the portal, and the role in the signature', async (t) => {
   const fixture = await createWorkflowFixture({ accountsEnv: env })
   t.after(() => fixture.close())

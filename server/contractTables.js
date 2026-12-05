@@ -13,10 +13,10 @@ export const nestleDocuments = ['60409075012088', '08334818000152']
 export const belgoDocuments = ['61074506000130', '61074506002698', '61074506002507', '61074506000806', '18786988000393']
 
 // A planilha de uma oferta pelos dados dela: o CNPJ (só os dígitos) e o Número da etiqueta.
-export function contractModelFor({ cnpj, labelNumber } = {}) {
+export function contractModelFor({ cnpj, labelNumber, labelWithoutNumber } = {}) {
   const document = digits(cnpj)
   if (nestleDocuments.includes(document)) return 'nestle'
-  if (belgoDocuments.includes(document) && String(labelNumber ?? '').trim()) return 'etiqueta'
+  if (belgoDocuments.includes(document) && (String(labelNumber ?? '').trim() || labelWithoutNumber === true)) return 'etiqueta'
   return null
 }
 

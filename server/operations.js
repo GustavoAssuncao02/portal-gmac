@@ -653,7 +653,7 @@ export default function createOperationsRouter(pool) {
         const previousMaterials = structuredClone(order.resources?.materials || [])
         const previousMaterialIds = new Set(previousMaterials.map((material) => material.id))
         const changes = editOrder(order, state, { ...request.body, actorName: request.adminName }, { machines: store.machines, laborServices: store.laborServices })
-        if (order.labelQuote && !String(order.labelNumber ?? '').trim()) throw new OperationError(400, 'Esta OS é de etiqueta: o número da etiqueta não pode ficar em branco.')
+        if (order.labelQuote && !order.labelWithoutNumber && !String(order.labelNumber ?? '').trim()) throw new OperationError(400, 'Esta OS é de etiqueta: o número da etiqueta não pode ficar em branco.')
         if (connection) await consumeOrderIncrease(connection, order, previousMaterials)
         for (const material of order.resources.materials) if (!previousMaterialIds.has(material.id)) Object.assign(material, { requestedBy: request.adminId, requestedByName: request.adminName || null, requestedAt: new Date().toISOString(), requestedQuantity: material.purchaseQuantity ?? material.quantity })
         const offer = store.offers.find((item) => item.id === order.offerId)

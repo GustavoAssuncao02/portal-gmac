@@ -107,7 +107,7 @@ try {
 
   // Ofertas: the new-offer form searches the clients.
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-  await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
+  await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
   const offerForm = page.locator('.offer-modal-layer')
   const company = offerForm.getByRole('combobox', { name: 'Empresa *', exact: true })
   await company.waitFor()

@@ -24,8 +24,8 @@ try {
     await page.locator('.admin-home-main').waitFor()
     if (viewport.width < 760) await page.getByRole('button', { name: 'Abrir menu de navegação', exact: true }).click()
     await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-    await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
-    const form = page.getByRole('dialog', { name: 'Inserir oferta manualmente' })
+    await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
+    const form = page.getByRole('dialog', { name: 'Inserir oferta' })
     const company = form.getByRole('combobox', { name: 'Empresa *' })
     const documentField = form.getByLabel('CNPJ/CPF *', { exact: true })
 

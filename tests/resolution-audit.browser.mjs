@@ -123,7 +123,7 @@ try {
       if (name === 'Classificações') await modal('Cadastro de classificacao', 'Nova classificação', 'Fechar janela')
       if (name === 'Funcionários') await modal('Historico do funcionario', `Ver histórico de ${employee.name}`, 'Fechar histórico')
       if (name === 'Ofertas e serviços') {
-        await modal('Cadastro de oferta', 'Inserir Oferta Manualmente', 'Fechar formulário')
+        await modal('Cadastro de oferta', 'Inserir oferta', 'Fechar formulário')
         await page.locator('.offers-table-row').filter({ hasText: review.service }).getByRole('button', { name: 'Em análise', exact: true }).click()
         await page.locator('.offer-details-grid').waitFor()
         await capture('Detalhes da oferta')

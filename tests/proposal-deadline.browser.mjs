@@ -111,8 +111,8 @@ try {
   await page.locator('.offer-filter--new').click()
 
   // The form: shortcuts from today, Limpar, a day before the request says so.
-  await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
-  const form = page.getByRole('dialog', { name: 'Inserir oferta manualmente' })
+  await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Inserir oferta' })
   await form.getByLabel('CNPJ/CPF *', { exact: true }).fill('12345678000190')
   await form.getByLabel('Empresa *', { exact: true }).fill('Cliente fictício')
   await form.getByLabel('Peça/Serviço *', { exact: true }).fill('Eixo prazo novo')

@@ -4,7 +4,7 @@ import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
-// "Inserir Oferta Manualmente" creates the offer as "Criando oferta": the list shows who is creating it and since when,
+// "Inserir oferta" creates the offer as "Criando oferta": the list shows who is creating it and since when,
 // nothing of the analysis is open yet, and only "Fazer proposta" (POST /offers/:id/finish) puts it in analysis. Another
 // administrator may take it over; an offer given up is discarded without its number ever coming back.
 test('a manual offer is created as "Criando oferta", can be taken over or discarded, and goes to analysis with Fazer proposta', async (t) => {

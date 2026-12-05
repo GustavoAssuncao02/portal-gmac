@@ -8114,3 +8114,12 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
 .screen-error h1 { margin: 0; font-size: 22px; }
 .screen-error p { margin: 0; color: #5b7690; font-size: 15px; }
 .screen-error button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #0c4c91; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+
+/* "Tratar como OS de etiqueta" (2026-12-05): the box under Número da etiqueta in Inserir oferta. */
+.offer-label-cell { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.offer-form-grid label.offer-label-check { flex-direction: row; align-items: flex-start; gap: 8px; color: #5a7391; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.offer-form-grid .offer-label-check input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; padding: 0; accent-color: #0c4c91; }
+.offer-form-grid .offer-label-check input:disabled { cursor: default; }
+.offer-label-check span { display: grid; gap: 2px; }
+.offer-label-check strong { color: #17324f; }
+.offer-label-check small { color: #5a7391; font-size: 12px; font-weight: 400; line-height: 1.4; }

@@ -35,7 +35,7 @@ export const proposalModels = [
   { key: 'nestle', title: 'Nestlé (FS-3055)', subtitle: 'Planilha de preços da Nestlé', example: 'Formulário do próprio cliente: horas e materiais calculados pela tabela de preços da Nestlé, com código SAP. Use nas solicitações da Nestlé.' },
   { key: 'etiqueta', title: 'Etiqueta', subtitle: 'Planilha de preços da GMAC', example: 'Planilha da GMAC para serviços identificados por número de etiqueta: horas e materiais pela tabela da GMAC, com frete e total.' },
 ]
-export const modelLabel = (document) => !document ? '' : document.model === 'nestle' ? `Nestlé FS-3055 nº ${document.number}` : document.model === 'etiqueta' ? `Etiqueta ${document.labelNumber}` : `${document.model === 'model-b' ? 'Modelo B' : 'Modelo A'} · cotação ${document.quoteNumber}`
+export const modelLabel = (document) => !document ? '' : document.model === 'nestle' ? `Nestlé FS-3055 nº ${document.number}` : document.model === 'etiqueta' ? `Etiqueta ${document.labelNumber || 'sem número'}` : `${document.model === 'model-b' ? 'Modelo B' : 'Modelo A'} · cotação ${document.quoteNumber}`
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const decimal = (value) => value === '' || value == null ? '' : String(value).replace('.', ',')
@@ -193,7 +193,7 @@ function tableDocument(model, draft, settings) {
   return { labor: rowsOf('labor'), materials: rowsOf('materials'), freight: model === 'etiqueta' ? { ...draft.freight, places: table.freight } : undefined }
 }
 
-function TableForm({ model, draft, setDraft, settings, assignments, setAssignments, repeatedOn, usageTitle = 'Registrado no sistema (previsto na oferta)' }) {
+function TableForm({ model, draft, setDraft, settings, assignments, setAssignments, repeatedOn, labelWithoutNumber = false, usageTitle = 'Registrado no sistema (previsto na oferta)' }) {
   const table = settings.tables[model]
   const [filled, setFilled] = useState(false)
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
@@ -217,7 +217,7 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
     <section className="proposal-doc-section"><h3>{model === 'nestle' ? 'Dados da solicitação (células amarelas)' : 'Identificação da etiqueta'}</h3><div className="proposal-doc-grid">
       <label>Empresa emissora<select aria-label="Empresa emissora" value={draft.issuerId} onChange={(event) => { const issuer = settings.issuers.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, issuerId: event.target.value, contact: issuer.contact })) }}>{settings.issuers.map((item) => <option key={item.id} value={item.id}>{item.label} · {item.cnpj}</option>)}</select></label>
       <label>Data<input type="date" required value={draft.date} onChange={(event) => set('date', event.target.value)} /></label>
-      {model === 'nestle' ? <label>Nº da solicitação<input required maxLength={40} value={draft.number} onChange={(event) => set('number', event.target.value)} />{repeatedOn && <small className="proposal-number-repeated" role="status">Este número já foi usado na {repeatedOn}. O PDF vai sair com o número repetido.</small>}</label> : <label>Etiqueta<input required maxLength={40} value={draft.labelNumber} onChange={(event) => set('labelNumber', event.target.value)} /></label>}
+      {model === 'nestle' ? <label>Nº da solicitação<input required maxLength={40} value={draft.number} onChange={(event) => set('number', event.target.value)} />{repeatedOn && <small className="proposal-number-repeated" role="status">Este número já foi usado na {repeatedOn}. O PDF vai sair com o número repetido.</small>}</label> : <label>Etiqueta<input required={!labelWithoutNumber} placeholder={labelWithoutNumber ? 'Sem número' : undefined} maxLength={40} value={draft.labelNumber} onChange={(event) => set('labelNumber', event.target.value)} /></label>}
       {model === 'etiqueta' && <><label className="proposal-doc-wide">Nome do componente<input required maxLength={120} value={draft.componentName} onChange={(event) => set('componentName', event.target.value)} /></label>
         <label>Equipamento<input maxLength={120} value={draft.equipment} onChange={(event) => set('equipment', event.target.value)} /></label>
         <label>Componente<input maxLength={120} value={draft.component} onChange={(event) => set('component', event.target.value)} /></label>
@@ -319,7 +319,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
         {loading && <p className="payable-hint" role="status">Carregando dados do sistema...</p>}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </div> : <form id={formId} onSubmit={submit}><fieldset disabled={busy}>
-        {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} assignments={assignments} setAssignments={setAssignments} repeatedOn={repeatedOn} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
+        {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} labelWithoutNumber={offer.labelWithoutNumber === true} assignments={assignments} setAssignments={setAssignments} repeatedOn={repeatedOn} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </fieldset></form>}
     </PayableModal>

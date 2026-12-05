@@ -24,8 +24,8 @@ try {
     if (viewport.width < 760) await page.getByRole('button', { name: 'Abrir menu de navega\u00e7\u00e3o', exact: true }).click()
     await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e servi\u00e7os', exact: true }).click()
     assert.equal(await page.locator('.offers-table-row').filter({ hasText: 'Oferta do cliente' }).getByRole('button', { name: 'Recusar', exact: true }).count(), 0)
-    await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
-    const form = page.getByRole('dialog', { name: 'Inserir oferta manualmente' })
+    await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
+    const form = page.getByRole('dialog', { name: 'Inserir oferta' })
     const service = `Oferta manual ${viewport.width}`
     await form.getByLabel('CNPJ/CPF *', { exact: true }).fill('12345678000190')
     await form.getByLabel('Empresa *', { exact: true }).fill('Cliente teste')

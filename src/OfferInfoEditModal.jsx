@@ -45,7 +45,7 @@ export default function OfferInfoEditModal({ offer, onClose, onSaved }) {
   const described = !sameWorkText(form.description, original.description)
   // Nestlé and etiquetas of the Belgo (server/contractTables.js): another sheet (or none) clears the stages and materials
   // chosen for the previous one. Offers from before the sheets keep the normal flow.
-  const nextSheet = contractModelFor({ cnpj: form.cnpj, labelNumber: form.labelNumber })
+  const nextSheet = contractModelFor({ cnpj: form.cnpj, labelNumber: form.labelNumber, labelWithoutNumber: offer.labelWithoutNumber })
   const sheetChange = offer.contract !== undefined && nextSheet !== contractOf(offer)
   const sheetClears = sheetChange && Boolean(offer.resources?.stages?.length || offer.resources?.materials?.length)
   const resized = !form.quantityPending && offer.resources?.entryMode === 'piece' && Number(form.quantity) > 0 && Number(form.quantity) !== Number(offer.quantity)

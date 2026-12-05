@@ -23,8 +23,8 @@ try {
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
 
   const service = 'Oferta em aberto para a equipe'
-  await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
-  const form = page.getByRole('dialog', { name: 'Inserir oferta manualmente' })
+  await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Inserir oferta' })
   const open = form.getByRole('checkbox', { name: /Deixar oferta em aberto e notificar/ })
   await open.waitFor()
   assert.equal(await open.isChecked(), true, 'checked by default for a CPF of OPEN_OFFER_DEFAULT_CPFS')
@@ -33,6 +33,18 @@ try {
   await form.getByLabel('Peça/Serviço *', { exact: true }).fill(service)
   await form.getByLabel('Quantidade *', { exact: true }).fill('2')
   await form.getByLabel('Descrição do serviço *', { exact: true }).fill('Cadastrada por um auxiliar')
+  // "Tratar como OS de etiqueta" (2026-12-05): under Número da etiqueta; a number checks and locks it.
+  const labelBox = form.getByRole('checkbox', { name: /Tratar como OS de etiqueta/ }), labelNumber = form.getByLabel('Número da etiqueta', { exact: true })
+  assert.deepEqual([await labelBox.isChecked(), await labelBox.isDisabled()], [false, false])
+  await labelBox.check()
+  assert.equal(await labelNumber.getAttribute('placeholder'), 'Sem número')
+  await labelNumber.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/offer-label-without-number.png' })
+  await labelNumber.fill('4521')
+  assert.deepEqual([await labelBox.isChecked(), await labelBox.isDisabled()], [true, true])
+  await page.screenshot({ path: 'test-results/offer-label-with-number.png' })
+  await labelNumber.fill('')
+  await labelBox.uncheck()
   await page.screenshot({ path: 'test-results/offer-open-form.png' })
   await form.getByRole('button', { name: 'Adicionar solicitação', exact: true }).click()
   await form.waitFor({ state: 'detached' })
@@ -64,8 +76,8 @@ try {
 
   // The next time the form opens, the box keeps its default.
   await page.getByRole('button', { name: 'Voltar para ofertas', exact: true }).click()
-  await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
-  assert.equal(await page.getByRole('dialog', { name: 'Inserir oferta manualmente' }).getByRole('checkbox', { name: /Deixar oferta em aberto/ }).isChecked(), true)
+  await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
+  assert.equal(await page.getByRole('dialog', { name: 'Inserir oferta' }).getByRole('checkbox', { name: /Deixar oferta em aberto/ }).isChecked(), true)
   assert.deepEqual(errors, [])
   console.log('Open offer passed: default by CPF, list badge, notice, author opens without taking it, take-over on first click of someone else.')
 } finally {

@@ -144,7 +144,7 @@ try {
       if (name === 'Classificações') await modalCheck('Nova classificacao', 'Nova classificação', 'Fechar janela')
       if (name === 'Funcionários') await modalCheck('Historico funcionario', 'Ver histórico de Ana Operadora Teste', 'Fechar histórico')
       if (name === 'Ofertas e serviços') {
-        await modalCheck('Inserir oferta', 'Inserir Oferta Manualmente', 'Fechar formulário')
+        await modalCheck('Inserir oferta', 'Inserir oferta', 'Fechar formulário')
         await page.locator('.offers-table-row').filter({ hasText: 'Reforma de conjunto mecanico' }).getByRole('button', { name: 'Em análise', exact: true }).click()
         await page.locator('.offer-details-grid').waitFor()
         await capture('Detalhes da oferta')

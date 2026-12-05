@@ -306,7 +306,7 @@ export async function renderEtiqueta(document) {
   if (logo.data) { const height = issuer?.id === 'metalurgica' ? 66 : 66.5, width = Math.min(175.4, height * logo.ratio); doc.image(logo.data, 28.7 + (175.4 - width) / 2, 23.1, { width, height }) }
   put(doc, 'Planilha de Preços para Serviços de Usinagem', 210, 630, 45.6, { font: f.arialBold, size: 17.3, align: 'center', pad: 0 })
   const fields = [
-    [98.7, 118.6, [[22.8, 136.3, 'Nome do componente', true], [136.3, 676.8, document.componentName], [676.8, 735.2, 'Etiqueta', true], [735.2, 815.3, document.labelNumber]]],
+    [98.7, 118.6, [[22.8, 136.3, 'Nome do componente', true], [136.3, 676.8, document.componentName], [676.8, 735.2, 'Etiqueta', true], [735.2, 815.3, document.labelNumber || '—']]],
     [124.2, 144.1, [[22.8, 93.3, 'Equipamento', true], [93.3, 345.8, document.equipment], [345.8, 410.0, 'Componente', true], [410.0, 815.3, document.component]]],
     [149.8, 169.7, [[22.8, 93.3, 'Responsável', true], [93.3, 209.1, document.responsible], [209.1, 345.8, 'Requisitante', true], [345.8, 474.7, document.requester]]],
     [175.3, 195.3, [[22.8, 93.3, 'Data', true], [93.3, 172.7, shortDate(document.date)], [172.7, 298.7, 'Quantidade', true], [298.7, 345.8, etiquetaQuantity(document)]]],

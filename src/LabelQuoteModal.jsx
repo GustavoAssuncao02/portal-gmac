@@ -53,7 +53,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
     <PayableModal title={data ? `Não faturado · ${data.order.code}` : 'Não faturado'} wide busy={busy} onClose={onClose} footer={footer} className="label-quote-modal">
       {!data && !error && <p className="payable-muted">Carregando OS...</p>}
       {data && <>
-        <dl className="payable-facts receivable-order-facts">{[['OS', data.order.code], ['Etiqueta', data.order.labelNumber], ['Cliente', data.order.company], ['Serviço', upper(data.order.service)], ['Quantidade', quantityLabel(data.order.quantity, data.order.quantityUnit, { short: true })], ['Prazo acordado', day(data.order.deadline)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+        <dl className="payable-facts receivable-order-facts">{[['OS', data.order.code], ['Etiqueta', data.order.labelNumber || 'Sem número'], ['Cliente', data.order.company], ['Serviço', upper(data.order.service)], ['Quantidade', quantityLabel(data.order.quantity, data.order.quantityUnit, { short: true })], ['Prazo acordado', day(data.order.deadline)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
 
         <section className="label-quote-section" aria-labelledby="label-quote-hours"><h3 id="label-quote-hours">Horas trabalhadas</h3>
           <div className="payable-table-scroll"><table className="payable-table label-quote-table"><thead><tr><th>Etapa</th><th>Máquina ou serviço</th><th>Previsto</th><th>Real</th></tr></thead>
@@ -73,16 +73,16 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
         <section className="label-quote-section" aria-labelledby="label-quote-status"><h3 id="label-quote-status">Orçamento</h3>
           {quote.pending ? <p className="label-quote-state label-quote-state--pending">Orçamento pendente: gere o orçamento com as horas e o material acima.</p>
             : <p className="label-quote-state">{proposalModels.find((item) => item.key === quote.document?.model)?.title || 'Orçamento'}{quote.document?.number ? ` nº ${quote.document.number}` : ''} · <strong>{money(quote.total)}</strong> · gerado em {dateTime(quote.generatedAt)} por {quote.generatedByName}
-              {' '}<DownloadLink url={`/api/offers/${encodeURIComponent(data.order.offerId)}/proposal.pdf`} name={`Orcamento-etiqueta-${data.order.labelNumber}.pdf`}>Baixar PDF</DownloadLink></p>}
+              {' '}<DownloadLink url={`/api/offers/${encodeURIComponent(data.order.offerId)}/proposal.pdf`} name={`Orcamento-etiqueta-${data.order.labelNumber || data.order.code}.pdf`}>Baixar PDF</DownloadLink></p>}
           {data.emails.length > 0 && <ul className="label-quote-emails">{data.emails.map((email) => <li key={email.id}><Mail size={14} aria-hidden="true" />{email.subject} · {dateTime(email.sentAt)} · por {email.sentByName} · para {email.to.join(', ')}</li>)}</ul>}
         </section>
         {message && <p className="admin-tool-success" role="status">{message}</p>}
       </>}
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
     </PayableModal>
-    {quoting && data && <ProposalDocumentModal offer={{ id: data.order.offerId, deadline: data.order.deadline, proposal: null }} orderCode={code} initialModel="etiqueta" onClose={() => setQuoting(false)} onSaved={(result) => { setData(result); setQuoting(false); setMessage('Orçamento gerado. Envie por e-mail e conclua a OS.')
+    {quoting && data && <ProposalDocumentModal offer={{ id: data.order.offerId, deadline: data.order.deadline, proposal: null, labelWithoutNumber: data.order.labelWithoutNumber }} orderCode={code} initialModel="etiqueta" onClose={() => setQuoting(false)} onSaved={(result) => { setData(result); setQuoting(false); setMessage('Orçamento gerado. Envie por e-mail e conclua a OS.')
       // As with the commercial proposal, the PDF is saved right away (it needs the session, so it is fetched).
-      downloadFile(`/api/offers/${encodeURIComponent(result.order.offerId)}/proposal.pdf`, `Orcamento-etiqueta-${result.order.labelNumber}.pdf`).catch((caught) => setError(caught.message)) }} />}
+      downloadFile(`/api/offers/${encodeURIComponent(result.order.offerId)}/proposal.pdf`, `Orcamento-etiqueta-${result.order.labelNumber || result.order.code}.pdf`).catch((caught) => setError(caught.message)) }} />}
     {againAsked && data && <ProposalAgainConfirm quote proposal={{ generatedAt: quote.generatedAt, generatedBy: quote.generatedByName, document: quote.document }} emails={data.emails} onCancel={() => setAgainAsked(false)} onConfirm={() => { setAgainAsked(false); setQuoting(true) }} />}
     {emailAgainAsked && data && <EmailAgainConfirm quote emails={data.emails} onCancel={() => setEmailAgainAsked(false)} onConfirm={() => { setEmailAgainAsked(false); setEmailing(true) }} />}
     {emailing && data && <ProposalEmailModal offer={{ id: data.order.offerId, company: data.order.company }} onClose={() => setEmailing(false)} onSent={async () => { setEmailing(false); await load(); setMessage('E-mail enviado.') }} />}

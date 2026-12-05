@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
-// "Inserir Oferta Manualmente" opens the details of the new offer right away. On the list it shows only a blue box with
+// "Inserir oferta" opens the details of the new offer right away. On the list it shows only a blue box with
 // who is creating it and for how long, in real time: once the person leaves the details it is "Em aberto · editado há"
 // (2026-11-25). Someone else is asked before editing it ("editar mesmo assim" / "Continuar a oferta") and becomes the one
 // creating it. "Fazer proposta" puts it in analysis; "Descartar oferta" erases it.
@@ -32,8 +32,8 @@ try {
 
     // Created by hand: the details open at once, marked "Criando oferta" with the name of who is creating it.
     const service = `Oferta em criação ${viewport.width}`
-    await page.getByRole('button', { name: 'Inserir Oferta Manualmente', exact: true }).click()
-    const form = page.getByRole('dialog', { name: 'Inserir oferta manualmente' })
+    await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
+    const form = page.getByRole('dialog', { name: 'Inserir oferta' })
     await form.getByLabel('CNPJ/CPF *', { exact: true }).fill('12345678000190')
     await form.getByLabel('Empresa *', { exact: true }).fill('Cliente teste')
     await form.getByLabel('Prazo solicitado', { exact: true }).fill('2026-12-20')

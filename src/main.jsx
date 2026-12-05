@@ -1460,7 +1460,7 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
   useMobileModal(manualOpen, '.offer-manual-modal', () => setManualOpen(false))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const emptyForm = { cnpj: '', company: '', requesters: [''], buyer: '', requestedAt: '', deadline: '', proposalDeadline: '', service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', labelNumber: '', attachments: [], open: false }
+  const emptyForm = { cnpj: '', company: '', requesters: [''], buyer: '', requestedAt: '', deadline: '', proposalDeadline: '', service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', labelNumber: '', labelWithoutNumber: false, attachments: [], open: false }
   const [manualForm, setManualForm] = useState(emptyForm)
   // "Deixar oferta em aberto e notificar" comes checked for some accounts (OPEN_OFFER_DEFAULT_CPFS on the server).
   const [openDefault, setOpenDefault] = useState(false)
@@ -1609,14 +1609,14 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
             <label className="offers-date"><span>Data</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
             <div className="offer-filters">
               {offerFilters.map((filter) => <button className={`offer-filter offer-filter--${filter.tone || filter.key} ${activeFilter === filter.key ? 'offer-filter--selected' : ''}`} type="button" key={filter.key} onClick={() => setActiveFilter(activeFilter === filter.key ? 'all' : filter.key)}><span>{filter.label}</span><strong>{offers.filter((offer) => offerMatchesFilter(filter, offer)).length}</strong></button>)}
-              <button className="manual-offer-button" type="button" onClick={() => { setError(''); setManualForm((current) => ({ ...current, open: openDefault, requestedAt: current.requestedAt || todayBahia() })); setManualOpen(true) }}><Icon name="plus" />Inserir Oferta Manualmente</button>
+              <button className="manual-offer-button" type="button" onClick={() => { setError(''); setManualForm((current) => ({ ...current, open: openDefault, requestedAt: current.requestedAt || todayBahia() })); setManualOpen(true) }}><Icon name="plus" />Inserir oferta</button>
             </div>
           </div>
           <div className="offers-table-wrap"><div className="offers-table">
             <div className="offers-table-row offers-table-header">{offerColumns.map((column) => <SortHeader key={column.key} as="span" column={column} list={offerList} />)}<span>Ações</span></div>
             {offerList.rows.map((offer) => <div className={`offers-table-row${proposalDeadlineBadge(offer, today) ? ` offers-table-row--deadline-${proposalDeadlineBadge(offer, today).tone}` : ''}`} key={offer.id}>
               <div className="offer-piece"><strong>{upper(offer.service)}</strong><span>{offer.code}</span><WorkNumbers as="span" record={offer} order={offer.orderCode ? orders.find((order) => order.code === offer.orderCode) : null} /></div>
-              <span data-label="Cliente">{offer.company}{cityOf(offer.cnpj) && <small className="client-city">{upper(cityOf(offer.cnpj))}</small>}</span><span data-label="Etiqueta">{offer.labelNumber || "—"}</span><span data-label="Quantidade">{quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
+              <span data-label="Cliente">{offer.company}{cityOf(offer.cnpj) && <small className="client-city">{upper(cityOf(offer.cnpj))}</small>}</span><span data-label="Etiqueta">{offer.labelNumber || (offer.labelWithoutNumber ? 'Sem número' : "—")}</span><span data-label="Quantidade">{quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
               <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : orderConcluded(offer) ? 'concluded' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : orderConcluded(offer) ? 'OS concluída' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={offer.proposalEmails?.[0]?.sentAt || offer.proposal.generatedAt} sent={Boolean(offer.proposalEmails?.length)} />}</div>
               <span data-label="Origem">{offer.origin}</span>
               <div className={`offer-table-actions${isCreating(offer) ? ' offer-table-actions--creating' : ''}`}>
@@ -1638,7 +1638,7 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
       {undoingOffer && <UndoDeclineModal offer={undoingOffer} onConfirm={async () => { await apiRequest(`/api/offers/${encodeURIComponent(undoingOffer.id)}/undecline`, jsonOptions('POST', {})); await onRefresh() }} onClose={() => setUndoingOffer(null)} />}
       {manualOpen && <div className="modal-backdrop offer-modal-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) setManualOpen(false) }}>
         <section className="offer-manual-modal" role="dialog" aria-modal="true" aria-labelledby="manual-offer-title" onMouseDown={(event) => event.stopPropagation()}>
-          <div className="offer-modal-header"><div><span className="offers-kicker">Nova solicitação</span><h2 id="manual-offer-title">Inserir oferta manualmente</h2><p>Preencha os dados da solicitação de serviço.</p></div><button className="offer-modal-close" type="button" onClick={() => setManualOpen(false)} aria-label="Fechar formulário">×</button></div>
+          <div className="offer-modal-header"><div><span className="offers-kicker">Nova solicitação</span><h2 id="manual-offer-title">Inserir oferta</h2><p>Preencha os dados da solicitação de serviço.</p></div><button className="offer-modal-close" type="button" onClick={() => setManualOpen(false)} aria-label="Fechar formulário">×</button></div>
           <form onSubmit={addOffer}><div className="offer-form-grid">
             <label>CNPJ/CPF *<input value={manualForm.cnpj} onChange={(event) => changeManualDocument(event.target.value)} inputMode="numeric" placeholder="CNPJ ou CPF do cliente" required /></label>
             <label>Empresa *<ClientNameInput label="Empresa *" value={manualForm.company} documentValue={manualForm.cnpj} clients={clients} onChange={(value) => updateManualForm('company', value)} onSelect={(client) => setManualForm((current) => ({ ...current, company: client.name, cnpj: maskClientDocument(client.document) }))} required /></label>
@@ -1656,7 +1656,12 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
               </div>
               <label className="offer-quantity-pending"><input type="checkbox" checked={manualForm.quantityPending} onChange={(event) => updateManualForm('quantityPending', event.target.checked)} />Sem quantidade definida</label>
             </div>
-            <label>Número da etiqueta<input value={manualForm.labelNumber} onChange={(event) => updateManualForm('labelNumber', event.target.value)} placeholder="Opcional" /></label>
+            {/* "Tratar como OS de etiqueta" (2026-12-05): a client without a label number, same flow as an etiqueta. A number
+                already makes it one, so the box is checked and locked while there is a number. */}
+            <div className="offer-label-cell">
+              <label>Número da etiqueta<input value={manualForm.labelNumber} onChange={(event) => updateManualForm('labelNumber', event.target.value)} placeholder={manualForm.labelWithoutNumber && !manualForm.labelNumber.trim() ? 'Sem número' : 'Opcional'} /></label>
+              <label className="offer-label-check"><input type="checkbox" checked={Boolean(manualForm.labelNumber.trim()) || manualForm.labelWithoutNumber} disabled={Boolean(manualForm.labelNumber.trim())} onChange={(event) => updateManualForm('labelWithoutNumber', event.target.checked)} /><span><strong>Tratar como OS de etiqueta</strong><small>{manualForm.labelNumber.trim() ? 'Com o número da etiqueta preenchido, a OS já é de etiqueta.' : 'Para o cliente sem número de etiqueta: a oferta não tem proposta, a OS abre direto e o orçamento é gerado no fim, com as horas e o material utilizados.'}</small></span></label>
+            </div>
             <ProposalDeadlineField value={manualForm.proposalDeadline} requestedDay={manualForm.requestedAt || todayBahia()} onChange={(value) => updateManualForm('proposalDeadline', value)} />
             <label className="offer-form-field--full">Descrição do serviço *<textarea className="upper-input" value={manualForm.description} onChange={(event) => updateManualForm('description', event.target.value)} rows="4" required /></label>
             <div className="offer-form-field--full offer-attachment-field">

@@ -9583,6 +9583,18 @@
     background: #184c85;
     color: #f2f6fc
 }
+:root[data-theme="dark"] .offer-form-grid label.offer-label-check {
+    color: #b3c0d0
+}
+:root[data-theme="dark"] .offer-form-grid .offer-label-check input {
+    accent-color: #80b7f0
+}
+:root[data-theme="dark"] .offer-label-check strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-label-check small {
+    color: #b3c0d0
+}
 @media (min-width: 2200px) {
     :root[data-theme="dark"] .proposal-card-column + .proposal-card-column {
         border-top: 1px solid #36516f
