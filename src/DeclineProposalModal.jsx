@@ -8,6 +8,9 @@ import { quantityLabel } from '../server/quantityUnits.js'
 import { retroactiveOrderDay } from '../server/retroactiveEntry.js'
 import { uploadPurchaseOrders } from './purchaseOrders.js'
 import { REJECTION_TEXT_MAX } from '../server/offerRejection.js'
+import { isMultiItem, itemCount, offerItemList, pendingOfferItems } from '../server/offerItems.js'
+import { ApprovedItemsPicker, acceptedItemOrders } from './OfferItems.jsx'
+import { quantityText } from './OfferQuantityModal.jsx'
 
 // The customer said no to the proposal sent. The offer is closed as declined and the option counts in its acceptance rate.
 export default function DeclineProposalModal({ offer, onConfirm, onClose }) {
@@ -64,20 +67,29 @@ const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'curr
 // administrativos"). "Sim, aceitar e gerar a OS" needs both numbers; "Gerar OS com informações pendentes" keeps whatever
 // was filled in and leaves the rest for Ver OS, where Serviços em andamento keeps pointing it out. The date of the OS is
 // not asked: a retroactive offer opens its OS on its "Data da solicitação", the others on the day of the acceptance.
-// onConfirm({ purchaseOrderNumber, entryInvoiceNumber }) accepts and returns the OS; onAccepted(order) refreshes and opens it.
+// onConfirm({ purchaseOrderNumber, entryInvoiceNumber }) accepts and returns the OS (or the answer with `item`, and `items`
+// when an offer with several items generates several OS); onAccepted(order) refreshes and opens the first one.
+// An offer with several items (server/offerItems.js) asks which items the client approved: each one becomes its own OS, with
+// the same purchase order, nota de entrada and files; the others stay "Não aprovado" and can be accepted later here.
 export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose }) {
   const formId = useId(), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [purchaseOrder, setPurchaseOrder] = useState(''), [entryInvoice, setEntryInvoice] = useState(''), [files, setFiles] = useState([]), [opened, setOpened] = useState(null)
-  const materials = (offer.resources?.materials || []).filter((material) => Number(material.quantity) > 0)
+  const several = isMultiItem(offer)
+  const [approved, setApproved] = useState(() => pendingOfferItems(offer).map((item) => item.id))
+  const chosen = several ? offerItemList(offer).filter((item) => !item.orderCode && approved.includes(item.id)) : []
+  const materials = (several ? chosen.flatMap((item) => item.resources?.materials || []) : offer.resources?.materials || []).filter((material) => Number(material.quantity) > 0)
   const retroDay = retroactiveOrderDay(offer)
   async function accept() {
+    if (several && !chosen.length) { setError('Marque pelo menos um item aprovado pelo cliente.'); return }
     setBusy(true); setError('')
     try {
-      const order = await onConfirm({ purchaseOrderNumber: purchaseOrder.trim(), entryInvoiceNumber: entryInvoice.trim() })
+      const created = await onConfirm({ purchaseOrderNumber: purchaseOrder.trim(), entryInvoiceNumber: entryInvoice.trim(), ...(several ? { items: chosen.map((item) => item.id) } : {}) })
+      const orders = Array.isArray(created?.items) ? created.items : [created?.item ?? created]
+      const order = orders[0]
       if (files.length) {
-        try { await uploadPurchaseOrders(order.code, files) } catch (caught) {
+        try { for (const each of orders) await uploadPurchaseOrders(each.code, files) } catch (caught) {
           // The OS exists: the files can be attached again in Ver OS.
-          setOpened(order); setError(`A OS ${order.code} foi gerada, mas os anexos não foram enviados (${caught.message}). Anexe de novo em Ver OS › Anexos administrativos.`); return
+          setOpened(order); setError(`${orders.length > 1 ? `As OS ${orders.map((each) => each.code).join(', ')} foram geradas` : `A OS ${order.code} foi gerada`}, mas os anexos não foram enviados (${caught.message}). Anexe de novo em Ver OS › Anexos administrativos.`); return
         }
       }
       await onAccepted?.(order)
@@ -90,10 +102,10 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose }) {
   const label = labelQuoteOffer(offer)
   const pendingLabel = label ? 'Abrir OS com informações pendentes' : 'Gerar OS com informações pendentes'
   const footer = opened ? <button className="admin-tool-button admin-tool-button--primary" type="button" onClick={finish}>Fechar</button>
-    : <><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button" type="button" disabled={busy} title="Gera a OS com o que foi preenchido. O que faltar pode ser informado depois em Ver OS." onClick={accept}>{pendingLabel}</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy}>{busy ? (label ? 'Abrindo...' : 'Aceitando...') : label ? 'Sim, abrir a OS' : 'Sim, aceitar e gerar a OS'}</button></>
+    : <><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button" type="button" disabled={busy} title="Gera a OS com o que foi preenchido. O que faltar pode ser informado depois em Ver OS." onClick={accept}>{pendingLabel}</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy || (several && !chosen.length)}>{busy ? (label ? 'Abrindo...' : 'Aceitando...') : label ? 'Sim, abrir a OS' : several ? `Sim, aceitar e gerar ${chosen.length} OS` : 'Sim, aceitar e gerar a OS'}</button></>
   return <PayableModal title={label ? 'Abrir a OS da etiqueta?' : 'Tem certeza que deseja aceitar a oferta?'} busy={busy} onClose={opened ? finish : onClose} footer={footer}>
-    <p><strong>{offer.code} · {upper(offer.service)}</strong></p>
-    {label ? <dl className="offer-decision-facts"><div><dt>Etiqueta</dt><dd>{offer.labelNumber || 'Sem número'}</dd></div><div><dt>Valor da OS</dt><dd>Orçamento pendente</dd></div><div><dt>Quantidade</dt><dd>{quantityLabel(offer.quantity, offer.quantityUnit, { short: true })}</dd></div></dl>
+    <p><strong>{several ? `${offer.code} · ${itemCount(offer)} itens · ${upper(offer.company)}` : `${offer.code} · ${upper(offer.service)}`}</strong></p>
+    {several ? <ApprovedItemsPicker offer={offer} checked={approved} onChange={setApproved} /> : label ? <dl className="offer-decision-facts"><div><dt>Etiqueta</dt><dd>{offer.labelNumber || 'Sem número'}</dd></div><div><dt>Valor da OS</dt><dd>Orçamento pendente</dd></div><div><dt>Quantidade</dt><dd>{quantityLabel(offer.quantity, offer.quantityUnit, { short: true })}</dd></div></dl>
       : <dl className="offer-decision-facts"><div><dt>Opção</dt><dd>Proposta {offer.proposal?.key}</dd></div><div><dt>Valor da OS</dt><dd>{brl(osValueOf(offer.proposal))}</dd></div><div><dt>Quantidade</dt><dd>{quantityLabel(offer.quantity, offer.quantityUnit, { short: true })}</dd></div></dl>}
     <form id={formId} className="payable-form offer-accept-po" onSubmit={submit}><fieldset disabled={busy || Boolean(opened)}>
       <div className="offer-accept-po-row">
@@ -103,6 +115,7 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose }) {
       <label>Anexos (opcional)<input type="file" multiple aria-label="Anexos do pedido de compra e da nota de entrada" onChange={(event) => setFiles([...event.target.files])} /></label>
       <p className="offer-accept-po-note">Os anexos vão para os Anexos administrativos da OS. Sem algum destes dados agora? Use “{pendingLabel}”: o que faltar pode ser informado depois em Ver OS.</p>
     </fieldset></form>
+    {several && <p className="offer-accept-items-note">{chosen.length ? <>Serão geradas <strong>{chosen.length} OS</strong> agora, uma para cada item aprovado, com o mesmo pedido de compra.</> : 'Marque pelo menos um item aprovado pelo cliente.'}{chosen.length < pendingOfferItems(offer).length ? ` ${pendingOfferItems(offer).length - chosen.length === 1 ? 'O item não marcado fica' : 'Os itens não marcados ficam'} como “Não aprovado” e ${pendingOfferItems(offer).length - chosen.length === 1 ? 'pode' : 'podem'} ser aceito${pendingOfferItems(offer).length - chosen.length === 1 ? '' : 's'} depois.` : ''}</p>}
     {retroDay && <p className="offer-accept-date-note">Lançamento retroativo: a OS fica com a data da solicitação, {retroDay.split('-').reverse().join('/')}.</p>}
     {label && <p>A OS da etiqueta abre sem proposta, com a estimativa de material e horas. Quando os operadores concluírem todas as peças, o orçamento é gerado com as horas trabalhadas e o material realmente usado, no botão <strong>Não faturado</strong>.</p>}
     <p>A OS será gerada agora e aparecerá para os operadores.{materials.length ? ' O material disponível sai do estoque neste momento:' : ''}</p>
@@ -112,20 +125,44 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose }) {
 }
 
 // Undoes an acceptance made by mistake, while nothing happened in the OS: the material goes back to the stock.
-export function UndoAcceptModal({ offer, orderCode, onConfirm, onClose }) {
+// `several`: an offer with several items (server/offerItems.js): "Quais itens terão o aceite desfeito?" lists its OS, with
+// `initial` checked (the OS of Ver OS; none from the list), and onConfirm(codes) undoes only the ones checked.
+export function UndoAcceptModal({ offer, orderCode, several = false, initial = [], onConfirm, onClose }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const choices = several ? acceptedItemOrders(offer) : []
+  const [checked, setChecked] = useState(() => initial.filter((code) => choices.some((choice) => choice.code === code)))
   async function confirm() {
+    if (several && !checked.length) { setError('Marque pelo menos uma OS para desfazer o aceite.'); return }
     setBusy(true); setError('')
-    try { await onConfirm(); onClose() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+    try { await onConfirm(several ? choices.map((choice) => choice.code).filter((code) => checked.includes(code)) : undefined); onClose() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
-  return <PayableModal title="Tem certeza que deseja desfazer o aceite?" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary admin-tool-button--danger" type="button" disabled={busy} onClick={confirm}>{busy ? 'Desfazendo...' : 'Sim, desfazer o aceite'}</button></>}>
-    <p><strong>{offer?.code ? `${offer.code} · ` : ''}{orderCode}</strong></p>
-    <ul className="offer-decision-list">
+  const confirmText = busy ? 'Desfazendo...' : several && checked.length ? `Sim, desfazer o aceite de ${checked.length} OS` : 'Sim, desfazer o aceite'
+  return <PayableModal title="Tem certeza que deseja desfazer o aceite?" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary admin-tool-button--danger" type="button" disabled={busy || (several && !checked.length)} onClick={confirm}>{confirmText}</button></>}>
+    <p><strong>{several ? `${offer.code} · ${choices.length} OS desta oferta` : `${offer?.code ? `${offer.code} · ` : ''}${orderCode}`}</strong></p>
+    {several ? <>
+      <div className="offer-approved-items">
+        <h3>Quais itens terão o aceite desfeito?</h3>
+        <div className="offer-approved-table" role="table">
+          <div role="row" className="offer-approved-head"><span role="columnheader" /><span role="columnheader">Item</span><span role="columnheader">Qtd.</span><span role="columnheader">OS</span><span role="columnheader">Ao desfazer</span></div>
+          {choices.map((choice) => {
+            const on = checked.includes(choice.code)
+            return <label role="row" key={choice.code} className={on ? undefined : 'offer-approved-off'}><span role="cell"><input type="checkbox" checked={on} aria-label={`Desfazer o aceite do item ${choice.index + 1} (${choice.code})`} onChange={(event) => setChecked((current) => event.target.checked ? [...current, choice.code] : current.filter((code) => code !== choice.code))} /></span><strong role="cell">{choice.index + 1} · {upper(choice.service)}</strong><span role="cell">{quantityText(choice, { short: true })}</span><span role="cell">{choice.code}</span><span role="cell"><em className={`offer-item-chip${on ? '' : ' offer-item-chip--os'}`}>{on ? 'Volta a ficar sem OS' : 'Continua com a OS'}</em></span></label>
+          })}
+          <div role="row" className="offer-approved-total"><span role="cell" /><strong role="cell">Desfazer: {checked.length} de {choices.length} OS</strong><span role="cell" /><span role="cell" /><span role="cell" /></div>
+        </div>
+      </div>
+      <ul className="offer-decision-list">
+        <li>O material que saiu do estoque para as OS marcadas volta para o estoque.</li>
+        <li>Os pedidos de compra abertos por essas OS deixam de valer.</li>
+        <li>Os itens marcados voltam a ficar sem OS e podem ser aceitos de novo; as outras OS continuam. Sem nenhuma OS, a oferta volta para "Proposta gerada".</li>
+        <li>As OS não são apagadas: ficam registradas como canceladas, e os números não serão usados de novo.</li>
+      </ul>
+    </> : <ul className="offer-decision-list">
       <li>O material que saiu do estoque para a {orderCode} volta para o estoque.</li>
       <li>Os pedidos de compra abertos por essa OS deixam de valer.</li>
       <li>A oferta volta para "Proposta gerada" e pode ser aceita de novo ou recusada.</li>
       <li>A OS não é apagada: fica registrada como cancelada, e o número {orderCode} não será usado de novo.</li>
-    </ul>
+    </ul>}
     <p className="payable-muted">Só é possível enquanto nada aconteceu na OS: nenhum trabalho iniciado, nenhuma peça registrada, nenhum material de compra recebido e nenhuma conta a pagar ou a receber ligada a ela.</p>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>

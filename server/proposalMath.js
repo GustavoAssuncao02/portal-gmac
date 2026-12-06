@@ -53,6 +53,8 @@ export function proposalPricing({ materials, labor, margin, discount }) {
 // existed kept the price in the service value, less the discount.
 export function osValueOf(proposal) {
   if (!proposal) return 0
+  // The OS of one item of an offer with several (server/offerItems.js) charges its part, not the document of the offer.
+  if (proposal.offerItemShare && proposal.osValue != null) return round2(proposal.osValue)
   if (Number(proposal.document?.total) > 0) return round2(proposal.document.total)
   if (proposal.osValue != null) return round2(proposal.osValue)
   return round2((Number(proposal.serviceValue) || 0) * (1 - (Number(proposal.discount) || 0) / 100))

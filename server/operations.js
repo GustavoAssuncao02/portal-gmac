@@ -30,6 +30,8 @@ import { pauseReasonNames, sectorRows, SWITCH_PAUSE_REASON } from './registries.
 import { formatQuantity } from './materialUnits.js'
 import { recordPasswordChange } from './passwordReset.js'
 import { quoteNumberOf } from './workNumbers.js'
+import { findOfferItem, itemFieldKeys, writeOfferItem } from './offerItems.js'
+import { billedPieces } from './partialBilling.js'
 
 // The reasons to pause come from the registry (Cadastros > Razões de pausas). SWITCH_PAUSE_REASON is not chosen by the
 // operator: it is recorded when starting another OS pauses the current one.
@@ -654,11 +656,19 @@ export default function createOperationsRouter(pool) {
         const previousMaterialIds = new Set(previousMaterials.map((material) => material.id))
         const changes = editOrder(order, state, { ...request.body, actorName: request.adminName }, { machines: store.machines, laborServices: store.laborServices })
         if (order.labelQuote && !order.labelWithoutNumber && !String(order.labelNumber ?? '').trim()) throw new OperationError(400, 'Esta OS é de etiqueta: o número da etiqueta não pode ficar em branco.')
+        // Faturada em partes (server/partialBilling.js): the client may give up the rest, never what was already billed.
+        if (Number(order.quantity) < billedPieces(order)) throw new OperationError(400, `Esta OS já tem ${billedPieces(order)} peças faturadas: a quantidade não pode ficar abaixo disso.`)
         if (connection) await consumeOrderIncrease(connection, order, previousMaterials)
         for (const material of order.resources.materials) if (!previousMaterialIds.has(material.id)) Object.assign(material, { requestedBy: request.adminId, requestedByName: request.adminName || null, requestedAt: new Date().toISOString(), requestedQuantity: material.purchaseQuantity ?? material.quantity })
         const offer = store.offers.find((item) => item.id === order.offerId)
         if (!offer) throw new OperationError(409, 'A oferta vinculada à OS não foi encontrada.')
-        for (const key of Object.keys(changes.after).filter((key) => !['stages', 'stageCounts'].includes(key))) offer[key] = structuredClone(order[key])
+        // The OS of one item of an offer with several (server/offerItems.js): peça/serviço, descrição, quantidade, medida and
+        // materiais/processo are of the item; its proposal is its part of the offer's, which stays as it was.
+        const keys = Object.keys(changes.after).filter((key) => !['stages', 'stageCounts'].includes(key))
+        if (order.offerItem && findOfferItem(offer, order.offerItem.id)?.item.orderCode === order.code) {
+          writeOfferItem(offer, order.offerItem.id, Object.fromEntries(keys.filter((key) => itemFieldKeys.includes(key)).map((key) => [key, structuredClone(order[key])])))
+          for (const key of keys.filter((key) => !itemFieldKeys.includes(key) && key !== 'proposal')) offer[key] = structuredClone(order[key])
+        } else for (const key of keys) offer[key] = structuredClone(order[key])
         offer.updatedAt = order.updatedAt
         const labels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
         return eventFor('order_edited', null, { employeeName: request.adminName || 'Administrador', adminId: request.adminId, changes, details: `Campos atualizados: ${changes.changed.map((key) => labels[key] || key).join(', ') || 'nenhuma alteração'}.${order.deadlineChange && changes.changed.includes('deadline') ? ` Justificativa do novo prazo: ${order.deadlineChange.reason}` : ''}` })

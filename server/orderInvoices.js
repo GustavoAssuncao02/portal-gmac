@@ -12,6 +12,7 @@ import { operationStates } from './reportData.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
 import { recordOrderEvent } from './orderHistory.js'
 import { cents, invoiceNumber } from './payableRules.js'
+import { billedPieces, partialValueCents, piecesText, piecesToBill, readyPieces } from './partialBilling.js'
 
 // NF-e da OS (2026-11-28): the third kind of attachment of an OS, after "Anexos da OS" and "Anexos administrativos". It is
 // the PDF of the invoice issued for the service, in one of the layouts Contas a Receber already reads (server/
@@ -77,6 +78,16 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     if (order.labelQuote?.pending) fail(labelQuoteRequired, 409)
     return operation
   }
+  // "Faturar peças prontas" (server/partialBilling.js): only while the OS is in progress and has ready pieces without a note.
+  // An etiqueta has its value only in the quote at the end.
+  async function assertPartial(order) {
+    const operation = await operationOf(order)
+    if (operation?.status === 'completed') fail('A OS já foi concluída: anexe a NF-e final.', 409)
+    if (order.labelQuote) fail('A OS de etiqueta é faturada no fim, com o orçamento.', 409)
+    const available = piecesToBill(order, operation)
+    if (!available) fail('Esta OS não tem peças prontas sem nota.', 409)
+    return { operation, available }
+  }
   const clientsList = async () => { try { return (await accounts.clients()).map((row) => ({ id: String(row.id), name: row.name, document: digits(row.document) })) } catch { return [] } }
 
   router.get('/orders/:code/invoices', handle(async (request, response) => {
@@ -84,7 +95,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const order = orderOf(store, request.params.code)
     const operation = await operationOf(order)
     response.set('Cache-Control', 'no-store').json({
-      order: { code: order.code, offerId: order.offerId, company: order.company, cnpj: digits(order.cnpj), service: order.service, labelNumber: order.labelNumber || '', ...orderValue(order), completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), labelQuotePending: Boolean(order.labelQuote?.pending), invoiceSkipped: order.invoiceSkipped || null },
+      order: { code: order.code, offerId: order.offerId, company: order.company, cnpj: digits(order.cnpj), service: order.service, labelNumber: order.labelNumber || '', ...orderValue(order), completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), labelQuotePending: Boolean(order.labelQuote?.pending), invoiceSkipped: order.invoiceSkipped || null, quantity: Number(order.quantity) || 0, readyPieces: readyPieces(order, operation), billedPieces: billedPieces(order), partialValueCents: partialValueCents(order), labelQuote: Boolean(order.labelQuote) },
       invoices: (order.invoices || []).map((invoice) => invoiceView(store, invoice)),
       classifications: classificationList(store).filter((item) => !item.inactive && !item.groupInactive && item.nature !== 'expense'),
       clients: await clientsList(),
@@ -97,7 +108,9 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
   router.post('/orders/:code/invoices/read', handle(async (request, response) => {
     const before = await readStore(); init(before)
     const order = orderOf(before, request.params.code)
-    await assertReady(order)
+    // `partial=1`: the note of "Faturar peças prontas", read while the OS is in progress.
+    if (request.query.partial === '1') await assertPartial(order)
+    else await assertReady(order)
     const name = path.basename(clean(request.query.name, 200)) || 'nota.pdf', sourceId = randomUUID()
     const received = await receiveFile(request, filesDirectory, sourceId, { ...uploadLimits(), maxBytes: Math.min(uploadLimits().maxBytes, IMPORT_LIMIT) })
     if (!received) fail('Selecione o PDF da NF-e.')
@@ -161,7 +174,15 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const notes = Array.isArray(request.body?.notes) ? request.body.notes.slice(0, 20) : []
     if (!notes.length) fail('Selecione o PDF da NF-e.')
     const before = await readStore(); init(before)
-    await assertReady(orderOf(before, request.params.code))
+    // Faturamento parcial: one note with the pieces it bills, at most the ready pieces still without a note. The OS goes on.
+    const partial = request.body?.partial && typeof request.body.partial === 'object' ? { pieces: Number(request.body.partial.pieces) } : null
+    let operationNow = null
+    if (partial) {
+      if (notes.length !== 1) fail('No faturamento parcial, anexe uma nota por vez.')
+      const { operation, available } = await assertPartial(orderOf(before, request.params.code))
+      if (!Number.isInteger(partial.pieces) || partial.pieces < 1 || partial.pieces > available) fail(`Informe as peças desta nota: de 1 a ${available} (prontas e ainda sem nota).`)
+      operationNow = operation
+    } else await assertReady(orderOf(before, request.params.code))
     const clients = await clientsList()
     // The PDF goes to the OS and a copy to each account (they are removed apart).
     const copies = new Map()
@@ -180,6 +201,10 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         init(store)
         const order = orderOf(store, request.params.code)
         const actorName = request.actor.name || request.adminName || 'Administrador'
+        // Another note in parts may have been posted meanwhile: the pieces are checked again.
+        if (partial && partial.pieces > piecesToBill(order, operationNow)) fail(`Esta OS tem ${piecesText(piecesToBill(order, operationNow))} prontas e ainda sem nota: confira as peças desta nota.`, 409)
+        const partialFields = partial ? { partial: true, pieces: partial.pieces } : {}
+        const partialText = partial ? ` (faturamento parcial: ${piecesText(partial.pieces)} de ${Number(order.quantity) || 0})` : ''
         // Every possible duplicate is checked before anything is posted (two notes of the same OS would match each other).
         const prepared = notes.map((note) => {
           const upload = store.orderInvoiceUploads.find((file) => file.id === String(note.fileId) && file.orderCode === order.code && String(file.userId) === String(request.actor.id))
@@ -198,19 +223,19 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         for (const { note, upload, duplicates, valueCents } of prepared) {
           const unread = upload.kind === 'unread'
           if (unread) {
-            const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind: 'unread', unread: true, label: 'NF-e', number: '', valueCents: 0, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds: [], existingReceivableIds: [] }
+            const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind: 'unread', unread: true, label: 'NF-e', number: '', valueCents: 0, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds: [], existingReceivableIds: [], ...partialFields }
             order.invoices = [...(order.invoices || []), invoice]
             store.orderInvoiceUploads = store.orderInvoiceUploads.filter((file) => file.id !== upload.id)
-            recordOrderEvent(order, 'invoice_added', actorName, `NF-e ${upload.name} anexada sem leitura (PDF não reconhecido), sem gerar conta a receber.`)
+            recordOrderEvent(order, 'invoice_added', actorName, `NF-e ${upload.name} anexada sem leitura (PDF não reconhecido)${partialText}, sem gerar conta a receber.`)
             added.push(invoice)
             continue
           }
           const kind = upload.kind === 'nfe' ? 'nfe' : 'nfse'
           const receivableIds = note.mode === 'attach' ? [] : await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copies.get(upload.id))
-          const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind, label: invoiceLabel[kind], number: invoiceNumber(clean(note.documentNumber, 160)), valueCents, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds, existingReceivableIds: note.mode === 'attach' ? duplicates.map((row) => row.id) : [] }
+          const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind, label: invoiceLabel[kind], number: invoiceNumber(clean(note.documentNumber, 160)), valueCents, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds, existingReceivableIds: note.mode === 'attach' ? duplicates.map((row) => row.id) : [], ...partialFields }
           order.invoices = [...(order.invoices || []), invoice]
           store.orderInvoiceUploads = store.orderInvoiceUploads.filter((file) => file.id !== upload.id)
-          recordOrderEvent(order, 'invoice_added', actorName, `${invoice.label} ${invoice.number} anexada${receivableIds.length ? `: conta a receber ${receivableIds.join(', ')}` : invoice.existingReceivableIds.length ? `, sem gerar conta a receber (já lançada em ${invoice.existingReceivableIds.join(', ')})` : ', sem gerar conta a receber'}.`)
+          recordOrderEvent(order, 'invoice_added', actorName, `${invoice.label} ${invoice.number} anexada${partialText}${receivableIds.length ? `: conta a receber ${receivableIds.join(', ')}` : invoice.existingReceivableIds.length ? `, sem gerar conta a receber (já lançada em ${invoice.existingReceivableIds.join(', ')})` : ', sem gerar conta a receber'}.`)
           added.push(invoice)
         }
         // With its NF-e, an OS concluded without one is not "Sem NF-e" anymore.
@@ -235,7 +260,8 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const before = await readStore(); init(before)
     const known = orderOf(before, request.params.code).invoices?.find((item) => item.id === request.params.fileId)
     if (!known) fail('NF-e não encontrada.', 404)
-    await assertReady(orderOf(before, request.params.code))
+    // A note of the billing in parts has its account while the OS is still in progress.
+    if (!known.partial) await assertReady(orderOf(before, request.params.code))
     const clients = await clientsList()
     // A copy of the PDF goes to the account (they are removed apart).
     const copy = { id: randomUUID(), name: known.name, contentType: 'application/pdf', size: known.size }
@@ -305,11 +331,15 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const codes = new Set(String(request.query.codes || '').split(',').map((code) => code.trim()).filter(Boolean).slice(0, 300))
     const store = await readStore()
     const receivables = store.receivables || []
-    const orders = Object.fromEntries((store.orders || []).filter((order) => codes.has(order.code)).map((order) => {
-      const ids = new Set((order.invoices || []).flatMap((invoice) => [...(invoice.receivableIds || []), ...(invoice.existingReceivableIds || [])]))
+    const listed = (store.orders || []).filter((order) => codes.has(order.code))
+    const idsOf = (invoice) => new Set([...(invoice.receivableIds || []), ...(invoice.existingReceivableIds || [])])
+    const orders = Object.fromEntries(listed.map((order) => {
+      const ids = new Set((order.invoices || []).flatMap((invoice) => [...idsOf(invoice)]))
       return [order.code, receiptState(receivables.filter((row) => ids.has(row.id)))]
     }))
-    response.set('Cache-Control', 'no-store').json({ orders })
+    // Billed in parts (server/partialBilling.js): the state of each note, in the order they were attached ("1ª nota recebida").
+    const notes = Object.fromEntries(listed.filter((order) => (order.invoices || []).some((invoice) => invoice.partial)).map((order) => [order.code, order.invoices.map((invoice) => { const ids = idsOf(invoice); return receiptState(receivables.filter((row) => ids.has(row.id))) })]))
+    response.set('Cache-Control', 'no-store').json({ orders, ...(Object.keys(notes).length ? { notes } : {}) })
   }))
 
   // Nota de retorno (2026-12-04): the invoice that sends back what the client sent to be worked on, when there is one. It is

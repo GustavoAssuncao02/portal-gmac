@@ -1,0 +1,130 @@
+import { hoursText, osValueOf, proposalCosts, proposalPricing, round2 } from './proposalMath.js'
+import { quantityUnitOf, validQuantityUnit, quantityUnitMessage } from './quantityUnits.js'
+import { upperText } from './workText.js'
+import { contractModelFor } from './contractTables.js'
+
+// Vários itens numa cotação (2026-12-05, caso 1 da proposta "Uma oferta, várias OS e faturamento em partes"). A oferta de
+// sempre é o item 1: peça/serviço, quantidade, medida, descrição, recursos (materiais, etapas, tempos) e a OS dele
+// (`orderCode`) continuam nos campos da própria oferta, então uma oferta de um item só (todas as de antes) fica igual. Os
+// outros itens ficam em `extraItems`, cada um com os mesmos campos e a sua OS. Cliente, solicitantes, comprador, datas,
+// prazos, anexos e a proposta são da oferta inteira. No aceite, cada item aprovado vira uma OS própria; o que ficou de fora
+// fica "Não aprovado" e pode ser aceito depois. Nestlé e Etiqueta continuam com um item por oferta. Compartilhado pelo
+// servidor e pelas telas.
+export const MAIN_ITEM = 'main'
+export const MAX_OFFER_ITEMS = 30
+export const itemFieldKeys = ['service', 'quantity', 'quantityUnit', 'description', 'resources']
+
+// Nestlé and etiqueta keep one item per offer (decision 1 of the proposal of 2026-12-04): their sheet and their number are
+// of one piece. '' when the offer may have several items.
+export function singleItemReason({ cnpj, labelNumber, labelWithoutNumber, contract } = {}) {
+  if (String(labelNumber ?? '').trim() || labelWithoutNumber === true) return 'Oferta de etiqueta tem um item só: cadastre os outros itens em outra oferta.'
+  if (contractModelFor({ cnpj, labelNumber, labelWithoutNumber }) || contract) return 'Ofertas com a planilha do cliente (Nestlé) têm um item só: cadastre os outros itens em outra oferta.'
+  return ''
+}
+// "Sem quantidade definida" (TCK-0005) item by item: the first item keeps it on the offer (`quantityPending`), the others on
+// their entry. The quantities are asked together before the proposal options.
+export const pendingQuantityItems = (offer) => offerItemList(offer).filter((item) => item.quantityPending)
+export const hasPendingQuantity = (offer) => pendingQuantityItems(offer).length > 0
+
+export const extraItems = (offer) => Array.isArray(offer?.extraItems) ? offer.extraItems : []
+export const isMultiItem = (offer) => extraItems(offer).length > 0
+export const itemCount = (offer) => 1 + extraItems(offer).length
+
+// Every item of the offer in its order; the first one is the offer itself.
+export function offerItemList(offer) {
+  if (!offer) return []
+  const main = { id: MAIN_ITEM, service: offer.service, quantity: offer.quantity, quantityUnit: offer.quantityUnit, ...(offer.quantityPending ? { quantityPending: true } : {}), description: offer.description, resources: offer.resources, orderCode: offer.orderCode || null }
+  return [main, ...extraItems(offer)]
+}
+
+export const itemIdOf = (id) => (id == null || id === '' || id === MAIN_ITEM ? MAIN_ITEM : String(id))
+export function findOfferItem(offer, id) {
+  const wanted = itemIdOf(id)
+  const index = offerItemList(offer).findIndex((item) => item.id === wanted)
+  return index < 0 ? null : { item: offerItemList(offer)[index], index }
+}
+
+// The offer as one of its items: what the screens and the routes of a single-item offer already read (service,
+// quantity, description, resources, orderCode), with the item's values. The id stays the offer's.
+export function itemView(offer, id) {
+  const found = findOfferItem(offer, id) || findOfferItem(offer, MAIN_ITEM)
+  if (!found) return offer
+  const { item, index } = found
+  const { quantityPending: _pending, ...rest } = offer
+  return { ...rest, ...(item.quantityPending ? { quantityPending: true } : {}), service: item.service, quantity: item.quantity, quantityUnit: item.quantityUnit, description: item.description, resources: item.resources, orderCode: item.orderCode || null, itemId: item.id, itemIndex: index, itemCount: itemCount(offer) }
+}
+
+// Saves the item fields (service, quantity, quantityUnit, description, resources, orderCode) on the item: the first one on
+// the offer itself, the others in extraItems.
+export function writeOfferItem(offer, id, fields) {
+  const wanted = itemIdOf(id)
+  if (wanted === MAIN_ITEM) { Object.assign(offer, fields); return offer }
+  const item = extraItems(offer).find((entry) => entry.id === wanted)
+  if (!item) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
+  Object.assign(item, fields)
+  return item
+}
+
+// An accepted offer is closed for editing, also when its first item was not approved (it has no OS of its own).
+export const offerLocked = (offer) => Boolean(offer?.orderCode) || offer?.status === 'accepted' || extraItems(offer).some((item) => item.orderCode)
+export const itemOrderCodes = (offer) => offerItemList(offer).map((item) => item.orderCode).filter(Boolean)
+// "Não aprovado": the offer was accepted and this item did not become an OS (it can still be accepted later).
+export const itemNotApproved = (offer, item) => offer?.status === 'accepted' && !item?.orderCode
+export const pendingOfferItems = (offer) => offerItemList(offer).filter((item) => !item.orderCode)
+
+// The items of the offer for the proposal: every material and every hour of all of them (the options A to D sum the items).
+export function combinedResources(offer) {
+  const list = offerItemList(offer)
+  if (list.length <= 1) return offer?.resources || { materials: [], laborEntries: [] }
+  return {
+    ...(offer.resources || {}),
+    materials: list.flatMap((item) => item.resources?.materials || []),
+    laborEntries: list.flatMap((item) => item.resources?.laborEntries || []),
+    stages: [...new Set(list.flatMap((item) => item.resources?.stages || []))],
+  }
+}
+
+// The fields of a new item typed in the form (Inserir oferta) or in the details (+ Adicionar item). "Sem quantidade
+// definida" keeps 1 only as a placeholder, as the first item does.
+export function itemInput(body) {
+  const pending = body?.quantityPending === true
+  const service = upperText(String(body?.service ?? '').trim().slice(0, 160)), description = upperText(String(body?.description ?? '').trim().slice(0, 5000)), quantity = pending ? 1 : Number(body?.quantity)
+  if (!service || !description || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000000000) return { error: 'Preencha peça/serviço, quantidade e descrição de cada item.' }
+  if (!validQuantityUnit(body?.quantityUnit)) return { error: quantityUnitMessage }
+  return { item: { service, quantity, ...(pending ? { quantityPending: true } : {}), quantityUnit: quantityUnitOf(body?.quantityUnit), description } }
+}
+
+// Splits a total (in reais) by weights, in cents, without losing a cent: the last one takes what is left.
+export function splitTotal(total, weights) {
+  const cents = Math.round((Number(total) || 0) * 100), sum = weights.reduce((acc, value) => acc + (Number(value) > 0 ? Number(value) : 0), 0)
+  const parts = weights.map((value) => (sum > 0 ? (Number(value) > 0 ? Number(value) : 0) / sum : 1 / weights.length))
+  const shares = parts.map((part) => Math.floor(cents * part))
+  shares[shares.length - 1] = cents - shares.slice(0, -1).reduce((acc, value) => acc + value, 0)
+  return shares.map((value) => value / 100)
+}
+
+// The value of each item in a proposal option: the costs of the item with the margin and the discount of the option (the
+// same for every item). With the document generated, the items share its total: a model B with one line per item gives
+// each item the total of its line; otherwise each item gets its part of the total, in the proportion of its value.
+export function proposalItemShares(offer, proposal = {}) {
+  const list = offerItemList(offer)
+  const priced = list.map((item) => { const costs = proposalCosts(item.resources || {}); return { costs, ...proposalPricing({ ...costs, margin: proposal.margin, discount: proposal.discount }) } })
+  const lines = proposal.document?.model === 'model-b' && Array.isArray(proposal.document.items) && proposal.document.items.length === list.length ? proposal.document.items : null
+  const total = proposal.document || proposal.osValue != null ? osValueOf({ ...proposal, offerItemShare: false }) : priced.reduce((acc, item) => acc + item.osValue, 0)
+  const values = lines ? lines.map((line) => round2((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0))) : splitTotal(total, priced.map((item) => item.osValue || item.serviceValue))
+  return list.map((item, index) => ({ id: item.id, index, osValue: values[index], serviceValue: priced[index].serviceValue, materials: priced[index].costs.materials, labor: priced[index].costs.labor, machine: hoursText(priced[index].costs.machineHours), serviceTime: hoursText(priced[index].costs.serviceHours), totalTime: hoursText(priced[index].costs.totalHours) }))
+}
+
+// The proposal of the OS of one item: the option chosen for the offer, with the value, the costs and the stages of the item.
+// The document stays the one sent to the client (its quote number shows on the OS).
+export function itemProposal(offer, proposal, id) {
+  const { items: _shares, ...rest } = proposal || {}
+  const shares = Array.isArray(proposal?.items) && proposal.items.length === itemCount(offer) ? proposal.items : proposalItemShares(offer, proposal)
+  const share = shares.find((entry) => entry.id === itemIdOf(id))
+  const item = findOfferItem(offer, id)?.item
+  if (!share || !item) return rest
+  return { ...rest, offerItemShare: true, osValue: share.osValue, serviceValue: share.serviceValue, materials: share.materials, labor: share.labor, profit: round2(share.osValue - share.serviceValue), machine: share.machine, serviceTime: share.serviceTime, totalTime: share.totalTime, stages: item.resources?.stages ?? rest.stages ?? [], kind: item.resources?.kind ?? rest.kind ?? 'service' }
+}
+
+// "Oferta OF-2026-0002 · item 1 de 3" below the code of the OS.
+export const offerItemText = (order) => order?.offerItem && order.offerItem.count > 1 && order.offerItem.offerCode ? `${order.offerItem.offerCode} · item ${order.offerItem.index + 1} de ${order.offerItem.count}` : ''

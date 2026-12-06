@@ -1,4 +1,4 @@
-import { materialRequestSources } from './materialRequestSources.js'
+import { materialRequestSources, sourceOrder } from './materialRequestSources.js'
 
 // Every material request gets a permanent code (PM-YYYY-NNNN). Manual requests keep the code saved
 // with them; requests that come from an offer or OS are registered in `store.materialRequestCodes`.
@@ -16,7 +16,7 @@ export function nextMaterialRequestCode(store, at = new Date().toISOString()) {
 function linkedRequests(store) {
   const orders = store.orders || []
   return materialRequestSources(store.offers, orders).flatMap((source) => (source.resources?.materials || []).flatMap((material) => {
-    const orderMaterial = orders.find((order) => order.offerId === source.id)?.resources?.materials?.find((entry) => entry.id === material.id)
+    const orderMaterial = sourceOrder(orders, source)?.resources?.materials?.find((entry) => entry.id === material.id)
     const quantity = material.purchaseQuantity ?? (material.stockStatus === 'available' ? 0 : Math.max(0, Number(material.quantity) - Number(material.stockAvailable || 0)))
     const handled = material.requestReceipt || material.requestRejection || orderMaterial?.requestReceipt || orderMaterial?.requestRejection
     return quantity > 0 || handled ? [{ id: `${source.id}-${material.id}`, requestedAt: material.requestedAt || source.requestedAt || source.createdAt }] : []

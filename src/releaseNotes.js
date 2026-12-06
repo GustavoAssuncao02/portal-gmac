@@ -10,6 +10,8 @@ export const releaseNotes = [
       'NF-e da OS: aviso antes de gerar outra conta a receber quando a OS já tem uma',
       'Ofertas: botão "Inserir oferta" (antes "Inserir Oferta Manualmente") e opção "Tratar como OS de etiqueta" para o cliente sem número de etiqueta',
       'Estoque e Estoque Administrativo: categoria de cada material na entrada pela nota e botão "Categorias" para criar, editar e excluir categorias com ícone',
+      'Ofertas: vários itens na mesma oferta, cada item aprovado vira uma OS',
+      'Ordem de serviço: "Faturar peças prontas" para faturar em partes',
     ],
   },
   {

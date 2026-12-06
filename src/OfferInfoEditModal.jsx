@@ -13,6 +13,7 @@ import { requestDay } from '../server/retroactiveEntry.js'
 import { contractModelFor, contractOf, contractTitles } from '../server/contractTables.js'
 import { serviceDescriptionText } from '../server/serviceStages.js'
 import { sameWorkText } from '../server/workText.js'
+import { MAIN_ITEM, isMultiItem } from '../server/offerItems.js'
 
 // Informações do serviço of an offer not yet accepted: corrects the client, requester, buyer, piece, description, request date, requested
 // deadline, quantity and label without creating the offer again (PUT /api/offers/:id). What goes printed on the proposal
@@ -21,7 +22,10 @@ const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'descriptio
 // The description (2026-11-30) is the same text of Etapas do serviço › Descrição do serviço, in the details screen.
 const formOf = (offer) => ({ proposalDeadline: offer.proposalDeadline || '', cnpj: maskClientDocument(offer.cnpj || ''), company: offer.company || '', requesters: offerRequesterNames(offer).length ? offerRequesterNames(offer) : [''], buyer: offer.buyer || '', service: offer.service || '', description: serviceDescriptionText(offer.description, offer.resources?.serviceDescription), requestedAt: requestDay(offer.requestedAt), deadline: offer.deadline || '', quantity: offer.quantityPending ? '' : String(offer.quantity ?? ''), quantityPending: Boolean(offer.quantityPending), quantityUnit: quantityUnitOf(offer.quantityUnit), labelNumber: offer.labelNumber || '', notes: offer.notes || '' })
 
-export default function OfferInfoEditModal({ offer, onClose, onSaved }) {
+// `itemId`: with several items (server/offerItems.js), whose peça/serviço, quantidade, medida and descrição these are; the
+// `offer` is then that item seen as the offer (itemView). The rest is of the whole offer.
+export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSaved }) {
+  const several = isMultiItem(offer)
   const [form, setForm] = useState(() => formOf(offer)), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [clients, setClients] = useState([]), [requesters, setRequesters] = useState([]), [buyers, setBuyers] = useState([]), [pieces, setPieces] = useState([])
   useEffect(() => {
@@ -49,19 +53,20 @@ export default function OfferInfoEditModal({ offer, onClose, onSaved }) {
   const sheetChange = offer.contract !== undefined && nextSheet !== contractOf(offer)
   const sheetClears = sheetChange && Boolean(offer.resources?.stages?.length || offer.resources?.materials?.length)
   const resized = !form.quantityPending && offer.resources?.entryMode === 'piece' && Number(form.quantity) > 0 && Number(form.quantity) !== Number(offer.quantity)
-  // "Sem quantidade definida" can be chosen (or kept) only while the offer has no proposal yet.
+  // "Sem quantidade definida" can be chosen (or kept) only while the offer has no proposal yet. With several items, it is the
+  // item's own (the `offer` is the item).
   const canLeavePending = Boolean(offer.quantityPending) || (!offer.proposal && !offer.proposalDraft)
   async function save(event) {
     event.preventDefault()
     setBusy(true); setError('')
     try {
-      const result = await payableRequest(`/offers/${offer.id}`, 'PUT', { ...form, quantity: form.quantityPending ? null : Number(form.quantity) })
+      const result = await payableRequest(`/offers/${offer.id}${itemId && itemId !== MAIN_ITEM ? `?item=${encodeURIComponent(itemId)}` : ''}`, 'PUT', { ...form, quantity: form.quantityPending ? null : Number(form.quantity) })
       await onSaved(result, { resized, described })
     } catch (caught) { setError(caught.message); setBusy(false) }
   }
   return <div className="modal-backdrop offer-modal-layer" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <section className="offer-manual-modal" role="dialog" aria-modal="true" aria-labelledby="offer-info-edit-title" onMouseDown={(event) => event.stopPropagation()}>
-      <div className="offer-modal-header"><div><span className="offers-kicker">{offer.code}</span><h2 id="offer-info-edit-title">Editar informações do serviço</h2><p>Corrija os dados da solicitação sem criar a oferta de novo.</p></div><button className="offer-modal-close" type="button" disabled={busy} onClick={onClose} aria-label="Fechar formulário">×</button></div>
+      <div className="offer-modal-header"><div><span className="offers-kicker">{offer.code}</span><h2 id="offer-info-edit-title">Editar informações do serviço</h2><p>{several ? `Peça/serviço, quantidade e descrição são do item ${offer.itemIndex + 1} de ${offer.itemCount}; os outros dados valem para a oferta inteira.` : 'Corrija os dados da solicitação sem criar a oferta de novo.'}</p></div><button className="offer-modal-close" type="button" disabled={busy} onClick={onClose} aria-label="Fechar formulário">×</button></div>
       <form onSubmit={save}><fieldset className="offer-info-edit-fields" disabled={busy}><div className="offer-form-grid">
         <label>CNPJ/CPF *<input value={form.cnpj} onChange={(event) => changeDocument(event.target.value)} inputMode="numeric" placeholder="CNPJ ou CPF do cliente" required /></label>
         <label>Empresa *<ClientNameInput label="Empresa *" value={form.company} documentValue={form.cnpj} clients={clients} onChange={(value) => update('company', value)} onSelect={(chosen) => setForm((current) => ({ ...current, company: chosen.name, cnpj: maskClientDocument(chosen.document) }))} required /></label>
@@ -80,7 +85,8 @@ export default function OfferInfoEditModal({ offer, onClose, onSaved }) {
           </div>
           {canLeavePending && <label className="offer-quantity-pending"><input type="checkbox" checked={form.quantityPending} onChange={(event) => update('quantityPending', event.target.checked)} />Sem quantidade definida</label>}
         </div>
-        <label>Número da etiqueta<input value={form.labelNumber} onChange={(event) => update('labelNumber', event.target.value)} placeholder="Opcional" /></label>
+        {/* An etiqueta has one item: an offer with several items has no label number. */}
+        {!several && <label>Número da etiqueta<input value={form.labelNumber} onChange={(event) => update('labelNumber', event.target.value)} placeholder="Opcional" /></label>}
         {/* Prazo para enviar a proposta (TCK-0012): not printed, it never discards the proposal. */}
         <ProposalDeadlineField value={form.proposalDeadline} requestedDay={form.requestedAt} onChange={(value) => update('proposalDeadline', value)} />
         {/* Observação interna (ofertas do site): não sai no PDF da proposta, então mudá-la não descarta a proposta. */}

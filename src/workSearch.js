@@ -1,4 +1,5 @@
 import { offerRequesterNames } from '../server/offerRequesters.js'
+import { extraItems, isMultiItem, itemView } from '../server/offerItems.js'
 
 // The magnifier of Ofertas e serviços, Serviços em andamento and Serviços concluídos: one rule for the three screens.
 // It finds service, client, offer and OS codes, requesters and buyer, label, quote number, the client's purchase order
@@ -14,9 +15,11 @@ const names = (files) => (Array.isArray(files) ? files : []).map((file) => file?
 // The numbers printed on the proposal or quote: Nº da cotação (models A/B), FS-3055 number (Nestlé), label (Etiqueta).
 const quoteNumbers = (proposal) => { const document = proposal?.document; return document ? [document.quoteNumber, document.number, document.labelNumber] : [] }
 
-function offerTerms(offer) {
+// An offer with several items (server/offerItems.js) is also found by the service and the OS of each item; the OS of one
+// item, by its own item only (`withItems` false, the offer seen as that item).
+function offerTerms(offer, withItems = true) {
   if (!offer) return []
-  return [offer.service, offer.company, offer.code, offer.labelNumber, offer.orderCode, ...offerRequesterNames(offer), offer.buyer, ...quoteNumbers(offer.proposal), ...names(offer.attachments), ...(offer.proposalEmails || []).flatMap((email) => names(email.attachments))]
+  return [offer.service, offer.company, offer.code, offer.labelNumber, offer.orderCode, ...(withItems ? extraItems(offer).flatMap((item) => [item.service, item.orderCode]) : []), ...offerRequesterNames(offer), offer.buyer, ...quoteNumbers(offer.proposal), ...names(offer.attachments), ...(offer.proposalEmails || []).flatMap((email) => names(email.attachments))]
 }
 
 function orderTerms(order) {
@@ -29,8 +32,10 @@ export function createWorkSearch(offers = [], orders = []) {
   const orderOf = (offer) => orders.find((order) => order.code === offer.orderCode || order.offerId === offer.id)
   const offerOf = (order) => offers.find((offer) => offer.id === order.offerId || offer.orderCode === order.code)
   const matches = (terms, query) => { const wanted = foldSearch(query); return !wanted || terms.some((term) => foldSearch(term).includes(wanted)) }
+  const ordersOf = (offer) => isMultiItem(offer) ? orders.filter((order) => order.offerId === offer.id) : [orderOf(offer)]
+  const offerFor = (order) => { const offer = offerOf(order); return order.offerItem && offer ? itemView(offer, order.offerItem.id) : offer }
   return {
-    offer: (offer, query) => matches([...offerTerms(offer), ...orderTerms(orderOf(offer))], query),
-    order: (order, query) => matches([...orderTerms(order), ...offerTerms(offerOf(order))], query),
+    offer: (offer, query) => matches([...offerTerms(offer), ...ordersOf(offer).flatMap(orderTerms)], query),
+    order: (order, query) => matches([...orderTerms(order), ...offerTerms(offerFor(order), !order.offerItem)], query),
   }
 }

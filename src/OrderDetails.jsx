@@ -28,6 +28,9 @@ import { useClientCity } from './clientCity.js'
 import { savePurchaseInfo, uploadPurchaseOrders } from './purchaseOrders.js'
 import OrderInvoiceModal, { OrderInvoiceReceivableModal, OrderInvoiceRemoveModal, invoiceNotCompleted, invoiceTitle, receivablePending } from './OrderInvoiceModal.jsx'
 import { labelQuoteRequired } from '../server/labelQuoteRules.js'
+import { isMultiItem, offerItemList, offerItemText } from '../server/offerItems.js'
+import { billedInParts, billedPieces, piecesText as billedText, piecesToBill, readyPieces } from '../server/partialBilling.js'
+import './partialBilling.css'
 
 const currency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const date = (value) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : 'Não informado'
@@ -453,8 +456,15 @@ function PurchaseOrders({ order, onChanged, Icon }) {
 // NF-e, it concludes the OS. Administrators and administrative employees only, like the administrative attachments.
 // An NF-e attached without an account receivable (a PDF the portal could not read, 2026-11-30) shows "Conta a receber
 // pendente" and "Gerar conta a receber"; the accounts of each NF-e come from the server (they may be deleted elsewhere).
+// Faturamento em partes (2026-12-05, server/partialBilling.js): while the OS is in progress, "Faturar peças prontas (N)" bills
+// the pieces that already passed every stage; the bar shows them beside the ones still in production.
 function OrderInvoices({ order, onChanged, Icon }) {
   const [open, setOpen] = useState(false), [removing, setRemoving] = useState(null), [generating, setGenerating] = useState(null), [error, setError] = useState('')
+  const [billing, setBilling] = useState(false)
+  const operation = order.operation
+  const inProgress = Boolean(operation) && operation.status !== 'completed' && !order.labelQuote
+  const toBill = inProgress ? piecesToBill(order, operation) : 0, billed = billedPieces(order), ready = inProgress ? readyPieces(order, operation) : 0
+  const showParts = inProgress && (toBill > 0 || billed > 0)
   const [views, setViews] = useState({})
   const files = order.invoices || [], skipped = order.invoiceSkipped && !files.length ? order.invoiceSkipped : null
   const stamp = files.map((file) => `${file.id}:${(file.receivableIds || []).join('.')}`).join('|')
@@ -472,17 +482,21 @@ function OrderInvoices({ order, onChanged, Icon }) {
   }
   function generate(file) {
     setError('')
-    if (order.operation?.status !== 'completed') return setError(invoiceNotCompleted)
+    // The note of a billing in parts has its account while the OS is still in progress.
+    if (!file.partial && order.operation?.status !== 'completed') return setError(invoiceNotCompleted)
     if (order.labelQuote?.pending) return setError(labelQuoteRequired)
     setGenerating(file)
   }
   const download = (file) => { setError(''); downloadFile(`/api/orders/${encodeURIComponent(order.code)}/invoices/${encodeURIComponent(file.id)}`, file.name).catch((caught) => setError(caught.message)) }
-  return <section className="os-section os-attachments os-invoices"><div className="os-section-heading"><h3>NF-e</h3><span>{files.length} {files.length === 1 ? 'nota' : 'notas'}</span><button type="button" className="os-purchase-add" aria-haspopup="dialog" onClick={start}>Importar NF-e</button></div>
-    <p className="os-purchase-hint">PDF da NF-e emitida para o serviço. Só pode ser importada com a OS concluída; cada nota gera a conta a receber da OS. Visível somente para administradores e funcionários administrativos.</p>
+  return <section className="os-section os-attachments os-invoices"><div className="os-section-heading"><h3>NF-e</h3><span>{files.length} {files.length === 1 ? 'nota' : 'notas'}</span><button type="button" className="os-purchase-add" aria-haspopup="dialog" onClick={start}>Importar NF-e</button>{toBill > 0 && <button type="button" className="os-purchase-add os-bill-ready" aria-haspopup="dialog" onClick={() => { setError(''); setBilling(true) }}>Faturar peças prontas ({toBill})</button>}</div>
+    {toBill > 0 ? <p className="os-purchase-hint">PDF da NF-e emitida para o serviço. Com a OS concluída, use <strong>Importar NF-e</strong>. Antes disso, <strong>Faturar peças prontas</strong> fatura só as peças que já passaram por todas as etapas, e a OS continua em andamento com as outras. Visível somente para administradores e funcionários administrativos.</p>
+      : <p className="os-purchase-hint">PDF da NF-e emitida para o serviço. Só pode ser importada com a OS concluída; cada nota gera a conta a receber da OS. Visível somente para administradores e funcionários administrativos.</p>}
+    {showParts && <div className="os-billing-parts"><PieceTrack count={ready} quantity={order.quantity} working={false} label="Peças prontas" className="os-billing-parts-track" /><span>{[`${toBill} ${toBill === 1 ? 'pronta' : 'prontas'} para faturar`, billed ? `${billed} ${billed === 1 ? 'faturada' : 'faturadas'}` : '', `${Math.max(0, Number(order.quantity) - ready)} em produção`].filter(Boolean).join(' · ')}</span></div>}
     {skipped && <p className="os-invoice-skipped">Concluída sem NF-e{skipped.by ? ` por ${skipped.by}` : ''}{skipped.at ? ` em ${new Date(skipped.at).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' })}` : ''}: nenhuma conta a receber foi gerada.</p>}
-    {files.length ? <ul>{files.map((file) => <li key={file.id}><button type="button" className="os-purchase-file" onClick={() => download(file)}><Icon name="orders" /><span>{invoiceTitle(file)}</span><small>{file.uploadedBy ? `${file.uploadedBy} · ` : ''}{file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' }) : ''}</small></button>{receivablePending(views[file.id]) && <span className="os-invoice-pending"><em>Conta a receber pendente</em><button type="button" className="os-purchase-add" aria-haspopup="dialog" aria-label={`Gerar conta a receber de ${invoiceTitle(file)}`} onClick={() => generate(file)}>Gerar conta a receber</button></span>}<button type="button" className="os-purchase-remove" aria-haspopup="dialog" aria-label={`Remover ${invoiceTitle(file)}`} title="Remover" onClick={() => { setError(''); setRemoving(file) }}>×</button></li>)}</ul> : !skipped && <p className="os-empty">Nenhuma NF-e.</p>}
+    {files.length ? <ul>{files.map((file) => <li key={file.id}><button type="button" className="os-purchase-file" onClick={() => download(file)}><Icon name="orders" /><span>{invoiceTitle(file)}</span><small>{file.partial ? `Faturamento parcial: ${billedText(file.pieces)} · ` : ''}{file.uploadedBy ? `${file.uploadedBy} · ` : ''}{file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' }) : ''}</small></button>{receivablePending(views[file.id]) && <span className="os-invoice-pending"><em>Conta a receber pendente</em><button type="button" className="os-purchase-add" aria-haspopup="dialog" aria-label={`Gerar conta a receber de ${invoiceTitle(file)}`} onClick={() => generate(file)}>Gerar conta a receber</button></span>}<button type="button" className="os-purchase-remove" aria-haspopup="dialog" aria-label={`Remover ${invoiceTitle(file)}`} title="Remover" onClick={() => { setError(''); setRemoving(file) }}>×</button></li>)}</ul> : !skipped && <p className="os-empty">Nenhuma NF-e.</p>}
     {error && <p className="workflow-error" role="alert">{error}</p>}
     {open && <OrderInvoiceModal code={order.code} onClose={() => setOpen(false)} onDone={async () => { setOpen(false); await onChanged?.() }} />}
+    {billing && <OrderInvoiceModal code={order.code} partial onClose={() => setBilling(false)} onDone={async () => { setBilling(false); await onChanged?.() }} />}
     {removing && <OrderInvoiceRemoveModal code={order.code} file={removing} onClose={() => setRemoving(null)} onDone={async () => { setRemoving(null); await onChanged?.() }} />}
     {generating && <OrderInvoiceReceivableModal code={order.code} file={generating} onClose={() => setGenerating(null)} onDone={async () => { setGenerating(null); await onChanged?.() }} />}
   </section>
@@ -649,8 +663,17 @@ function quoteNumberFact(order) {
   return ['Nº da cotação', number || null, number ? quoteModels[order.proposal.document.model] : null]
 }
 
-// `offer`: the offer the OS came from, where the requesters and the buyer were registered.
-export default function OrderDetails({ order, offer, activeTime, stageNamesInput, onChangeStages, onConfigureStages, onInterrupt, onEdit, onReopen, onUpload, onEditEventTime, onAddEvent, onRefresh, operationError, onBack, Icon }) {
+// `offer`: the offer the OS came from, where the requesters and the buyer were registered. `offerOrders`: the OS of that
+// offer (an offer with several items has one per item approved).
+// The OS of one item of an offer with several: "OF-2026-0002 · item 3 de 3", with the other OS and the items not approved.
+function offerItemFact(order, offer, offerOrders) {
+  const text = offerItemText(order)
+  if (!text) return null
+  const others = offerOrders.filter((entry) => entry.code !== order.code && entry.offerItem).sort((left, right) => left.offerItem.index - right.offerItem.index).map((entry) => entry.code)
+  const notApproved = offer?.status === 'accepted' ? offerItemList(offer).map((item, index) => item.orderCode ? null : `Item ${index + 1} não aprovado`).filter(Boolean) : []
+  return ['Oferta', text, [others.length ? `Outras OS desta oferta: ${others.join(', ')}` : '', ...notApproved].filter(Boolean).join(' · ') || null]
+}
+export default function OrderDetails({ order, offer, offerOrders = [], activeTime, stageNamesInput, onChangeStages, onConfigureStages, onInterrupt, onEdit, onReopen, onUpload, onEditEventTime, onAddEvent, onRefresh, operationError, onBack, Icon }) {
   const cityOf = useClientCity()
   const [historyOpen, setHistoryOpen] = useState(false)
   const [unaccepting, setUnaccepting] = useState(false)
@@ -667,9 +690,14 @@ export default function OrderDetails({ order, offer, activeTime, stageNamesInput
   // The service value is the cost (materials + labor); proposals saved before the OS value existed kept the price in it.
   const serviceCost = proposal.osValue != null ? Number(proposal.serviceValue) || 0 : (Number(proposal.materials) || 0) + (Number(proposal.labor) || 0)
   const requesters = offerRequesterNames(offer)
+  // "Desfazer aceite" of the OS of an offer with several items asks which OS are undone, this one checked.
+  const severalOrders = Boolean(order.offerItem && offer && isMultiItem(offer))
+  // Peças prontas: the pieces that passed every stage, and how many were billed in parts (not for an etiqueta).
+  const showReady = operation?.stages?.length > 0 && !order.labelQuote && (operation.status !== 'completed' || billedInParts(order))
   return <article className="order-detail-card os-detail">
     <header className="os-detail-heading"><div className="os-detail-title"><button className="os-icon-button" type="button" onClick={onBack} aria-label="Voltar para a tela anterior" title="Voltar para a tela anterior"><Icon name="collapse" /></button><div><span>{order.code}</span><h2>{upper(order.service)}</h2><AtypicalToggle order={order} onChanged={onRefresh} /></div></div><div className="os-detail-actions">{operation?.status === 'waiting' && !operation.startedAt && <button className="os-button os-undo-accept" type="button" aria-haspopup="dialog" onClick={() => setUnaccepting(true)}>Desfazer aceite</button>}<button className="os-button" type="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setEditConfirmed(false); if (operation?.status === 'completed') setAction('edit'); else setEditOpen(true) }}><Icon name="edit" />Editar OS</button>{operation?.status === 'completed' && <button className="os-button" type="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAction('reopen') }}><Icon name="expand" />Reabrir OS</button>}<button className="os-icon-button os-history-trigger os-info-trigger" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setHistoryOpen(true) }} aria-haspopup="dialog" aria-label="Histórico de operações" title="Histórico da OS: tudo o que foi feito, quem fez e quando"><Info size={20} aria-hidden="true" /></button></div></header>
     <Facts className="os-order-summary" items={[
+      ...(offerItemFact(order, offer, offerOrders) ? [offerItemFact(order, offer, offerOrders)] : []),
       ['Cliente', order.company, [upper(cityOf(order.cnpj)), `${documentKind(order.cnpj)}: ${order.cnpj || 'Não informado'}`].filter(Boolean).join(' · ')], [requestersLabel(requesters.length), requesters.map(upper).join(', ') || null], ['Comprador', upper(offer?.buyer) || null], quoteNumberFact(order),
       ['Nº do pedido de compra', order.purchaseOrderNumber || null, <button type="button" className="os-po-number-edit" aria-haspopup="dialog" aria-label={`${order.purchaseOrderNumber ? 'Alterar' : 'Informar'} o Nº do pedido de compra`} onClick={() => setPurchaseOrderOpen('purchase')}><Pencil size={13} aria-hidden="true" />{order.purchaseOrderNumber ? 'Alterar' : 'Informar'}</button>],
       ['Nota de entrada', order.entryInvoiceNumber || 'Não informada',<button type="button" className="os-po-number-edit" aria-haspopup="dialog" aria-label={`${order.entryInvoiceNumber ? 'Alterar' : 'Informar'} a nota de entrada`} onClick={() => setPurchaseOrderOpen('entry')}><Pencil size={13} aria-hidden="true" />{order.entryInvoiceNumber ? 'Alterar' : 'Informar'}</button>],
@@ -680,6 +708,7 @@ export default function OrderDetails({ order, offer, activeTime, stageNamesInput
       {operation && <section className="os-section os-operation"><div className="os-section-heading"><h3>Operação da OS</h3><span className={`os-status os-status--${operation.status}`}>{statusLabels[operation.status] || operation.status}</span></div>
         <Facts className="os-operation-facts" items={[
           ['Tempo ativo acumulado', activeTime], ['Progresso total', `${number(operation.progress)}%`], [activeSessions(operation).length > 1 ? 'Operadores atuais' : 'Operador atual', activeEmployeeNames(operation) || 'Sem sessão ativa'],
+          ...(showReady ? [['Peças prontas', `${number(readyPieces(order, operation))} de ${number(order.quantity)}`, `${number(billedPieces(order))} ${billedPieces(order) === 1 ? 'faturada' : 'faturadas'}`]] : []),
         ]} />
         {operation.stages.length ? <StageList order={order} operation={operation} onSave={onEdit} /> : operation.status === 'waiting' && <div className="os-stage-setup"><label htmlFor="os-stage-input">Etapas na ordem de produção</label><div><input id="os-stage-input" value={stageNamesInput} onChange={(event) => onChangeStages(event.target.value)} placeholder="Ex.: Corte, Usinagem, Soldagem" /><button className="os-button" type="button" onClick={onConfigureStages}><Icon name="plus" />Salvar etapas</button></div></div>}
         {activeSessions(operation).length > 0 && <button className="os-button os-interrupt-button" type="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setInterruptOpen(true) }}><Icon name="admins" />Encerrar sessão ativa com justificativa</button>}
@@ -712,7 +741,7 @@ export default function OrderDetails({ order, offer, activeTime, stageNamesInput
       <OrderInvoices order={order} onChanged={onRefresh} Icon={Icon} />
       <ReturnNotes order={order} onChanged={onRefresh} Icon={Icon} />
     </div></div>
-    {unaccepting && <UndoAcceptModal orderCode={order.code} onConfirm={async () => { const response = await fetch(`/api/offers/${encodeURIComponent(order.offerId)}/unaccept`, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Não foi possível desfazer o aceite.'); await onRefresh?.(); onBack() }} onClose={() => setUnaccepting(false)} />}
+    {unaccepting && <UndoAcceptModal offer={severalOrders ? offer : undefined} orderCode={order.code} several={severalOrders} initial={[order.code]} onConfirm={async (codes) => { const response = await fetch(`/api/offers/${encodeURIComponent(order.offerId)}/unaccept`, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(codes ? { orderCodes: codes } : order.offerItem ? { orderCodes: [order.code] } : {}) }); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Não foi possível desfazer o aceite.'); await onRefresh?.(); onBack() }} onClose={() => setUnaccepting(false)} />}
     {historyOpen && <OrderHistoryModal order={order} onClose={() => setHistoryOpen(false)} onEditTime={onEditEventTime} onAddEvent={onAddEvent} Icon={Icon} />}
     {interruptOpen && <InterruptSessionModal order={order} onConfirm={onInterrupt} onClose={() => setInterruptOpen(false)} Icon={Icon} />}
     {action && <OrderActionModal order={order} action={action} onClose={() => setAction(null)} onConfirm={action === 'reopen' ? onReopen : () => { setEditConfirmed(true); setEditOpen(true) }} />}

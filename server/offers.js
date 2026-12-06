@@ -35,6 +35,7 @@ import { REJECTION_TEXT_MAX, justificationNotice, rejectableStatuses, rejectedFr
 import { contractModelFor, contractOf, contractTitles } from './contractTables.js'
 import { etiquetaMaterials, nestleMaterials } from './proposalDefaults.js'
 import { sameWorkText, upperText, upperWorkTexts } from './workText.js'
+import { MAX_OFFER_ITEMS, MAIN_ITEM, extraItems, findOfferItem, isMultiItem, itemCount, itemIdOf, itemInput, itemOrderCodes, itemProposal, itemView, offerItemList, offerLocked, pendingOfferItems, hasPendingQuantity, singleItemReason, writeOfferItem } from './offerItems.js'
 
 // The material lines of a client's price sheet as saved in Modelos de proposta (server/proposalDocuments.js).
 const defaultContractMaterials = { nestle: nestleMaterials, etiqueta: etiquetaMaterials }
@@ -96,6 +97,7 @@ const brDay = (day) => day.split('-').reverse().join('/')
 export const requestedDayFuture = 'A data da solicitação não pode ser depois de hoje.'
 export const deadlineBeforeRequest = 'O prazo solicitado não pode ser antes da data da solicitação.'
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const lockedMessage = (offer) => `Esta oferta já foi aceita${itemOrderCodes(offer).length ? ` (${itemOrderCodes(offer).join(', ')})` : ''}: corrija os dados pela OS, em Editar OS.`
 const date = (value) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : 'Não informado'
 
 function serviceSettings(offer) {
@@ -175,6 +177,19 @@ router.post('/offers', async (request, response) => {
   // Prazo para enviar a proposta (TCK-0012): an optional day, not before the Data da solicitação.
   const proposalDeadline = parseProposalDeadline(request.body?.proposalDeadline, requestedDay || todayBahia())
   if (Number.isNaN(proposalDeadline)) return response.status(400).json({ message: proposalDeadlineMessage })
+  // Os outros itens da cotação (2026-12-05, server/offerItems.js); a oferta é o item 1. Not sent (one item), as before.
+  const extraInput = Array.isArray(request.body?.items) ? request.body.items : []
+  const extra = []
+  if (extraInput.length) {
+    if (extraInput.length > MAX_OFFER_ITEMS - 1) return response.status(400).json({ message: `A oferta aceita no máximo ${MAX_OFFER_ITEMS} itens.` })
+    const single = singleItemReason({ cnpj, labelNumber, labelWithoutNumber })
+    if (single) return response.status(400).json({ message: single })
+    for (const entry of extraInput) {
+      const { item, error } = itemInput(entry)
+      if (error) return response.status(400).json({ message: error })
+      extra.push({ id: randomUUID(), ...item, resources: { materials: [], laborEntries: [] }, orderCode: null })
+    }
+  }
   try {
     // Up to 5 requesters; each new one is registered in the client like a single one was.
     const requesterNames = offerRequesterInput(request.body)
@@ -187,7 +202,7 @@ router.post('/offers', async (request, response) => {
       // A manual offer starts as "Criando oferta": only "Fazer proposta" in its details (POST /offers/:id/finish) puts it
       // in analysis. The person who is creating it (editingBy) and since when are shown on the list.
       const at = new Date().toISOString(), author = { id: request.adminId ?? null, name: request.adminName || 'Administrador' }
-      const item = { id: randomUUID(), code: nextCode('OF', [...store.offers, ...(store.discardedOffers || [])]), createdAt: at, createdBy: author.id, createdByName: author.name, ...(open ? { openForTeam: true } : { editingBy: { ...author, at, active: true, lastActiveAt: at } }), cnpj: clean(cnpj, 18), company: clean(company, 160), ...requesters.fields, buyer: buyerLink.name, buyerId: buyerLink.id, deadline, service: upperText(clean(service, 160)), quantity: quantityPending ? 1 : Number(quantity), ...(quantityPending ? { quantityPending: true } : {}), quantityUnit: quantityUnitOf(request.body?.quantityUnit), description: upperText(clean(description, 5000)), labelNumber: clean(labelNumber, 80), ...(labelWithoutNumber ? { labelWithoutNumber: true } : {}), contract: contractModelFor({ cnpj, labelNumber, labelWithoutNumber }), requestedAt: requestedDay ? dayMoment(requestedDay, new Date(at)) : at, ...(proposalDeadline ? { proposalDeadline, proposalDeadlineSetAt: at } : {}), origin: 'Inserida Manualmente', status: 'creating', attachments: [], resources: { materials: [], laborEntries: [] }, proposal: null, orderCode: null }
+      const item = { id: randomUUID(), code: nextCode('OF', [...store.offers, ...(store.discardedOffers || [])]), createdAt: at, createdBy: author.id, createdByName: author.name, ...(open ? { openForTeam: true } : { editingBy: { ...author, at, active: true, lastActiveAt: at } }), cnpj: clean(cnpj, 18), company: clean(company, 160), ...requesters.fields, buyer: buyerLink.name, buyerId: buyerLink.id, deadline, service: upperText(clean(service, 160)), quantity: quantityPending ? 1 : Number(quantity), ...(quantityPending ? { quantityPending: true } : {}), quantityUnit: quantityUnitOf(request.body?.quantityUnit), description: upperText(clean(description, 5000)), labelNumber: clean(labelNumber, 80), ...(labelWithoutNumber ? { labelWithoutNumber: true } : {}), contract: contractModelFor({ cnpj, labelNumber, labelWithoutNumber }), requestedAt: requestedDay ? dayMoment(requestedDay, new Date(at)) : at, ...(proposalDeadline ? { proposalDeadline, proposalDeadlineSetAt: at } : {}), origin: 'Inserida Manualmente', status: 'creating', attachments: [], resources: { materials: [], laborEntries: [] }, proposal: null, orderCode: null, ...(extra.length ? { extraItems: extra } : {}) }
       store.offers.unshift(item)
       // An open offer has nobody creating it: it waits on the list, like the offers of the site, and the others are told.
       if (open) addNotification(store, { type: 'open-offer', offerId: item.id, authorId: author.id, title: 'Nova oferta em aberto', description: `${item.code} · ${item.company} · inserida por ${author.name}` })
@@ -215,10 +230,15 @@ router.put('/offers/:id/resources', async (request, response) => {
   if (resources.strictProcess !== undefined && typeof resources.strictProcess !== 'boolean') return response.status(400).json({ message: 'Informe se o processo segue uma sequência obrigatória.' })
   if (['paintColor', 'serviceDescription'].some((field) => resources[field] != null && typeof resources[field] !== 'string')) return response.status(400).json({ message: 'Descrição inválida.' })
   if (resources.description !== undefined && typeof resources.description !== 'string') return response.status(400).json({ message: 'Descrição inválida.' })
+  // Each item of an offer with several (server/offerItems.js) has its own resources: `?item=` says which; none, the first.
+  const itemId = itemIdOf(request.query.item)
   try {
     const offer = await mutateStore((store) => {
-      const item = store.offers.find((entry) => entry.id === request.params.id)
-      if (!item || item.orderCode || item.status === 'rejected') return null
+      const offerRecord = store.offers.find((entry) => entry.id === request.params.id)
+      if (!offerRecord || offerLocked(offerRecord) || offerRecord.status === 'rejected') return null
+      if (!findOfferItem(offerRecord, itemId)) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
+      // `item` is the offer seen as the item being edited (the offer itself for the first one).
+      const item = itemView(offerRecord, itemId)
       const settings = serviceSettings(item)
       // The details screen edits the same description typed when the offer was created. A separate text of an older offer
       // (or of a caller that still sends it) joins the end of the description.
@@ -227,6 +247,10 @@ router.put('/offers/:id/resources', async (request, response) => {
       const description = upperText(clean(resources.description ?? serviceDescriptionText(item.description, resources.serviceDescription ?? item.resources?.serviceDescription), 5000))
       if (!description && currentDescription) throw Object.assign(new Error('Preencha a descrição do serviço.'), { status: 400 })
       const sized = withEntryMode({ ...resources, entryMode: resources.entryMode ?? item.resources?.entryMode, stageTimesPerPiece: resources.stageTimesPerPiece ?? item.resources?.stageTimesPerPiece, stageTimes: resources.stageTimes ?? item.resources?.stageTimes }, item.quantity)
+      // The material requests of the offer are named by the offer and the material (server/materialRequests.js): the same
+      // material id in two items (filled from the same history) gets a new one.
+      const otherIds = new Set(offerItemList(offerRecord).filter((entry) => entry.id !== itemId).flatMap((entry) => (entry.resources?.materials || []).map((material) => material.id)))
+      if (otherIds.size) sized.materials = sized.materials.map((material) => otherIds.has(material.id) ? { ...material, id: randomUUID() } : material)
       const materials = sized.materials.map((material) => {
         const previous = item.resources?.materials?.find((entry) => entry.id === material.id)
         const { requestedBy, requestedByName, requestedAt, requestedQuantity, requestRejection, requestReceipt, requestReceipts, ...fields } = material
@@ -262,16 +286,15 @@ router.put('/offers/:id/resources', async (request, response) => {
       // How it was typed (per piece or total) does not change the cost either: only the totals count.
       const comparable = (value) => JSON.stringify({ ...value, urgency: undefined, serviceLocation: undefined, stageTimes: undefined, stageResources: undefined, serviceDescription: undefined, entryMode: undefined, stageTimesPerPiece: undefined, materials: value?.materials?.map(({ quantityPerPiece, ...material }) => material) })
       // An offer still being created stays so: only "Fazer proposta" finishes it.
-      if (item.status !== 'creating' && (description !== currentDescription || comparable(item.resources) !== comparable(nextResources))) {
-        item.proposal = null
-        item.status = 'review'
+      if (offerRecord.status !== 'creating' && (description !== currentDescription || comparable(item.resources) !== comparable(nextResources))) {
+        offerRecord.proposal = null
+        offerRecord.status = 'review'
       }
-      item.description = description
-      item.resources = nextResources
-      return item
+      writeOfferItem(offerRecord, itemId, { description, resources: nextResources })
+      return offerRecord
     })
     if (!offer) return response.status(404).json({ message: 'Oferta não encontrada, já aceita ou recusada.' })
-    response.json({ item: offer })
+    response.json({ item: itemId === MAIN_ITEM ? offer : itemView(offer, itemId) })
   } catch (error) { handleError(response, error) }
 })
 
@@ -291,12 +314,12 @@ router.post('/offers/:id/attachments', async (request, response) => {
       const item = store.offers.find((entry) => entry.id === request.params.id)
       if (!item || item.status === 'rejected') return null
       item.attachments.push(attachment)
-      if (!item.orderCode && item.proposal) {
+      if (!offerLocked(item) && item.proposal) {
         item.proposal = null
         item.status = 'review'
       }
-      const order = store.orders.find((entry) => entry.offerId === item.id)
-      if (order) {
+      // An offer with several items has one OS per approved item: the attachment reaches all of them.
+      for (const order of store.orders.filter((entry) => entry.offerId === item.id)) {
         order.attachments = [...item.attachments]
         recordOrderEvent(order, 'attachment_added', request.adminName, `Anexo da OS incluído: ${attachment.name}`)
         order.updatedAt = new Date().toISOString()
@@ -324,8 +347,10 @@ router.post('/offers/:id/proposal', async (request, response) => {
   if (!proposal || !['classic', 'executive', 'compact'].includes(layout)) return response.status(400).json({ message: 'Selecione uma proposta e um modelo.' })
   try {
     const offer = (await readStore()).offers.find((item) => item.id === request.params.id)
-    if (!offer || offer.orderCode || offer.status === 'rejected') return response.status(404).json({ message: 'Oferta não encontrada, já aceita ou recusada.' })
+    if (!offer || offerLocked(offer) || offer.status === 'rejected') return response.status(404).json({ message: 'Oferta não encontrada, já aceita ou recusada.' })
     if (offer.status === 'creating') return response.status(409).json({ message: stillCreating })
+    // The older generic layouts know one piece: an offer with several items uses the proposal models (A, B).
+    if (isMultiItem(offer)) return response.status(409).json({ message: 'Oferta com vários itens: gere a proposta pelos modelos de proposta.' })
     if (offer.quantityPending) return response.status(409).json({ message: quantityRequired })
     if (!isDay(offer.deadline)) return response.status(400).json({ message: deadlineRequired })
     const settings = serviceSettings(offer)
@@ -337,7 +362,7 @@ router.post('/offers/:id/proposal', async (request, response) => {
     await createPdf(offer, selectedProposal, offer.resources, layout)
     const updated = await mutateStore((store) => {
       const item = store.offers.find((entry) => entry.id === request.params.id)
-      if (!item || item.orderCode || ['rejected', 'creating'].includes(item.status) || item.description !== offer.description || JSON.stringify(item.resources) !== JSON.stringify(offer.resources)) return null
+      if (!item || offerLocked(item) || ['rejected', 'creating'].includes(item.status) || item.description !== offer.description || JSON.stringify(item.resources) !== JSON.stringify(offer.resources)) return null
       item.proposal = { ...selectedProposal, layout, generatedAt: new Date().toISOString() }
       item.status = 'proposed'
       return item
@@ -355,7 +380,7 @@ router.put('/offers/:id/proposal-draft', async (request, response) => {
   try {
     const offer = await mutateStore((store) => {
       const item = store.offers.find((entry) => entry.id === request.params.id)
-      if (!item || item.orderCode || item.status === 'rejected') return null
+      if (!item || offerLocked(item) || item.status === 'rejected') return null
       if (item.status === 'creating') throw Object.assign(new Error(stillCreating), { status: 409 })
       item.proposalDraft ={ ...draft, savedAt: new Date().toISOString(), savedBy: request.adminId ?? null, savedByName: request.adminName || 'Administrador' }
       addNotification(store, { type: 'proposal-saved', at: item.proposalDraft.savedAt, authorId: item.proposalDraft.savedBy, offerId: item.id, title: 'Proposta salva', description: `${item.code} · ${item.service} · Proposta ${draft.selectedKey}`, employeeName: item.proposalDraft.savedByName })
@@ -451,6 +476,9 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   // accepted offer is corrected in its OS (Editar OS), which keeps the history of the order.
   configured.put('/offers/:id', requireAdmin, async (request, response) => {
     const body = request.body ?? {}
+    // An offer with several items (server/offerItems.js): `?item=` says whose peça/serviço, quantity, measure and description
+    // these are; the rest is of the whole offer. None, the first item (the offer itself), as before.
+    const itemId = itemIdOf(request.query.item)
     const fields = { cnpj: clean(body.cnpj, 18), company: clean(body.company, 160), service: upperText(clean(body.service, 160)), labelNumber: clean(body.labelNumber, 80), deadline: String(body.deadline ?? '').trim(), quantity: Number(body.quantity) }
     // "Sem quantidade definida" kept (or chosen now): the placeholder quantity stays as it is.
     const quantityPending = body.quantityPending === true
@@ -472,7 +500,8 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       const document = documentDigits(fields.cnpj)
       const client = accounts && document ? (await accounts.clients()).find((item) => documentDigits(item.document) === document) || null : null
       // Per piece, the totals of the materials change with the quantity and so does what is left to buy.
-      const current = (await readStore()).offers.find((entry) => entry.id === request.params.id)
+      const stored = (await readStore()).offers.find((entry) => entry.id === request.params.id)
+      const current = stored && findOfferItem(stored, itemId) ? itemView(stored, itemId) : stored
       if (quantityPending) fields.quantity = Number(current?.quantity) || 1
       const inventory = current && Number(current.quantity) !== fields.quantity ? await stockOf(current) : null
       let proposalDiscarded = false, contractCleared = false
@@ -480,10 +509,20 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
         if (item.orderCode) throw Object.assign(new Error(`Esta oferta já virou a ${item.orderCode}: corrija os dados pela OS, em Editar OS.`), { status: 409 })
+        if (offerLocked(item)) throw Object.assign(new Error(lockedMessage(item)), { status: 409 })
         if (item.status === 'rejected') throw Object.assign(new Error('Oferta recusada não pode ser editada: desfaça a recusa antes.'), { status: 409 })
+        if (!findOfferItem(item, itemId)) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
+        // `target` keeps the item fields: the offer itself for the first item, its entry in extraItems for the others.
+        const target = itemId === MAIN_ITEM ? item : extraItems(item).find((entry) => entry.id === itemId)
+        const view = itemView(item, itemId)
+        if (isMultiItem(item)) {
+          const single = singleItemReason({ cnpj: fields.cnpj, labelNumber: fields.labelNumber, labelWithoutNumber: item.labelWithoutNumber })
+          if (single) throw Object.assign(new Error(single), { status: 400 })
+        }
         // Once the PDF exists the deadline can be changed (which discards it, as below) but not left empty.
         if (!fields.deadline && item.proposal) throw Object.assign(new Error('Com o PDF da proposta gerado, o prazo solicitado não pode ficar em branco: troque a data se precisar.'), { status: 400 })
-        if (quantityPending && (item.proposal || item.proposalDraft)) throw Object.assign(new Error('Esta oferta já tem proposta: a quantidade não pode voltar para "a definir".'), { status: 400 })
+        // Kept "a definir" (an item added without its quantity) it saves; going back to it, only before the proposal.
+        if (quantityPending && !view.quantityPending && (item.proposal || item.proposalDraft)) throw Object.assign(new Error('Esta oferta já tem proposta: a quantidade não pode voltar para "a definir".'), { status: 400 })
         // The same rules as a new offer, only for a date that changes: an older offer with dates out of order still saves.
         const dayChanged = requestedDay !== requestDay(item.requestedAt)
         if (dayChanged && afterToday(requestedDay)) throw Object.assign(new Error(requestedDayFuture), { status: 400 })
@@ -502,24 +541,30 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'labelNumber', 'deadline', 'quantity']
         // The description is the same text the details screen edits (with the older separate details at its end). It goes
         // printed in the proposal: only a different text discards it, not another letter case or spacing.
-        const currentDescription = serviceDescriptionText(item.description, item.resources?.serviceDescription)
+        const currentDescription = serviceDescriptionText(view.description, view.resources?.serviceDescription)
         if (description === '' && currentDescription) throw Object.assign(new Error('Preencha a descrição do serviço.'), { status: 400 })
         const describedAgain = description !== undefined && !sameWorkText(description, currentDescription)
-        const changed = describedAgain || printed.some((key) => String(item[key] ?? '') !== String(next[key] ?? '')) || quantityUnitOf(item.quantityUnit) !== next.quantityUnit
-        const quantityChanged = Number(item.quantity) !== fields.quantity
+        const changed = describedAgain || printed.some((key) => String(view[key] ?? '') !== String(next[key] ?? '')) || quantityUnitOf(view.quantityUnit) !== next.quantityUnit
+        const quantityChanged = Number(view.quantity) !== fields.quantity
         // Another price sheet (or none): the stages and materials chosen for the previous one are cleared. An offer from
         // before the sheets (without the field) keeps the normal flow and what it has.
         const contract = contractModelFor({ ...next, labelWithoutNumber: item.labelWithoutNumber })
         const contractChanged = item.contract !== undefined && contract !== contractOf(item)
         if (contractChanged) { clearForContract(item); contractCleared = true }
         if (item.contract !== undefined) next.contract = contract
-        Object.assign(item, next)
-        if (describedAgain) {
-          item.description = description
-          if (item.resources?.serviceDescription) item.resources.serviceDescription = ''
+        if (target === item) Object.assign(item, next)
+        else {
+          const { service, quantity, quantityUnit, ...offerFields } = next
+          Object.assign(item, offerFields)
+          Object.assign(target, { service, quantity, quantityUnit })
         }
-        if (quantityPending) item.quantityPending = true
-        else delete item.quantityPending
+        if (describedAgain) {
+          target.description = description
+          if (target.resources?.serviceDescription) target.resources.serviceDescription = ''
+        }
+        // The item's own "a definir": the first item on the offer itself (as before), the others on their entry.
+        if (quantityPending) target.quantityPending = true
+        else delete target.quantityPending
         // Observação (interna, das ofertas do site): não sai no PDF da proposta, então mudá-la não descarta a proposta.
         if (body.notes !== undefined) item.notes = clean(body.notes, 2000)
         // The screens show the day of the request in Bahia (requestDay): a new day keeps it at noon UTC of that day.
@@ -533,7 +578,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
           else { delete item.proposalDeadline; delete item.proposalDeadlineSetAt }
         }
         for (const key of ['responseDays', 'responseDeadline', 'responseSetAt']) delete item[key]
-        if (quantityChanged) resizePerPiece(store, item, fields.quantity, inventory)
+        if (quantityChanged) resizePerPiece(store, target, fields.quantity, inventory)
         if (changed && item.proposal) {
           item.proposal = null
           item.status = 'review'
@@ -547,15 +592,46 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   })
   // "Sem quantidade definida": the quantity counted at the client, asked before the proposal options (or the OS of an
   // etiqueta). Per piece, materials and stage times follow it. The offer leaves "A definir" for good.
+  // With several items, `items: [{ id, quantity }]` defines every item still "a definir" at once.
+  const validQuantity = (value) => Number.isInteger(value) && value >= 1 && value <= 1000000000
+  const quantityMessage = 'Informe a quantidade de peças (número inteiro, a partir de 1).'
+  configured.put('/offers/:id/quantity', requireAdmin, async (request, response, next) => {
+    if (!Array.isArray(request.body?.items)) return next()
+    const input = request.body.items.map((entry) => ({ id: itemIdOf(entry?.id), quantity: Number(entry?.quantity) }))
+    if (!input.length || input.some((entry) => !validQuantity(entry.quantity))) return response.status(400).json({ message: quantityMessage })
+    try {
+      const stored = (await readStore()).offers.find((entry) => entry.id === request.params.id)
+      const inventory = stored ? await stockOf({ resources: { entryMode: offerItemList(stored).some((entry) => entry.resources?.entryMode === 'piece') ? 'piece' : '', materials: offerItemList(stored).flatMap((entry) => entry.resources?.materials || []) } }) : null
+      const offer = await mutateStore((store) => {
+        const item = store.offers.find((entry) => entry.id === request.params.id)
+        if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
+        if (offerLocked(item) || item.status === 'rejected') throw Object.assign(new Error('Esta oferta já foi aceita ou recusada.'), { status: 409 })
+        const at = new Date().toISOString(), name = request.adminName || 'Administrador'
+        for (const { id, quantity } of input) {
+          const found = findOfferItem(item, id)
+          if (!found) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
+          if (!found.item.quantityPending) throw Object.assign(new Error(`A quantidade do item ${found.index + 1} já foi definida: corrija em Informações do serviço.`), { status: 409 })
+          const target = id === MAIN_ITEM ? item : extraItems(item).find((entry) => entry.id === id)
+          if (Number(target.quantity) !== quantity) resizePerPiece(store, target, quantity, inventory)
+          target.quantity = quantity
+          delete target.quantityPending
+          Object.assign(target, { quantityDefinedAt: at, quantityDefinedByName: name })
+        }
+        item.updatedAt = at
+        return item
+      })
+      response.json({ item: offer })
+    } catch (error) { handleError(response, error) }
+  })
   configured.put('/offers/:id/quantity', requireAdmin, async (request, response) => {
     const quantity = Number(request.body?.quantity)
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000000000) return response.status(400).json({ message: 'Informe a quantidade de peças (número inteiro, a partir de 1).' })
+    if (!validQuantity(quantity)) return response.status(400).json({ message: quantityMessage })
     try {
       const inventory = await stockOf((await readStore()).offers.find((entry) => entry.id === request.params.id))
       const offer = await mutateStore((store) => {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
-        if (item.orderCode || item.status === 'rejected') throw Object.assign(new Error('Esta oferta já foi aceita ou recusada.'), { status: 409 })
+        if (offerLocked(item) || item.status === 'rejected') throw Object.assign(new Error('Esta oferta já foi aceita ou recusada.'), { status: 409 })
         if (!item.quantityPending) throw Object.assign(new Error('A quantidade desta oferta já foi definida: corrija em Informações do serviço.'), { status: 409 })
         if (Number(item.quantity) !== quantity) resizePerPiece(store, item, quantity, inventory)
         item.quantity = quantity
@@ -577,7 +653,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       const offer = await mutateStore((store) => {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
-        if (item.orderCode || item.status === 'rejected') throw Object.assign(new Error('Esta oferta já foi aceita ou recusada.'), { status: 409 })
+        if (offerLocked(item) || item.status === 'rejected') throw Object.assign(new Error('Esta oferta já foi aceita ou recusada.'), { status: 409 })
         if (item.proposal) throw Object.assign(new Error('Esta oferta já tem o PDF da proposta: troque o prazo em Informações do serviço.'), { status: 409 })
         item.deadline = deadline
         if (Array.isArray(item.proposalDraft?.options)) item.proposalDraft.options = item.proposalDraft.options.map((option) => String(option.deadline ?? '').trim() ? option : { ...option, deadline })
@@ -615,16 +691,72 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
         if (item.status !== 'creating') return item
-        if (item.quantityPending) throw Object.assign(new Error(quantityRequired), { status: 409 })
-        const { stages } = serviceSettings(item)
-        if (!stages.length) throw Object.assign(new Error('Selecione pelo menos uma etapa do serviço antes de fazer a proposta.'), { status: 400 })
-        const problem = stagePlanProblem(stages, item.resources)
-        if (problem) throw Object.assign(new Error(`${problem} ${stagePlanPlace}`), { status: 400 })
+        if (hasPendingQuantity(item)) throw Object.assign(new Error(quantityRequired), { status: 409 })
+        // Every item filled (the "Falta preencher" of the tabs): the same rule, item by item, named when there are several.
+        for (const [index, entry] of offerItemList(item).entries()) {
+          const view = itemView(item, entry.id)
+          const label = isMultiItem(item) ? `Item ${index + 1} (${entry.service}): ` : ''
+          const { stages } = serviceSettings(view)
+          if (!stages.length) throw Object.assign(new Error(`${label}Selecione pelo menos uma etapa do serviço antes de fazer a proposta.`), { status: 400 })
+          const problem = stagePlanProblem(stages, view.resources)
+          if (problem) throw Object.assign(new Error(`${label}${problem} ${stagePlanPlace}`), { status: 400 })
+        }
         item.status = 'review'
         item.creationFinishedAt = new Date().toISOString()
         item.creationFinishedBy = request.adminId ?? null
         item.creationFinishedByName = request.adminName || 'Administrador'
         delete item.editingBy
+        return item
+      })
+      response.json({ item: offer })
+    } catch (error) { handleError(response, error) }
+  })
+  // "+ Adicionar item" and removing an item in the details (server/offerItems.js), until the offer is accepted. The value of
+  // the offer changes: a generated proposal is discarded, as a change of resources does (the saved options stay).
+  const editableItems = (store, id) => {
+    const item = store.offers.find((entry) => entry.id === id)
+    if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
+    if (offerLocked(item)) throw Object.assign(new Error(lockedMessage(item)), { status: 409 })
+    if (item.status === 'rejected') throw Object.assign(new Error('Oferta recusada não pode ser editada: desfaça a recusa antes.'), { status: 409 })
+    return item
+  }
+  const itemsChanged = (item) => {
+    if (item.status !== 'creating' && item.proposal) { item.proposal = null; item.status = 'review' }
+    item.updatedAt = new Date().toISOString()
+  }
+  configured.post('/offers/:id/items', requireAdmin, async (request, response) => {
+    const { item: fields, error } = itemInput(request.body)
+    if (error) return response.status(400).json({ message: error })
+    try {
+      const offer = await mutateStore((store) => {
+        const item = editableItems(store, request.params.id)
+        if (offerItemList(item).length >= MAX_OFFER_ITEMS) throw Object.assign(new Error(`A oferta aceita no máximo ${MAX_OFFER_ITEMS} itens.`), { status: 400 })
+        const single = singleItemReason({ cnpj: item.cnpj, labelNumber: item.labelNumber, labelWithoutNumber: item.labelWithoutNumber, contract: contractOf(item) })
+        if (single) throw Object.assign(new Error(single), { status: 400 })
+        item.extraItems = [...extraItems(item), { id: randomUUID(), ...fields, resources: { materials: [], laborEntries: [] }, orderCode: null }]
+        itemsChanged(item)
+        return item
+      })
+      response.status(201).json({ item: offer })
+    } catch (error) { handleError(response, error) }
+  })
+  // Removing the first item puts the second one in its place (the offer keeps its number and everything of the whole offer).
+  configured.delete('/offers/:id/items/:itemId', requireAdmin, async (request, response) => {
+    try {
+      const offer = await mutateStore((store) => {
+        const item = editableItems(store, request.params.id)
+        const itemId = itemIdOf(request.params.itemId)
+        if (!findOfferItem(item, itemId)) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
+        if (!isMultiItem(item)) throw Object.assign(new Error('A oferta precisa de pelo menos um item.'), { status: 400 })
+        if (itemId === MAIN_ITEM) {
+          const [next, ...others] = extraItems(item)
+          Object.assign(item, { service: next.service, quantity: next.quantity, quantityUnit: next.quantityUnit, description: next.description, resources: next.resources || { materials: [], laborEntries: [] } })
+          if (next.quantityPending) item.quantityPending = true
+          else delete item.quantityPending
+          item.extraItems = others
+        } else item.extraItems = extraItems(item).filter((entry) => entry.id !== itemId)
+        if (!item.extraItems.length) delete item.extraItems
+        itemsChanged(item)
         return item
       })
       response.json({ item: offer })
@@ -811,6 +943,12 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         order.updatedAt = new Date().toISOString()
         if (offer) offer.updatedAt = order.updatedAt
         recordOrderEvent(order, 'attachment_removed', request.adminName, `Anexo da OS removido: ${file.name}`)
+        // The other OS of the same offer (one per item) share the file: it leaves all of them.
+        for (const sibling of store.orders.filter((entry) => entry !== order && order.offerId && entry.offerId === order.offerId && entry.attachments?.some((item) => item.id === file.id))) {
+          sibling.attachments = sibling.attachments.filter((item) => item.id !== file.id)
+          sibling.updatedAt = order.updatedAt
+          recordOrderEvent(sibling, 'attachment_removed', request.adminName, `Anexo da OS removido: ${file.name}`)
+        }
         return file
       })
       if (!removed) return response.status(404).json({ message: 'Anexo não encontrado.' })
@@ -963,10 +1101,58 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
     // Nº do pedido de compra and Nota de entrada: asked on the acceptance; "Gerar OS com informações pendentes" keeps what
     // was filled in and leaves the rest for Ver OS.
     const purchaseOrderNumber = clean(request.body?.purchaseOrderNumber, 80), entryInvoiceNumber = clean(request.body?.entryInvoiceNumber, 80)
+    // "Quais itens o cliente aprovou?": the ids of the items checked (none sent, every item still without OS).
+    const acceptItems = async (store, item) => {
+      if (!item.proposal) return null
+      const pending = pendingOfferItems(item)
+      const wanted = Array.isArray(request.body?.items) ? request.body.items.map(itemIdOf) : pending.map((entry) => entry.id)
+      if (wanted.some((id) => !findOfferItem(item, id))) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
+      const done = wanted.map((id) => findOfferItem(item, id).item).find((entry) => entry.orderCode)
+      if (done) throw Object.assign(new Error(`O item ${done.service} já virou a ${done.orderCode}.`), { status: 409 })
+      const approved = pending.filter((entry) => wanted.includes(entry.id))
+      if (!approved.length) throw Object.assign(new Error(pending.length ? 'Marque pelo menos um item aprovado pelo cliente.' : 'Todos os itens desta oferta já viraram OS.'), { status: 400 })
+      const count = itemCount(item)
+      for (const entry of approved) {
+        const view = itemView(item, entry.id)
+        if (entry.quantityPending) throw Object.assign(new Error(`Item ${view.itemIndex + 1} (${view.service}): informe a quantidade de peças antes de aceitar.`), { status: 409 })
+        const problem = stagePlanProblem(serviceSettings(view).stages, view.resources)
+        if (problem) throw Object.assign(new Error(`Item ${view.itemIndex + 1} (${view.service}): ${problem} Preencha nos detalhes da oferta antes de aceitar.`), { status: 400 })
+      }
+      const now = new Date(), orderDay = retroactiveOrderDay(item), retroactive = Boolean(orderDay)
+      // The OS generated together form one acceptance: "Desfazer aceite" undoes the last one.
+      const batch = randomUUID(), acceptedAt = now.toISOString()
+      const created = []
+      for (const entry of approved) {
+        const view = itemView(item, entry.id)
+        const order = { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, offerItem: { id: entry.id, index: view.itemIndex, count, offerCode: item.code, batch, acceptedAt }, createdAt: retroactive ? dayMoment(orderDay, now) : acceptedAt, ...(retroactive ? { registeredAt: acceptedAt } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, service: view.service, description: view.description, labelNumber: item.labelNumber, quantity: view.quantity, quantityUnit: quantityUnitOf(view.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: view.resources, proposal: itemProposal(item, item.proposal, entry.id) }
+        const materials = order.resources?.materials || []
+        let consumption = []
+        if (materials.length && pool) {
+          if (!connection) { connection = await pool.getConnection(); await connection.beginTransaction() }
+          const [previous] = await connection.execute("SELECT id FROM inventory_movements WHERE order_code = ? AND movement_type = 'exit' FOR UPDATE", [order.code])
+          if (previous.length) throw Object.assign(new Error('Esta OS já possui saídas registradas no estoque. Confira o histórico antes de baixar novamente.'), { status: 409 })
+          consumption = await consumeOrderMaterials(connection, order, { allowPartial: true })
+        } else if (materials.some((material) => material.inventoryId != null || ['available', 'partial', 'missing'].includes(material.stockStatus))) {
+          throw Object.assign(new Error('O banco de estoque precisa estar disponível para baixar os materiais e gerar a OS.'), { status: 503 })
+        }
+        order.inventoryConsumption = { processedAt: new Date().toISOString(), materials: consumption.map(({ materialIndexes, ...row }) => row) }
+        Object.assign(order, pieceTracking(store, order))
+        recordOrderEvent(order, 'order_created', request.adminName, [`OS gerada a partir da proposta aceita (${item.code || item.id} · item ${view.itemIndex + 1} de ${count}).`, purchaseOrderNumber ? `Nº do pedido de compra: ${purchaseOrderNumber}.` : 'Sem pedido de compra.', entryInvoiceNumber ? `Nota de entrada: ${entryInvoiceNumber}.` : 'Sem nota de entrada.', retroactive ? `Lançamento retroativo: data da OS ${brDay(orderDay)}.` : ''].filter(Boolean).join(' '))
+        store.orders.unshift(order)
+        writeOfferItem(item, entry.id, { orderCode: order.code, resources: order.resources })
+        created.push(order)
+      }
+      item.status = 'accepted'
+      item.updatedAt = acceptedAt
+      return created
+    }
     try {
       const order = await mutateStore(async (store) => {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (item?.status === 'rejected') throw Object.assign(new Error('Esta oferta foi recusada e não pode gerar uma OS.'), { status: 409 })
+        // An offer with several items (server/offerItems.js): each item approved by the client becomes its own OS, with the
+        // normal numbering; the others stay "Não aprovado" and are accepted later through this same route. One item, as before.
+        if (item && isMultiItem(item)) return acceptItems(store, item)
         // Etiqueta: an offer with a label number and no proposal opens its OS now; the quote comes at the end (labelQuotes.js).
         const label = labelMarked(item) && !item?.proposal
         if (!item?.proposal && !label) return null
@@ -1007,7 +1193,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         return created
       }, { commit: () => connection?.commit(), rollback: () => connection?.rollback() })
       if (!order) return response.status(409).json({ message: 'Gere a proposta em PDF antes de aceitar a oferta.' })
-      response.status(201).json({ item: order })
+      response.status(201).json(Array.isArray(order) ? { item: order[0], items: order } : { item: order })
     } catch (error) { handleError(response, error) }
     finally { connection?.release() }
   })
@@ -1016,48 +1202,103 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   // as cancelled, out of the lists, and its number is never reused.
   configured.post('/offers/:id/unaccept', requireAdmin, async (request, response) => {
     let connection
+    // What stops undoing the acceptance of one OS. `requestPrefix` names the material requests of the OS (all of the offer
+    // when it has one item).
+    const undoBlockers = async (store, order, requestPrefixes) => {
+      let operation = order.operation || null
+      if (pool) {
+        if (!connection) { connection = await pool.getConnection(); await connection.beginTransaction() }
+        const [rows] = await connection.execute('SELECT data FROM order_operations WHERE order_code = ? FOR UPDATE', [order.code])
+        operation = rows.length ? (typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data) : null
+      }
+      const blockers = []
+      if (operation && (operation.startedAt || operation.activeSessions?.length || operation.activeSession || operation.status === 'completed' || Object.values(operation.stageCounts || {}).some((count) => Number(count) > 0))) blockers.push('o trabalho na OS já foi iniciado')
+      if ((order.resources?.materials || []).some((material) => material.requestReceipt || material.requestReceipts?.length) || (store.materialRequestStatuses || []).some((status) => requestPrefixes.some((prefix) => String(status.id).startsWith(prefix)) && ['received', 'partially-received'].includes(status.status))) blockers.push('já foi recebido material de compra para a OS')
+      if ((store.payables || []).some((row) => row.orderCode === order.code && !row.inactive)) blockers.push('há contas a pagar ligadas à OS')
+      if ((store.receivables || []).some((row) => row.orderCode === order.code && !row.inactive)) blockers.push('há contas a receber ligadas à OS')
+      if (order.extraCosts?.length) blockers.push('há custos adicionais lançados na OS')
+      return blockers
+    }
+    // The material that left the stock for the OS comes back (an entry "Estorno de OS").
+    const returnStock = async (order, item) => {
+      const returned = []
+      if (connection) {
+        const [moves] = await connection.execute("SELECT material_id AS materialId, movement_type AS type, SUM(quantity_kg) AS quantity FROM inventory_movements WHERE order_code = ? AND movement_type IN ('exit', 'entry') GROUP BY material_id, movement_type", [order.code])
+        const net = new Map()
+        for (const move of moves) net.set(move.materialId, (net.get(move.materialId) || 0) + (move.type === 'exit' ? 1 : -1) * Number(move.quantity))
+        for (const [materialId, quantity] of net) {
+          const amount = Number(quantity.toFixed(3))
+          if (!(amount > 0)) continue
+          const [[material]] = await connection.execute('SELECT id, name, unit, quantity_kg, unit_price FROM inventory_materials WHERE id = ? FOR UPDATE', [materialId])
+          if (!material) continue
+          const balance = Number((Number(material.quantity_kg) + amount).toFixed(3))
+          await connection.execute('UPDATE inventory_materials SET quantity_kg = ? WHERE id = ?', [balance, materialId])
+          await connection.execute("INSERT INTO inventory_movements (material_id, movement_type, quantity_kg, unit_price_kg, balance_after_kg, destination, order_code, notes) VALUES (?, 'entry', ?, ?, ?, ?, ?, ?)", [materialId, amount, Number(material.unit_price), balance, 'Estorno de OS', order.code, `Estorno da ${order.code}: aceite da oferta ${item.code} desfeito.`])
+          returned.push({ materialId, name: material.name, unit: material.unit, quantity: amount })
+        }
+      }
+      return returned
+    }
+    // The OS is kept as cancelled, out of the lists; the offer keeps the record of the acceptance undone.
+    const cancelOrder = (store, item, order, returned, at, byName) => {
+      recordOrderEvent(order, 'order_cancelled', byName, `Aceite desfeito: OS cancelada${returned.length ? `; devolvido ao estoque: ${returned.map((row) => `${row.name} ${formatQuantity(row.quantity, row.unit)}`).join(', ')}` : ''}.`)
+      store.cancelledOrders ||= []
+      store.cancelledOrders.push({ ...order, cancelledAt: at, cancelledBy: request.adminId, cancelledByName: byName, returnedMaterials: returned })
+      store.orders = store.orders.filter((entry) => entry !== order)
+      item.acceptHistory = [...(item.acceptHistory || []), { orderCode: order.code, acceptedAt: order.createdAt, undoneAt: at, undoneBy: request.adminId, undoneByName: byName, ...(order.offerItem ? { itemId: order.offerItem.id } : {}) }]
+    }
+    const cleanMaterials = (resources) => ({ ...resources, materials: (resources?.materials || []).map(({ inventoryConsumedQuantity, inventoryConsumedCost, groupStockStatus, groupPurchaseQuantity, requestRejection, ...material }) => material) })
+    // An offer with several items: the OS chosen in the dialog ("Quais itens terão o aceite desfeito?", `orderCodes`) are
+    // undone; the others stay. A screen of the previous version (no `orderCodes`) undoes one acceptance as before: the one
+    // of the OS sent (`orderCode`, from Ver OS), or the last one. The offer goes back to "Proposta gerada" only when no item
+    // keeps an OS.
+    const undoItems = async (store, item) => {
+      const orders = store.orders.filter((entry) => entry.offerId === item.id && entry.offerItem)
+      if (!orders.length) throw Object.assign(new Error('Esta oferta não tem uma OS para desfazer.'), { status: 409 })
+      const chosen = Array.isArray(request.body?.orderCodes) ? [...new Set(request.body.orderCodes.map(String))] : null
+      if (chosen && !chosen.length) throw Object.assign(new Error('Marque pelo menos uma OS para desfazer o aceite.'), { status: 400 })
+      if (chosen?.some((code) => !orders.some((entry) => entry.code === code))) throw Object.assign(new Error('Esta OS não é desta oferta.'), { status: 409 })
+      const sent = !chosen && request.body?.orderCode ? orders.find((entry) => entry.code === String(request.body.orderCode)) : null
+      if (!chosen && request.body?.orderCode && !sent) throw Object.assign(new Error('Esta OS não é desta oferta.'), { status: 409 })
+      const last = sent || orders.reduce((latest, entry) => String(entry.offerItem.acceptedAt || '') > String(latest.offerItem.acceptedAt || '') ? entry : latest)
+      const batch = (chosen ? orders.filter((entry) => chosen.includes(entry.code)) : orders.filter((entry) => entry.offerItem.batch === last.offerItem.batch)).sort((left, right) => left.offerItem.index - right.offerItem.index)
+      const requestIdsOf = (order) => (order.resources?.materials || []).map((material) => `${item.id}-${material.id}`)
+      for (const order of batch) {
+        const blockers = await undoBlockers(store, order, requestIdsOf(order))
+        if (blockers.length) throw Object.assign(new Error(`Não é possível desfazer o aceite: ${blockers.join('; ')}. Confira a OS ${order.code}.`), { status: 409 })
+      }
+      const at = new Date().toISOString(), byName = request.adminName || 'Administrador'
+      const returned = [], requestIds = []
+      for (const order of batch) {
+        const back = await returnStock(order, item)
+        returned.push(...back)
+        cancelOrder(store, item, order, back, at, byName)
+        const target = findOfferItem(item, order.offerItem.id)?.item
+        if (target && target.orderCode === order.code) {
+          writeOfferItem(item, order.offerItem.id, { orderCode: null, resources: cleanMaterials(target.resources) })
+          requestIds.push(...requestIdsOf({ resources: target.resources }))
+        }
+      }
+      if (!itemOrderCodes(item).length) item.status = 'proposed'
+      store.materialRequestStatuses = (store.materialRequestStatuses || []).filter((status) => !requestIds.includes(status.id))
+      store.silentMaterialRequestIds = requestIds
+      const codes = batch.map((order) => order.code)
+      store.operationalNotifications = (store.operationalNotifications || []).filter((notice) => !codes.includes(notice.orderCode))
+      item.updatedAt = at
+      return { item, orderCode: codes.join(', '), orderCodes: codes, returned }
+    }
     try {
       const result = await mutateStore(async (store) => {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
+        if (isMultiItem(item)) return undoItems(store, item)
         const order = item.orderCode && store.orders.find((entry) => entry.code === item.orderCode && entry.offerId === item.id)
         if (!order) throw Object.assign(new Error('Esta oferta não tem uma OS para desfazer.'), { status: 409 })
-        let operation = order.operation || null
-        if (pool) {
-          connection = await pool.getConnection()
-          await connection.beginTransaction()
-          const [rows] = await connection.execute('SELECT data FROM order_operations WHERE order_code = ? FOR UPDATE', [order.code])
-          operation = rows.length ? (typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data) : null
-        }
-        const blockers = []
-        if (operation && (operation.startedAt || operation.activeSessions?.length || operation.activeSession || operation.status === 'completed' || Object.values(operation.stageCounts || {}).some((count) => Number(count) > 0))) blockers.push('o trabalho na OS já foi iniciado')
-        if ((order.resources?.materials || []).some((material) => material.requestReceipt || material.requestReceipts?.length) || (store.materialRequestStatuses || []).some((status) => String(status.id).startsWith(`${item.id}-`) && ['received', 'partially-received'].includes(status.status))) blockers.push('já foi recebido material de compra para a OS')
-        if ((store.payables || []).some((row) => row.orderCode === order.code && !row.inactive)) blockers.push('há contas a pagar ligadas à OS')
-        if ((store.receivables || []).some((row) => row.orderCode === order.code && !row.inactive)) blockers.push('há contas a receber ligadas à OS')
-        if (order.extraCosts?.length) blockers.push('há custos adicionais lançados na OS')
+        const blockers = await undoBlockers(store, order, [`${item.id}-`])
         if (blockers.length) throw Object.assign(new Error(`Não é possível desfazer o aceite: ${blockers.join('; ')}. Confira a OS ${order.code}.`), { status: 409 })
-        const returned = []
-        if (connection) {
-          const [moves] = await connection.execute("SELECT material_id AS materialId, movement_type AS type, SUM(quantity_kg) AS quantity FROM inventory_movements WHERE order_code = ? AND movement_type IN ('exit', 'entry') GROUP BY material_id, movement_type", [order.code])
-          const net = new Map()
-          for (const move of moves) net.set(move.materialId, (net.get(move.materialId) || 0) + (move.type === 'exit' ? 1 : -1) * Number(move.quantity))
-          for (const [materialId, quantity] of net) {
-            const amount = Number(quantity.toFixed(3))
-            if (!(amount > 0)) continue
-            const [[material]] = await connection.execute('SELECT id, name, unit, quantity_kg, unit_price FROM inventory_materials WHERE id = ? FOR UPDATE', [materialId])
-            if (!material) continue
-            const balance = Number((Number(material.quantity_kg) + amount).toFixed(3))
-            await connection.execute('UPDATE inventory_materials SET quantity_kg = ? WHERE id = ?', [balance, materialId])
-            await connection.execute("INSERT INTO inventory_movements (material_id, movement_type, quantity_kg, unit_price_kg, balance_after_kg, destination, order_code, notes) VALUES (?, 'entry', ?, ?, ?, ?, ?, ?)", [materialId, amount, Number(material.unit_price), balance, 'Estorno de OS', order.code, `Estorno da ${order.code}: aceite da oferta ${item.code} desfeito.`])
-            returned.push({ materialId, name: material.name, unit: material.unit, quantity: amount })
-          }
-        }
+        const returned = await returnStock(order, item)
         const at = new Date().toISOString(), byName = request.adminName || 'Administrador'
-        recordOrderEvent(order, 'order_cancelled', byName, `Aceite desfeito: OS cancelada${returned.length ? `; devolvido ao estoque: ${returned.map((row) => `${row.name} ${formatQuantity(row.quantity, row.unit)}`).join(', ')}` : ''}.`)
-        store.cancelledOrders ||= []
-        store.cancelledOrders.push({ ...order, cancelledAt: at, cancelledBy: request.adminId, cancelledByName: byName, returnedMaterials: returned })
-        store.orders = store.orders.filter((entry) => entry !== order)
-        item.acceptHistory = [...(item.acceptHistory || []), { orderCode: order.code, acceptedAt: order.createdAt, undoneAt: at, undoneBy: request.adminId, undoneByName: byName }]
+        cancelOrder(store, item, order, returned, at, byName)
         item.orderCode = null
         // An etiqueta had no proposal: it goes back to analysis, where "Abrir OS da etiqueta" is again.
         item.status = item.labelQuote ? 'review' : 'proposed'
@@ -1065,7 +1306,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         // The offer goes back to before the acceptance: what the OS took from the stock is not on it anymore, and the
         // decisions taken on its material requests during the OS (purchase requested, refused) are cleared, so a new
         // acceptance starts from zero. The notices of the cancelled OS go away with it.
-        item.resources = { ...item.resources, materials: (item.resources?.materials || []).map(({ inventoryConsumedQuantity, inventoryConsumedCost, groupStockStatus, groupPurchaseQuantity, requestRejection, ...material }) => material) }
+        item.resources = cleanMaterials(item.resources)
         const requestIds = (item.resources.materials || []).map((material) => `${item.id}-${material.id}`)
         store.materialRequestStatuses = (store.materialRequestStatuses || []).filter((status) => !requestIds.includes(status.id))
         store.silentMaterialRequestIds = requestIds

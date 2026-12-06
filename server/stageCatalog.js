@@ -109,7 +109,8 @@ function stageInUse(store, row) {
   const names = [row.name, ...(row.aliases || [])]
   const withStage = (item) => [item.resources?.stages, item.proposal?.stages].some((list) => list?.includes(row.code))
   const produced = (order) => (order.operation?.stages || []).some((stage) => names.some((name) => sameText(name, stage.name)))
-  return (store.offers || []).some(withStage) || [...(store.orders || []), ...(store.cancelledOrders || [])].some((order) => withStage(order) || produced(order))
+  // The other items of an offer with several (server/offerItems.js) have their own stages.
+  return (store.offers || []).some((offer) => withStage(offer) || (offer.extraItems || []).some(withStage)) || [...(store.orders || []), ...(store.cancelledOrders || [])].some((order) => withStage(order) || produced(order))
 }
 
 function stageFields(body, store, current) {

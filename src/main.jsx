@@ -14,6 +14,8 @@ import { CreatingOfferBadge, TakeOverOfferModal, DiscardOfferModal, isCreating, 
 import { useOfferPresence } from './offerPresence.js'
 import OfferQuantityModal, { QuantityUnitSelect, quantityPending, quantityText } from './OfferQuantityModal.jsx'
 import DeclineProposalModal, { UndoDeclineModal, UndoRejectModal, AcceptOfferModal, UndoAcceptModal } from './DeclineProposalModal.jsx'
+import { AddOfferItemModal, ExtraItemsFields, ItemValuesTable, OfferItemLines, OfferItemsStrip, OfferOrdersModal, RemoveOfferItemModal, acceptedItemsText, itemFilled, itemsCountText, moreItemsText } from './OfferItems.jsx'
+import { MAIN_ITEM, combinedResources, hasPendingQuantity, isMultiItem, itemIdOf, itemOrderCodes, itemView, offerItemList, offerLocked, pendingOfferItems, singleItemReason } from '../server/offerItems.js'
 import RejectMaterialRequestModal from './RejectMaterialRequestModal.jsx'
 import { MaterialRequestModal, MaterialRequestHistoryModal } from './MaterialRequestModals.jsx'
 import PendingMaterialsModal from './PendingMaterialsModal.jsx'
@@ -1126,11 +1128,12 @@ function Calculator({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs
 
 // A piece made before: the new offer comes with the materials, stages and times of its history (see server/pieces.js).
 // Returns false when the piece is new.
-async function applyPieceSuggestion(offer) {
+// `itemId`: another item of an offer with several (server/offerItems.js); none, the first.
+async function applyPieceSuggestion(offer, itemId = null) {
   const query = new URLSearchParams({ name: offer.service, quantity: String(offer.quantity), offerId: offer.id })
   const { item } = await apiRequest(`/api/pieces/suggestion?${query}`)
   if (!item) return false
-  await apiRequest(`/api/offers/${offer.id}/resources`, jsonOptions('PUT', item.resources))
+  await apiRequest(`/api/offers/${offer.id}/resources${itemId ? `?item=${encodeURIComponent(itemId)}` : ''}`, jsonOptions('PUT', item.resources))
   return item
 }
 
@@ -1437,7 +1440,8 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
   // An accepted offer whose OS is already concluded (NF-e attached or "Concluir sem NF-e") says "OS concluída" in the
   // place of "Aceita", apart from the ones still in progress (2026-12-04).
   const concludedOrders = new Set(orders.filter((order) => order.operation?.status === 'completed' && order.operation.completionAcknowledgedAt).map((order) => order.code))
-  const orderConcluded = (offer) => offer.status === 'accepted' && Boolean(offer.orderCode) && concludedOrders.has(offer.orderCode)
+  // With several items, once every OS of the offer is concluded.
+  const orderConcluded = (offer) => offer.status === 'accepted' && itemOrderCodes(offer).length > 0 && itemOrderCodes(offer).every((code) => concludedOrders.has(code))
   const [activeFilter, setActiveFilter] = useSavedState('offers', 'filter', 'all')
   const [search, setSearch] = useSavedState('offers', 'search', '')
   const [date, setDate] = useSavedState('offers', 'date', '')
@@ -1460,12 +1464,13 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
   // The refusal was undone meanwhile: nothing to show.
   useEffect(() => { if (reasonOfferId && !reasonOffer && offers.some((offer) => offer.id === reasonOfferId)) setReasonOfferId(null) }, [offers, reasonOfferId, reasonOffer])
   const [acceptingOffer, setAcceptingOffer] = useState(null)
-  const [unacceptingOffer, setUnacceptingOffer] = useState(null)
+  const [unacceptingOffer, setUnacceptingOffer] = useState(null), [choosingOrders, setChoosingOrders] = useState(null)
   const [takingOverOffer, setTakingOverOffer] = useState(null)
   useMobileModal(manualOpen, '.offer-manual-modal', () => setManualOpen(false))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const emptyForm = { cnpj: '', company: '', requesters: [''], buyer: '', requestedAt: '', deadline: '', proposalDeadline: '', service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', labelNumber: '', labelWithoutNumber: false, attachments: [], open: false }
+  // `items`: the other items of the quotation (the first is the peça/serviço of the form), server/offerItems.js.
+  const emptyForm = { cnpj: '', company: '', requesters: [''], buyer: '', requestedAt: '', deadline: '', proposalDeadline: '', service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', labelNumber: '', labelWithoutNumber: false, attachments: [], open: false, items: [] }
   const [manualForm, setManualForm] = useState(emptyForm)
   // "Deixar oferta em aberto e notificar" comes checked for some accounts (OPEN_OFFER_DEFAULT_CPFS on the server).
   const [openDefault, setOpenDefault] = useState(false)
@@ -1542,7 +1547,10 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
         try { await uploadOfferAttachment(item.id, file) } catch (caught) { failed.push(`${file.name} (${caught.message})`) }
       }
       if (failed.length) throw new Error(`${failed.join(', ')}. Abra a oferta e anexe ${failed.length === 1 ? 'esse arquivo' : 'esses arquivos'} de novo`)
-      try { await applyPieceSuggestion(item) } catch (caught) { setPageNotice(`A oferta ${item.code} foi criada, mas não foi possível preencher com o histórico da peça (${caught.message}). Abra a oferta e use "Preencher com o histórico".`) }
+      try {
+        await applyPieceSuggestion(item)
+        for (const extra of item.extraItems || []) await applyPieceSuggestion({ ...extra, id: item.id }, extra.id)
+      } catch (caught) { setPageNotice(`A oferta ${item.code} foi criada, mas não foi possível preencher com o histórico da peça (${caught.message}). Abra a oferta e use "Preencher com o histórico".`) }
       await onRefresh()
       setManualForm(emptyForm)
       setManualOpen(false)
@@ -1620,13 +1628,14 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
           <div className="offers-table-wrap"><div className="offers-table">
             <div className="offers-table-row offers-table-header">{offerColumns.map((column) => <SortHeader key={column.key} as="span" column={column} list={offerList} />)}<span>Ações</span></div>
             {offerList.rows.map((offer) => <div className={`offers-table-row${proposalDeadlineBadge(offer, today) ? ` offers-table-row--deadline-${proposalDeadlineBadge(offer, today).tone}` : ''}`} key={offer.id}>
-              <div className="offer-piece"><strong>{upper(offer.service)}</strong><span>{offer.code}</span><WorkNumbers as="span" record={offer} order={offer.orderCode ? orders.find((order) => order.code === offer.orderCode) : null} /></div>
-              <span data-label="Cliente">{offer.company}{cityOf(offer.cnpj) && <small className="client-city">{upper(cityOf(offer.cnpj))}</small>}</span><span data-label="Etiqueta">{offer.labelNumber || (offer.labelWithoutNumber ? 'Sem número' : "—")}</span><span data-label="Quantidade">{quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
-              <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : orderConcluded(offer) ? 'concluded' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : orderConcluded(offer) ? 'OS concluída' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={offer.proposalEmails?.[0]?.sentAt || offer.proposal.generatedAt} sent={Boolean(offer.proposalEmails?.length)} />}</div>
+              <div className="offer-piece"><strong>{upper(offer.service)}{isMultiItem(offer) && <small className="offer-piece-more">{moreItemsText(offer)}</small>}</strong><span>{offer.code}</span>{isMultiItem(offer) && <OfferItemLines offer={offer} />}<WorkNumbers as="span" record={offer} order={itemOrderCodes(offer).length ? orders.find((order) => order.code === itemOrderCodes(offer)[0]) : null} /></div>
+              <span data-label="Cliente">{offer.company}{cityOf(offer.cnpj) && <small className="client-city">{upper(cityOf(offer.cnpj))}</small>}</span><span data-label="Etiqueta">{offer.labelNumber || (offer.labelWithoutNumber ? 'Sem número' : "—")}</span><span data-label="Quantidade">{isMultiItem(offer) ? itemsCountText(offer) : quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
+              <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : orderConcluded(offer) ? 'concluded' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : orderConcluded(offer) ? 'OS concluída' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : isMultiItem(offer) ? acceptedItemsText(offer).title : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{isMultiItem(offer) ? offer.status === 'accepted' && <span>{acceptedItemsText(offer).detail}</span> : offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={offer.proposalEmails?.[0]?.sentAt || offer.proposal.generatedAt} sent={Boolean(offer.proposalEmails?.length)} />}</div>
               <span data-label="Origem">{offer.origin}</span>
               <div className={`offer-table-actions${isCreating(offer) ? ' offer-table-actions--creating' : ''}`}>
                 {isCreating(offer) ? <><CreatingOfferBadge offer={offer} onOpen={() => openCreatingOffer(offer)} />{rejectable(offer) && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setRejectingOffer(offer) }}><X size={15} aria-hidden="true" />Recusar</button>}</> : offer.status === 'rejected' ? <>{offer.proposalDecline ? <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUndoingOffer(offer) }}>Desfazer recusa</button> : <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnrejectingOffer(offer) }}>Desfazer recusa</button>}<button className="offer-reason-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setReasonOfferId(offer.id) }}>Ver motivo</button></> : offer.status === 'accepted'
-                  ? <><button className="offer-review-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS</button><button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnacceptingOffer(offer) }}>Desfazer aceite</button></>
+                  ? isMultiItem(offer) ? <><button className="offer-review-button" type="button" onClick={() => itemOrderCodes(offer).length > 1 ? setChoosingOrders(offer) : onSelectOrder(itemOrderCodes(offer)[0])}>Ver OS ({itemOrderCodes(offer).length})</button>{pendingOfferItems(offer).length > 0 && <button className="offer-accept-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAcceptingOffer(offer) }}>{pendingOfferItems(offer).length === 1 ? `Aceitar item ${offerItemList(offer).findIndex((item) => item.id === pendingOfferItems(offer)[0].id) + 1}` : 'Aceitar itens'}</button>}<button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnacceptingOffer(offer) }}>Desfazer aceite</button></>
+                  : <><button className="offer-review-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS</button><button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnacceptingOffer(offer) }}>Desfazer aceite</button></>
                   : <>{savedProposal(offer) ? <button className="offer-review-button" type="button" onClick={() => window.dispatchEvent(new CustomEvent('gmac-proposal-open', { detail: offer.id }))}>Proposta salva</button> : <button className="offer-review-button" type="button" onClick={() => onSelectOffer(offer.id)}>{offer.status === 'review' ? 'Em análise' : 'Ver proposta'}</button>}{rejectable(offer) && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setRejectingOffer(offer) }}><X size={15} aria-hidden="true" />Recusar</button>}{offer.proposal && <button className="offer-accept-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAcceptingOffer(offer) }}>✓ Aceitar Oferta</button>}{offer.status === 'review' && labelQuoteOffer(offer) && <button className="offer-accept-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAcceptingOffer(offer) }}>✓ Abrir OS da etiqueta</button>}{offer.proposal && !offer.orderCode && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setDecliningOffer(offer) }}><X size={15} aria-hidden="true" />Cliente recusou</button>}</>}
               </div>
             </div>)}
@@ -1635,8 +1644,9 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
       </main>
       {rejectingOffer && <RejectOfferModal offer={rejectingOffer} onConfirm={rejectOffer} onClose={() => setRejectingOffer(null)} />}
       {decliningOffer && <DeclineProposalModal offer={decliningOffer} onConfirm={(decline) => declineProposal(decliningOffer, decline)} onClose={() => setDecliningOffer(null)} />}
-      {acceptingOffer && <AcceptOfferModal offer={acceptingOffer} onConfirm={async (body) => (await apiRequest(`/api/offers/${acceptingOffer.id}/accept`, jsonOptions('POST', body))).item} onAccepted={onRefresh} onClose={() => setAcceptingOffer(null)} />}
-      {unacceptingOffer && <UndoAcceptModal offer={unacceptingOffer} orderCode={unacceptingOffer.orderCode} onConfirm={async () => { await apiRequest(`/api/offers/${encodeURIComponent(unacceptingOffer.id)}/unaccept`, jsonOptions('POST', {})); await onRefresh() }} onClose={() => setUnacceptingOffer(null)} />}
+      {acceptingOffer && <AcceptOfferModal offer={acceptingOffer} onConfirm={(body) => apiRequest(`/api/offers/${acceptingOffer.id}/accept`, jsonOptions('POST', body))} onAccepted={onRefresh} onClose={() => setAcceptingOffer(null)} />}
+      {unacceptingOffer && <UndoAcceptModal offer={unacceptingOffer} orderCode={unacceptingOffer.orderCode} several={isMultiItem(unacceptingOffer)} onConfirm={async (codes) => { await apiRequest(`/api/offers/${encodeURIComponent(unacceptingOffer.id)}/unaccept`, jsonOptions('POST', codes ? { orderCodes: codes } : {})); await onRefresh() }} onClose={() => setUnacceptingOffer(null)} />}
+      {choosingOrders && <OfferOrdersModal offer={choosingOrders} onSelect={(code) => { setChoosingOrders(null); onSelectOrder(code) }} onClose={() => setChoosingOrders(null)} />}
       {takingOverOffer && <TakeOverOfferModal offer={takingOverOffer} onConfirm={async () => { await apiRequest(`/api/offers/${encodeURIComponent(takingOverOffer.id)}/take-over`, jsonOptions('POST', {})); await onRefresh(); onSelectOffer(takingOverOffer.id) }} onClose={() => setTakingOverOffer(null)} />}
       {unrejectingOffer && <UndoRejectModal offer={unrejectingOffer} onConfirm={async () => { await apiRequest(`/api/offers/${encodeURIComponent(unrejectingOffer.id)}/unreject`, jsonOptions('POST', {})); await onRefresh() }} onClose={() => setUnrejectingOffer(null)} />}
       {reasonOffer && <RejectionReasonModal key={reasonOffer.id} offer={reasonOffer} onSave={(text) => saveJustification(reasonOffer, text)} onClose={() => setReasonOfferId(null)} />}
@@ -1669,6 +1679,8 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
             </div>
             <ProposalDeadlineField value={manualForm.proposalDeadline} requestedDay={manualForm.requestedAt || todayBahia()} onChange={(value) => updateManualForm('proposalDeadline', value)} />
             <label className="offer-form-field--full">Descrição do serviço *<textarea className="upper-input" value={manualForm.description} onChange={(event) => updateManualForm('description', event.target.value)} rows="4" required /></label>
+            {/* Vários itens numa cotação (2026-12-05): the other items, each one a line of the proposal and its own OS. */}
+            <ExtraItemsFields items={manualForm.items} onChange={(items) => updateManualForm('items', items)} pieces={pieces} blocked={singleItemReason({ cnpj: manualForm.cnpj, labelNumber: manualForm.labelNumber, labelWithoutNumber: manualForm.labelWithoutNumber })} />
             <div className="offer-form-field--full offer-attachment-field">
               <label>Anexos<span className="offer-file-picker"><input type="file" multiple onChange={(event) => { addManualFiles(event.target.files); event.target.value = '' }} /><span>Escolher arquivos</span><strong>{manualForm.attachments.length ? `${manualForm.attachments.length} ${manualForm.attachments.length === 1 ? 'arquivo selecionado' : 'arquivos selecionados'}` : 'Nenhum arquivo selecionado'}</strong></span></label>
               {manualForm.attachments.length > 0 && <ul className="offer-file-list" aria-label="Anexos selecionados">{manualForm.attachments.map((file, index) => <li key={`${file.name}-${file.size}`}><span>{file.name}</span><button type="button" title="Tirar este anexo" aria-label={`Tirar o anexo ${file.name}`} onClick={() => updateManualForm('attachments', manualForm.attachments.filter((_, position) => position !== index))}><X size={14} aria-hidden="true" /></button></li>)}</ul>}
@@ -1699,11 +1711,43 @@ function PieceLeadTime({ offer }) {
 // Process settings of the offer and its service description, the same text typed when the offer was created.
 const offerDetails = (resources, description) => ({ ...serviceDetails(resources), description: serviceDescriptionText(description, resources?.serviceDescription) })
 
-function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, onRefresh, onSelectOrder }) {
+// Vários itens numa cotação (2026-12-05, server/offerItems.js): the details show one item at a time, chosen in "Itens da
+// oferta"; each item has its own stages, materials and labor. An offer of one item shows as before (with "+ Adicionar item").
+function OfferDetailsV2(props) {
+  const { offer: fullOffer, onRefresh } = props
   // "Criando oferta" in real time: only the person creating it tells the server they are here.
   const currentUser = useContext(AdminIdentityContext)
+  useOfferPresence(fullOffer?.id, isCreating(fullOffer) && fullOffer?.editingBy?.id != null && currentUser?.id != null && String(fullOffer.editingBy.id) === String(currentUser.id))
+  const [choice, setChoice] = useState(null), [adding, setAdding] = useState(false), [removing, setRemoving] = useState(null), [pieces, setPieces] = useState([])
+  const itemId = choice?.offerId === fullOffer?.id && offerItemList(fullOffer).some((item) => item.id === choice.itemId) ? choice.itemId : MAIN_ITEM
+  const offer = fullOffer && isMultiItem(fullOffer) ? itemView(fullOffer, itemId) : fullOffer
+  useEffect(() => { if (adding) apiRequest('/api/pieces').then((data) => setPieces(data.items || [])).catch(() => setPieces([])) }, [adding])
+  async function addItem(item) {
+    const { item: saved } = await apiRequest(`/api/offers/${encodeURIComponent(fullOffer.id)}/items`, jsonOptions('POST', item))
+    const added = saved.extraItems?.at(-1)
+    if (added) await applyPieceSuggestion({ ...added, id: saved.id }, added.id).catch(() => {})
+    await onRefresh()
+    if (added) setChoice({ offerId: fullOffer.id, itemId: added.id })
+  }
+  async function removeItem() {
+    await apiRequest(`/api/offers/${encodeURIComponent(fullOffer.id)}/items/${encodeURIComponent(removing.item.id)}`, { method: 'DELETE' })
+    setChoice(null)
+    await onRefresh()
+  }
+  const strip = fullOffer && <OfferItemsStrip offer={fullOffer} selectedId={itemId} onSelect={(id) => setChoice({ offerId: fullOffer.id, itemId: id })} onAdd={() => setAdding(true)} onRemove={(item, index) => setRemoving({ item, index })} addBlocked={singleItemReason({ ...fullOffer, contract: contractOf(fullOffer) })} />
+  return <>
+    <OfferItemDetails key={itemId} {...props} offer={offer} fullOffer={fullOffer} itemId={itemId} itemsStrip={strip} />
+    {adding && <AddOfferItemModal offer={fullOffer} pieces={pieces} onConfirm={addItem} onClose={() => setAdding(false)} />}
+    {removing && <RemoveOfferItemModal offer={fullOffer} item={removing.item} index={removing.index} onConfirm={removeItem} onClose={() => setRemoving(null)} />}
+  </>
+}
+
+function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, fullOffer = offer, itemId = MAIN_ITEM, itemsStrip = null, onRefresh, onSelectOrder }) {
   const cityOf = useClientCity()
-  useOfferPresence(offer?.id, isCreating(offer) && offer?.editingBy?.id != null && currentUser?.id != null && String(offer.editingBy.id) === String(currentUser.id))
+  // An accepted offer is closed for editing; with several items, also the item that was not approved (it has no OS).
+  const several = Boolean(fullOffer && isMultiItem(fullOffer))
+  const locked = several ? offerLocked(fullOffer) : Boolean(offer?.orderCode)
+  const itemQuery = itemIdOf(itemId) === MAIN_ITEM ? '' : `?item=${encodeURIComponent(itemId)}`
   const [laborServices, setLaborServices] = useState([])
   const [inventory, setInventory] = useState([])
   const [machines, setMachines] = useState([])
@@ -1786,7 +1830,7 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
   const sheetTotal = !sheet ? null : laborEntries.reduce((total, entry) => total + (Number(entry.hours) || 0) * (Number(sheetLabor(entry.stageCode)?.normal) || 0), 0) + materials.reduce((total, material) => total + (Number(material.quantity) || 0) * (Number(sheetMaterial(material.contractRow)?.price) || 0), 0)
 
   // An offer that arrives empty (for example, from the website) of a piece made before can be filled with its history.
-  const emptyResources = !offer?.orderCode && !(offer?.resources?.materials?.length) && !(offer?.resources?.stages?.length)
+  const emptyResources = !locked && !(offer?.resources?.materials?.length) && !(offer?.resources?.stages?.length)
   useEffect(() => {
     setPieceHistory(null)
     if (!offer || !emptyResources) return undefined
@@ -1823,7 +1867,7 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
   const laborSector = (entry) => (entry.type === 'machine' ? machines.find((item) => String(item.id) === String(entry.machineId)) : laborServices.find((item) => String(item.id) === String(entry.laborServiceId)))?.sector || '—'
 
   async function saveResources(changes = {}) {
-    if (!offer || offer.orderCode) return false
+    if (!offer || locked) return false
     const offerId = offer.id
     const draft = withEntryMode({ ...resourceDraft.current, ...changes }, offer.quantity)
     draft.materials = materialsStock(draft.materials, inventory)
@@ -1834,7 +1878,7 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
     // Serialize snapshots so rapid stage/type changes cannot overwrite newer choices.
     const task = saveQueue.current.then(async () => {
       try {
-        const { item } = await apiRequest(`/api/offers/${offerId}/resources`, jsonOptions('PUT', draft))
+        const { item } = await apiRequest(`/api/offers/${offerId}/resources${itemQuery}`, jsonOptions('PUT', draft))
         const saved = { ...item.resources, description: item.description }
         if (activeOfferId.current === offerId) persistedResources.current = saved
         if (activeOfferId.current === offerId && resourceDraft.current === draft) {
@@ -2033,14 +2077,21 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
       setAttachmentError(`${problem} Preencha ao lado de cada etapa, em Etapas do serviço.`)
       return
     }
+    // "Fazer proposta" only with every item filled (the "Falta preencher" of Itens da oferta).
+    const missing = several ? offerItemList(fullOffer).map((item, index) => ({ item, index })).find(({ item }) => item.id !== itemId && !itemFilled(item)) : null
+    if (missing) {
+      setAttachmentError(`Preencha o item ${missing.index + 1} (${upper(missing.item.service)}) antes de fazer a proposta: as etapas, com o tempo e a máquina ou o serviço de cada uma.`)
+      return
+    }
     if (!(await saveResources())) return
-    // Inserted "Sem quantidade definida": the quantity comes first (the dialog then goes on from here).
-    if (quantityPending(offer)) return setAskingQuantity(true)
+    // Inserted "Sem quantidade definida": the quantity comes first (the dialog then goes on from here). With several items,
+    // every item still "a definir" is asked in the same dialog.
+    if (hasPendingQuantity(fullOffer)) return setAskingQuantity(true)
     await proceedToProposal()
   }
 
-  async function confirmQuantity(quantity) {
-    await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/quantity`, jsonOptions('PUT', { quantity }))
+  async function confirmQuantity(body) {
+    await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/quantity`, jsonOptions('PUT', body))
     await onRefresh()
     setAskingQuantity(false)
     await proceedToProposal()
@@ -2077,10 +2128,11 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
         <div className="offer-details-header"><button className="offer-back-button" type="button" onClick={() => onNavigate('Ofertas e serviços')} aria-label="Voltar para ofertas"><ArrowLeft size={24} aria-hidden="true" /></button><h1>Detalhes da oferta {offer.code}</h1>{isCreating(offer) && (offer.openForTeam && !offer.editingBy
           ? <span className="offer-details-creating" title="Oferta em aberto: quem abrir primeiro pela lista assume a oferta"><Icon name="edit" />Em aberto · Aguardando responsável</span>
           : <span className="offer-details-creating" title="Só depois de clicar em Fazer proposta a oferta fica disponível na lista para todos"><Icon name="edit" />Criando oferta{offer.editingBy?.name ? ` · ${offer.editingBy.name}` : ''}</span>)}</div>
+        {itemsStrip}
         <div className="offer-details-grid">
-          <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{offer.orderCode ? <small>Oferta aceita: corrija pela {offer.orderCode}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div><h2>{upper(offer.service)}</h2><p className="offer-details-description">{upper(offer.description)}</p><div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>Prazo solicitado pelo cliente</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
+          <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{locked ? <small>{offer.orderCode ? `Oferta aceita: corrija pela ${offer.orderCode}` : 'Item não aprovado: aceite pela lista de ofertas'}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div><h2>{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</h2><p className="offer-details-description">{upper(offer.description)}</p><div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>Prazo solicitado pelo cliente</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
           <section className="offer-materials-card offer-resources-card">
-            <fieldset className="offer-resource-fields" disabled={Boolean(offer.orderCode)}>
+            <fieldset className="offer-resource-fields" disabled={locked}>
             <EntryModeChoice value={entryMode} onChange={changeEntryMode} />
             <div className="offer-resource-heading"><div><span className="offer-details-section-title">Materiais necessários</span><p>{perPiece ? `Informe a quantidade de uma peça, em quilos (kg), em metros (m), em unidades (un) ou em conjuntos (cj). ${quantityPending(offer) ? 'Quantidade a definir: o total fica para 1 peça e é recalculado quando a quantidade for informada.' : `O total é calculado para as ${offer.quantity} ${Number(offer.quantity) === 1 ? 'peça' : 'peças'} do pedido.`}` : 'Adicione os materiais e informe a quantidade, em quilos (kg), em metros (m), em unidades (un) ou em conjuntos (cj).'}</p></div><button className="offer-add-resource-button" type="button" onClick={() => { if (editingMaterialId == null && materialFormOpen) return closeMaterialForm(); closeMaterialForm(); setMaterialFormOpen(true) }}><Icon name="plus" />Adicionar material</button></div>
             {materialFormOpen && <form className="offer-inline-form" onSubmit={addMaterial} aria-label={editingMaterialId != null ? 'Editar material' : 'Adicionar material'}>
@@ -2101,7 +2153,7 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
             </div>
             <div className="offer-resource-subsection offer-process-settings">
               {pieceHistory && emptyResources && <div className="piece-history-banner" role="status"><div><strong>Esta peça já foi feita antes.</strong><span>Dá para preencher os materiais, as etapas e os tempos com base no histórico{pieceHistory.samples ? ` (média de ${pieceHistory.samples} ${pieceHistory.samples === 1 ? 'registro' : 'registros'})` : ` (última vez: ${pieceHistory.source || 'oferta anterior'})`}.</span></div><button type="button" className="offer-add-resource-button" disabled={saving} onClick={async () => { if (await saveResources(pieceHistory.resources)) setPieceHistory(null) }}>Preencher com o histórico</button></div>}
-              <ServiceStageEditor layout={stageLayout} stages={stages} onLayoutChange={reorderStageLayout} onToggle={toggleStage} disabled={Boolean(offer.orderCode)} stageTimes={perPiece ? stageTimesPerPiece : stageTimes} pieces={perPiece ? Number(offer.quantity) || 1 : null} onStageTime={changeStageTime} stageResources={stageResources} resourceOptions={{ machines, laborServices }} onStageResource={changeStageResource} sheet={sheet ? { title: contractTitles[sheet], rates: sheetRates } : null} />
+              <ServiceStageEditor layout={stageLayout} stages={stages} onLayoutChange={reorderStageLayout} onToggle={toggleStage} disabled={locked} stageTimes={perPiece ? stageTimesPerPiece : stageTimes} pieces={perPiece ? Number(offer.quantity) || 1 : null} onStageTime={changeStageTime} stageResources={stageResources} resourceOptions={{ machines, laborServices }} onStageResource={changeStageResource} sheet={sheet ? { title: contractTitles[sheet], rates: sheetRates } : null} />
               <fieldset><legend>Tipo</legend><div className="offer-kind-options"><label><input type="radio" name="offer-kind" checked={kind === 'service'} onChange={() => selectKind('service')} />Serviço</label><label><input type="radio" name="offer-kind" checked={kind === 'product'} onChange={() => selectKind('product')} />Produto</label></div></fieldset>
               <fieldset><legend>Fabricado a partir de</legend><div className="offer-kind-options">{[['sample', 'Amostra'], ['drawing', 'Desenho']].map(([key, label]) => <label key={key}><input type="radio" name="manufactured-from" checked={details.manufacturedFrom === key} onChange={() => updateDetails('manufacturedFrom', key)} />{label}</label>)}</div></fieldset>
               <fieldset><legend>Têmpera</legend><div className="offer-kind-options">{[[true, 'Sim'], [false, 'Não']].map(([key, label]) => <label key={label}><input type="radio" name="tempering" checked={details.tempering === key} onChange={() => updateDetails('tempering', key)} />{label}</label>)}</div></fieldset>
@@ -2116,19 +2168,22 @@ function OfferDetailsV2({ collapsed, onToggle, activeNav, onNavigate, onLogout, 
             </fieldset>
           </section>
         </div>
-        <div className="offer-details-footer"><div className="offer-details-tip"><span>♡</span><p>Os anexos ficam vinculados à solicitação e à OS gerada.</p></div><div className="offer-details-actions"><label className="offer-attachment-button">📎 <strong>Anexo</strong><input className="visually-hidden-file" type="file" onChange={addAttachment} /></label>{rejectable(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setRejecting(true)}><X size={16} aria-hidden="true" />Recusar oferta</button>}{isCreating(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setDiscarding(true)}><Trash2 size={16} aria-hidden="true" />Descartar oferta</button>}{offer.orderCode ? <button className="offer-proposal-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS {offer.orderCode}</button> : <button className="offer-proposal-button" type="button" onClick={goToProposal} disabled={saving}><Icon name="edit" /><strong>{saving ? 'Salvando...' : labelOffer ? 'Abrir OS da etiqueta' : 'Fazer proposta'}</strong></button>}</div></div>{openingLabel && <AcceptOfferModal offer={offer} onConfirm={async (body) => (await apiRequest(`/api/offers/${offer.id}/accept`, jsonOptions('POST', body))).item} onAccepted={async (item) => { await onRefresh(); onSelectOrder(item.code) }} onClose={() => setOpeningLabel(false)} />}{attachmentError && <p className="workflow-error" role="alert">{attachmentError}</p>}
+        <div className="offer-details-footer"><div className="offer-details-tip"><span>♡</span><p>Os anexos ficam vinculados à solicitação e à OS gerada.</p></div><div className="offer-details-actions"><label className="offer-attachment-button">📎 <strong>Anexo</strong><input className="visually-hidden-file" type="file" onChange={addAttachment} /></label>{rejectable(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setRejecting(true)}><X size={16} aria-hidden="true" />Recusar oferta</button>}{isCreating(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setDiscarding(true)}><Trash2 size={16} aria-hidden="true" />Descartar oferta</button>}{offer.orderCode ? <button className="offer-proposal-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS {offer.orderCode}</button> : locked ? null : <button className="offer-proposal-button" type="button" onClick={goToProposal} disabled={saving}><Icon name="edit" /><strong>{saving ? 'Salvando...' : labelOffer ? 'Abrir OS da etiqueta' : 'Fazer proposta'}</strong></button>}</div></div>{openingLabel && <AcceptOfferModal offer={offer} onConfirm={async (body) => (await apiRequest(`/api/offers/${offer.id}/accept`, jsonOptions('POST', body))).item} onAccepted={async (item) => { await onRefresh(); onSelectOrder(item.code) }} onClose={() => setOpeningLabel(false)} />}{attachmentError && <p className="workflow-error" role="alert">{attachmentError}</p>}
       </main>
-      {editingInfo && <OfferInfoEditModal offer={offer} onClose={() => setEditingInfo(false)} onSaved={async (result, { resized, described }) => { await onRefresh(); if (resized || described || result.contractCleared) setResourcesVersion((value) => value + 1); setEditingInfo(false); setInfoNotice([result.proposalDiscarded ? 'Informações atualizadas. A proposta foi descartada: gere de novo com os dados corrigidos.' : 'Informações atualizadas.', result.contractCleared ? 'A planilha da oferta mudou: escolha de novo as etapas e os materiais.' : ''].filter(Boolean).join(' ')) }} />}
+      {editingInfo && <OfferInfoEditModal offer={offer} itemId={itemId} onClose={() => setEditingInfo(false)} onSaved={async (result, { resized, described }) => { await onRefresh(); if (resized || described || result.contractCleared) setResourcesVersion((value) => value + 1); setEditingInfo(false); setInfoNotice([result.proposalDiscarded ? 'Informações atualizadas. A proposta foi descartada: gere de novo com os dados corrigidos.' : 'Informações atualizadas.', result.contractCleared ? 'A planilha da oferta mudou: escolha de novo as etapas e os materiais.' : ''].filter(Boolean).join(' ')) }} />}
       {infoNotice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{infoNotice}</p>}
       {discarding && <DiscardOfferModal offer={offer} onConfirm={discardOffer} onClose={() => setDiscarding(false)} />}
       {rejecting && <RejectOfferModal offer={offer} onConfirm={async (_, justification) => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/reject`, jsonOptions('POST', { justification })); await onRefresh().catch(() => {}); onNavigate('Ofertas e serviços') }} onClose={() => setRejecting(false)} />}
-      {askingQuantity && <OfferQuantityModal offer={offer} onConfirm={confirmQuantity} onClose={() => setAskingQuantity(false)} />}
+      {askingQuantity && <OfferQuantityModal offer={fullOffer} onConfirm={confirmQuantity} onClose={() => setAskingQuantity(false)} />}
     </div>
   )
 }
 
 function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, onRefresh, onSelectOrder }) {
   const cityOf = useClientCity()
+  // Vários itens numa cotação (server/offerItems.js): the options sum the items; an accepted offer may have several OS.
+  const several = Boolean(offer && isMultiItem(offer))
+  const accepted = Boolean(offer && (several ? offerLocked(offer) : offer.orderCode))
   // The screen reopens as it was saved; a proposal generated after that save wins for its own option and the choice.
   const draft = offer?.proposalDraft
   const generatedLater = Boolean(offer?.proposal) && (!draft || String(offer.proposal.generatedAt || '') >= draft.savedAt)
@@ -2157,7 +2212,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   // The message sits above the proposals, under the summary: it is brought into view, as the actions are further down.
   const errorRef = useRef(null)
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, [error])
-  const resourceData = offer?.resources || { materials: [], laborEntries: [] }
+  const resourceData = combinedResources(offer)
   const formatMoney = (value) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
   // Materials, labor and hours come from the offer and cannot be edited here; only the delivery term, the gross profit
   // percentage and the discount are chosen in each option. The OS value is what the customer pays.
@@ -2180,7 +2235,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   const [declining, setDeclining] = useState(false)
   const [undoing, setUndoing] = useState(false)
   const [accepting, setAccepting] = useState(false)
-  const [unaccepting, setUnaccepting] = useState(false)
+  const [unaccepting, setUnaccepting] = useState(false), [choosingOrders, setChoosingOrders] = useState(false)
   const [draftSaving, setDraftSaving] = useState(false)
   // A proposal generated after the last save already differs from what was saved.
   const [unsaved, setUnsaved] = useState(Boolean(draft) && generatedLater)
@@ -2268,9 +2323,10 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       setError('Defina as etapas nos detalhes da oferta antes de gerar a proposta.')
       return
     }
-    const problem = stagePlanProblem(selectedProposal.stages, offer.resources)
+    // With several items, each one with its stages planned.
+    const problem = several ? offerItemList(offer).map((item, index) => { const itemStages = item.resources?.stages || []; const found = itemStages.length ? stagePlanProblem(itemStages, item.resources) : 'Defina as etapas nos detalhes da oferta antes de gerar a proposta.'; return found && `Item ${index + 1} (${upper(item.service)}): ${found}` }).find(Boolean) : stagePlanProblem(selectedProposal.stages, offer.resources)
     if (problem) {
-      setError(`${problem} ${stagePlanPlace}`)
+      setError(several ? `${problem}${problem.endsWith('proposta.') ? '' : ` ${stagePlanPlace}`}` : `${problem} ${stagePlanPlace}`)
       return
     }
     setError('')
@@ -2305,7 +2361,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   }
 
   // Confirmed in AcceptOfferModal; the error stays in the modal.
-  const acceptOffer = async (body) => (await apiRequest(`/api/offers/${offer.id}/accept`, jsonOptions('POST', body))).item
+  const acceptOffer = (body) => apiRequest(`/api/offers/${offer.id}/accept`, jsonOptions('POST', body))
   async function offerAccepted(item) {
     await onRefresh()
     onSelectOrder(item.code)
@@ -2319,22 +2375,24 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       <main className="proposal-main">
         <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
         <div className="proposal-header"><div><button className="proposal-back-button" type="button" onClick={() => onNavigate('Detalhes da oferta')} aria-label="Voltar para detalhes"><ArrowLeft size={24} aria-hidden="true" /></button><div><h1>Fazer proposta</h1><p>Escolha uma das quatro opções e ajuste os valores para esta solicitação.</p></div></div></div>
-        <section className="proposal-service-summary"><div className="proposal-service-image">▰</div><div className="proposal-service-client"><h2>{upper(offer.service)}</h2><span>Cliente solicitante</span><strong>{offer.company}</strong>{cityOf(offer.cnpj) && <small>{upper(cityOf(offer.cnpj))}</small>}<small>{documentKind(offer.cnpj)}: {offer.cnpj}</small>{offer.requester && <small>{requestersLabel(offerRequesterNames(offer).length)}: {offer.requester}</small>}<small>Etiqueta: {offer.labelNumber || 'não informada'}</small></div><div className="proposal-service-fact"><span>▣</span><div><small>Prazo solicitado</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div><span>◇</span><div><small>Quantidade</small><strong>{quantityText(offer)}</strong></div></div><div className="proposal-service-summary-copy"><strong>Resumo do serviço</strong><p>{upper(offer.description)}</p></div><div className="proposal-material-summary"><span>Materiais informados</span><strong>{formatMoney(materialCost)}</strong><button type="button" onClick={() => onNavigate('Detalhes da oferta')}>Ver detalhamento <span>›</span></button></div></section>
+        <section className="proposal-service-summary"><div className="proposal-service-image">▰</div><div className="proposal-service-client"><h2>{upper(offer.service)}{several && <span className="proposal-more-items">{moreItemsText(offer)}: {offerItemList(offer).slice(1).map((item) => upper(item.service)).join(', ')}</span>}</h2><span>Cliente solicitante</span><strong>{offer.company}</strong>{cityOf(offer.cnpj) && <small>{upper(cityOf(offer.cnpj))}</small>}<small>{documentKind(offer.cnpj)}: {offer.cnpj}</small>{offer.requester && <small>{requestersLabel(offerRequesterNames(offer).length)}: {offer.requester}</small>}<small>Etiqueta: {offer.labelNumber || 'não informada'}</small></div><div className="proposal-service-fact"><span>▣</span><div><small>Prazo solicitado</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div><span>◇</span><div><small>Quantidade</small><strong>{several ? itemsCountText(offer) : quantityText(offer)}</strong></div></div><div className="proposal-service-summary-copy"><strong>Resumo do serviço</strong><p>{upper(offer.description)}</p></div><div className="proposal-material-summary"><span>Materiais informados</span><strong>{formatMoney(materialCost)}</strong><button type="button" onClick={() => onNavigate('Detalhes da oferta')}>Ver detalhamento <span>›</span></button></div></section>
+        {several && <ItemValuesTable offer={offer} option={selectedProposal} printedShares={asPrinted(selectedProposal) ? offer.proposal.items : null} />}
         {error && <p ref={errorRef} className="workflow-error" role="alert">{error}</p>}
         <h2 className="proposal-section-heading">Escolha uma das propostas abaixo ou personalize os valores</h2>
         <div className="proposal-card-grid">{visibleProposals.map((proposal) => <article className={`proposal-card proposal-card--${proposal.tone} ${selectedKey === proposal.key ? 'proposal-card--selected' : ''}`} key={proposal.key} onClick={() => { setSelectedKey(proposal.key); if (proposal.key !== selectedKey) { setGenerated(false); setUnsaved(true) } }}><div className="proposal-card-heading"><div><span className="proposal-card-label">PROPOSTA {proposal.key}</span><div className="proposal-card-intro"><span className="proposal-card-icon">{proposal.icon}</span><div><strong>{proposal.title}</strong><p>{proposal.description}</p></div></div></div><span className="proposal-card-tag">{proposal.tag}</span></div><div className="proposal-card-content"><div className="proposal-card-column"><div><span>◇</span><label>Materiais</label><strong>{formatMoney(proposal.materials)}</strong></div><div><span>♧</span><label>Mão de obra</label><strong>{formatMoney(proposal.labor)}</strong></div><div><span>＄</span><label>Valor do serviço</label><strong>{formatMoney(proposal.serviceValue)}</strong></div><div><span>▥</span><label>% de lucro bruto</label>{renderEditable(proposal, 'margin', `${Number(proposal.margin).toFixed(1).replace('.', ',')}%`, 'number')}</div>{marginStats && (() => { const stat = marginStats.find((item) => item.key === proposal.key); return stat && <small className="proposal-margin-hint">{stat.accepted ? `Média de ${stat.accepted} ${stat.accepted === 1 ? 'proposta aceita' : 'propostas aceitas'}` : 'Ainda sem propostas aceitas'}{stat.rate != null ? ` · ${stat.rate}% de aceite (${stat.won} de ${stat.won + stat.declined})` : ''}</small> })()}<div><span>◇</span><label>Desconto</label>{renderEditable(proposal, 'discount', `${Number(proposal.discount).toFixed(1).replace('.', ',')}%`, 'number')}</div></div><div className="proposal-card-column"><div><span>◷</span><label>Prazo de entrega</label>{renderEditable(proposal, 'deadline', proposal.deadline)}</div><div><span>⚙</span><label>Tempo de máquina</label><strong>{proposal.machine}</strong></div><div><span>◷</span><label>Tempo de serviço</label><strong>{proposal.serviceTime}</strong></div><div><span>◔</span><label>Horas totais</label><strong>{proposal.totalTime}</strong></div></div></div><div className="proposal-price"><strong>Valor da OS<small>valor cobrado do cliente</small></strong><b>{formatMoney(proposal.osValue)}</b></div><div className="proposal-profit"><strong>Lucro bruto esperado</strong><b>{formatMoney(proposal.profit)}</b></div></article>)}</div>
-        <div className="proposal-bottom"><div className="proposal-notice"><span>ⓘ</span><div><strong>Confira os valores</strong><p>Materiais, mão de obra e horas vêm dos detalhes da oferta. Ajuste o prazo, o % de lucro bruto e o desconto: o Valor da OS é o que será cobrado do cliente no PDF.</p></div></div><div className="proposal-actions"><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Detalhes da oferta')}>× <strong>Cancelar</strong></button><button className="proposal-cancel-button" type="button" disabled={draftSaving || Boolean(offer.orderCode) || offer.status === 'rejected'} onClick={saveDraft}><Save size={17} aria-hidden="true" /><strong>{draftSaving ? 'Salvando...' : 'Salvar'}</strong></button><button className="proposal-send-button" type="button" onClick={() => openModels()}><Icon name="send" /><strong>Gerar proposta em PDF</strong></button><button className="proposal-cancel-button proposal-email-button" type="button" disabled={!generated || !offer.proposal} title={generated && offer.proposal ? 'Enviar a proposta por e-mail' : 'Gere a proposta em PDF para enviar por e-mail'} onClick={() => offer.proposalEmails?.length ? setEmailAgainAsked(true) : setEmailOpen(true)}><Mail size={17} aria-hidden="true" /><strong>Enviar E-mail</strong></button></div></div>
+        <div className="proposal-bottom"><div className="proposal-notice"><span>ⓘ</span><div><strong>Confira os valores</strong><p>Materiais, mão de obra e horas vêm dos detalhes da oferta. Ajuste o prazo, o % de lucro bruto e o desconto: o Valor da OS é o que será cobrado do cliente no PDF.</p></div></div><div className="proposal-actions"><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Detalhes da oferta')}>× <strong>Cancelar</strong></button><button className="proposal-cancel-button" type="button" disabled={draftSaving || accepted || offer.status === 'rejected'} onClick={saveDraft}><Save size={17} aria-hidden="true" /><strong>{draftSaving ? 'Salvando...' : 'Salvar'}</strong></button><button className="proposal-send-button" type="button" onClick={() => openModels()}><Icon name="send" /><strong>Gerar proposta em PDF</strong></button><button className="proposal-cancel-button proposal-email-button" type="button" disabled={!generated || !offer.proposal} title={generated && offer.proposal ? 'Enviar a proposta por e-mail' : 'Gere a proposta em PDF para enviar por e-mail'} onClick={() => offer.proposalEmails?.length ? setEmailAgainAsked(true) : setEmailOpen(true)}><Mail size={17} aria-hidden="true" /><strong>Enviar E-mail</strong></button></div></div>
         {(offer.proposalDraft || unsaved) && <p className={`proposal-draft-status${unsaved ? ' proposal-draft-status--unsaved' : ''}`} role="status">{unsaved ? 'Alterações ainda não salvas.' : <CircleCheck size={16} aria-hidden="true" />}{offer.proposalDraft && ` ${unsaved ? 'Última vez: proposta' : 'Proposta'} ${offer.proposalDraft.selectedKey} salva por ${offer.proposalDraft.savedByName} em ${new Date(offer.proposalDraft.savedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' })}.`}</p>}
-        {generated && <div className="proposal-generated-actions"><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta{offer.proposal?.document ? ` · ${modelLabel(offer.proposal.document)}` : ''}</DownloadLink><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Ofertas e serviços')}>Retornar às ofertas</button>{!offer.orderCode && offer.status !== 'rejected' && <button className="proposal-cancel-button proposal-decline-button" type="button" disabled={saving} onClick={() => setDeclining(true)}>Cliente recusou a proposta</button>}{offer.status === 'rejected' ? <><span className="proposal-declined-note">Proposta {offer.proposalDecline?.key || offer.proposal?.key} recusada pelo cliente{offer.proposalDecline?.reason ? ` · ${offer.proposalDecline.reason}` : ''}</span>{offer.proposalDecline && <button className="proposal-cancel-button" type="button" onClick={() => setUndoing(true)}>Desfazer recusa</button>}</> : <button className="proposal-send-button" type="button" disabled={saving || Boolean(offer.orderCode)} onClick={() => setAccepting(true)}>{offer.orderCode ? `OS ${offer.orderCode} gerada` : 'Aceitar Oferta'}</button>}{offer.orderCode && <><button className="proposal-cancel-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS</button><button className="proposal-cancel-button proposal-decline-button" type="button" onClick={() => setUnaccepting(true)}>Desfazer aceite</button></>}</div>}
+        {generated && <div className="proposal-generated-actions"><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta{offer.proposal?.document ? ` · ${modelLabel(offer.proposal.document)}` : ''}</DownloadLink><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Ofertas e serviços')}>Retornar às ofertas</button>{!accepted && offer.status !== 'rejected' && <button className="proposal-cancel-button proposal-decline-button" type="button" disabled={saving} onClick={() => setDeclining(true)}>Cliente recusou a proposta</button>}{offer.status === 'rejected' ? <><span className="proposal-declined-note">Proposta {offer.proposalDecline?.key || offer.proposal?.key} recusada pelo cliente{offer.proposalDecline?.reason ? ` · ${offer.proposalDecline.reason}` : ''}</span>{offer.proposalDecline && <button className="proposal-cancel-button" type="button" onClick={() => setUndoing(true)}>Desfazer recusa</button>}</> : <button className="proposal-send-button" type="button" disabled={saving || accepted} onClick={() => setAccepting(true)}>{accepted ? several ? `${itemOrderCodes(offer).length} OS ${itemOrderCodes(offer).length === 1 ? 'gerada' : 'geradas'}` : `OS ${offer.orderCode} gerada` : 'Aceitar Oferta'}</button>}{accepted && <><button className="proposal-cancel-button" type="button" onClick={() => several && itemOrderCodes(offer).length > 1 ? setChoosingOrders(true) : onSelectOrder(several ? itemOrderCodes(offer)[0] : offer.orderCode)}>Ver OS</button><button className="proposal-cancel-button proposal-decline-button" type="button" onClick={() => setUnaccepting(true)}>Desfazer aceite</button></>}</div>}
       </main>
       {accepting && <AcceptOfferModal offer={offer} onConfirm={acceptOffer} onAccepted={offerAccepted} onClose={() => setAccepting(false)} />}
-      {unaccepting && <UndoAcceptModal offer={offer} orderCode={offer.orderCode} onConfirm={async () => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/unaccept`, jsonOptions('POST', {})); await onRefresh(); setGenerated(true) }} onClose={() => setUnaccepting(false)} />}
+      {unaccepting && <UndoAcceptModal offer={offer} orderCode={offer.orderCode} several={several} onConfirm={async (codes) => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/unaccept`, jsonOptions('POST', codes ? { orderCodes: codes } : {})); await onRefresh(); setGenerated(true) }} onClose={() => setUnaccepting(false)} />}
+      {choosingOrders && <OfferOrdersModal offer={offer} onSelect={(code) => { setChoosingOrders(false); onSelectOrder(code) }} onClose={() => setChoosingOrders(false)} />}
       {undoing && <UndoDeclineModal offer={offer} onConfirm={async () => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/undecline`, jsonOptions('POST', {})); await onRefresh() }} onClose={() => setUndoing(false)} />}
       {declining && <DeclineProposalModal offer={offer} onConfirm={async (decline) => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/decline`, jsonOptions('POST', decline)); await onRefresh() }} onClose={() => setDeclining(false)} />}
       {deadlineAsked && <RequestedDeadlineModal offer={offer} onConfirm={saveRequestedDeadline} onClose={() => setDeadlineAsked(false)} />}
       {/* Reached by another way (a tab, the list) with the quantity still "A definir": asked here too; cancelling goes back. */}
-      {quantityPending(offer) && <OfferQuantityModal offer={offer} onConfirm={async (quantity) => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/quantity`, jsonOptions('PUT', { quantity })); await onRefresh() }} onClose={() => onNavigate('Detalhes da oferta')} />}
-      {layoutOpen && <ProposalDocumentModal offer={offer} option={selectedProposal} initialModel={contractOf(offer) === 'nestle' ? 'nestle' : null} onClose={() => setLayoutOpen(false)} onSaved={proposalSaved} />}
+      {hasPendingQuantity(offer) && <OfferQuantityModal offer={offer} onConfirm={async (body) => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/quantity`, jsonOptions('PUT', body)); await onRefresh() }} onClose={() => onNavigate('Detalhes da oferta')} />}
+      {layoutOpen && <ProposalDocumentModal offer={offer} option={selectedProposal} initialModel={contractOf(offer) === 'nestle' ? 'nestle' : several ? 'model-b' : null} onClose={() => setLayoutOpen(false)} onSaved={proposalSaved} />}
       {emailOpen && <ProposalEmailModal offer={offer} onClose={() => setEmailOpen(false)} onSent={proposalEmailSent} />}
       {againAsked && <ProposalAgainConfirm proposal={offer.proposal} emails={offer.proposalEmails || []} onCancel={() => setAgainAsked(false)} onConfirm={() => { setAgainAsked(false); openModels(true) }} />}
       {emailAgainAsked && <EmailAgainConfirm emails={offer.proposalEmails || []} onCancel={() => setEmailAgainAsked(false)} onConfirm={() => { setEmailAgainAsked(false); setEmailOpen(true) }} />}
@@ -2452,7 +2510,8 @@ function OrdersScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, ta
 const linkedOffer = (offers, orders, code) => { const offerId = orders.find((order) => order.code === code)?.offerId; return offerId ? (offers || []).find((offer) => offer.id === offerId) : undefined }
 
 // The OS with its actions. The Ordem de serviço screen and the planning block (Ver OS) show the same view.
-function OrderPanel({ code: selectedOrderCode, order: selectedOrder, offer, loading, onRefresh, onBack, onReopened }) {
+// `orders`: every OS, for the other OS of the same offer (an offer with several items has one per item).
+function OrderPanel({ code: selectedOrderCode, order: selectedOrder, offer, orders = [], loading, onRefresh, onBack, onReopened }) {
   const [stageNamesInput, setStageNamesInput] = useState('')
   const [operationError, setOperationError] = useState('')
   const [now, setNow] = useState(Date.now())
@@ -2508,7 +2567,7 @@ function OrderPanel({ code: selectedOrderCode, order: selectedOrder, offer, load
     await apiRequest(`/api/operations/orders/${encodeURIComponent(selectedOrderCode)}/events`, jsonOptions('POST', body))
     onRefresh().catch(() => {})
   }
-  return selectedOrder ? <OrderDetails key={selectedOrder.code} order={selectedOrder} offer={offer} activeTime={activeTime} stageNamesInput={stageNamesInput} onChangeStages={setStageNamesInput} onConfigureStages={configureStages} onInterrupt={interruptSession} onEdit={editOrder} onReopen={reopenOrder} onUpload={uploadOrderAttachment} onEditEventTime={editEventTime} onAddEvent={addOperationEvent} onRefresh={onRefresh} operationError={operationError} onBack={onBack} Icon={Icon} />
+  return selectedOrder ? <OrderDetails key={selectedOrder.code} order={selectedOrder} offer={offer} offerOrders={selectedOrder.offerItem ? orders.filter((order) => order.offerId === selectedOrder.offerId) : []} activeTime={activeTime} stageNamesInput={stageNamesInput} onChangeStages={setStageNamesInput} onConfigureStages={configureStages} onInterrupt={interruptSession} onEdit={editOrder} onReopen={reopenOrder} onUpload={uploadOrderAttachment} onEditEventTime={editEventTime} onAddEvent={addOperationEvent} onRefresh={onRefresh} operationError={operationError} onBack={onBack} Icon={Icon} />
         : <div className="os-missing"><p role="status">{loading ? 'Carregando a ordem de serviço...' : 'Ordem de serviço não encontrada.'}</p>{!loading && <button className="os-button" type="button" onClick={onBack}><Icon name="collapse" />Voltar</button>}</div>
 }
 
@@ -2518,7 +2577,7 @@ function OrderScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, tab
     <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
     <main className="orders-main"><WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
       <div className="orders-header"><h1>Ordem de serviço</h1></div>
-      <OrderPanel code={selectedOrderCode} order={orders.find((order) => order.code === selectedOrderCode)} offer={linkedOffer(offers, orders, selectedOrderCode)} loading={workflowLoading} onRefresh={onRefresh} onBack={onBack} onReopened={onReopened} />
+      <OrderPanel code={selectedOrderCode} order={orders.find((order) => order.code === selectedOrderCode)} offer={linkedOffer(offers, orders, selectedOrderCode)} orders={orders} loading={workflowLoading} onRefresh={onRefresh} onBack={onBack} onReopened={onReopened} />
     </main>
   </div>
 }
@@ -2656,7 +2715,7 @@ function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavig
   if (activeNav === 'Desenvolvedor' && isDeveloper(user)) return <DeveloperScreen {...toolProps} />
   if (activeNav === 'Serviços') return <LaborServicesScreen {...toolProps} />
   if (activeNav === 'Etapas') return <StagesScreen {...toolProps} />
-  if (activeNav === 'Planejamento') return <PlanningScreen {...toolProps} orders={orders} ordersLoading={workflowLoading} renderOrder={(code, back) => <OrderPanel code={code} order={orders.find((order) => order.code === code)} offer={linkedOffer(offers, orders, code)} loading={workflowLoading} onRefresh={onRefresh} onBack={back} onReopened={() => {}} />} />
+  if (activeNav === 'Planejamento') return <PlanningScreen {...toolProps} orders={orders} ordersLoading={workflowLoading} renderOrder={(code, back) => <OrderPanel code={code} order={orders.find((order) => order.code === code)} offer={linkedOffer(offers, orders, code)} orders={orders} loading={workflowLoading} onRefresh={onRefresh} onBack={back} onReopened={() => {}} />} />
   if (activeNav === 'Setores') return <SimpleRegistryScreen key="sectors" {...toolProps} title="Setores" singular="setor" endpoint="/sectors" nameLabel="Nome do setor" countLabel="Em uso por" count={(item) => [[item.employees, 'funcionário', 'funcionários'], [item.machines, 'máquina', 'máquinas'], [item.laborServices, 'serviço', 'serviços']].filter(([total]) => total).map(([total, one, many]) => `${total} ${total === 1 ? one : many}`).join(' · ') || '—'} />
   if (activeNav === 'Solicitantes') return <RequestersScreen key="requesters" {...toolProps} />
   if (activeNav === 'Compradores') return <RequestersScreen key="buyers" {...toolProps} kind={contactKinds.buyers} />

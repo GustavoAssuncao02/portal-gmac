@@ -15,6 +15,7 @@ import { documentDigits } from './clientDocument.js'
 import { actorOf } from './registryHistory.js'
 import { legacyPaymentDays, paymentDaysValue } from './clientPaymentTerm.js'
 import { sameWorkText, sentenceLines, sentenceText, upperText } from './workText.js'
+import { MAIN_ITEM, combinedResources, hasPendingQuantity, isMultiItem, itemView, offerItemList, offerLocked, proposalItemShares } from './offerItems.js'
 
 export const documentModels = ['model-a', 'model-b', 'nestle', 'etiqueta']
 const tableModels = ['nestle', 'etiqueta']
@@ -237,6 +238,7 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
       ...base, quoteNumber: nextQuoteNumber(store, settings), customer: source?.company || '', customerDocument: formatDocument(source?.cnpj), requester: String(source?.requester || '').slice(0, requesterLimit), attention: String(source?.buyer || '').slice(0, 80), subject: sentenceText(source?.service),
       scope: sentenceLines(source?.description),
       items: [{ description: sentenceText(source?.service) || 'Serviço', quantity: quantityValue, unit: quantityUnitPdf(source?.quantityUnit), unitPrice: round2(total / quantityValue) }],
+      ...(isMultiItem(source) ? severalItemsDraft(source, model, total) : {}),
       deliveryTerm: /^\d{4}-\d{2}-\d{2}$/.test(String(deadline || '').trim()) ? String(deadline).trim().split('-').reverse().join('/') : String(deadline || '').trim(), paymentDays: client?.paymentDays || null, validityDays: settings.validityDays, important: settings.important,
       fiscal: { cnae: asList(previous?.cnae).length ? asList(previous.cnae) : asList(suggestedActivity(source, catalog, issuer.cnpj)), nbs: asList(previous?.nbs), ncm: asList(previous?.ncm) },
       technician: issuerTechnician(issuer),
@@ -255,6 +257,20 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
     ...(model === 'etiqueta' ? { freight: { place: table.freight.at(-1)?.name || '', charge: false } } : {}),
     observation: settings.observation, usage,
   }
+}
+
+// An offer with several items (server/offerItems.js): the Objeto names the items, the Escopo has one line per item and the
+// model B one line of composition per item, with its part of the value (in the proportion of its cost); the model A keeps
+// its single line, for the whole.
+function severalItemsDraft(offer, model, total) {
+  const list = offerItemList(offer)
+  const shares = proposalItemShares(offer, { osValue: total })
+  const subject = list.map((item) => sentenceText(item.service)).filter(Boolean).join(', ').slice(0, 300)
+  const scope = list.map((item, index) => `${index + 1}. ${sentenceText(item.service)}${item.description ? `: ${sentenceLines(item.description).join(' ')}` : ''}`.slice(0, 600))
+  const items = model === 'model-b'
+    ? list.map((item, index) => { const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1; return { description: sentenceText(item.service) || `Item ${index + 1}`, quantity, unit: quantityUnitPdf(item.quantityUnit), unitPrice: round2(shares[index].osValue / quantity) } })
+    : [{ description: `Serviços conforme escopo (${list.length} itens)`, quantity: 1, unit: 'Cj', unitPrice: round2(total) }]
+  return { subject, scope, items }
 }
 
 // ---------- Normalization of what the user confirmed in the form; prices always come from the saved price list.
@@ -379,11 +395,13 @@ export function remember(store, model, document, assignments) {
 // customer receives.
 export function documentProposal({ item, option = {}, document, model, stages, generatedBy = null }) {
   const key = ['A', 'B', 'C', 'D'].includes(option.key) ? option.key : 'A'
-  const costs = proposalCosts(item.resources), margin = Math.min(1000, Math.max(0, Number(option.margin) || 0)), discount = Math.min(100, Math.max(0, Number(option.discount) || 0))
+  // An offer with several items sums all of them (server/offerItems.js); one item, its own resources as before.
+  const costs = proposalCosts(combinedResources(item)), margin = Math.min(1000, Math.max(0, Number(option.margin) || 0)), discount = Math.min(100, Math.max(0, Number(option.discount) || 0))
   const pricing = proposalPricing({ ...costs, margin, discount })
   // The margin and discount chosen in the card describe the document only while it charges the OS value they produce;
   // a price list (Nestlé, Etiqueta) or an edited price states its own, so the real margin on the cost is kept instead.
-  const asChosen = Math.abs(document.total - pricing.osValue) <= Math.max(0.05, (Number(item.quantity) || 1) * 0.005)
+  const pieces = offerItemList(item).reduce((total, entry) => total + (Number(entry.quantity) || 1), 0) || 1
+  const asChosen = Math.abs(document.total - pricing.osValue) <= Math.max(0.05, pieces * 0.005)
   const realMargin = pricing.serviceValue > 0 ? Math.round((document.total - pricing.serviceValue) / pricing.serviceValue * 1000) / 10 : margin
   return {
     key, title: text(option.title, 80, 'o título') || `Opção ${key}`, deadline: text(option.deadline, 80, 'o prazo'),
@@ -391,6 +409,10 @@ export function documentProposal({ item, option = {}, document, model, stages, g
     machine: hoursText(costs.machineHours), serviceTime: hoursText(costs.serviceHours), totalTime: hoursText(costs.totalHours), materials: costs.materials, labor: costs.labor,
     stages, kind: item.resources?.kind ?? 'service', layout: model, document, generatedAt: new Date().toISOString(), generatedBy,
   }
+}
+// The proposal of an offer with several items keeps the value of each item (the OS of each one charges its part).
+export function withItemShares(offer, proposal) {
+  return isMultiItem(offer) ? { ...proposal, items: proposalItemShares(offer, proposal) } : proposal
 }
 // What was corrected in the proposal becomes the offer's own text (2026-11-30): the Objeto is its peça/serviço and the
 // Escopo its descrição (in the sheets, the Nome do componente and the Descrição do serviço). Saved in capitals like every
@@ -471,19 +493,25 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     const { model, document: input, option = {}, assignments, repeatNumber } = request.body || {}
     const before = await readStore()
     const offer = before.offers.find((item) => item.id === request.params.id)
-    if (!offer || offer.orderCode || offer.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
+    if (!offer || offerLocked(offer) || offer.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
     if (offer.status === 'creating') fail(stillCreating, 409)
-    if (offer.quantityPending) fail(quantityRequired, 409)
+    if (hasPendingQuantity(offer)) fail(quantityRequired, 409)
     if (!isDay(offer.deadline)) fail(deadlineRequired)
-    const stages = offer.resources?.stages ?? offer.proposal?.stages ?? []
-    if (!stages.length) fail('Defina as etapas nos detalhes da oferta antes de gerar a proposta.')
-    const problem = stagePlanProblem(stages, offer.resources)
-    if (problem) fail(`${problem} ${stagePlanPlace}`)
+    // Every item planned (one item: the offer itself, as before).
+    for (const [index, entry] of offerItemList(offer).entries()) {
+      const view = itemView(offer, entry.id)
+      const label = isMultiItem(offer) ? `Item ${index + 1} (${entry.service}): ` : ''
+      const itemStages = view.resources?.stages ?? (entry.id === MAIN_ITEM ? offer.proposal?.stages : null) ?? []
+      if (!itemStages.length) fail(`${label}Defina as etapas nos detalhes da oferta antes de gerar a proposta.`)
+      const problem = stagePlanProblem(itemStages, view.resources)
+      if (problem) fail(`${label}${problem} ${stagePlanPlace}`)
+    }
+    const stages = isMultiItem(offer) ? combinedResources(offer).stages : offer.resources?.stages ?? offer.proposal?.stages ?? []
     const document = await normalizeDocument(model, input, before)
     await renderProposalDocument(document)
     const updated = await mutateStore((store) => {
       const item = store.offers.find((entry) => entry.id === request.params.id)
-      if (!item || item.orderCode || item.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
+      if (!item || offerLocked(item) || item.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
       if (item.status === 'creating') fail(stillCreating, 409)
       if (!isDay(item.deadline)) fail(deadlineRequired)
       claimQuoteNumber(store, document)
@@ -491,10 +519,11 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       // An option with no delivery term takes the requested deadline: it is the "Prazo acordado" of the OS.
       const chosen = option && typeof option === 'object' ? option : {}
       const agreed = chosen.deadline == null || String(chosen.deadline).trim() === '' ? { ...chosen, deadline: item.deadline } : chosen
-      item.proposal = documentProposal({ item, option: agreed, document, model, stages, generatedBy: request.adminName || null })
+      item.proposal = withItemShares(item, documentProposal({ item, option: agreed, document, model, stages, generatedBy: request.adminName || null }))
       item.status = 'proposed'
-      // Generated together with the proposal, the correction does not discard it (as a change in Informações would).
-      Object.assign(item, proposalTextCorrections(item, document))
+      // Generated together with the proposal, the correction does not discard it (as a change in Informações would). With
+      // several items the Objeto and the Escopo name all of them: they are not the text of the first item.
+      if (!isMultiItem(item)) Object.assign(item, proposalTextCorrections(item, document))
       remember(store, model, document, assignments)
       return item
     })

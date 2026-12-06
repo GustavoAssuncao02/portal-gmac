@@ -22,12 +22,13 @@ export const byLongestWait = (orders) => [...orders].sort((left, right) => (comp
 
 // "Faturado" (2026-12-04): below "Não faturado", the OS concluded in the last 30 days, again on purpose (they are also in
 // Serviços concluídos), so the billing of each job is seen on one screen. Faturada em: the day the first NF-e was attached;
-// an OS concluded without NF-e (marked "Sem NF-e") counts from that day, an older one from its conclusion.
+// an OS concluded without NF-e (marked "Sem NF-e") counts from that day, an older one from its conclusion. An OS billed in
+// parts (server/partialBilling.js) counts from its last note, the one that finished the billing.
 export const INVOICED_DAYS = 30
 export const concludedOrder = (order) => order?.operation?.status === 'completed' && Boolean(order.operation.completionAcknowledgedAt)
 export function invoicedAt(order) {
   const attached = (order?.invoices || []).map((file) => Date.parse(file.uploadedAt)).filter(Number.isFinite)
-  if (attached.length) return Math.min(...attached)
+  if (attached.length) return (order.invoices || []).some((file) => file.partial) ? Math.max(...attached) : Math.min(...attached)
   return [order?.invoiceSkipped?.at, order?.operation?.completionAcknowledgedAt].map((value) => Date.parse(value)).find(Number.isFinite) ?? null
 }
 // The days count in Bahia: today and the 30 days before it. The last one invoiced first.

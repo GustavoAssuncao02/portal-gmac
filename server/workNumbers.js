@@ -1,3 +1,5 @@
+import { offerItemText } from './offerItems.js'
+
 // The numbers that identify a job, shown below the code of the offer or OS (2026-12-03): one line each and only the ones that
 // exist. They are the same on the office panels, on the factory TV and on the tablet.
 
@@ -12,12 +14,16 @@ export function quoteNumberOf(record) {
 
 // The notes of the billing (2026-12-04): the number of each NFS-e and NF-e attached to the OS and of each nota de retorno.
 // Only the office panels ask for them (`invoices`), never the factory TV nor the tablet of the operators.
+// A note of a billing in parts (server/partialBilling.js) says how many pieces it billed while the OS is still being billed:
+// "4990 (5 peças)"; with the last note attached, only the numbers ("4990, 5012").
+const piecesOf = (file) => String(file.number ?? '').trim() && Number(file.pieces) > 0 ? `${String(file.number).trim()} (${file.pieces} ${Number(file.pieces) === 1 ? 'peça' : 'peças'})` : file.number
 export function invoiceNumbers(order) {
   const joined = (numbers) => [...new Set(numbers.map((number) => String(number ?? '').trim()).filter(Boolean))].join(', ')
   const invoices = order?.invoices || []
+  const withPieces = invoices.some((file) => !file.partial) ? (file) => file.number : piecesOf
   return [
-    ['NFS-e', joined(invoices.filter((file) => file.label === 'NFS-e').map((file) => file.number))],
-    ['NF-e', joined(invoices.filter((file) => file.label !== 'NFS-e').map((file) => file.number))],
+    ['NFS-e', joined(invoices.filter((file) => file.label === 'NFS-e').map(withPieces))],
+    ['NF-e', joined(invoices.filter((file) => file.label !== 'NFS-e').map(withPieces))],
     ['Nota de retorno', joined((order?.returnNotes || []).map((note) => note.number))],
   ].filter(([, number]) => number)
 }
@@ -29,6 +35,8 @@ export function workNumbers(record, order = null, { invoices = false } = {}) {
   const label = text('labelNumber')
   const quote = String(record?.quoteNumber ?? '').trim() || quoteNumberOf(order) || quoteNumberOf(record)
   return [
+    // The OS of one item of an offer with several (server/offerItems.js): "OF-2026-0002 · item 1 de 3".
+    ['Oferta', offerItemText(record)],
     ['Cotação', quote === label ? '' : quote],
     ['Pedido de compra', text('purchaseOrderNumber')],
     ['Nota de entrada', text('entryInvoiceNumber')],

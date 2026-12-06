@@ -3,15 +3,19 @@ import { randomUUID } from 'node:crypto'
 import { readStore, mutateStore } from './offers.js'
 import { missingMaterialRequestCodes, nextMaterialRequestCode } from './materialRequestCodes.js'
 import { invalidUnitMessage, materialUnit, validMaterialUnit, validQuantityFor } from './materialUnits.js'
+import { extraItems } from './offerItems.js'
 
+// The offers and, with several items (server/offerItems.js), each of their other items, named by the offer: the copy of
+// the material kept in the item follows the one of its OS, as the first item does.
+const offersAndItems = (store) => (store.offers || []).flatMap((offer) => [offer, ...extraItems(offer).map((item) => ({ ...item, id: offer.id, status: offer.status, requestedAt: offer.requestedAt, createdAt: offer.createdAt }))])
 const requestIds = (store) => new Set([
-  ...(store.offers || []),
+  ...offersAndItems(store),
   ...(store.orders || []).map((order) => ({ ...order, id: order.offerId })),
 ].filter((offer) => offer.status !== 'rejected').flatMap((offer) => (offer.resources?.materials || []).map((material) => `${offer.id}-${material.id}`)).concat((store.manualMaterialRequests || []).map((item) => item.id)))
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
 const requestedMaterials = (store, id) => [
-  ...(store.offers || []), ...(store.orders || []).map((order) => ({ ...order, id: order.offerId })),
+  ...offersAndItems(store), ...(store.orders || []).map((order) => ({ ...order, id: order.offerId })),
 ].filter((source) => source.status !== 'rejected').flatMap((source) => (source.resources?.materials || []).filter((material) => `${source.id}-${material.id}` === id)).concat((store.manualMaterialRequests || []).filter((material) => material.id === id))
 
 // Receipt metadata and stock use the same commit, including retries from another browser.
@@ -154,7 +158,7 @@ export default function createMaterialRequestsRouter(requireAdmin, pool, account
       const store = await readStore(), materials = requestedMaterials(store, request.params.id)
       if (!materials.length) fail(404, 'Pedido de material não encontrado.')
       const material = materials[0]
-      const source = (store.offers || []).find((offer) => (offer.resources?.materials || []).some((entry) => `${offer.id}-${entry.id}` === request.params.id)) || (store.orders || []).find((order) => (order.resources?.materials || []).some((entry) => `${order.offerId}-${entry.id}` === request.params.id))
+      const source = offersAndItems(store).find((offer) => (offer.resources?.materials || []).some((entry) => `${offer.id}-${entry.id}` === request.params.id)) || (store.orders || []).find((order) => (order.resources?.materials || []).some((entry) => `${order.offerId}-${entry.id}` === request.params.id))
       const admins = accounts ? await accounts.admins() : []
       const name = (id, snapshot) => snapshot || admins.find((admin) => String(admin.id) === String(id))?.name || (id === 'repair' ? 'Correção administrativa' : 'Não identificado (registro antigo)')
       const events = [{ type: 'requested', at: material.requestedAt || source?.requestedAt || source?.createdAt || null, userName: name(material.requestedBy, material.requestedByName), quantity: material.manual ? Number(material.quantity) : Number(material.requestedQuantity) > 0 ? Number(material.requestedQuantity) : null }]
