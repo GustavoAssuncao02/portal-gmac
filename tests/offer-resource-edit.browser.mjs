@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
-// A material or labor row is edited in place (pencil beside the ×): the form opens filled in and saving replaces the row.
+// A material row is edited in place (pencil beside the ×): the form opens filled in and saving replaces the row.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 const browser = await chromium.launch({ headless: true })
@@ -18,9 +18,10 @@ try {
   const offer = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, service: 'Peça para editar recursos' })).data.item
   await api(`/offers/${offer.id}/resources`, 'PUT', {
     materials: [{ id: 'material-1', name: 'teste', detail: '10mm', unit: 'kg', quantity: 100, unitPrice: 20, icon: '▰' }, { id: 'material-2', name: 'Bucha', detail: '', unit: 'un', quantity: 4, unitPrice: 3, icon: '▰' }],
-    // The first labor row is an older one, with only the machine name.
-    laborEntries: [{ id: 'labor-1', type: 'machine', resource: 'Torno Convencional 1', hours: 5, hourlyRate: 20 }], stages: ['turning'], kind: 'service',
+    stages: ['turning'], kind: 'service',
   })
+  // An older offer: labor typed by hand before it came from the stages, with only the machine name.
+  await fixture.mutateStore((store) => { store.offers.find((row) => row.id === offer.id).resources.laborEntries.push({ id: 'labor-1', type: 'machine', resource: 'Torno Convencional 1', hours: 5, hourlyRate: 20 }) })
   await page.goto(fixture.url)
   await page.getByLabel('CPF', { exact: true }).fill(env.DEMO_ADMIN_CPF)
   await page.getByLabel('Senha', { exact: true }).fill(env.DEMO_ADMIN_PASSWORD)
@@ -47,7 +48,7 @@ try {
   const materialRows = page.locator('.offer-material-row:not(.offer-material-row--labor)')
   await page.waitForFunction(() => /R\$\s3\.000,00/.test(document.querySelector('.offer-materials-list')?.innerText || ''))
   assert.equal(await materialRows.count(), 2)
-  assert.match((await materialRows.first().innerText()).replace(/\s+/g, ' '), /^▰ teste 10mm 120 kg .* R\$\s25,00 R\$\s3\.000,00 ×$/)
+  assert.match((await materialRows.first().innerText()).replace(/\s+/g, ' '), /^▰ TESTE 10MM 120 kg .* R\$\s25,00 R\$\s3\.000,00 ×$/)
 
   // Cancel leaves the row as it was; "Adicionar material" while editing switches the form back to an empty new row.
   await page.getByRole('button', { name: 'Editar Bucha', exact: true }).click()
@@ -60,27 +61,16 @@ try {
   await addForm.getByRole('button', { name: 'Cancelar', exact: true }).click()
   assert.match(await materialRows.nth(1).innerText(), /4 un/)
 
-  // Labor: the older row finds its machine by name; the hours change in place.
-  await page.getByRole('button', { name: 'Editar Torno Convencional 1', exact: true }).click()
-  const laborForm = page.getByRole('form', { name: 'Editar mão de obra' })
-  await laborForm.waitFor()
-  assert.equal(await laborForm.getByLabel('Máquina', { exact: true }).inputValue(), 'm-torno')
-  assert.equal(await laborForm.getByLabel('Tempo (horas)').inputValue(), '5')
-  await laborForm.getByLabel('Tempo (horas)').fill('8')
-  await laborForm.getByRole('button', { name: 'Salvar alterações', exact: true }).click()
-  await laborForm.waitFor({ state: 'detached' })
-  await page.waitForFunction(() => /8 h/.test(document.querySelector('.offer-labor-list')?.innerText || ''))
-  // Switching the machine also takes its name and rate.
-  await page.getByRole('button', { name: 'Editar Torno Convencional 1', exact: true }).click()
-  await page.getByRole('form', { name: 'Editar mão de obra' }).getByLabel('Máquina', { exact: true }).selectOption('m-fresa')
-  await page.getByRole('form', { name: 'Editar mão de obra' }).getByRole('button', { name: 'Salvar alterações', exact: true }).click()
-  await page.locator('.offer-material-row--labor').filter({ hasText: 'Fresadora' }).waitFor()
-  assert.equal(await page.locator('.offer-material-row--labor').count(), 1)
-  assert.match((await page.locator('.offer-material-row--labor').innerText()).replace(/\s+/g, ' '), /^Fresadora Hora máquina 8 h Usinagem R\$\s35,00 R\$\s280,00/)
+  // Labor comes from the stages (its time and machine are changed there): the older hand-typed row is not edited in
+  // place, it can only be removed, and editing the materials keeps it as it was.
+  const handRow = page.locator('.offer-material-row--labor').filter({ hasText: 'Lançada à mão antes das etapas' })
+  assert.match((await handRow.innerText()).replace(/\s+/g, ' '), /^TORNO CONVENCIONAL 1 Hora máquina · Lançada à mão antes das etapas 5 h .*R\$\s20,00 R\$\s100,00 ×$/)
+  assert.equal(await page.getByRole('button', { name: 'Editar Torno Convencional 1', exact: true }).count(), 0)
+  assert.equal(await handRow.getByRole('button', { name: 'Remover Torno Convencional 1', exact: true }).count(), 1)
 
   const saved = (await api('/offers')).data.items.find((item) => item.id === offer.id).resources
   assert.deepEqual(saved.materials.map((material) => [material.id, material.quantity, material.unitPrice]), [['material-1', 120, 25], ['material-2', 4, 3]])
-  assert.deepEqual(saved.laborEntries.map((entry) => [entry.id, entry.machineId, entry.resource, entry.hours, entry.hourlyRate]), [['labor-1', 'm-fresa', 'Fresadora', 8, 35]])
+  assert.deepEqual(saved.laborEntries.filter((entry) => !entry.stageCode).map((entry) => [entry.id, entry.resource, entry.hours, entry.hourlyRate]), [['labor-1', 'Torno Convencional 1', 5, 20]])
   await page.screenshot({ path: 'test-results/offer-resource-edit-done.png', fullPage: true })
   assert.deepEqual(errors, [])
   console.log('offer resource edit: ok')

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { createWorkflowFixture } from './workflowFixture.js'
+import { requestDay } from '../server/retroactiveEntry.js'
 
 // Formulário público Ofertar Serviço do site (server/offerRequests.js), montado no fixture como no portal
 // (/gmac/api/offer-requests), com captcha, Receita e e-mail simulados: nenhum teste acessa a rede.
@@ -228,7 +229,7 @@ test('Ofertar Serviço do site: cliente, Receita, pré-cadastro e ações no por
 
   await t.test('a Observação é editada com as informações do serviço, sem descartar nada', async () => {
     const { offer } = await site.submit({ requestId: randomUUID(), document: cnpjOf('91222333') })
-    const body = { cnpj: offer.cnpj, company: offer.company, requester: '', buyer: '', service: offer.service, labelNumber: '', deadline: offer.deadline, quantity: offer.quantity, requestedAt: offer.requestedAt.slice(0, 10), notes: 'Cliente prefere contato pelo WhatsApp.' }
+    const body = { cnpj: offer.cnpj, company: offer.company, requester: '', buyer: '', service: offer.service, labelNumber: '', deadline: offer.deadline, quantity: offer.quantity, requestedAt: requestDay(offer.requestedAt), notes: 'Cliente prefere contato pelo WhatsApp.' }
     const saved = await fixture.adminRequest(`/offers/${offer.id}`, 'PUT', body)
     assert.equal(saved.status, 200)
     assert.equal(saved.data.item.notes, 'Cliente prefere contato pelo WhatsApp.')

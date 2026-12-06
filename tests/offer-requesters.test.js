@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
+import { requestDay } from '../server/retroactiveEntry.js'
 
 // An offer names up to 5 requesters (TCK-0004). Each one joins the client registry like a single one did; `requester`
 // keeps the names joined by ", " for the proposal PDF and the lists, `requesters` keeps each one with its registration.
@@ -28,7 +29,7 @@ test('an offer has up to 5 requesters: registered, edited, e-mailed and printed 
   assert.equal((await fixture.adminRequest('/offers', 'POST', { ...draft, requester: 'ANA LIMA' })).data.item.requester, 'ANA LIMA')
 
   // Informações do serviço: the list is replaced; editing with 6 is refused.
-  const edit = { ...draft, requestedAt: offer.requestedAt.slice(0, 10), buyer: '', labelNumber: '' }
+  const edit = { ...draft, requestedAt: requestDay(offer.requestedAt), buyer: '', labelNumber: '' }
   const edited = (await fixture.adminRequest(`/offers/${offer.id}`, 'PUT', { ...edit, requesters: ['Bruno Dias', 'Ana Lima'] })).data.item
   assert.deepEqual([edited.requester, edited.requesters.length], ['BRUNO DIAS, ANA LIMA', 2])
   assert.equal((await fixture.adminRequest(`/offers/${offer.id}`, 'PUT', { ...edit, requesters: ['A', 'B', 'C', 'D', 'E', 'F'] })).status, 400)

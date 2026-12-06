@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { notificationDefaults, notificationOptions } from '../server/notificationRules.js'
@@ -14,7 +16,10 @@ try {
   const offer = (await request('/offers', 'POST', offerDraft)).data.item
   await request(`/offers/${offer.id}/resources`, 'PUT', { materials: [{ id: 'titanio', name: 'Titanio', quantity: 10, unitPrice: 20, purchaseQuantity: 10, stockStatus: 'unknown' }], laborEntries: [], stages: ['painting'], kind: 'service' })
   await request(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', deadline: offer.deadline, serviceValue: 100 } })
-  const order = (await request(`/offers/${offer.id}/accept`, 'POST')).data.item
+  // "Novo serviço em andamento" does not go to whoever accepted the offer: another administrator accepts it here.
+  const { issueAdminToken } = await import(pathToFileURL(path.join(fixture.directory, 'accounts.js')).href)
+  const colleague = { Authorization: `Bearer ${await issueAdminToken({ id: 7, name: 'Outro administrador' })}` }
+  const order = (await fixture.request(`/offers/${offer.id}/accept`, 'POST', undefined, colleague)).data.item
   for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 393, height: 852 }, { width: 430, height: 932 }, { width: 1440, height: 900, theme: 'dark' }]) {
     await request('/account/notifications', 'PATCH', notificationDefaults)
     await fixture.mutateStore((store) => { for (const notice of store.operationalNotifications) notice.readBy = [] })
@@ -43,7 +48,8 @@ try {
     }
     if (viewport.theme) await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), viewport.theme)
     const suffix = `${viewport.width}${viewport.theme ? '-dark' : ''}`
-    const bell = page.getByRole('button', { name: 'Notifica\u00e7\u00f5es', exact: true })
+    // The bell (Configura\u00e7\u00f5es \u203a Notifica\u00e7\u00f5es is also a button with that name).
+    const bell = page.locator('.notifications-trigger')
     await bell.click()
     await page.waitForFunction(() => !document.querySelector('.notifications-count'))
     const popup = page.locator('.notifications-popup')
@@ -61,8 +67,11 @@ try {
     const options = page.locator('.account-settings-section')
     const toggle = (label) => options.getByRole('switch', { name: label, exact: true })
     await toggle(notificationOptions[0][1]).waitFor()
-    for (const [, label] of notificationOptions) assert.equal(await toggle(label).getAttribute('aria-checked'), 'true')
-    for (const row of await options.locator('.account-setting-row:has(.account-switch)').all()) {
+    // Every switch starts as notificationDefaults says ("Ofertas recusadas" starts off since 2026-11-29).
+    for (const [key, label] of notificationOptions) assert.equal(await toggle(label).getAttribute('aria-checked'), String(notificationDefaults[key]), label)
+    // Rows with days + switch (1º/2º aviso do prazo da proposta) go under their text on narrow screens on purpose
+    // (accountSettings.css); the alignment is checked on the rows with just a switch.
+    for (const row of await options.locator('.account-setting-row:has(.account-switch):not(:has(.account-response-control))').all()) {
       const control = await row.locator('.account-switch').boundingBox()
       const text = await row.locator('.account-setting-text').boundingBox()
       assert.ok(control.x >= text.x + text.width, 'The switch must be on the right of its text')

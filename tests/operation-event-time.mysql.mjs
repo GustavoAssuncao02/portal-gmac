@@ -54,7 +54,9 @@ try {
   assert.equal(new Date(stored.occurred_at).toISOString(), saved.at, 'the indexed date follows the corrected time')
   const [[state]] = await pool.execute('SELECT data FROM order_operations WHERE order_code = ?', [order.code])
   assert.equal(parse(state.data).accumulatedMs, 2 * hour)
-  assert.deepEqual((await request(`${route}/events`)).data.items.map((event) => [event.type, event.at, event.originalAt]), [['started', start.at, undefined], ['paused', saved.at, pause.at]])
+  // The OS history also lists its creation (order_created, at the acceptance time); only the operator's events are checked here.
+  const operatorEvents = (await request(`${route}/events`)).data.items.filter((event) => event.type !== 'order_created')
+  assert.deepEqual(operatorEvents.map((event) => [event.type, event.at, event.originalAt]), [['started', start.at, undefined], ['paused', saved.at, pause.at]])
   // The activity filter by date uses the corrected time.
   const day = (await request(`/employees/${employee.id}/activities?period=date&date=2026-10-01`)).data.items
   assert.deepEqual(day.map((event) => event.type), ['paused', 'started'])

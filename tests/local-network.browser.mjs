@@ -59,6 +59,9 @@ try {
   await dialog.getByRole('combobox', { name: 'Material', exact: true }).fill(materialName)
   await dialog.getByLabel('Quantidade do material 1').fill('5')
   await dialog.getByLabel('Valor unitário do material 1').fill('20')
+  // A new material needs its category (1.0.38).
+  await dialog.getByRole('button', { name: 'Categoria do material 1', exact: true }).click()
+  await dialog.getByRole('group', { name: 'Categoria do material 1', exact: true }).getByRole('button', { name: 'Barras', exact: true }).click()
   await dialog.getByRole('button', { name: /^Sem conta/ }).click()
   await dialog.getByRole('button', { name: 'Salvar entrada', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })

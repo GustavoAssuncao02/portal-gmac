@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
+import { previewServer } from './previewServer.js'
 
 const modulePath = process.env.PLAYWRIGHT_MODULE
 const { chromium } = await import(modulePath ? pathToFileURL(modulePath).href : 'playwright')
 const browser = await chromium.launch({ headless: true })
+const preview = await previewServer()
 const context = await browser.newContext({ viewport: { width: 1600, height: 950 }, timezoneId: 'America/Bahia' })
 const page = await context.newPage()
 const errors = []
@@ -27,7 +29,7 @@ try {
     const payload = pathname === '/api/operations/orders' ? { items: orders } : pathname === '/api/offers' ? { items: [] } : { message: 'O banco de dados ainda n\u00e3o est\u00e1 configurado.' }
     await route.fulfill({ status: pathname === '/api/auth/login' ? 503 : 200, json: payload })
   })
-  await page.goto(process.env.PREVIEW_URL || 'http://localhost:5174/')
+  await page.goto(preview.url)
   await page.getByLabel('CPF', { exact: true }).fill('12345678901')
   await page.getByLabel('Senha', { exact: true }).fill('teste')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
@@ -62,4 +64,5 @@ try {
 } finally {
   await context.close()
   await browser.close()
+  await preview.close()
 }

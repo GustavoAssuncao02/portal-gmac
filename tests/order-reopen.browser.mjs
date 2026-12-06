@@ -70,6 +70,9 @@ try {
 
   // An NF-e and an account receivable: two boxes, two answers; unmarked, they stay. Marked, both leave.
   await fixture.mutateStore((store) => { store.orders.find((item) => item.code === scheduled.code).invoices = [{ id: 'nfe-de-teste', name: 'NFS-e 2026000000999.pdf', size: 10, contentType: 'application/pdf', kind: 'nfse', label: 'NFS-e', number: '2026000000999', valueCents: 100000, uploadedAt: '2026-10-02T11:00:00Z', uploadedBy: 'Gustavo', receivableIds: [], existingReceivableIds: [] }] })
+  // Written straight into the store: the page reads it again before opening the OS.
+  await page.reload()
+  await page.locator('.sidebar').waitFor()
   await openReopenDialog(scheduled)
   const box = dialog.locator('.os-action-receivables')
   await box.waitFor()

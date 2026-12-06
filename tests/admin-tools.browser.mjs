@@ -133,26 +133,28 @@ try {
   await page.locator('.offer-review-button').click()
   assert.equal(await page.locator('.offer-stage-group h3').count(), 3)
   assert.equal(await page.locator('.offer-stage-options input[type="checkbox"]').count(), 15)
-  await page.getByRole('checkbox', { name: 'Tornearia', exact: true }).check()
-  await page.getByRole('checkbox', { name: 'Pintura', exact: true }).check()
-  await page.getByRole('checkbox', { name: 'Corte a plasma', exact: true }).check()
+  // Stage names show in capitals (displayCase.js upper()).
+  await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).check()
+  await page.getByRole('checkbox', { name: 'PINTURA', exact: true }).check()
+  await page.getByRole('checkbox', { name: 'CORTE A PLASMA', exact: true }).check()
   await page.getByRole('radio', { name: 'Desenho', exact: true }).check()
   await page.getByRole('radio', { name: 'Sim', exact: true }).check()
   await page.getByLabel('Cor/Tipo', { exact: true }).fill('Azul epoxi')
   // The service description is the one typed when the offer was created: the details screen opens with it and edits it.
   const serviceDescription = page.getByLabel('Descrição do serviço', { exact: true })
-  assert.equal(await serviceDescription.inputValue(), offerDraft.description)
+  // The description is stored in capital letters (2026-11-30).
+  assert.equal(await serviceDescription.inputValue(), offerDraft.description.toUpperCase())
   await serviceDescription.fill('Acabamento conforme desenho. Sem rebarbas.')
   await serviceDescription.blur()
   await waitSaved()
   await page.locator('.offer-details-description').filter({ hasText: 'Acabamento conforme desenho. Sem rebarbas.' }).waitFor()
-  // The offer data shows in capital letters; the store keeps what was typed (checked just below).
+  // The offer data shows and is kept in capital letters (checked just below).
   assert.equal(await page.locator('.offer-details-description').textContent(), 'ACABAMENTO CONFORME DESENHO. SEM REBARBAS.')
   assert.equal(await serviceDescription.evaluate((field) => getComputedStyle(field).textTransform), 'uppercase')
   const savedOffer = (await fixture.adminRequest('/offers', 'GET', undefined, fixture.admin)).data.items.find((item) => item.id === offer.id)
   const settings = savedOffer.resources
   assert.equal(settings.paintColor, 'Azul epoxi')
-  assert.equal(savedOffer.description, 'Acabamento conforme desenho. Sem rebarbas.')
+  assert.equal(savedOffer.description, 'ACABAMENTO CONFORME DESENHO. SEM REBARBAS.')
   assert.equal(settings.serviceDescription, '')
   assert.equal(settings.manufacturedFrom, 'drawing')
   assert.equal(settings.tempering, true)

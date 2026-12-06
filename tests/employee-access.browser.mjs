@@ -71,7 +71,9 @@ try {
 
   await admin.getByRole('button', { name: 'Novo funcionário', exact: true }).click()
   form = admin.getByRole('dialog', { name: 'Novo funcionário' })
-  await form.getByLabel(/^Tipo de funcionário/).selectOption('administrative')
+  // Tipo de funcionário: Operador and/or Administrativo (one person can be both); here only Administrativo.
+  await form.getByRole('checkbox', { name: 'Administrativo', exact: true }).check()
+  await form.getByRole('checkbox', { name: 'Operador', exact: true }).uncheck()
   assert.equal(await form.getByRole('group', { name: 'Setor' }).count(), 0, 'administrative employees have no sector: it is only the operator tablet queue')
   assert.equal(await form.getByLabel(/^Identificação/).count(), 0, 'administrative employees have no 3-digit identification')
   await fillEmployee(form, 2, 'Bruno Administrativo')
@@ -125,7 +127,8 @@ try {
   assert.equal(await operator.locator('.operator-project').count(), 0, 'the OS list gives way to the OS')
   // The stage brings the machine planned in the offer: the operator does not choose it.
   const start = operator.getByRole('button', { name: /Iniciar trabalho/ })
-  await operator.locator('.operator-step--resource').getByText('Máquina: Torno 01', { exact: true }).waitFor()
+  // Machine names show in capitals (displayCase.js upper()).
+  await operator.locator('.operator-step--resource').getByText('Máquina: TORNO 01', { exact: true }).waitFor()
   assert.equal(await start.isEnabled(), true, 'the planned machine is enough to start')
   assert.equal(await operator.getByRole('button', { name: /Concluir serviço/ }).isDisabled(), true)
   await operator.screenshot({ path: 'test-results/operator-flow-order.png' })

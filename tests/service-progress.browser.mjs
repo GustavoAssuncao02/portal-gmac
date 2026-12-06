@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
+import { previewServer } from './previewServer.js'
+import { seedStageCatalog } from '../server/serviceStages.js'
 
 const modulePath = process.env.PLAYWRIGHT_MODULE
 const { chromium } = await import(modulePath ? pathToFileURL(modulePath).href : 'playwright')
 const browser = await chromium.launch({ headless: true })
+const preview = await previewServer()
 const page = await browser.newPage({ viewport: { width: 1600, height: 950 }, timezoneId: 'America/Bahia' })
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
@@ -43,20 +46,21 @@ try {
   await page.clock.pauseAt(now)
   await page.route('**/api/**', (route) => {
     const pathname = new URL(route.request().url()).pathname
-    const json = pathname === '/api/operations/orders' ? { items: orders } : pathname === '/api/auth/login' ? { user: { name: 'Admin de teste' } } : { items: [] }
+    // The groups of the stages (Usinagem, Caldeiraria...) come from the Etapas registry: the company's first one.
+    const json = pathname === '/api/operations/orders' ? { items: orders } : pathname === '/api/auth/login' ? { user: { name: 'Admin de teste' } } : pathname === '/api/stages' ? seedStageCatalog() : { items: [] }
     return route.fulfill({ status: 200, json })
   })
-  await page.goto(process.env.PREVIEW_URL || 'http://localhost:5174/')
+  await page.goto(preview.url)
   await page.getByLabel('CPF', { exact: true }).fill('12345678901')
   await page.getByLabel('Senha', { exact: true }).fill('teste')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.sidebar').getByRole('button', { name: 'Servi\u00e7os em andamento', exact: true }).click()
   await page.getByRole('heading', { name: 'Painel de servi\u00e7os em andamento' }).waitFor()
-  const rowFor = (code) => page.locator('.admin-os-table tbody tr').filter({ has: page.locator('td:first-child small', { hasText: new RegExp(`^${code} `) }) })
+  const rowFor = (code) => page.locator('.admin-os-table tbody tr').filter({ has: page.locator('td:first-child small', { hasText: new RegExp(`^${code}$`) }) })
   for (const [code, group] of [['machining', 'Usinagem'], ['boilermaking', 'Caldeiraria'], ['painting', 'Pintura'], ['piece-eight', 'Pintura'], ['piece-nine', 'Caldeiraria'], ['all-pieces', 'Etapas conclu\u00eddas'], ['no-stages', 'N\u00e3o definida']]) {
-    assert.equal(await rowFor(code).locator('td').nth(3).innerText(), group)
+    assert.equal(await rowFor(code).locator('td').nth(2).innerText(), group)
   }
-  assert.equal(await rowFor('machining').locator('.admin-os-stage-label').innerText(), '1. Freza')
+  assert.equal(await rowFor('machining').locator('.admin-os-stage-label').innerText(), '1. FREZA')
   // Each stage is a bar with one slot per piece (10 pieces): finished stages are green, the stage in production (the
   // first unfinished one while someone works) is dark blue, and the pieces still missing are gray.
   const filledPerStage = (row) => row.locator('.piece-track').evaluateAll((tracks) => tracks.map((track) => track.querySelectorAll('.piece-track-filled').length))
@@ -65,7 +69,7 @@ try {
     const row = rowFor(code)
     assert.equal(await row.locator('.admin-os-stage').count(), 5)
     assert.equal(await row.locator('.admin-os-progress').count(), 0)
-    assert.deepEqual(await row.locator('.admin-os-stage-label').allTextContents(), names.slice(0, 5).map((name, index) => `${index + 1}. ${name}`))
+    assert.deepEqual(await row.locator('.admin-os-stage-label').allTextContents(), names.slice(0, 5).map((name, index) => `${index + 1}. ${name.toUpperCase()}`))
     assert.deepEqual(await row.locator('.piece-track').evaluateAll((tracks) => tracks.map((track) => track.children.length)), [10, 10, 10, 10, 10], 'one slot per piece')
     assert.deepEqual(await filledPerStage(row), [10, 10, 4, 0, 0])
     assert.deepEqual(await tonesOf(row), ['done', 'done', 'working', 'stopped', 'stopped'])
@@ -91,7 +95,7 @@ try {
   await rowFor('green').locator('.admin-os-stage-track').screenshot({ path: 'test-results/service-progress-reference.png' })
   for (const [name, width, height] of [['desktop', 1600, 950], ['notebook', 1366, 768], ['mobile', 390, 844]]) {
     await page.setViewportSize({ width, height })
-    assert.equal(await page.locator('.admin-os-table th').nth(6 - 1).evaluate((element) => getComputedStyle(element).textAlign), 'center', `${name} centered progress heading`)
+    assert.equal(await page.locator('.admin-os-table th', { hasText: 'Progresso' }).evaluate((element) => getComputedStyle(element).textAlign), 'center', `${name} centered progress heading`)
     // Column widths only exist in the table; on phones the rows become two-column cards.
     if (width > 760) {
       const remainingWidth = await rowFor('green').locator('.admin-os-remaining').evaluate((element) => element.getBoundingClientRect().width)
@@ -116,4 +120,5 @@ try {
   throw error
 } finally {
   await browser.close()
+  await preview.close()
 }

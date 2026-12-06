@@ -48,6 +48,9 @@ try {
   assert.equal(await form.getByLabel('Valor total do material 1', { exact: true }).inputValue(), '130,00')
   await form.getByLabel('Fornecedor', { exact: true }).selectOption(String(supplier.id))
   await form.getByLabel('Classificação do material 1', { exact: true }).selectOption(classification.id)
+  // A new material goes into a category of the stock (1.0.38).
+  await form.getByRole('button', { name: 'Categoria do material 1', exact: true }).click()
+  await form.getByRole('group', { name: 'Categoria do material 1', exact: true }).getByRole('button', { name: 'Chapas', exact: true }).click()
   await form.getByLabel('Vencimento', { exact: true }).fill('2026-12-15')
   await page.screenshot({ path: 'test-results/order-real-cost-payable.png' })
   await form.getByRole('button', { name: 'Salvar entrada', exact: true }).click()

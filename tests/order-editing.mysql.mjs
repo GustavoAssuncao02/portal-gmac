@@ -42,8 +42,9 @@ try {
   assert.equal(stored.accumulatedMs, 60000)
   assert.equal(stored.completionAcknowledgedAt, null)
   assert.deepEqual(stored.stageCounts, { 'stage-1': 10, 'stage-2': 10 })
-  assert.deepEqual((await fixture.adminRequest(`/operations/orders/${order.code}/events`)).data.items.map((event) => event.type), ['order_edited', 'order_reopened'])
-  assert.equal((await fixture.adminRequest('/offers', 'GET', undefined, fixture.admin)).data.items[0].service, 'OS SQL revisada')
+  assert.deepEqual((await fixture.adminRequest(`/operations/orders/${order.code}/events`)).data.items.map((event) => event.type), ['order_created', 'order_edited', 'order_reopened'], 'the OS history starts with its creation')
+  // The piece/service name is stored in capital letters (2026-11-30).
+  assert.equal((await fixture.adminRequest('/offers', 'GET', undefined, fixture.admin)).data.items[0].service, 'OS SQL REVISADA')
   // Finished again, with an account receivable: reopening can take it along, in the same transaction as the operation.
   await pool.execute('UPDATE order_operations SET data = ? WHERE order_code = ?', [JSON.stringify({ ...stored, status: 'completed', completedAt: '2026-10-04T10:00:00Z', completionAcknowledgedAt: '2026-10-04T10:01:00Z' }), order.code])
   const { issueAdminToken } = await import(pathToFileURL(path.join(fixture.directory, 'accounts.js')).href)

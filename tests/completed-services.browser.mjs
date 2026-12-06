@@ -79,36 +79,36 @@ try {
       assert.ok(reads > initialReads, 'Archive must refresh automatically')
     }
     await navigate('Servi\u00e7os em andamento')
-    assert.deepEqual(await codes(), [activeCode, pendingCode])
-    if (viewport.width === 1920) {
-      // The headers of the services in progress sort the table too (emergencies only lead while no header is chosen).
-      const sortBy = async (name) => { await page.locator('.admin-os-table thead').getByRole('button', { name, exact: true }).click(); return codes() }
-      assert.deepEqual(await sortBy('OS / Servi\u00e7o'), [activeCode, pendingCode], 'largest code first')
-      assert.deepEqual(await sortBy('OS / Servi\u00e7o'), [pendingCode, activeCode], 'a second click inverts in progress too')
-      assert.equal(await page.locator('.admin-os-table thead th', { hasText: 'OS / Servi\u00e7o' }).getAttribute('aria-sort'), 'ascending')
-    }
-    const pendingRow = page.locator('.admin-os-table tbody tr').filter({ hasText: pendingCode })
+    // A finished OS not concluded yet waits for its NF-e in the "Não faturado" block, apart from the production.
+    assert.deepEqual(await codes(), [activeCode])
+    // (Once concluded it goes to the "Faturado" block below, which has the same table.)
+    const pendingRow = page.locator('.admin-invoice-block--waiting tbody tr').filter({ hasText: pendingCode })
+    await pendingRow.waitFor()
     const schedule = page.getByRole('dialog', { name: `NF-e · ${pendingCode}`, exact: true })
     const skip = page.getByRole('dialog', { name: 'Concluir sem NF-e', exact: true })
     if (viewport.width === 1920) {
       await page.route('**/acknowledge-completion', (route) => route.fulfill({ status: 409, json: { message: 'Teste de falha de confirmacao' } }))
-      await pendingRow.getByRole('button', { name: 'Conclu\u00eddo', exact: true }).click()
+      await pendingRow.getByRole('button', { name: 'Não faturado', exact: true }).click()
       await schedule.getByRole('button', { name: 'Concluir sem NF-e', exact: true }).click()
       await skip.getByRole('button', { name: 'Concluir sem NF-e', exact: true }).click()
       await schedule.getByRole('alert').filter({ hasText: 'Teste de falha' }).waitFor()
-      assert.ok((await codes()).includes(pendingCode))
+      assert.equal(await pendingRow.count(), 1)
       await page.unroute('**/acknowledge-completion')
       await schedule.getByRole('button', { name: 'Cancelar', exact: true }).click()
       await schedule.waitFor({ state: 'hidden' })
     }
-    await pendingRow.getByRole('button', { name: 'Conclu\u00eddo', exact: true }).click()
+    await pendingRow.getByRole('button', { name: 'Não faturado', exact: true }).click()
     await schedule.getByRole('button', { name: 'Concluir sem NF-e', exact: true }).click()
     await skip.getByRole('button', { name: 'Concluir sem NF-e', exact: true }).click()
     await pendingRow.waitFor({ state: 'detached' })
     await navigate('Servi\u00e7os conclu\u00eddos')
     assert.deepEqual(await codes(), [pendingCode, newCode, oldCode])
-    await page.getByRole('searchbox', { name: 'Buscar servi\u00e7os' }).fill(oldCode)
+    // These OS are copies of the same offer, whose data the search also reads (its OS code included): the service
+    // name tells them apart.
+    await page.getByRole('searchbox', { name: 'Buscar servi\u00e7os' }).fill('Estrutura antiga')
     assert.deepEqual(await codes(), [oldCode])
+    // The screen keeps its search when it comes back: cleared, so the reload shows the whole list.
+    await page.getByRole('searchbox', { name: 'Buscar servi\u00e7os' }).fill('')
     await page.reload()
     await page.getByRole('heading', { name: 'Servi\u00e7os conclu\u00eddos', exact: true }).waitFor()
     assert.deepEqual(await codes(), [pendingCode, newCode, oldCode])

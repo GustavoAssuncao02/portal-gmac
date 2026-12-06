@@ -1,4 +1,5 @@
 import { invoicePdf, sampleNfe, sampleNfse } from './invoiceSample.js'
+import { invoiceNumber } from '../server/payableRules.js'
 
 // The NF-e of an OS in the browser tests (src/OrderInvoiceModal.jsx): a fictitious invoice of the client of the OS is
 // chosen in the window "NF-e · <OS>", checked as the user would, and "Concluir OS" (or `submit`) attaches it, generating
@@ -22,7 +23,8 @@ export async function attachOrderInvoice({ fixture, page, open, code, cnpj, comp
   const dialog = page.getByRole('dialog', { name: `NF-e · ${code}`, exact: true })
   const pdf = await invoiceFor({ kind, cnpj, company, number, valueCents, issCents, issued, due, dues })
   await dialog.locator('input[type="file"]').setInputFiles({ name: 'nota.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) })
-  const title = kind === 'nfe' ? `NF-e ${sampleNfe.number}` : `NFS-e ${number}`
+  // The number is kept only with its digits, without the zeros on the left ("000.000.915" -> "915", 2026-12-04).
+  const title = kind === 'nfe' ? `NF-e ${invoiceNumber(sampleNfe.number)}` : `NFS-e ${invoiceNumber(number)}`
   const card = dialog.getByRole('article', { name: title, exact: true })
   await card.waitFor()
   if (classification) await card.getByLabel(`Classificação de ${title}`, { exact: true }).selectOption({ label: classification })

@@ -60,17 +60,14 @@ try {
 
     await navigate('Ofertas e servi\u00e7os')
     await page.locator('.offers-table-row').filter({ hasText: offer.service }).getByRole('button', { name: 'Em an\u00e1lise', exact: true }).click()
-    await page.getByRole('button', { name: 'Adicionar m\u00e3o de obra', exact: true }).click()
-    const labor = page.locator('.offer-labor-form')
-    await labor.getByLabel('Tipo', { exact: true }).selectOption('person')
-    await labor.getByLabel('Servi\u00e7o do profissional', { exact: true }).selectOption(service.id)
-    assert.equal(await labor.getByLabel('Valor da hora', { exact: true }).inputValue(), String(service.hourlyRate))
-    await labor.getByLabel('Tempo (horas)', { exact: true }).fill('2')
+    // Labor is no longer typed by hand: it comes from the stages (the painting stage uses this service),
+    // at the service's hourly rate. Names show in capitals (displayCase.js upper()).
+    const labor = page.locator('.offer-labor-list')
+    await labor.getByText(service.name.toUpperCase(), { exact: true }).waitFor()
     await labor.screenshot({ path: `test-results/offer-hour-person-${suffix}.png` })
-    await labor.getByRole('button', { name: 'Adicionar m\u00e3o de obra', exact: true }).click()
-    await page.locator('.offer-labor-list').getByText(service.name, { exact: true }).waitFor()
     const saved = (await request('/offers')).data.items.find((item) => item.id === offer.id)
     assert.equal(saved.resources.laborEntries[0].laborServiceId, service.id)
+    assert.equal(saved.resources.laborEntries[0].hourlyRate, service.hourlyRate)
     await request(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', deadline: offer.deadline, serviceValue: 100 } })
     const order = (await request(`/offers/${offer.id}/accept`, 'POST')).data.item
 
@@ -81,7 +78,7 @@ try {
     await operatorPage.goto(fixture.url)
     await enterOperatorCode(operatorPage, employee.accessCode)
     await openOrder(operatorPage, order.service)
-    await operatorPage.getByText(`Servi\u00e7o: ${service.name}`, { exact: true }).waitFor()
+    await operatorPage.getByText(`Servi\u00e7o: ${service.name.toUpperCase()}`, { exact: true }).waitFor()
     await operatorPage.screenshot({ path: `test-results/operator-labor-service-${suffix}.png` })
     await operatorPage.getByRole('button', { name: /Iniciar trabalho/ }).click()
     await operatorPage.getByRole('button', { name: /^Pausar trabalho/ }).waitFor()

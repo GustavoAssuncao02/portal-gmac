@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
+import { requestDay } from '../server/retroactiveEntry.js'
 
 test('the service information of an offer is corrected without creating it again; what goes on the proposal discards it', async () => {
   const f = await createWorkflowFixture()
   try {
     const client = (await f.adminRequest('/clients', 'POST', { name: 'Cliente Certo', documentType: 'cnpj', document: '11222333000181', email: '' })).data.item
     const offer = (await f.adminRequest('/offers', 'POST', { ...offerDraft, quantity: 10 })).data.item
-    const edit = (body) => f.adminRequest(`/offers/${offer.id}`, 'PUT', { cnpj: '11.222.333/0001-81', company: 'Cliente Certo', requester: 'Ana', buyer: '', service: offer.service, labelNumber: 'ETQ-9', deadline: '2026-12-30', requestedAt: offer.requestedAt.slice(0, 10), quantity: 10, ...body })
+    const edit = (body) => f.adminRequest(`/offers/${offer.id}`, 'PUT', { cnpj: '11.222.333/0001-81', company: 'Cliente Certo', requester: 'Ana', buyer: '', service: offer.service, labelNumber: 'ETQ-9', deadline: '2026-12-30', requestedAt: requestDay(offer.requestedAt), quantity: 10, ...body })
 
     assert.equal((await f.adminRequest(`/offers/${offer.id}`, 'PUT', {})).status, 400)
     assert.equal((await edit({ quantity: 0 })).status, 400)
@@ -59,7 +60,7 @@ test('Editar also corrects the description of the service, the same text of the 
   const f = await createWorkflowFixture()
   try {
     const offer = (await f.adminRequest('/offers', 'POST', { ...offerDraft, service: 'Fabricação de prensa da garra do robô linha de CPW', description: 'PRENSA LATERAL DIREITA- QUANTIDADE 02 UNIDADES PRENSA LATERAL ESQUERDA- QUANTIDADE 02 UNIDADES', quantity: 4 })).data.item
-    const edit = (body) => f.adminRequest(`/offers/${offer.id}`, 'PUT', { cnpj: offer.cnpj, company: offer.company, requesters: [], buyer: '', service: offer.service, labelNumber: '', deadline: offer.deadline, requestedAt: offer.requestedAt.slice(0, 10), quantity: 4, ...body })
+    const edit = (body) => f.adminRequest(`/offers/${offer.id}`, 'PUT', { cnpj: offer.cnpj, company: offer.company, requesters: [], buyer: '', service: offer.service, labelNumber: '', deadline: offer.deadline, requestedAt: requestDay(offer.requestedAt), quantity: 4, ...body })
 
     // A screen of the previous version does not send it: the description stays.
     assert.equal((await edit({})).data.item.description, offer.description)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
+import { requestDay } from '../server/retroactiveEntry.js'
 import { quantityLabel, quantityUnitOf, quantityUnitPdf, validQuantityUnit } from '../server/quantityUnits.js'
 import { describeOrderChanges, realChangedFields } from '../server/orderHistory.js'
 import { defaultStageLayout, productionStages } from '../server/serviceStages.js'
@@ -37,7 +38,7 @@ test('pares and conjuntos go from the offer to the proposal draft, the OS and it
   assert.deepEqual([offer.quantity, offer.quantityUnit], [2, 'par'])
 
   // Informações do serviço: a screen of the previous version (no field) keeps it; the new one changes it.
-  const info = { ...offerDraft, quantity: 2, requestedAt: offer.requestedAt.slice(0, 10) }
+  const info = { ...offerDraft, quantity: 2, requestedAt: requestDay(offer.requestedAt) }
   assert.equal((await fixture.adminRequest(`/offers/${offer.id}`, 'PUT', info)).data.item.quantityUnit, 'par')
   assert.equal((await fixture.adminRequest(`/offers/${offer.id}`, 'PUT', { ...info, quantityUnit: 'cj' })).data.item.quantityUnit, 'cj')
   assert.equal((await fixture.adminRequest(`/offers/${offer.id}`, 'PUT', { ...info, quantityUnit: 'pacote' })).status, 400)

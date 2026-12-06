@@ -9,7 +9,7 @@ const browser = await chromium.launch({ headless: true })
 const page = await browser.newPage({ viewport: { width: 1366, height: 900 } })
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
-const labels = ['Tornearia', 'Freza', 'Plaina', 'Montagem', 'Pintura', 'Corte e dobra']
+const labels = ['TORNEARIA', 'FREZA', 'PLAINA', 'MONTAGEM', 'PINTURA', 'CORTE E DOBRA']
 const stageKeys = ['turning', 'milling', 'planing', 'assembly', 'painting', 'cut-bend']
 let failNext = false
 let requests = 0
@@ -45,16 +45,17 @@ try {
   await page.getByRole('button', { name: 'Adicionar material', exact: true }).click()
   const form = page.locator('.offer-inline-form').first()
   await form.getByRole('combobox', { name: /^Material/ }).fill('Rascunho preservado')
-  await page.getByRole('checkbox', { name: 'Tornearia', exact: true }).scrollIntoViewIfNeeded()
-  const buttonOpacity = await page.getByRole('button', { name: 'Adicionar m\u00e3o de obra', exact: true }).evaluate((element) => getComputedStyle(element).opacity)
+  await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).scrollIntoViewIfNeeded()
+  // Labor comes from the stages now (no "Adicionar m\u00e3o de obra" button): the material button shows the same thing.
+  const buttonOpacity = await page.getByRole('button', { name: 'Adicionar material', exact: true }).first().evaluate((element) => getComputedStyle(element).opacity)
   await page.evaluate(() => {
     window.originalOfferFields = document.querySelector('.offer-resource-fields')
     window.disabledChanges = []
     new MutationObserver((mutations) => { for (const mutation of mutations) if (mutation.attributeName === 'disabled') window.disabledChanges.push(mutation.target.disabled) }).observe(window.originalOfferFields, { attributes: true })
   })
-  await page.getByRole('checkbox', { name: 'Tornearia', exact: true }).check()
+  await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).check()
   assert.equal(await page.locator('.offer-resource-fields').evaluate((element) => element.disabled), false)
-  assert.equal(await page.getByRole('button', { name: 'Adicionar m\u00e3o de obra', exact: true }).evaluate((element) => getComputedStyle(element).opacity), buttonOpacity)
+  assert.equal(await page.getByRole('button', { name: 'Adicionar material', exact: true }).first().evaluate((element) => getComputedStyle(element).opacity), buttonOpacity)
   for (const label of labels.slice(1)) await page.getByRole('checkbox', { name: label, exact: true }).check()
   await page.getByRole('radio', { name: 'Produto', exact: true }).check()
   for (const label of labels) assert.equal(await page.getByRole('checkbox', { name: label, exact: true }).isChecked(), true)
@@ -71,15 +72,14 @@ try {
   assert.deepEqual(resources.stages, stageKeys)
   assert.equal(resources.kind, 'product')
   assert.equal(resources.materials[0].name, 'Aluminio de teste')
-  assert.equal(resources.laborEntries[0].resource, 'Acabamento')
 
   failNext = true
-  await page.getByRole('checkbox', { name: 'Tornearia', exact: true }).uncheck()
+  await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).uncheck()
   await waitSaved()
   await page.getByRole('alert').filter({ hasText: 'Falha simulada no salvamento.' }).waitFor()
-  assert.equal(await page.getByRole('checkbox', { name: 'Tornearia', exact: true }).isChecked(), true)
+  assert.equal(await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).isChecked(), true)
   assert.equal(await form.getByRole('combobox', { name: /^Material/ }).inputValue(), 'Rascunho preservado')
-  await page.getByRole('checkbox', { name: 'Tornearia', exact: true }).uncheck()
+  await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).uncheck()
   await page.getByRole('radio', { name: 'Servi\u00e7o', exact: true }).check()
   await waitSaved()
   assert.equal(await page.getByRole('alert').count(), 0)
@@ -88,8 +88,8 @@ try {
   assert.equal(resources.kind, 'service')
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e servi\u00e7os', exact: true }).click()
   await page.locator('.offer-review-button').click()
-  assert.equal(await page.getByRole('checkbox', { name: 'Tornearia', exact: true }).isChecked(), false)
-  assert.equal(await page.getByRole('checkbox', { name: 'Corte e dobra', exact: true }).isChecked(), true)
+  assert.equal(await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).isChecked(), false)
+  assert.equal(await page.getByRole('checkbox', { name: 'CORTE E DOBRA', exact: true }).isChecked(), true)
   assert.equal(await page.getByRole('radio', { name: 'Servi\u00e7o', exact: true }).isChecked(), true)
   assert.deepEqual(errors, [])
   console.log('Offer settings autosave passed: no disabled/form remount flicker, rapid changes persist serially, drafts and existing resources survive, failed saves roll back and retry works.')

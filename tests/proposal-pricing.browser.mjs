@@ -17,7 +17,9 @@ try {
   const token = (await fixture.request('/auth/login', 'POST', { cpf: env.DEMO_ADMIN_CPF, password: env.DEMO_ADMIN_PASSWORD })).data.token
   const api = (route, method, body) => fixture.request(route, method, body, { Authorization: `Bearer ${token}` })
   // R$ 500,00 + R$ 1.032,40 of materials and 30 machine hours (R$ 300,00): cost R$ 1.832,40.
-  const resources = { materials: [{ id: 'm1', name: 'Alumínio 6061', detail: 'Chapa 10 mm', quantity: 12.5, unitPrice: 40 }, { id: 'm2', name: 'Inox 304', detail: 'Barra', quantity: 8, unitPrice: 129.05 }], laborEntries: [{ id: 'l1', type: 'machine', resource: 'Torno CNC', hours: 30, hourlyRate: 10 }], stages: ['turning'], kind: 'service' }
+  const resources = { materials: [{ id: 'm1', name: 'Alumínio 6061', detail: 'Chapa 10 mm', quantity: 12.5, unitPrice: 40 }, { id: 'm2', name: 'Inox 304', detail: 'Barra', quantity: 8, unitPrice: 129.05 }], stages: ['turning'], stageTimes: { turning: 30 * 60 }, stageResources: { turning: { type: 'machine', id: 'm-torno' } }, kind: 'service' }
+  // The labor comes from the stage: 30 hours of Tornearia on the Torno CNC.
+  await api('/machines/import', 'POST', { items: [{ id: 'm-torno', name: 'Torno CNC', type: 'Torno', sector: 'Usinagem', hourlyRate: 10 }] })
   const offer = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, quantity: 1, service: 'Eixo da proposta' })).data.item
   await api(`/offers/${offer.id}/resources`, 'PUT', resources)
 

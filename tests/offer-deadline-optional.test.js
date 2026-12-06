@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
+import { requestDay } from '../server/retroactiveEntry.js'
 
 // The requested deadline is optional when the offer is created and analysed, but the proposal PDF is only generated with
 // it (asked on the proposal screen): the OS comes from the accepted proposal, so every OS still has a deadline.
@@ -16,7 +17,7 @@ test('an offer without the requested deadline goes on normally, but the proposal
   assert.equal(offer.deadline, '')
 
   // Informações do serviço: the deadline may stay empty while there is no PDF.
-  const edit = (fields) => f.adminRequest(`/offers/${offer.id}`, 'PUT', { cnpj: offer.cnpj, company: offer.company, requester: '', buyer: '', service: offer.service, labelNumber: offer.labelNumber, deadline: '', requestedAt: offer.requestedAt.slice(0, 10), quantity: offer.quantity, ...fields })
+  const edit = (fields) => f.adminRequest(`/offers/${offer.id}`, 'PUT', { cnpj: offer.cnpj, company: offer.company, requester: '', buyer: '', service: offer.service, labelNumber: offer.labelNumber, deadline: '', requestedAt: requestDay(offer.requestedAt), quantity: offer.quantity, ...fields })
   let edited = await edit({ labelNumber: 'ETQ-1' })
   assert.equal(edited.status, 200, JSON.stringify(edited.data))
   assert.deepEqual([edited.data.item.deadline, edited.data.item.labelNumber], ['', 'ETQ-1'])

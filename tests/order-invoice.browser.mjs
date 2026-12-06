@@ -237,7 +237,8 @@ try {
   const [later] = await unreadAccounts()
   assert.deepEqual([later.origin, later.valueCents, later.dueDate, later.documentNumber, later.customerDocument], ['invoice', 100000, due, '4321', offerDraft.cnpj.replace(/\D/g, '')])
   await unreadSection.getByText('NF-e 4321', { exact: true }).waitFor()
-  assert.equal(await unreadSection.getByText('Conta a receber pendente', { exact: true }).count(), 0)
+  // The note's line and its tag come back in separate refreshes: the tag leaves right after.
+  await unreadSection.getByText('Conta a receber pendente', { exact: true }).waitFor({ state: 'detached' })
 
   assert.deepEqual(errors, [])
   console.log('Order NF-e passed: Não faturado asks for the PDF, unreadable PDF attached without an account after a confirmation and its account generated later, other company and value warned, Concluir OS posts the receivable (administrative employee), Sem NF-e mark, duplicate only attached, removal with two boxes, OS in production refused, phone layout.')

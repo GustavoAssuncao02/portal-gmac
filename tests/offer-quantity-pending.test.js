@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
+import { requestDay } from '../server/retroactiveEntry.js'
 
 // "Sem quantidade definida" (TCK-0005): the offer is inserted before the pieces are counted at the client. It keeps
 // quantity 1 only as a placeholder; nothing that prints or opens an OS goes on until PUT /offers/:id/quantity.
@@ -26,7 +27,7 @@ test('an offer without a defined quantity asks it before the proposal, the OS an
   assert.equal((await fixture.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: {} })).status, 409)
 
   // Informações do serviço keeps it "A definir" (the placeholder stays) while there is no proposal.
-  const info = { ...withoutQuantity, requestedAt: offer.requestedAt.slice(0, 10), quantity: null, quantityPending: true }
+  const info = { ...withoutQuantity, requestedAt: requestDay(offer.requestedAt), quantity: null, quantityPending: true }
   const kept = (await fixture.adminRequest(`/offers/${offer.id}`, 'PUT', info)).data.item
   assert.deepEqual([kept.quantity, kept.quantityPending], [1, true])
 

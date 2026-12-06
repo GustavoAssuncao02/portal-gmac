@@ -27,32 +27,35 @@ try {
   await page.getByRole('button', { name: 'Adicionar material', exact: true }).click()
   const materialForm = page.locator('.offer-inline-form').first()
   await materialForm.getByRole('combobox', { name: /^Material/ }).fill('Aço 1045 pela rede')
-  await materialForm.getByLabel('Quantidade (kg)').fill('8')
+  // "Quantidade por peça (kg) *" when the offer is entered per piece.
+  await materialForm.getByLabel(/^Quantidade( por peça)? \(kg\)/).fill('8')
   await materialForm.getByLabel('Valor unitário').fill('15')
   await materialForm.getByRole('button', { name: 'Adicionar material', exact: true }).click()
   await page.locator('.offer-material-row').filter({ hasText: 'Aço 1045 pela rede' }).waitFor()
   await materialForm.waitFor({ state: 'detached' })
   await saved()
 
-  await page.getByRole('button', { name: 'Adicionar mão de obra', exact: true }).click()
-  const laborForm = page.locator('.offer-labor-form')
-  await laborForm.getByLabel('Tipo', { exact: true }).selectOption('person')
-  const service = laborForm.getByLabel('Serviço do profissional', { exact: true })
-  await service.selectOption({ index: 1 })
-  const serviceName = (await service.locator('option:checked').innerText()).split(' · ')[0]
-  await laborForm.getByLabel('Tempo (horas)').fill('3')
-  await laborForm.getByRole('button', { name: 'Adicionar mão de obra', exact: true }).click()
-  await page.locator('.offer-material-row--labor').filter({ hasText: serviceName }).waitFor()
-  await laborForm.waitFor({ state: 'detached' })
+  // Labor is not typed by hand any more: it comes from the stages (a checked stage with its service and time).
+  await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).check()
   await saved()
+  const resource = page.getByRole('combobox', { name: 'Máquina ou serviço de Tornearia', exact: true })
+  const serviceOption = resource.locator('option[value^="labor-service:"]').first()
+  await resource.selectOption(await serviceOption.getAttribute('value'))
+  await saved()
+  await page.getByLabel('Horas previstas de Tornearia', { exact: true }).fill('3')
+  await page.getByLabel('Horas previstas de Tornearia', { exact: true }).press('Enter')
+  await saved()
+  const serviceName = (await serviceOption.innerText()).trim()
+  await page.locator('.offer-material-row--labor').filter({ hasText: serviceName }).waitFor()
 
   const stored = (await fixture.adminRequest('/offers', 'GET', undefined, fixture.admin)).data.items.find((item) => item.id === offer.id).resources
-  assert.deepEqual(stored.materials.map((item) => [item.name, item.quantity, item.unitPrice]), [['Aço 1045 pela rede', 8, 15]])
-  assert.deepEqual(stored.laborEntries.map((item) => [item.resource, item.hours]), [[serviceName, 3]])
-  for (const item of [...stored.materials, ...stored.laborEntries]) assert.match(item.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  // Entered per piece: 8 kg for each of the offer's pieces.
+  assert.deepEqual(stored.materials.map((item) => [item.name, item.quantity, item.unitPrice]), [['Aço 1045 pela rede', 8 * Number(offer.quantity), 15]])
+  assert.deepEqual(stored.laborEntries.map((item) => [item.resource.toUpperCase(), item.hours]), [[serviceName, 3 * Number(offer.quantity)]], 'the stage time is per piece as well')
+  for (const item of stored.materials) assert.match(item.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  // A stage's labor line takes the stage's own id.
+  assert.deepEqual(stored.laborEntries.map((item) => item.id), ['stage-turning'])
   // With the resources saved the proposal can be made.
-  await page.getByRole('checkbox', { name: 'Tornearia', exact: true }).check()
-  await saved()
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
   await page.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()
   assert.deepEqual(errors, [])

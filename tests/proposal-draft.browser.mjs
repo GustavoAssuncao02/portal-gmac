@@ -13,7 +13,8 @@ async function signIn(cpf, password) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
   await context.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
-    await route.fulfill({ response: await route.fetch({ url: `${fixture.url}${url.pathname}${url.search}` }) })
+    // The live channel (/api/live) never ends: closing the browser cuts it, which is not a failure of the test.
+    try { await route.fulfill({ response: await route.fetch({ url: `${fixture.url}${url.pathname}${url.search}` }) }) } catch {}
   })
   const page = await context.newPage()
   page.on('pageerror', (error) => errors.push(error.message))
@@ -72,7 +73,7 @@ try {
   await second.locator('.notifications-count').filter({ hasText: '1' }).waitFor()
   await second.getByRole('button', { name: 'Notificações', exact: true }).click()
   const notice = second.locator('.notifications-payables button').filter({ hasText: 'Proposta salva' })
-  assert.match(await notice.innerText(), new RegExp(`${offer.code} · ${offerDraft.service} · Proposta C[\\s\\S]*Gustavo`))
+  assert.match(await notice.innerText(), new RegExp(`${offer.code} · ${offerDraft.service.toUpperCase()} · Proposta C[\\s\\S]*Gustavo`))
   await second.screenshot({ path: 'test-results/proposal-draft-notice.png' })
   await notice.click()
   await second.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()

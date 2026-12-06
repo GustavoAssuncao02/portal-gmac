@@ -80,7 +80,9 @@ try {
   assert.match(await stages.nth(0).innerText(), /Tornearia[\s\S]*Torno 01[\s\S]*falta planejar 2h/i)
   assert.equal(await modal.getByLabel('Máquina ou serviço da etapa Tornearia').count(), 0, 'the machine of a planned stage is not chosen again')
   assert.equal(await modal.getByLabel('Início da etapa Tornearia').inputValue(), clockTime(heldUntil))
-  assert.match(await stages.nth(0).locator('.planning-strip-wrap').innerText(), new RegExp(`Torno 01 em .*: ocupada ${clockTime(slot)}`))
+  // The strip shows the day of the suggested start: late at night that is already tomorrow, where the block shows from 00:00.
+  const stripFrom = localDay(heldUntil) === localDay(slot) ? clockTime(slot) : '00:00'
+  assert.match(await stages.nth(0).locator('.planning-strip-wrap').innerText(), new RegExp(`Torno 01 em .*: ocupada ${stripFrom}`))
   // While the modal is open the agenda is read again: a block planned meanwhile on that time pushes the suggestion of a
   // stage not changed by hand, and taking it out brings it back (2026-11-28).
   const startIs = (time) => page.waitForFunction((value) => document.querySelector('[aria-label="Início da etapa Tornearia"]')?.value === value, time, { timeout: 45000 })
@@ -131,49 +133,54 @@ try {
   await agenda.getByLabel('Agenda de Plasma 01').locator('.planning-block').filter({ hasText: 'Corte a plasma' }).waitFor()
   assert.doesNotMatch(await backlog.locator('tr').filter({ hasText: order.code }).innerText(), /Corte a plasma/i, 'only the Tornearia is left to plan')
 
-  // Dragging the Torno block one hour later: it stays there at once, while the server has not answered yet, and the
-  // server keeps it.
-  const dragBy = async (pixels) => {
-    const box = await torno.locator('.planning-block').first().boundingBox()
-    await page.mouse.move(box.x + 20, box.y + box.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 4 })
-    await page.mouse.move(box.x + 20 + pixels, box.y + box.height / 2, { steps: 4 })
-    await page.mouse.up()
-  }
-  const blockTime = (start) => page.waitForFunction((value) => document.querySelector('[aria-label="Agenda de Torno 01"] .planning-block span')?.textContent.startsWith(value), start)
-  const blockRoute = '**/api/planning/blocks/*'
-  let release
-  const answer = new Promise((resolve) => { release = resolve })
-  await page.route(blockRoute, async (route) => { await answer; await route.continue() })
-  await dragBy(88)
-  await blockTime(clockTime(slot + 3600000))
-  const saved = page.waitForResponse((response) => response.url().includes('/api/planning/blocks/') && response.request().method() === 'PUT')
-  release()
-  assert.equal((await saved).status(), 200)
-  await page.unroute(blockRoute)
-  const moved = (await fixture.adminRequest(`/planning?from=${today}`)).data.blocks.find((item) => item.resourceId === 'torno')
-  assert.equal(moved.start, new Date(slot + 3600000).toISOString())
-  // Refused by the server, the block goes back to where it was and the reason shows.
-  await page.route(blockRoute, (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ message: 'Recusado pelo servidor de teste.' }) }))
-  await dragBy(88)
-  await page.getByRole('alert').getByText('Recusado pelo servidor de teste.').waitFor()
-  await blockTime(clockTime(slot + 3600000))
-  await page.unroute(blockRoute)
-  // Over another block of the same machine, the clash is told at once and nothing goes to the server.
-  if (localDay(slot + 4 * 3600000) === today) {
-    const other = (await fixture.adminRequest('/planning/blocks', 'POST', { orderCode: order.code, stageCode: 'turning', resourceType: 'machine', resourceId: 'torno', start: new Date(slot + 3 * 3600000).toISOString(), minutes: 60 })).data.item
-    await torno.locator('.planning-block').nth(1).waitFor()
-    let sent = 0
-    const count = (request) => { if (request.url().includes('/api/planning/blocks/') && request.method() === 'PUT') sent += 1 }
-    page.on('request', count)
+  // Late in the evening one hour later is already tomorrow, out of the agenda of today: the drag is checked only when the
+  // block still ends today.
+  const dragged = localDay(slot + 3 * 3600000) === today
+  if (dragged) {
+    // Dragging the Torno block one hour later: it stays there at once, while the server has not answered yet, and the
+    // server keeps it.
+    const dragBy = async (pixels) => {
+      const box = await torno.locator('.planning-block').first().boundingBox()
+      await page.mouse.move(box.x + 20, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 4 })
+      await page.mouse.move(box.x + 20 + pixels, box.y + box.height / 2, { steps: 4 })
+      await page.mouse.up()
+    }
+    const blockTime = (start) => page.waitForFunction((value) => document.querySelector('[aria-label="Agenda de Torno 01"] .planning-block span')?.textContent.startsWith(value), start)
+    const blockRoute = '**/api/planning/blocks/*'
+    let release
+    const answer = new Promise((resolve) => { release = resolve })
+    await page.route(blockRoute, async (route) => { await answer; await route.continue() })
     await dragBy(88)
-    await page.getByRole('alert').getByText(new RegExp(`A máquina Torno 01 está reservada para a ${order.code} \\(etapa Tornearia\\) das ${clockTime(slot + 3 * 3600000)}`)).waitFor()
     await blockTime(clockTime(slot + 3600000))
-    page.off('request', count)
-    assert.equal(sent, 0, 'a clash seen on the screen does not reach the server')
-    assert.equal((await fixture.adminRequest(`/planning/blocks/${other.id}`, 'DELETE')).status, 204)
-    await torno.locator('.planning-block').nth(1).waitFor({ state: 'detached' })
+    const saved = page.waitForResponse((response) => response.url().includes('/api/planning/blocks/') && response.request().method() === 'PUT')
+    release()
+    assert.equal((await saved).status(), 200)
+    await page.unroute(blockRoute)
+    const moved = (await fixture.adminRequest(`/planning?from=${today}`)).data.blocks.find((item) => item.resourceId === 'torno')
+    assert.equal(moved.start, new Date(slot + 3600000).toISOString())
+    // Refused by the server, the block goes back to where it was and the reason shows.
+    await page.route(blockRoute, (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ message: 'Recusado pelo servidor de teste.' }) }))
+    await dragBy(88)
+    await page.getByRole('alert').getByText('Recusado pelo servidor de teste.').waitFor()
+    await blockTime(clockTime(slot + 3600000))
+    await page.unroute(blockRoute)
+    // Over another block of the same machine, the clash is told at once and nothing goes to the server.
+    if (localDay(slot + 4 * 3600000) === today) {
+      const other = (await fixture.adminRequest('/planning/blocks', 'POST', { orderCode: order.code, stageCode: 'turning', resourceType: 'machine', resourceId: 'torno', start: new Date(slot + 3 * 3600000).toISOString(), minutes: 60 })).data.item
+      await torno.locator('.planning-block').nth(1).waitFor()
+      let sent = 0
+      const count = (request) => { if (request.url().includes('/api/planning/blocks/') && request.method() === 'PUT') sent += 1 }
+      page.on('request', count)
+      await dragBy(88)
+      await page.getByRole('alert').getByText(new RegExp(`A máquina Torno 01 está reservada para a ${order.code} \\(etapa Tornearia\\) das ${clockTime(slot + 3 * 3600000)}`)).waitFor()
+      await blockTime(clockTime(slot + 3600000))
+      page.off('request', count)
+      assert.equal(sent, 0, 'a clash seen on the screen does not reach the server')
+      assert.equal((await fixture.adminRequest(`/planning/blocks/${other.id}`, 'DELETE')).status, 204)
+      await torno.locator('.planning-block').nth(1).waitFor({ state: 'detached' })
+    }
   }
 
   // A click on the block opens it.
@@ -193,8 +200,10 @@ try {
   // Week and month.
   await page.getByRole('group', { name: 'Período' }).getByRole('button', { name: 'Semana' }).click()
   await page.getByRole('heading', { name: 'Semana por máquina' }).waitFor()
-  // The moved block runs from one to three hours from now: late in the evening part of it falls on the next day.
-  const todayMinutes = Math.max(0, Math.min(slot + 3 * 3600000, dayStart(today) + 86400000) - (slot + 3600000)) / 60000
+  // The block runs two hours, from one hour from now when it was moved (from now if not): late in the evening part of it
+  // falls on the next day.
+  const blockStart = slot + (dragged ? 3600000 : 0)
+  const todayMinutes = Math.max(0, Math.min(blockStart + 2 * 3600000, dayStart(today) + 86400000) - blockStart) / 60000
   const weekText = `${Math.floor(todayMinutes / 60) ? `${Math.floor(todayMinutes / 60)}h${todayMinutes % 60 ? String(todayMinutes % 60).padStart(2, '0') : ''}` : `${todayMinutes}min`} · ${Math.round(todayMinutes / 1440 * 100)}%`
   if (todayMinutes) assert.match(await page.locator('.planning-week tbody tr').filter({ hasText: 'Torno 01' }).innerText(), new RegExp(weekText))
   await page.screenshot({ path: 'test-results/planning/semana.png', fullPage: true })

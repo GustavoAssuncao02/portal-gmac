@@ -47,8 +47,9 @@ try {
   await page.locator('.operator-project').filter({ hasText: order.service }).click()
   await group('Usinagem').waitFor()
   assert.deepEqual(await groupNames(), ['Usinagem', 'Pintura', 'Caldeiraria'])
-  assert.deepEqual(await group('Usinagem').locator('.operator-stage strong').allTextContents(), ['Tornearia', 'Freza', 'Torno CMC'])
-  assert.deepEqual(await group('Caldeiraria').locator('.operator-stage strong').allTextContents(), ['Corte e dobra', 'Corte com Ma\u00e7arico', 'Esmirilhamento'])
+  // Stage names show in capitals (displayCase.js upper()).
+  assert.deepEqual(await group('Usinagem').locator('.operator-stage strong').allTextContents(), ['TORNEARIA', 'FREZA', 'TORNO CMC'])
+  assert.deepEqual(await group('Caldeiraria').locator('.operator-stage strong').allTextContents(), ['CORTE E DOBRA', 'CORTE COM MA\u00c7ARICO', 'ESMIRILHAMENTO'])
   assert.deepEqual(await page.locator('.operator-stage-number').allTextContents(), ['1', '2', '3', '4', '5', '6', '7'])
   assert.equal(await page.locator('.operator-stages-heading strong').innerText(), '37/70 passagens')
   assert.equal(await group('Usinagem').locator('.operator-stage-group-heading span').innerText(), '30/30 passagens')
@@ -71,16 +72,26 @@ try {
   await group('Pintura').getByRole('button', { name: 'Trabalhar nesta etapa', exact: true }).click()
   await group('Pintura').getByRole('button', { name: 'Registrar', exact: true }).click()
   await page.waitForFunction(() => document.querySelectorAll('.operator-stage-group')[1].querySelector('.operator-stage small').textContent === '4/10 pe\u00e7as')
-  await group('Caldeiraria').getByRole('button', { name: 'Trabalhar nesta etapa', exact: true }).first().click()
+  // A stage opens only when the one before it has all the pieces: Caldeiraria waits for Pintura.
+  const boilerPick = group('Caldeiraria').getByRole('button', { name: 'Trabalhar nesta etapa', exact: true }).first()
+  assert.equal(await boilerPick.isDisabled(), true)
+  assert.equal(await boilerPick.getAttribute('title'), 'Libera ao concluir Pintura')
+  for (let pieces = 5; pieces <= 10; pieces += 1) {
+    await group('Pintura').getByRole('button', { name: 'Registrar', exact: true }).click()
+    await page.waitForFunction((text) => document.querySelectorAll('.operator-stage-group')[1].querySelector('.operator-stage small').textContent === text, `${pieces}/10 pe\u00e7as`)
+  }
+  // With Pintura complete the work stops there and the next stage (Corte e dobra) is already chosen: start it again.
+  await group('Caldeiraria').getByText('Etapa escolhida para começar', { exact: true }).waitFor()
+  await page.getByRole('button', { name: /Iniciar trabalho/ }).click()
   await firstBoilerButton.click()
-  await page.waitForFunction(() => document.querySelector('.operator-stages-heading strong').textContent === '39/70 passagens')
+  await page.waitForFunction(() => document.querySelector('.operator-stages-heading strong').textContent === '45/70 passagens')
   const persisted = (await fixture.request('/operations/orders', 'GET', undefined, fixture.admin)).data.items.find((item) => item.code === order.code).operation
-  assert.deepEqual(persisted.stages.map((stage) => persisted.stageCounts[stage.key]), [10, 10, 10, 4, 4, 1, 0])
+  assert.deepEqual(persisted.stages.map((stage) => persisted.stageCounts[stage.key]), [10, 10, 10, 10, 4, 1, 0])
   await page.getByRole('button', { name: '← Voltar para as OS', exact: true }).click()
   await page.locator('.operator-project').filter({ hasText: customOrder.service }).click()
   await group('Pintura').waitFor()
   assert.deepEqual(await groupNames(), ['Pintura', 'Caldeiraria', 'Usinagem'])
-  assert.deepEqual(await page.locator('.operator-stage strong').allTextContents(), ['Pintura', 'Corte a plasma', 'Corte e dobra', 'Montagem', 'Tornearia'])
+  assert.deepEqual(await page.locator('.operator-stage strong').allTextContents(), ['PINTURA', 'CORTE A PLASMA', 'CORTE E DOBRA', 'MONTAGEM', 'TORNEARIA'])
   await page.reload()
   await page.locator('.operator-project').filter({ hasText: customOrder.service }).click()
   assert.deepEqual(await groupNames(), ['Pintura', 'Caldeiraria', 'Usinagem'])

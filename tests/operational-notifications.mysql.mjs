@@ -2,6 +2,8 @@ import 'dotenv/config'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { applyTestSchema } from './full/schema.mjs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import mysql from 'mysql2/promise'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
@@ -17,7 +19,11 @@ try {
   await pool.execute('INSERT INTO inventory_materials (name, quantity_kg, minimum_kg, unit_price) VALUES (?, ?, ?, ?)', ['Inox', 24, 5, 38.4])
   fixture = await createWorkflowFixture({ pool, notificationInventory: async () => (await pool.execute('SELECT id, name, quantity_kg AS quantity, minimum_kg AS minimum FROM inventory_materials'))[0] })
   const auth = { Authorization: `Bearer ${fixture.adminToken}` }
-  const notices = async () => (await fixture.request('/notifications', 'GET', undefined, auth)).data.items
+  // "Novo serviço em andamento" does not go to whoever accepted the offer (notices skip their own author),
+  // so the notices are read by another administrator; the author's list is checked once below.
+  const { issueAdminToken } = await import(pathToFileURL(path.join(fixture.directory, 'accounts.js')).href)
+  const colleague = { Authorization: `Bearer ${await issueAdminToken({ id: 7, name: 'Outro administrador' })}` }
+  const notices = async (headers = colleague) => (await fixture.request('/notifications', 'GET', undefined, headers)).data.items
   assert.deepEqual(await notices(), [])
   const offer = (await fixture.adminRequest('/offers', 'POST', offerDraft)).data.item
   await fixture.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { materials: [{ id: 'inox', inventoryId: 1, name: 'Inox', quantity: 25, stockAvailable: 24, purchaseQuantity: 1, stockStatus: 'partial' }], laborEntries: [], stages: ['painting'], kind: 'service' })
@@ -29,6 +35,7 @@ try {
   assert.deepEqual(created.map((item) => item.type).sort(), ['low-stock', 'material-request', 'service-added'])
   assert.equal(created.find((item) => item.type === 'low-stock').quantity, 0)
   assert.equal(created.find((item) => item.type === 'material-request').quantity, 1)
+  assert.deepEqual((await notices(auth)).map((item) => item.type).sort(), ['low-stock', 'material-request'], 'the author does not get their own new-service notice')
   await fixture.adminRequest(`/offers/${offer.id}/accept`, 'POST')
   assert.equal((await notices()).length, 3)
   const employee = (await fixture.adminRequest('/employees', 'POST', { name: 'Ana Teste', cpf: '00000000001', birthDate: '1990-01-01', email: 'ana@example.invalid', identification: '001' }, fixture.admin)).data.item
