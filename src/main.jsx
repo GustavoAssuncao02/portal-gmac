@@ -84,6 +84,7 @@ import LoginBrandPanel from './LoginBrandPanel.jsx'
 import VexoSignature from './VexoSignature.jsx'
 import { SeasonBackdrop, SeasonCardDecor, loginSeason, seasonClassName } from './loginThemes/LoginSeason.jsx'
 import { BirthdayGreeting, birthdayPreview, firstName, isBirthday } from './loginThemes/Birthday.jsx'
+import { applySeasonIcons } from './loginThemes/seasonIcons.js'
 import SectorPicker from './SectorPicker.jsx'
 import OperatorMachinePicker from './OperatorMachinePicker.jsx'
 import PlanningScreen from './PlanningScreen.jsx'
@@ -3164,6 +3165,8 @@ function App() {
 installClientLog()
 // Each request says the version of the portal open here; a refused session goes back to the login.
 installApiSession()
+// In a commemorative season the tab and shortcut icons wear that season's accessory, like the login logo.
+applySeasonIcons()
 
 // The new version notice covers every screen: login, administrative portal and the operator's tablet.
 createRoot(document.getElementById('root')).render(

@@ -1,8 +1,12 @@
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import compression from 'compression'
 import express from 'express'
+import { seasonOn } from '../src/loginThemes/calendar.js'
+import { seasonIcons } from '../src/loginThemes/seasonIcons.js'
+import { todayBahia } from './payableRules.js'
 
 const DAY = 86400
 
@@ -81,9 +85,21 @@ function cachePolicy(file) {
   return `public, max-age=${DAY}, stale-while-revalidate=${7 * DAY}`
 }
 
+// The app manifest of the day: in a commemorative season its icons are that season's ones, otherwise the file as it is.
+export function seasonalManifest(text, day = todayBahia()) {
+  const icons = seasonIcons(seasonOn(new Date(`${day}T12:00:00`)))
+  return icons ? JSON.stringify({ ...JSON.parse(text), icons: icons.manifest }, null, 2) : text
+}
+
 // Publishes the built interface (npm run build) from the same address as the API. Returns false when there is no build.
 export function serveInterface(app, directory) {
   if (!existsSync(path.join(directory, 'index.html'))) return false
+  // The installed app's icon follows the commemorative looks of the login, by the day in Bahia (seasonIcons.js).
+  app.get('/manifest.webmanifest', (_request, response, next) => {
+    readFile(path.join(directory, 'manifest.webmanifest'), 'utf8').then((text) => {
+      response.set('Cache-Control', 'no-cache').type('application/manifest+json').send(seasonalManifest(text))
+    }).catch(() => next())
+  })
   app.use(express.static(directory, {
     setHeaders(response, file) {
       response.set('Cache-Control', cachePolicy(path.relative(directory, file).split(path.sep).join('/')))
