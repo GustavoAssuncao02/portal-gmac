@@ -10,6 +10,10 @@
 .payable-advanced-kind { order:1; }
 @media(min-width:1200px) { .payable-advanced { grid-template-columns:repeat(4,minmax(0,1fr)); }.payable-advanced-kind { order:0; } }
 .payable-table-scroll { overflow:auto; border:1px solid #d8e4ef; border-radius:6px; background:white; }
+/* A hidden screen-reader label in a header cell ("Excluir") is placed outside the scrolling box (its containing block is
+   further up), so on a wide table it pushed the whole page sideways (Contas a Pagar at 900px). Pinned to the left it stays
+   inside the page; it is 1px and clipped, nothing on screen changes. */
+.payable-table-scroll .sr-only { left:0; top:0; }
 .payable-table { width:100%; border-collapse:collapse; font-size:13px; }
 .payable-table th { background:#f1f6fb; text-align:left; color:#0c4c91; padding:14px 12px; white-space:nowrap; font-size:12px; }
 .payable-table th button { display:flex; gap:7px; align-items:center; background:none; padding:0; border:0; font:inherit; font-weight:600; color:inherit; cursor:pointer; }

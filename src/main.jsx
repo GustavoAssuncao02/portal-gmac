@@ -2855,7 +2855,9 @@ function App() {
     } finally { setWorkflowLoading(false) }
   }
 
-  useEffect(() => { if (!operatorToken) refreshWorkflow().catch(() => {}) }, [operatorToken])
+  // Only with an administrator session (one being restored): on the login screen these lists would be refused (401), and
+  // the login loads them itself.
+  useEffect(() => { if (!operatorToken && window.sessionStorage.getItem('gmac-admin-token')) refreshWorkflow().catch(() => {}) }, [operatorToken])
 
   useEffect(() => {
     if (!restoringSession) return undefined
