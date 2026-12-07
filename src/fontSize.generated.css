@@ -611,6 +611,13 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .proposal-catalog-company h3 { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-success { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .fiscal-make-main { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .label-pricing-missing { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .label-pricing-sum { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .label-pricing-sum details ul { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .label-pricing-option { font-size: inherit; font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .label-pricing-percent input { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .label-pricing-total dd { font-size: calc(17px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .label-pricing-differs { font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-tabs button { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-modal .proposal-email-row > label, :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-label { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-from { font-size: calc(14px * var(--account-font-scale)); }
@@ -640,6 +647,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .label-quote-quantity span { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .label-quote-state { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .label-quote-emails { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .label-quote-charge-line select { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .label-quote-split { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .email-templates-intro { font-size: calc(13.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .email-template-badge { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .email-template-form textarea { font-size: inherit; }

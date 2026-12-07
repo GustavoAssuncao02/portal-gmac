@@ -3,8 +3,9 @@ import { Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import { PayableModal } from './PayableModal.jsx'
 import MoneyInput from './MoneyInput.jsx'
 import { payableRequest } from './payablesApi.js'
+import { CHARGE_SITUATIONS, chargeSituationNames, SURCHARGE_MAX } from '../server/labelQuoteRules.js'
 
-const tabs = [['issuers', 'Empresas'], ['nestle', 'Tabela Nestlé (FS-3055)'], ['etiqueta', 'Tabela Etiqueta'], ['texts', 'Textos padrão'], ['catalog', 'Catálogo fiscal']]
+const tabs = [['issuers', 'Empresas'], ['nestle', 'Tabela Nestlé (FS-3055)'], ['etiqueta', 'Tabela Etiqueta'], ['texts', 'Textos padrão'], ['surcharges', 'Acréscimos de hora'], ['catalog', 'Catálogo fiscal']]
 const issuerFields = [['letterName', 'Nome na carta'], ['tradeName', 'Nome fantasia'], ['legalName', 'Razão social'], ['address', 'Endereço'], ['zip', 'CEP'], ['city', 'Cidade'], ['state', 'UF'], ['phone', 'Telefone'], ['email', 'E-mail'], ['website', 'Site'], ['whatsapp', 'WhatsApp (rodapé das propostas)'], ['contact', 'Nome para contato'], ['technician', 'Técnico responsável'], ['technicianRegistry', 'Registro (CREA)'], ['technicianPhone', 'Contato do técnico']]
 const toApi = (value) => value == null || value === '' ? '' : Number(value).toFixed(2)
 const dateText = (value) => value ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
@@ -46,7 +47,7 @@ export default function ProposalSettingsModal({ onClose }) {
     try {
       const number = (value) => value === '' || value == null ? null : Number(value)
       const tables = Object.fromEntries(Object.entries(settings.tables).map(([key, table]) => [key, { ...table, labor: table.labor.map((row) => ({ ...row, normal: number(row.normal), night: number(row.night), holiday: number(row.holiday) })), materials: table.materials.map((row) => ({ ...row, price: number(row.price) })), ...(table.freight ? { freight: table.freight.map((place) => ({ ...place, value: number(place.value) })) } : {}) }]))
-      const result = await payableRequest('/proposal-settings', 'PUT', { issuers: settings.issuers, tables, important: settings.important, observation: settings.observation, validityDays: Number(settings.validityDays), lastQuoteNumber: Number(settings.lastQuoteNumber), lastNestleNumber: Number(settings.lastNestleNumber) })
+      const result = await payableRequest('/proposal-settings', 'PUT', { issuers: settings.issuers, tables, important: settings.important, observation: settings.observation, validityDays: Number(settings.validityDays), lastQuoteNumber: Number(settings.lastQuoteNumber), lastNestleNumber: Number(settings.lastNestleNumber), surcharges: Object.fromEntries(Object.entries(settings.surcharges).filter(([key]) => key !== 'normal').map(([key, value]) => [key, value === '' ? '' : Number(value)])) })
       setSettings(result.settings); setMessage('Configurações salvas.')
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
@@ -67,6 +68,11 @@ export default function ProposalSettingsModal({ onClose }) {
         <label>Última cotação emitida<input type="number" min={0} value={settings.lastQuoteNumber} onChange={(event) => update({ lastQuoteNumber: event.target.value })} /><small className="payable-hint">A próxima proposta usa o número seguinte.</small></label>
         <label>Última solicitação Nestlé emitida<input type="number" min={0} value={settings.lastNestleNumber} onChange={(event) => update({ lastNestleNumber: event.target.value })} /><small className="payable-hint">A próxima planilha da Nestlé vem com o número seguinte (pode ser trocado no formulário).</small></label>
       </div></section>}
+      {/* 2026-12-07: the surcharge of each situation of the hours charged in the etiqueta quote, models A and B. */}
+      {tab === 'surcharges' && <section className="proposal-doc-section"><h3>Acréscimo sobre o valor da hora</h3>
+        <p className="payable-hint">Usado no orçamento da etiqueta nos modelos A e B: o valor da hora da máquina ou do serviço recebe o acréscimo da situação escolhida em Cobrar, na janela Não faturado. As planilhas Nestlé e Etiqueta usam os valores do contrato.</p>
+        <div className="proposal-doc-grid proposal-surcharges">{CHARGE_SITUATIONS.filter((key) => key !== 'normal').map((key) => <label key={key}>{chargeSituationNames[key]}<span className="proposal-doc-inline"><input type="number" min={0} max={SURCHARGE_MAX} step="0.01" inputMode="decimal" aria-label={`Acréscimo da hora ${chargeSituationNames[key]}`} value={settings.surcharges[key]} onChange={(event) => update({ surcharges: { ...settings.surcharges, [key]: event.target.value } })} /><span>%</span></span></label>)}</div>
+      </section>}
     </fieldset></form>}
     {tab === 'catalog' && <section className="proposal-doc-section proposal-catalog">
       {status && <><dl className="proposal-catalog-facts"><div><dt>Última verificação</dt><dd>{dateText(status.checkedAt)}</dd></div><div><dt>Próxima atualização</dt><dd>{dateText(status.nextRun)}</dd></div><div><dt>CNAE</dt><dd>{status.counts.cnae.toLocaleString('pt-BR')}</dd></div><div><dt>NBS</dt><dd>{status.counts.nbs.toLocaleString('pt-BR')}</dd></div><div><dt>NCM</dt><dd>{status.counts.ncm.toLocaleString('pt-BR')}</dd></div></dl>

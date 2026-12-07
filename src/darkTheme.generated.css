@@ -3663,6 +3663,55 @@
 :root[data-theme="dark"][data-theme="dark"] .fiscal-badge--main {
     color: #a9c2da
 }
+:root[data-theme="dark"] .label-pricing-table td strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .label-pricing-missing {
+    color: #ecb389
+}
+:root[data-theme="dark"] .label-pricing-sum {
+    border: 1px solid #36516f
+}
+:root[data-theme="dark"] .label-pricing-sum > div {
+    border-top: 1px solid #36516f
+}
+:root[data-theme="dark"] .label-pricing-sum dt {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .label-pricing-sum dd {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .label-pricing-sum details ul {
+    color: #b7c2cd
+}
+:root[data-theme="dark"] .label-pricing-cost {
+    background: #203c59
+}
+:root[data-theme="dark"] .payable-modal .label-pricing-option {
+    border: 1px solid #36516f;
+    color: #e1ebf6;
+    background: #162b43
+}
+:root[data-theme="dark"] .payable-modal .label-pricing-option[aria-pressed="true"] {
+    border-color: #4778ae;
+    color: #f2f6fc;
+    background: #184c85
+}
+:root[data-theme="dark"] .label-pricing-percent input {
+    border: 1px solid #36516f
+}
+:root[data-theme="dark"] .label-pricing-total {
+    background: #203c59
+}
+:root[data-theme="dark"] .label-pricing-total dt {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .label-pricing-total dd {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .label-pricing-differs {
+    color: #ecc689
+}
 :root[data-theme="dark"] .proposal-email-tabs {
     border: 1px solid #36516f;
     background: #203c59
@@ -3835,6 +3884,14 @@
 }
 :root[data-theme="dark"] .label-quote-emails {
     color: #b5c1cf
+}
+:root[data-theme="dark"] .payable-modal .label-quote-charge-line select {
+    border: 1px solid #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .label-quote-hours-table tfoot td {
+    border-top: 1px solid #36516f;
+    color: #e1ebf6
 }
 :root[data-theme="dark"] .email-templates-intro {
     color: #b5c1cf

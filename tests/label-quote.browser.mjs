@@ -72,8 +72,12 @@ try {
   await modal.getByText('Material salvo e estoque atualizado.').waitFor()
   assert.equal(await balance(steel.id), 8)
 
-  // The quote, Etiqueta model by default, with the real hours.
+  // The quote: the model is chosen (2026-12-07: A, B or Etiqueta; Nestlé only for a Nestlé client), with the real hours.
   await modal.getByRole('button', { name: 'Gerar orçamento', exact: true }).click()
+  const chooser = page.getByRole('dialog', { name: 'Escolha o modelo do orçamento', exact: true })
+  await chooser.locator('.proposal-model-card').first().waitFor()
+  assert.deepEqual(await chooser.locator('.proposal-model-card strong').allInnerTexts(), ['Modelo A', 'Modelo B', 'Etiqueta'])
+  await chooser.locator('.proposal-model-card--etiqueta').click()
   const quote = page.getByRole('dialog', { name: 'Orçamento da etiqueta · Etiqueta', exact: true })
   await quote.waitFor()
   assert.equal(await quote.getByLabel('Etiqueta', { exact: true }).inputValue(), '4521')

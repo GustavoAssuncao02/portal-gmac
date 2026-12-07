@@ -9,6 +9,7 @@ export const releaseNotes = [
     notes: [
       'Ofertas e Editar OS: "Ordem de execução" com as etapas na ordem em que são feitas, arrastadas de qualquer setor para qualquer posição',
       'Ofertas e Editar OS: botão "Repetir" para a peça voltar a uma etapa ("Corte e dobra · 2ª vez"), com tempo, máquina, peças e planejamento próprios',
+      'Orçamento da etiqueta: escolha do modelo A, B ou Etiqueta e horas a cobrar com hora extra, noturna, sábado, domingo ou feriado',
     ],
   },
   {

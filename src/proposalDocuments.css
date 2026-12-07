@@ -138,3 +138,30 @@
 .fiscal-make-main { margin-left: 6px; font-size: 11px; }
 .fiscal-picker .fiscal-picker-value + .fiscal-picker-value { margin-top: 6px; }
 :root[data-theme="dark"] .fiscal-badge--main { background: #1d3150; color: #cfe0f1; }
+
+/* "Cálculo pelas horas da OS" of the models A and B in the etiqueta quote (LabelQuotePricing.jsx, 2026-12-07). */
+.label-pricing { display: grid; gap: 10px; }
+.label-pricing .payable-hint { margin: 0; }
+.label-pricing-table td strong { color: #29435e; }
+.label-pricing-table td:nth-child(n+3) { white-space: nowrap; }
+.label-pricing-table td:last-child, .label-pricing-table th:last-child { text-align: right; }
+.label-pricing-missing { display: inline-flex; align-items: center; gap: 4px; color: #b45309; font-size: 12px; font-weight: 600; }
+.label-pricing-sum { display: grid; gap: 0; margin: 0; border: 1px solid #dbe5ef; border-radius: 8px; overflow: hidden; font-size: 13px; }
+.label-pricing-sum > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 8px 12px; border-top: 1px solid #edf2f7; }
+.label-pricing-sum > div:first-child { border-top: 0; }
+.label-pricing-sum dt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: #48627a; }
+.label-pricing-sum dd { margin: 0; color: #29435e; font-weight: 600; white-space: nowrap; }
+.label-pricing-sum details summary { cursor: pointer; }
+.label-pricing-sum details ul { margin: 6px 0 0; padding-left: 18px; color: #5b6f84; font-size: 12px; }
+.label-pricing-cost { background: #f6f9fc; }
+.label-pricing-options { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.payable-modal .label-pricing-option { min-height: 28px; padding: 3px 10px; border: 1px solid #c9d6e2; border-radius: 999px; color: #29435e; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+.payable-modal .label-pricing-option[aria-pressed="true"] { border-color: #0c4c91; color: #fff; background: #0c4c91; }
+.label-pricing-percent { display: inline-flex; align-items: center; gap: 4px; }
+.label-pricing-percent input { width: 72px; padding: 5px 8px; border: 1px solid #c9d6e2; border-radius: 6px; font: inherit; text-align: right; }
+.label-pricing-total { background: #eef4fa; }
+.label-pricing-total dt { color: #0c4c91; font-weight: 700; }
+.label-pricing-total dd { color: #0c4c91; font-size: 17px; font-weight: 700; }
+.label-pricing-differs { margin: 0; color: #9f6508; font-size: 12.5px; }
+/* Modelos de proposta › Acréscimos de hora. */
+.proposal-surcharges input { max-width: 110px; text-align: right; }

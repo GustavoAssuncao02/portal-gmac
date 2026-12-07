@@ -20,3 +20,13 @@
 }
 /* .payable-table keeps its first column for a checkbox (36px); here it is the stage or the material. */
 .label-quote-table :is(td, th):first-child { width:auto; min-width:150px; overflow-wrap:normal; }
+/* "Cobrar" of the hours (2026-12-07): the hours to charge of each stage, one line per situation. */
+.label-quote-charge { display: grid; gap: 6px; justify-items: start; }
+.label-quote-charge-line { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+.label-quote-charge-line .label-quote-quantity input { width: 72px; }
+.payable-modal .label-quote-charge-line select { flex: 0 0 auto; width: 168px; min-width: 0; padding: 6px 8px; border: 1px solid #c9d6e2; border-radius: 6px; font: inherit; font-size: 13px; background: #fff; }
+@media (max-width: 760px) { .label-quote-charge-line { flex-wrap: wrap; } }
+.payable-modal .label-quote-charge-line .payable-icon { width: 28px; height: 28px; min-height: 28px; padding: 0; display: inline-grid; place-items: center; }
+.label-quote-split { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.label-quote-hours-table td { vertical-align: top; }
+.label-quote-hours-table tfoot td { border-top: 1px solid #cbd9e6; color: #29435e; font-weight: 600; }

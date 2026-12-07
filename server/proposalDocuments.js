@@ -16,6 +16,7 @@ import { actorOf } from './registryHistory.js'
 import { legacyPaymentDays, paymentDaysValue } from './clientPaymentTerm.js'
 import { sameWorkText, sentenceLines, sentenceText, upperText } from './workText.js'
 import { MAIN_ITEM, combinedResources, hasPendingQuantity, isMultiItem, itemView, offerItemList, offerLocked, proposalItemShares } from './offerItems.js'
+import { CHARGE_SITUATIONS, chargeSituationNames, SURCHARGE_MAX, surchargesOf } from './labelQuoteRules.js'
 
 export const documentModels = ['model-a', 'model-b', 'nestle', 'etiqueta']
 const tableModels = ['nestle', 'etiqueta']
@@ -56,6 +57,8 @@ export function proposalSettings(store) {
     lastNestleNumber: Number(saved.lastNestleNumber) || 2022951,
     defaultIssuer: { 'model-a': 'usinagem', 'model-b': 'usinagem', nestle: 'metalurgica', etiqueta: 'usinagem', ...(saved.defaultIssuer || {}) },
     aliases: { nestle: {}, etiqueta: {}, ...(saved.aliases || {}) },
+    // Surcharge (%) of each situation of the hours in the etiqueta quote of the models A and B (server/labelQuoteRules.js).
+    surcharges: surchargesOf(saved.surcharges),
   }
 }
 
@@ -122,7 +125,13 @@ export function validateSettings(input, current) {
   if (!Number.isInteger(lastQuoteNumber) || lastQuoteNumber < 0) fail('Número da última cotação inválido.')
   const lastNestleNumber = input.lastNestleNumber == null ? current.lastNestleNumber : Number(input.lastNestleNumber)
   if (!Number.isInteger(lastNestleNumber) || lastNestleNumber < 0) fail('Número da última solicitação da Nestlé inválido.')
-  return { issuers, tables, important, observation: text(input.observation ?? current.observation, 200, 'observação'), validityDays: Math.min(365, Math.max(1, Number(input.validityDays ?? current.validityDays) || 10)), lastQuoteNumber, lastNestleNumber, defaultIssuer: current.defaultIssuer, aliases: current.aliases }
+  const surcharges = { ...current.surcharges }
+  for (const key of CHARGE_SITUATIONS.filter((item) => item !== 'normal' && input.surcharges && Object.hasOwn(input.surcharges, item))) {
+    const value = input.surcharges[key], number = Number(value)
+    if (value === '' || value == null || !Number.isFinite(number) || number < 0 || number > SURCHARGE_MAX) fail(`Acréscimo da hora "${chargeSituationNames[key]}" inválido: informe de 0 a ${SURCHARGE_MAX}%.`)
+    surcharges[key] = Math.round(number * 100) / 100
+  }
+  return { issuers, tables, important, observation: text(input.observation ?? current.observation, 200, 'observação'), validityDays: Math.min(365, Math.max(1, Number(input.validityDays ?? current.validityDays) || 10)), lastQuoteNumber, lastNestleNumber, surcharges, defaultIssuer: current.defaultIssuer, aliases: current.aliases }
 }
 
 // ---------- Matching what the system recorded (machines, labor services, materials) to the customer's price list.
@@ -155,18 +164,20 @@ export function matchRow(name, rows, aliases = {}) {
 
 // Hours and materials planned in the offer. A stage that is a line of a client's price sheet, and a material chosen from
 // the sheet, carry that line (`contractRow`): the sheet is filled by it, never by the name.
+// The hours charged of an etiqueta (server/labelQuotes.js) carry their situation: `situation` is the column of the sheet,
+// `chargeSituation` what was chosen in "Não faturado" (Sábado, Feriado...).
 export function systemUsage(offer) {
   const usage = []
-  const add = (kind, name, value, unit, source, contractRow = null) => {
+  const add = (kind, name, value, unit, source, contractRow = null, extra = {}) => {
     if (!(Number(value) > 0)) return
-    const existing = usage.find((item) => item.kind === kind && item.name === name && (item.contractRow || null) === contractRow)
+    const existing = usage.find((item) => item.kind === kind && item.name === name && (item.contractRow || null) === contractRow && item.situation === extra.situation && item.chargeSituation === extra.chargeSituation)
     if (existing) existing.quantity = round2(existing.quantity + Number(value))
-    else usage.push({ id: `${kind}-${usage.length + 1}`, kind, name, quantity: round2(Number(value)), unit, source, ...(contractRow ? { contractRow } : {}) })
+    else usage.push({ id: `${kind}-${usage.length + 1}`, kind, name, quantity: round2(Number(value)), unit, source, ...(contractRow ? { contractRow } : {}), ...extra })
   }
   const resources = offer?.resources || {}
   for (const entry of resources.laborEntries || []) {
     const contractRow = entry.stageCode ? stageContractRow(entry.stageCode) : null
-    add('labor', contractRow ? `${stageLabel(entry.stageCode)}${entry.resource ? ` · ${entry.resource}` : ''}` : entry.resource, entry.hours, 'h', 'Oferta (previsto)', contractRow)
+    add('labor', contractRow ? `${stageLabel(entry.stageCode)}${entry.resource ? ` · ${entry.resource}` : ''}` : entry.resource, entry.hours, 'h', 'Oferta (previsto)', contractRow, entry.situation ? { situation: entry.situation, chargeSituation: entry.chargeSituation || entry.situation } : {})
   }
   for (const material of resources.materials || []) add('material', [material.name, material.detail].filter(Boolean).join(' '), material.quantity, ({ kg: 'kg', m: 'm', un: 'Un', cj: 'Cj' })[materialUnit(material.unit)], 'Oferta', material.contractRow ? String(material.contractRow) : null)
   return usage
@@ -249,10 +260,17 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
   // The line chosen in the offer when it belongs to this sheet; otherwise (older offers, other sheet) the name decides.
   const usage = systemUsage(offer).map((item) => ({ ...item, rowId: item.contractRow && rowsOf(item).some((row) => row.id === item.contractRow) ? item.contractRow : matchRow(item.name, rowsOf(item), settings.aliases[model]) }))
   const totalOf = (rowId) => round2(usage.filter((item) => item.rowId === rowId).reduce((total, item) => total + item.quantity, 0))
+  // The hours of a line by situation (an etiqueta charged on Saturday goes to "Noturna semanal e sábados"); a situation the
+  // line has no rate for stays normal. More than one situation opens the line divided (Dividir horas).
+  const laborRow = (row) => {
+    const parts = situations.map((situation) => ({ situation, quantity: round2(usage.filter((item) => item.kind === 'labor' && item.rowId === row.id && ((row[item.situation] == null ? 'normal' : item.situation || 'normal') === situation)).reduce((total, item) => total + item.quantity, 0)) })).filter((part) => part.quantity > 0)
+    if (parts.length > 1) return { id: row.id, quantity: round2(parts.reduce((total, part) => total + part.quantity, 0)), situation: parts[0].situation, parts }
+    return { id: row.id, quantity: parts[0]?.quantity || null, situation: parts[0]?.situation || 'normal' }
+  }
   return {
     ...base, number: model === 'nestle' ? nextNestleNumber(store, settings) : source?.labelNumber || '', labelNumber: source?.labelNumber || '', componentName: sentenceText(source?.service), description: sentenceText(source?.description), quantity: source?.quantity || 1, quantityUnit: quantityUnitPdf(source?.quantityUnit),
     requester: String(source?.requester || '').slice(0, requesterLimit), responsible: '', equipment: '', component: '', contact: issuer.contact,
-    labor: table.labor.map((row) => ({ id: row.id, quantity: totalOf(row.id) || null, situation: 'normal' })),
+    labor: table.labor.map(laborRow),
     materials: table.materials.map((row) => ({ id: row.id, quantity: totalOf(row.id) || null })),
     ...(model === 'etiqueta' ? { freight: { place: table.freight.at(-1)?.name || '', charge: false } } : {}),
     observation: settings.observation, usage,
@@ -353,6 +371,12 @@ export async function normalizeDocument(model, input, store, { labelOptional = f
     scope, items, deliveryTerm: text(input.deliveryTerm, 200, 'o prazo de entrega'), paymentDays: paymentDaysValue(input.paymentDays),
     validityDays: Math.min(365, Math.max(1, Number(input.validityDays) || settings.validityDays)), important: settings.important, fiscal: { cnae, nbs, ncm },
     technician: input.technician && typeof input.technician === 'object' ? { name: text(input.technician.name, 120, 'o técnico responsável'), registry: text(input.technician.registry, 60, 'o registro do técnico'), phone: text(input.technician.phone, 40, 'o contato do técnico') } : issuerTechnician(issuer),
+  }
+  // The gross profit chosen in the price of an etiqueta quote (server/labelQuotes.js), so the form reopens with it. Not printed.
+  if (input.labelPricing && typeof input.labelPricing === 'object') {
+    const margin = Number(input.labelPricing.margin)
+    if (!Number.isFinite(margin) || margin < 0 || margin > 1000) fail('Informe o lucro bruto do orçamento entre 0 e 1000%.')
+    document.labelPricing = { margin: Math.round(margin * 100) / 100 }
   }
   document.total = letterTotal(document)
   if (!(document.total > 0)) fail('O valor total da proposta deve ser maior que zero.')

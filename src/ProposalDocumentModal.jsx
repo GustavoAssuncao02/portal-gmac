@@ -9,6 +9,8 @@ import { itemTotal, LABOR_SITUATIONS, laborHours, laborParts, laborRowTotal, let
 import { PAYMENT_DAYS_MAX, paymentDaysText } from '../server/clientPaymentTerm.js'
 import { upper } from './displayCase.js'
 import { sameWorkText } from '../server/workText.js'
+import { chargeSituationNames } from '../server/labelQuoteRules.js'
+import LabelQuotePricing from './LabelQuotePricing.jsx'
 import './proposalDocuments.css'
 
 // A text box that opens already tall enough for what is typed (and follows while typing), so the text is read without
@@ -86,7 +88,7 @@ function paymentHint(client, days) {
   return days ? `Ao gerar o PDF, o prazo fica salvo no cadastro de ${name}.` : `${name} ainda não tem prazo de pagamento cadastrado.`
 }
 
-function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient }) {
+function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient, labelCalc = null }) {
   const issuer = settings.issuers.find((item) => item.id === draft.issuerId)
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
   const setItem = (index, field, value) => setDraft((current) => ({ ...current, items: current.items.map((item, position) => position === index ? { ...item, [field]: value } : item) }))
@@ -120,6 +122,7 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient }
       <label>Objeto da proposta<span className="proposal-doc-prefix">Submetemos à apreciação de V.S.ª a presente proposta para</span><input required maxLength={300} value={draft.subject} onChange={(event) => setSubject(event.target.value)} /></label>
       <label>Escopo (um tópico por linha){model === 'model-b' ? ' · numerado' : ' · em tópicos'}<AutoTextarea minRows={3} value={scopeText} onChange={(event) => set('scope', event.target.value.split('\n'))} /></label>
     </section>
+    {labelCalc && <LabelQuotePricing calc={labelCalc} draft={draft} setDraft={setDraft} />}
     <section className="proposal-doc-section"><div className="proposal-doc-heading"><h3>3. Composição e preço global</h3>{model === 'model-b' && <div className="proposal-doc-tools"><button type="button" className="admin-tool-button" onClick={() => set('items', [...draft.items, { description: '', quantity: 1, unit: 'Un', unitPrice: '', group: draft.items.at(-1)?.group || '' }])}><Plus size={16} />Adicionar item</button></div>}</div>
       {model === 'model-b' && <p className="payable-hint">Itens com o mesmo grupo (ex.: Obra civil, Estrutura metálica) aparecem juntos com subtotal. Deixe em branco para não agrupar.</p>}
       <div className="proposal-items">{draft.items.map((item, index) => <div className={`proposal-item ${model === 'model-b' ? 'proposal-item--grouped' : ''}`} key={index}>
@@ -154,12 +157,25 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient }
 const lineSituations = (row) => LABOR_SITUATIONS.filter((key) => key === 'normal' || row[key] != null)
 const hoursText = (value) => `${decimal(round2(value))} h`
 // Adds hours to a line (a system record moved to it); a divided line takes them in its normal part, or in the first.
-function addHours(row, delta) {
+// The hours of an etiqueta carry their situation (charged on Saturday → "Noturna semanal e sábados"): they go to that part of
+// the line (normal when the line has no rate for it), and a line left with hours in more than one situation is divided.
+function addHours(row, delta, situation = null, sheetRow = null) {
   const plus = (value) => Math.max(0, round2((Number(value) || 0) + delta)) || null
-  if (!(Array.isArray(row.parts) && row.parts.length > 1)) return { ...row, quantity: plus(row.quantity) }
-  const target = Math.max(0, row.parts.findIndex((part) => part.situation === 'normal'))
-  const parts = row.parts.map((part, index) => index === target ? { ...part, quantity: plus(part.quantity) } : part)
-  return { ...row, parts, quantity: laborHours({ parts }) || null }
+  if (situation == null) {
+    if (!(Array.isArray(row.parts) && row.parts.length > 1)) return { ...row, quantity: plus(row.quantity) }
+    const target = Math.max(0, row.parts.findIndex((part) => part.situation === 'normal'))
+    const parts = row.parts.map((part, index) => index === target ? { ...part, quantity: plus(part.quantity) } : part)
+    return { ...row, parts, quantity: laborHours({ parts }) || null }
+  }
+  const target = situation !== 'normal' && sheetRow && sheetRow[situation] == null ? 'normal' : situation
+  const parts = laborParts(row).map((part) => ({ ...part, situation: part.situation || 'normal' }))
+  const index = parts.findIndex((part) => part.situation === target)
+  const at = index >= 0 ? index : delta < 0 ? Math.max(0, parts.findIndex((part) => part.situation === 'normal')) : -1
+  const next = at >= 0 ? parts.map((part, position) => position === at ? { ...part, quantity: plus(part.quantity) } : part) : [...parts, { situation: target, quantity: plus(0) }]
+  const filled = next.filter((part) => Number(part.quantity) > 0)
+  if (filled.length > 1) return { ...row, parts: filled, situation: filled[0].situation, quantity: laborHours({ parts: filled }) || null }
+  const { parts: _divided, ...single } = row
+  return filled.length ? { ...single, situation: filled[0].situation, quantity: filled[0].quantity } : { ...single, situation: 'normal', quantity: null }
 }
 
 // The hours of a service line. "Dividir horas" splits them by situation (2 h normal + 2 h noturna): the PDF prints the
@@ -201,13 +217,16 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
   const totals = tableTotals(document)
   const update = (kind, id, change) => set(kind, draft[kind].map((row) => row.id === id ? { ...row, ...change } : row))
   // Moving a system record to another line moves its quantity with it.
+  const rowsOf = (kind) => kind === 'labor' ? table.labor : table.materials
+  const addMaterial = (row, delta) => ({ ...row, quantity: Math.max(0, round2((Number(row.quantity) || 0) + delta)) || null })
   function assign(item, rowId) {
     const kind = item.kind === 'labor' ? 'labor' : 'materials'
     const previous = assignments[item.id] ?? item.rowId
     setDraft((current) => ({ ...current, [kind]: current[kind].map((row) => {
       let next = row
-      if (row.id === previous) next = addHours(next, -item.quantity)
-      if (row.id === rowId) next = addHours(next, item.quantity)
+      const sheetRow = rowsOf(kind).find((entry) => entry.id === row.id)
+      if (row.id === previous) next = kind === 'labor' ? addHours(next, -item.quantity, item.situation, sheetRow) : addMaterial(next, -item.quantity)
+      if (row.id === rowId) next = kind === 'labor' ? addHours(next, item.quantity, item.situation, sheetRow) : addMaterial(next, item.quantity)
       return next
     }) }))
     setAssignments({ ...assignments, [item.id]: rowId || null })
@@ -230,7 +249,7 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
     {draft.usage?.length > 0 && <section className="proposal-doc-section proposal-usage"><h3>{usageTitle}</h3>
       <p className="payable-hint">Cada registro foi lançado na linha correspondente da planilha. Troque a linha quando precisar; a escolha fica lembrada para as próximas.</p>
       <ul>{draft.usage.map((item) => { const rowId = item.id in assignments ? assignments[item.id] : item.rowId; return <li key={item.id} className={rowId ? '' : 'proposal-usage--pending'}>
-        <span><strong>{item.name}</strong><small>{decimal(item.quantity)} {item.unit} · {item.source}</small></span>
+        <span><strong>{item.name}</strong><small>{decimal(item.quantity)} {item.unit} · {item.source}{item.chargeSituation && item.chargeSituation !== 'normal' ? ` · ${chargeSituationNames[item.chargeSituation]}` : ''}</small></span>
         <label>Lançar em<select aria-label={`Linha da planilha para ${item.name}`} value={rowId || ''} onChange={(event) => assign(item, event.target.value)}><option value="">Não lançar</option>{(item.kind === 'labor' ? table.labor : table.materials).map((row, index) => <option key={row.id} value={row.id}>{index + 1}. {row.description}</option>)}</select></label>
       </li> })}</ul>
     </section>}
@@ -257,10 +276,10 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
 // Generates the proposal of an offer in one of the commercial team's models. With `orderCode` it is the quote of an
 // etiqueta OS (server/labelQuotes.js): the form comes with the hours really worked and the material used in the OS, and
 // `initialModel` opens a model right away (the Etiqueta sheet; "Trocar modelo" goes to the others).
-export default function ProposalDocumentModal({ offer, option, onClose, onSaved, orderCode = null, initialModel = null }) {
+export default function ProposalDocumentModal({ offer, option, onClose, onSaved, orderCode = null, initialModel = null, models = null }) {
   const saved = offer.proposal?.document
   const [model, setModel] = useState(null), [draft, setDraft] = useState(null), [settings, setSettings] = useState(null), [catalog, setCatalog] = useState(null), [paymentClient, setPaymentClient] = useState(null)
-  const [assignments, setAssignments] = useState({}), [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(false), [settingsOpen, setSettingsOpen] = useState(false)
+  const [labelCalc, setLabelCalc] = useState(null), [assignments, setAssignments] = useState({}), [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(false), [settingsOpen, setSettingsOpen] = useState(false)
   const formId = useId()
   // The document charges the OS value of the option: cost plus gross profit, less the discount.
   const value = option ? Number(option.osValue || 0) : 0
@@ -273,7 +292,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
       const next = data.draft
       // Units are limited to unit, kg and metre; older proposals with other units reopen as unit.
       if (next.items) next.items = next.items.map((item) => ({ ...item, unit: proposalUnit(item.unit), unitPrice: apiMoney(item.unitPrice) }))
-      setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setUsedNumbers(data.usedNumbers || {}); setModel(key)
+      setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setUsedNumbers(data.usedNumbers || {}); setLabelCalc(data.labelCalc || null); setModel(key)
     } catch (caught) { setError(caught.message) } finally { setLoading(false) }
   }
 
@@ -312,14 +331,14 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
   return createPortal(<>
     <PayableModal title={model ? `${orderCode ? 'Orçamento da etiqueta' : 'Proposta'} · ${current.title}` : orderCode ? 'Escolha o modelo do orçamento' : 'Escolha o modelo da proposta'} className="proposal-doc-modal" wide busy={busy} onClose={onClose} footer={footer}>
       {!model ? <div className="proposal-model-step">
-        <p>{orderCode ? 'Selecione o modelo do orçamento. As horas trabalhadas e o material consumido na OS já vêm preenchidos.' : 'Selecione o modelo do documento que será enviado ao cliente. Os dados do sistema já vêm preenchidos.'}</p>
+        <p>{orderCode ? 'Selecione o modelo do orçamento. As horas cobradas e o material consumido na OS já vêm preenchidos.' : 'Selecione o modelo do documento que será enviado ao cliente. Os dados do sistema já vêm preenchidos.'}</p>
         {saved && <p className="proposal-model-saved">Último documento gerado: <strong>{modelLabel(saved)}</strong> · {money(saved.total)}</p>}
-        <div className="proposal-model-grid">{proposalModels.map((item) => <button key={item.key} type="button" className={`proposal-model-card proposal-model-card--${item.key}`} disabled={loading} onClick={() => load(item.key)}><span className="proposal-model-thumb" aria-hidden="true"><i /><i /><i /><i /></span><strong>{item.title}</strong><span>{item.subtitle}</span><small>{item.example}</small></button>)}</div>
+        <div className="proposal-model-grid">{(models ? proposalModels.filter((item) => models.includes(item.key)) : proposalModels).map((item) => <button key={item.key} type="button" className={`proposal-model-card proposal-model-card--${item.key}`} disabled={loading} onClick={() => load(item.key)}><span className="proposal-model-thumb" aria-hidden="true"><i /><i /><i /><i /></span><strong>{item.title}</strong><span>{item.subtitle}</span><small>{item.example}</small></button>)}</div>
         <button type="button" className="payable-link proposal-settings-link" onClick={() => setSettingsOpen(true)}><Settings size={14} aria-hidden="true" />Empresas, tabelas de preço e catálogo fiscal</button>
         {loading && <p className="payable-hint" role="status">Carregando dados do sistema...</p>}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </div> : <form id={formId} onSubmit={submit}><fieldset disabled={busy}>
-        {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} labelWithoutNumber={offer.labelWithoutNumber === true} assignments={assignments} setAssignments={setAssignments} repeatedOn={repeatedOn} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
+        {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} labelCalc={orderCode ? labelCalc : null} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} labelWithoutNumber={offer.labelWithoutNumber === true} assignments={assignments} setAssignments={setAssignments} repeatedOn={repeatedOn} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </fieldset></form>}
     </PayableModal>

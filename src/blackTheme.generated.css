@@ -3077,6 +3077,47 @@
 :root[data-theme="dark"][data-tone="black"][data-theme="dark"] .fiscal-badge--main {
     color: #bec2c5
 }
+:root[data-theme="dark"][data-tone="black"] .label-pricing-table td strong {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-sum {
+    border: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-sum > div {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-sum dt {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-sum dd {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-sum details ul {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-cost {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal .label-pricing-option {
+    border: 1px solid #303133;
+    color: #ebebec;
+    background: #1a1b1c
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal .label-pricing-option[aria-pressed="true"] {
+    border-color: #47494c
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-percent input {
+    border: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-total {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-total dt {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .label-pricing-total dd {
+    color: #ebebec
+}
 :root[data-theme="dark"][data-tone="black"] .proposal-email-tabs {
     border: 1px solid #303133;
     background: #232425
@@ -3228,6 +3269,14 @@
 }
 :root[data-theme="dark"][data-tone="black"] .label-quote-emails {
     color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal .label-quote-charge-line select {
+    border: 1px solid #303133;
+    background: #1a1b1c
+}
+:root[data-theme="dark"][data-tone="black"] .label-quote-hours-table tfoot td {
+    border-top: 1px solid #303133;
+    color: #ebebec
 }
 :root[data-theme="dark"][data-tone="black"] .email-templates-intro {
     color: #bfc2c5

@@ -3,13 +3,15 @@ import { readStore, mutateStore } from './offers.js'
 import { buildDraft, claimNestleNumber, claimQuoteNumber, clientOfOffer, documentProposal, fromSaved, normalizeDocument, paymentClientView, proposalSettings, remember, rememberClientPaymentDays, usedNestleNumbers } from './proposalDocuments.js'
 import { actorOf } from './registryHistory.js'
 import { renderProposalDocument } from './proposalPdf.js'
-import { osValueOf, round2 } from './proposalMath.js'
+import { osValueOf, proposalCosts, proposalMargins, round2 } from './proposalMath.js'
 import { stageMinutes } from './pieces.js'
 import { stageLabel } from './serviceStages.js'
 import { recordOrderEvent } from './orderHistory.js'
 import { consumeOrderIncrease, consumedCost } from './orderMaterials.js'
 import { formatQuantity, materialUnit, validQuantityFor } from './materialUnits.js'
-import { labelPlaceholderProposal } from './labelQuoteRules.js'
+import { CHARGE_SITUATIONS, chargedParts, chargeSituationNames, labelLetterPricing, labelPlaceholderProposal, partsText, sameParts, sheetSituationOf, tidyParts } from './labelQuoteRules.js'
+import { contractModelFor } from './contractTables.js'
+import { sheetHourlyRate } from './stageLabor.js'
 
 // "Aguardando NF-e" of an etiqueta OS (labelQuoteRules.js): once the operators finish every piece, the window of the OS
 // shows the hours really worked and the material used. The material is corrected there (less returns to the stock, more
@@ -37,6 +39,9 @@ export function realLabor(order, operation) {
   return Object.entries(stageMinutes(operation)).map(([code, minutes]) => ({ code, stage: stageLabel(code), resource: order.resources?.stageResources?.[code]?.name || stageLabel(code), hours: round2(minutes / 60) })).filter((row) => row.hours > 0)
 }
 
+// Models of the quote (2026-12-07): the letters A and B and the Etiqueta sheet; the Nestlé sheet only for a Nestlé client.
+export const labelQuoteModels = (order) => ['model-a', 'model-b', ...(contractModelFor({ cnpj: order?.cnpj }) === 'nestle' ? ['nestle'] : []), 'etiqueta']
+
 export function labelQuoteView(order, operation, offer) {
   const estimate = order.labelQuote?.estimate || {}
   const real = realLabor(order, operation)
@@ -44,18 +49,67 @@ export function labelQuoteView(order, operation, offer) {
   const versions = order.labelQuote?.versions || []
   return {
     order: { code: order.code, offerId: order.offerId, service: order.service, company: order.company, cnpj: order.cnpj, labelNumber: order.labelNumber, labelWithoutNumber: order.labelWithoutNumber === true, quantity: order.quantity, quantityUnit: order.quantityUnit, deadline: order.proposal?.deadline || order.deadline },
-    completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt),
-    hours: codes.map((code) => ({ code, stage: stageLabel(code), resource: order.resources?.stageResources?.[code]?.name || '', estimatedHours: round2((Number(estimate.stages?.[code] ?? order.resources?.stageTimes?.[code]) || 0) / 60), realHours: real.find((row) => row.code === code)?.hours || 0 })),
+    completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), models: labelQuoteModels(order),
+    hours: codes.map((code) => { const realHours = real.find((row) => row.code === code)?.hours || 0; return { code, stage: stageLabel(code), resource: order.resources?.stageResources?.[code]?.name || '', estimatedHours: round2((Number(estimate.stages?.[code] ?? order.resources?.stageTimes?.[code]) || 0) / 60), realHours, charged: chargedParts(order, code, realHours) } }),
     materials: (order.resources?.materials || []).map((material) => ({ id: material.id, name: material.name, detail: material.detail || '', unit: materialUnit(material.unit), estimated: Number(estimate.materials?.[material.id] ?? material.requestedQuantity ?? material.quantity) || 0, quantity: Number(material.quantity) || 0, fromStock: fromStock(material), pending: Number(material.purchaseQuantity) || 0, linked: material.inventoryId != null })),
     quote: { pending: Boolean(order.labelQuote?.pending), generatedAt: order.labelQuote?.generatedAt || null, generatedByName: order.labelQuote?.generatedByName || null, total: order.labelQuote?.pending ? null : osValueOf(order.proposal), document: order.labelQuote?.pending ? null : order.proposal?.document ? { model: order.proposal.document.model, number: order.proposal.document.quoteNumber || order.proposal.document.labelNumber || order.proposal.document.number || '' } : null, versions },
     emails: (offer?.proposalEmails || []).map(({ id, sentAt, sentByName, subject, to }) => ({ id, sentAt, sentByName, subject, to })),
   }
 }
 
+// The hourly rate a letter model charges for a stage, as an offer does (server/stageLabor.js): the line of the client's
+// sheet for a stage of a sheet, otherwise the machine or labor service registered today, otherwise the rate the OS had.
+function stageRate(store, order, code) {
+  const sheet = sheetHourlyRate(store, code)
+  if (sheet != null) return { rate: sheet, rateSource: 'sheet' }
+  const choice = order.resources?.stageResources?.[code]
+  const machine = choice?.type === 'machine'
+  const registered = choice ? (machine ? store.machines : store.laborServices || []).find((item) => String(item.id) === String(choice.id)) : null
+  if (Number(registered?.hourlyRate) > 0) return { rate: Number(registered.hourlyRate), rateSource: machine ? 'machine' : 'service' }
+  const entry = (order.resources?.laborEntries || []).find((row) => row.stageCode === code)
+  return Number(entry?.hourlyRate) > 0 ? { rate: Number(entry.hourlyRate), rateSource: 'order' } : { rate: 0, rateSource: null }
+}
+
+// What the letter models need to price the quote: the hours charged of each stage with its rate, the material at the price
+// of the OS, the gross profit of the options of the offers and the surcharges of the situations.
+export function labelLetterCalc(store, order, view) {
+  const lines = view.hours.map((row) => ({ code: row.code, stage: row.stage, resource: row.resource || row.stage, ...stageRate(store, order, row.code), parts: row.charged.filter((part) => part.hours > 0) })).filter((line) => line.parts.length)
+  const materials = (order.resources?.materials || []).filter((item) => Number(item.quantity) > 0).map((item) => ({ name: [item.name, item.detail].filter(Boolean).join(' '), quantity: Number(item.quantity) || 0, unit: materialUnit(item.unit), unitPrice: Number(item.unitPrice) || 0, total: round2((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)) }))
+  const margins = proposalMargins(store.orders || [], store.offers || []).map(({ key, margin }) => ({ key, margin }))
+  return { lines, materials, materialsTotal: proposalCosts(order.resources || {}).materials, margins, surcharges: proposalSettings(store).surcharges }
+}
+
+// A change in what the quote was made with (material, hours charged) discards the quote already generated.
+function discardQuote(store, order) {
+  const offer = store.offers.find((item) => item.id === order.offerId)
+  const discarded = !order.labelQuote.pending
+  order.labelQuote = { ...order.labelQuote, pending: true, ...(discarded ? { discardedAt: new Date().toISOString() } : {}) }
+  order.proposal = { ...labelPlaceholderProposal({ ...order, deadline: order.proposal?.deadline || order.deadline }), strictProcess: order.proposal?.strictProcess ?? true }
+  if (offer) {
+    offer.resources = structuredClone(order.resources)
+    if (discarded) offer.proposal = null
+    offer.labelQuote = { pending: true }
+    offer.updatedAt = new Date().toISOString()
+  }
+  order.updatedAt = new Date().toISOString()
+  return discarded
+}
+
+// The hours of one stage as "Não faturado" sends them: one to six situations, each with hours from 0 to 10 000.
+function chargedInput(parts, stage) {
+  if (!Array.isArray(parts) || !parts.length || parts.length > CHARGE_SITUATIONS.length) fail(`${stage}: informe as horas a cobrar.`)
+  return tidyParts(parts.map((part) => {
+    if (!CHARGE_SITUATIONS.includes(part?.situation)) fail(`${stage}: situação da hora inválida.`)
+    const hours = Number(part.hours)
+    if (part.hours === '' || part.hours == null || !Number.isFinite(hours) || hours < 0 || hours > 10000) fail(`${stage}: informe as horas a cobrar (${chargeSituationNames[part.situation].toLowerCase()}).`)
+    return { situation: part.situation, hours: round2(hours) }
+  }))
+}
+
 // `accounts` (optional): the client of the OS, whose payment term fills the letter models and is learned from them.
 export default function createLabelQuotesRouter({ pool, inventoryPool = pool, requireAdmin, accounts = null }) {
   const router = express.Router()
-  router.use(['/orders/:code/label-quote', '/orders/:code/label-quote-draft', '/orders/:code/label-quote-document', '/orders/:code/label-quote/materials'], requireAdmin)
+  router.use(['/orders/:code/label-quote', '/orders/:code/label-quote-draft', '/orders/:code/label-quote-document', '/orders/:code/label-quote/materials', '/orders/:code/label-quote/hours'], requireAdmin)
   const handle = (task) => async (request, response) => {
     try { await task(request, response) } catch (error) {
       if (!error.status) console.error('Falha no orçamento da etiqueta:', error)
@@ -136,17 +190,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
           const summary = order.inventoryConsumption?.materials?.find((row) => row.inventoryId === material.inventoryId)
           if (summary) Object.assign(summary, { quantity: kg(group.reduce((total, item) => total + Number(item.quantity), 0)), consumedQuantity: kg(group.reduce((total, item) => total + fromStock(item), 0)), purchaseQuantity: pending })
         }
-        const offer = store.offers.find((item) => item.id === order.offerId)
-        const discarded = !order.labelQuote.pending
-        order.labelQuote = { ...order.labelQuote, pending: true, ...(discarded ? { discardedAt: new Date().toISOString() } : {}) }
-        order.proposal = { ...labelPlaceholderProposal({ ...order, deadline: order.proposal?.deadline || order.deadline }), strictProcess: order.proposal?.strictProcess ?? true }
-        if (offer) {
-          offer.resources = structuredClone(order.resources)
-          if (discarded) offer.proposal = null
-          offer.labelQuote = { pending: true }
-          offer.updatedAt = new Date().toISOString()
-        }
-        order.updatedAt = new Date().toISOString()
+        const discarded = discardQuote(store, order)
         recordOrderEvent(order, 'label_materials_adjusted', request.adminName, `Material consumido corrigido para o orçamento da etiqueta: ${lines.join('; ')}.${discarded ? ' O orçamento gerado antes foi descartado.' : ''}`)
         return { order, changed: true, discarded }
       }, { commit: () => connection?.commit(), rollback: () => connection?.rollback() })
@@ -156,19 +200,60 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     } finally { connection?.release() }
   }))
 
-  // The form of the quote, in the chosen model: hours from the real time of each stage, material as used in the OS.
+  // The hours to charge of each stage (2026-12-07): the real ones by default; changed, or divided by situation, here. The
+  // real time of the operators is not touched. A quote already generated is discarded, as with the material.
+  router.put('/orders/:code/label-quote/hours', handle(async (request, response) => {
+    const sent = Array.isArray(request.body?.hours) && request.body.hours.length <= 200 ? request.body.hours : fail('Informe as horas a cobrar.')
+    const before = await readStore()
+    const operation = await operationOf(labelOrder(before, request.params.code))
+    assertWaiting(operation)
+    const result = await mutateStore((store) => {
+      const order = labelOrder(store, request.params.code)
+      const view = labelQuoteView(order, operation)
+      const charged = { ...order.labelQuote.charged }, lines = []
+      for (const entry of sent) {
+        const row = view.hours.find((item) => item.code === entry?.code) || fail('Etapa da OS não encontrada. Abra a janela de novo.', 409)
+        const parts = chargedInput(entry.parts, row.stage)
+        if (sameParts(parts, row.charged)) continue
+        lines.push(`${row.stage}: ${partsText(row.charged)} → ${partsText(parts)}`)
+        charged[row.code] = parts
+      }
+      if (!lines.length) return { changed: false }
+      order.labelQuote = { ...order.labelQuote, charged }
+      const discarded = discardQuote(store, order)
+      recordOrderEvent(order, 'label_hours_adjusted', request.adminName, `Horas cobradas no orçamento da etiqueta: ${lines.join('; ')}.${discarded ? ' O orçamento gerado antes foi descartado.' : ''}`)
+      return { changed: true, discarded }
+    })
+    const store = await readStore()
+    const order = labelOrder(store, request.params.code)
+    response.json({ ...labelQuoteView(order, operation, store.offers.find((item) => item.id === order.offerId)), changed: result.changed, discarded: Boolean(result.discarded) })
+  }))
+
+  // The form of the quote, in the chosen model: the hours charged of each stage (the real time unless changed in "Não
+  // faturado"), material as used in the OS. The sheets put each situation in their column; the letters A and B come with
+  // the price of those hours (labelLetterCalc), which the form recalculates with the gross profit chosen.
   router.get('/orders/:code/label-quote-draft', handle(async (request, response) => {
     const store = await readStore()
     const order = labelOrder(store, request.params.code)
     const operation = await operationOf(order)
     const model = String(request.query.model || '')
-    const source = { ...order, resources: { ...order.resources, laborEntries: realLabor(order, operation).map(({ code, resource, hours }) => ({ stageCode: code, resource, hours })) } }
+    if (!labelQuoteModels(order).includes(model)) fail('Modelo de orçamento inválido.')
+    const view = labelQuoteView(order, operation)
+    const letter = !['nestle', 'etiqueta'].includes(model)
+    const laborEntries = view.hours.flatMap((row) => row.charged.filter((part) => part.hours > 0).map((part) => ({ stageCode: row.code, resource: row.resource || row.stage, hours: part.hours, situation: sheetSituationOf(part.situation), chargeSituation: part.situation })))
+    const source = { ...order, resources: { ...order.resources, laborEntries } }
     const client = await clientOfOffer(accounts, order)
-    const fresh = await buildDraft({ model, store, offer: source, client, value: order.labelQuote.pending ? 0 : osValueOf(order.proposal), deadline: order.proposal?.deadline || order.deadline })
-    if (fresh.usage) fresh.usage = fresh.usage.map((item) => ({ ...item, source: item.kind === 'labor' ? 'Horas reais da OS' : 'Consumido na OS' }))
     const saved = order.labelQuote.pending ? null : order.proposal?.document
-    const draft = saved?.model === model && !request.query.fresh ? { ...fromSaved(saved, proposalSettings(store)), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
-    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, order.offerId) } : {}) })
+    const reopened = saved?.model === model && !request.query.fresh
+    const calc = letter ? labelLetterCalc(store, order, view) : null
+    const savedMargin = Number(saved?.labelPricing?.margin)
+    const margin = reopened && saved?.labelPricing && Number.isFinite(savedMargin) ? savedMargin : calc?.margins[0]?.margin ?? 0
+    const value = letter ? labelLetterPricing({ lines: calc.lines, materials: calc.materialsTotal, margin, surcharges: calc.surcharges }).total : order.labelQuote.pending ? 0 : osValueOf(order.proposal)
+    const fresh = await buildDraft({ model, store, offer: source, client, value, deadline: order.proposal?.deadline || order.deadline })
+    if (fresh.usage) fresh.usage = fresh.usage.map((item) => ({ ...item, source: item.kind === 'labor' ? 'Horas cobradas da OS' : 'Consumido na OS' }))
+    if (letter) fresh.labelPricing = { margin }
+    const draft = reopened ? { ...fromSaved(saved, proposalSettings(store)), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), ...(letter ? { labelPricing: { margin } } : {}), usage: fresh.usage } : fresh
+    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(calc ? { labelCalc: calc } : {}), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, order.offerId) } : {}) })
   }))
 
   router.post('/orders/:code/label-quote-document', handle(async (request, response) => {
@@ -176,6 +261,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     const before = await readStore()
     const operation = await operationOf(labelOrder(before, request.params.code))
     assertWaiting(operation)
+    if (!labelQuoteModels(labelOrder(before, request.params.code)).includes(model)) fail('Modelo de orçamento inválido.')
     const document = await normalizeDocument(model, input, before, { labelOptional: labelOrder(before, request.params.code).labelWithoutNumber === true })
     await renderProposalDocument(document)
     await mutateStore((store) => {

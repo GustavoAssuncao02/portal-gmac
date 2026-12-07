@@ -69,7 +69,7 @@ test('an etiqueta opens its OS without proposal and is quoted at the end with th
 
   // The quote form brings the real hours and the material used.
   const { draft } = (await request(`/orders/${order.code}/label-quote-draft?model=etiqueta`)).data
-  assert.deepEqual(draft.usage.map((item) => [item.kind, item.quantity, item.source]), [['labor', 1.5, 'Horas reais da OS'], ['material', 5, 'Consumido na OS']])
+  assert.deepEqual(draft.usage.map((item) => [item.kind, item.quantity, item.source]), [['labor', 1.5, 'Horas cobradas da OS'], ['material', 5, 'Consumido na OS']])
   assert.equal(draft.labelNumber, '4521')
   const document = { ...draft, labor: draft.labor.map((row, index) => index === 0 ? { ...row, quantity: 1.5 } : row) }
   const generated = await request(`/orders/${order.code}/label-quote-document`, 'POST', { model: 'etiqueta', document })
@@ -199,4 +199,81 @@ test('e-mail templates: the two of the portal, others created by anyone of the p
   assert.match(draft.signature, /Lola Marilia\nAssistente Comercial\n/)
   assert.match(draft.signatureHtml, /Assistente Comercial/)
   assert.equal((await request(`/offers/${offer.id}/proposal-email?template=label`)).data.draft.subject, `MEDIÇÃO ETIQUETA Nº ${offerDraft.labelNumber}`)
+})
+
+test('"Cobrar": the hours charged are changed and divided by situation, the sheet takes them by column and the models A and B price them (2026-12-07)', async (t) => {
+  const stock = await createTestDatabase('gmac_test_label_hours')
+  const fixture = await createWorkflowFixture({ accountsEnv: env, inventoryPool: stock.pool })
+  t.after(async () => { await fixture.close(); await stock.drop() })
+  const request = await signedIn(fixture)
+  const steel = (await request('/inventory', 'POST', { name: 'Aço SAE 1045', unit: 'kg', quantity: 10, unitPrice: 20 })).data
+  const offer = (await request('/offers', 'POST', { ...offerDraft, labelNumber: '900', quantity: 1 })).data.item
+  await request(`/offers/${offer.id}/resources`, 'PUT', { materials: [{ id: 'aco', name: 'Aço SAE 1045', unit: 'kg', quantity: 3, unitPrice: 20, inventoryId: steel.id, stockAvailable: 10, stockStatus: 'available', purchaseQuantity: 0 }], laborEntries: [], kind: 'service', stages: ['turning'] })
+  await request(`/offers/${offer.id}/finish`, 'POST', {})
+  const order = (await request(`/offers/${offer.id}/accept`, 'POST')).data.item
+  const hours = (parts) => request(`/orders/${order.code}/label-quote/hours`, 'PUT', { hours: [{ code: 'turning', parts }] })
+  assert.equal((await hours([{ situation: 'normal', hours: 2 }])).status, 409, 'only after the operators finish')
+
+  // The stage was done on a machine of R$ 100,00 the hour; 1,5 h real.
+  const operation = (await request('/operations/orders')).data.items.find((item) => item.code === order.code).operation
+  await fixture.mutateStore((store) => {
+    store.machines = [...(store.machines || []), { id: 'torno-2', name: 'TORNO CONVENCIONAL 2', type: 'Torno', sectors: [], hourlyRate: 100 }]
+    const row = store.orders.find((item) => item.code === order.code)
+    row.resources.stageResources = { ...row.resources.stageResources, turning: { type: 'machine', id: 'torno-2', name: 'TORNO CONVENCIONAL 2' } }
+    row.operation = { ...operation, status: 'completed', startedAt: '2026-11-10T10:00:00Z', completedAt: '2026-11-10T12:00:00Z', stageTimeMs: { [operation.stages[0].key]: 90 * 60000 } }
+  })
+  const view = (await request(`/orders/${order.code}/label-quote`)).data
+  assert.deepEqual(view.models, ['model-a', 'model-b', 'etiqueta'], 'the Nestlé sheet only for a Nestlé client')
+  assert.deepEqual(view.hours[0].charged, [{ situation: 'normal', hours: 1.5 }], 'the real hours, in normal time, until changed')
+
+  // Wrong input is refused; 2 h normal + 1 h on Saturday is saved, the real time stays.
+  assert.equal((await hours([{ situation: 'weekend', hours: 1 }])).status, 400)
+  assert.equal((await hours([{ situation: 'normal', hours: '' }])).status, 400)
+  assert.equal((await hours([{ situation: 'normal', hours: -1 }])).status, 400)
+  assert.equal((await request(`/orders/${order.code}/label-quote/hours`, 'PUT', { hours: [{ code: 'welding', parts: [{ situation: 'normal', hours: 1 }] }] })).status, 409)
+  const saved = (await hours([{ situation: 'normal', hours: 2 }, { situation: 'saturday', hours: 1 }])).data
+  assert.equal(saved.changed, true)
+  assert.deepEqual([saved.hours[0].realHours, saved.hours[0].charged], [1.5, [{ situation: 'normal', hours: 2 }, { situation: 'saturday', hours: 1 }]])
+  assert.equal((await hours([{ situation: 'saturday', hours: 1 }, { situation: 'normal', hours: 2 }])).data.changed, false, 'the same hours in another order change nothing')
+  const event = await fixture.mutateStore((store) => store.orders.find((item) => item.code === order.code).auditEvents.find((entry) => entry.type === 'label_hours_adjusted'))
+  assert.match(event.details, /1,5 h → 2 h normal \+ 1 h sábado/)
+
+  // The Etiqueta sheet: Saturday goes to the column "Noturna semanal e sábados", the line opens divided.
+  const sheet = (await request(`/orders/${order.code}/label-quote-draft?model=etiqueta`)).data.draft
+  assert.deepEqual(sheet.usage.filter((item) => item.kind === 'labor').map((item) => [item.quantity, item.situation, item.chargeSituation]), [[2, 'normal', 'normal'], [1, 'night', 'saturday']])
+  assert.deepEqual(sheet.labor.find((row) => row.id === 'et-l1'), { id: 'et-l1', quantity: 3, situation: 'normal', parts: [{ situation: 'normal', quantity: 2 }, { situation: 'night', quantity: 1 }] })
+  assert.equal((await request(`/orders/${order.code}/label-quote-draft?model=nestle`)).status, 400)
+
+  // Model A: 2 h × R$ 100 + 1 h × R$ 200 (Saturday +100%) + 3 kg × R$ 20, with the gross profit of the option A.
+  const letter = (await request(`/orders/${order.code}/label-quote-draft?model=model-a`)).data
+  assert.deepEqual(letter.labelCalc.lines.map((line) => [line.code, line.rate, line.rateSource, line.parts]), [['turning', 100, 'machine', [{ situation: 'normal', hours: 2 }, { situation: 'saturday', hours: 1 }]]])
+  assert.equal(letter.labelCalc.materialsTotal, 60)
+  assert.equal(letter.labelCalc.surcharges.saturday, 100)
+  const margin = letter.labelCalc.margins[0].margin
+  const price = (cost, percent) => Math.round(Math.round(cost * 100) * (100 + percent) / 100) / 100
+  assert.equal(letter.draft.labelPricing.margin, margin)
+  assert.equal(Number(letter.draft.items[0].unitPrice), price(460, margin))
+
+  // Generated with 20% and another price: the form reopens with them; the PDF charges the price.
+  const fiscal = { ...letter.draft.fiscal, cnae: [{ code: '2539-0/01' }], nbs: [{ code: '1.2001.50.00' }] }
+  const generated = await request(`/orders/${order.code}/label-quote-document`, 'POST', { model: 'model-a', document: { ...letter.draft, fiscal, labelPricing: { margin: 20 }, items: [{ ...letter.draft.items[0], unitPrice: 600 }] } })
+  assert.equal(generated.status, 200, JSON.stringify(generated.data))
+  assert.deepEqual([generated.data.quote.total, generated.data.quote.document.model], [600, 'model-a'])
+  assert.equal((await request(`/receivables/order/${order.code}`)).data.order.valueCents, 60000)
+  const reopened = (await request(`/orders/${order.code}/label-quote-draft?model=model-a`)).data.draft
+  assert.deepEqual([reopened.labelPricing.margin, Number(reopened.items[0].unitPrice)], [20, 600])
+  assert.equal(Number((await request(`/orders/${order.code}/label-quote-draft?model=model-a&fresh=1`)).data.draft.items[0].unitPrice), price(460, margin), 'Recomeçar com dados do sistema')
+  assert.equal((await request(`/orders/${order.code}/label-quote-document`, 'POST', { model: 'model-a', document: { ...letter.draft, fiscal, labelPricing: { margin: -5 } } })).status, 400)
+
+  // Changing the hours afterwards discards the quote, as the material does.
+  const changed = (await hours([{ situation: 'normal', hours: 3 }])).data
+  assert.deepEqual([changed.discarded, changed.quote.pending], [true, true])
+
+  // Modelos de proposta › Acréscimos de hora.
+  assert.equal((await request('/proposal-settings', 'PUT', { surcharges: { sunday: 600 } })).status, 400)
+  const settings = (await request('/proposal-settings', 'PUT', { surcharges: { saturday: 50, sunday: '75' } })).data.settings
+  assert.deepEqual(settings.surcharges, { normal: 0, extra: 50, night: 20, saturday: 50, sunday: 75, holiday: 100 })
+  await hours([{ situation: 'normal', hours: 2 }, { situation: 'saturday', hours: 1 }])
+  const cheaper = (await request(`/orders/${order.code}/label-quote-draft?model=model-b`)).data
+  assert.equal(Number(cheaper.draft.items[0].unitPrice), price(200 + 150 + 60, margin))
 })
