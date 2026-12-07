@@ -8,7 +8,7 @@ import { receiveFile } from './uploads.js'
 import express from 'express'
 import { exportPdf } from './documentExports.js'
 import { renderProposalDocument } from './proposalPdf.js'
-import { productionStages, stageLabel, stageActive, stageContract, serviceDetails, serviceDescriptionText, readStageLayout, validStageLayout, stagePlanProblem, stagePlanPlace } from './serviceStages.js'
+import { stageKnown, passagesInOrder, passagesOrderMessage, stageLabel, stageActive, stageContract, serviceDetails, serviceDescriptionText, readStageLayout, validStageLayout, stagePlanProblem, stagePlanPlace } from './serviceStages.js'
 import { consumeOrderMaterials } from './orderMaterials.js'
 import { addNotification, workflowSnapshot, recordWorkflowNotifications } from './notificationEvents.js'
 import { assignMaterialRequestCodes } from './materialRequestCodes.js'
@@ -220,7 +220,9 @@ router.put('/offers/:id/resources', async (request, response) => {
   if (resources.entryMode !== undefined && !validEntryMode(resources.entryMode)) return response.status(400).json({ message: 'Forma de lançamento inválida.' })
   // Per piece, a unit can be a fraction (a bar that makes 4 pieces): the total is rounded up.
   if (resources.materials.some((material) => material?.quantityPerPiece != null ? !(Number(material.quantityPerPiece) > 0) : !validQuantityFor(material?.quantity, material?.unit))) return response.status(400).json({ message: 'Material contado por unidade aceita só quantidades inteiras.' })
-  if (resources.stages !== undefined && (!Array.isArray(resources.stages) || resources.stages.some((stage) => !productionStages.some(([key]) => key === stage)))) return response.status(400).json({ message: 'Etapas inválidas.' })
+  if (resources.stages !== undefined && (!Array.isArray(resources.stages) || resources.stages.some((stage) => typeof stage !== 'string' || !stageKnown(stage)))) return response.status(400).json({ message: 'Etapas inválidas.' })
+  // The same stage again later in the order (server/serviceStages.js) comes after its previous passage.
+  if (resources.stages !== undefined && !passagesInOrder([...new Set(resources.stages)])) return response.status(400).json({ message: passagesOrderMessage })
   if (resources.stageLayout !== undefined && !validStageLayout(resources.stageLayout)) return response.status(400).json({ message: 'Ordem dos grupos ou subetapas inválida.' })
   if (resources.kind !== undefined && !['service', 'product'].includes(resources.kind)) return response.status(400).json({ message: 'Tipo inválido.' })
   if (resources.manufacturedFrom != null && !['sample', 'drawing'].includes(resources.manufacturedFrom)) return response.status(400).json({ message: 'Origem de fabricação inválida.' })

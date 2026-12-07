@@ -7775,6 +7775,49 @@ button {
 .offer-stage-resource:focus { border-color: #4d91ce; outline: none; box-shadow: 0 0 0 3px rgba(43, 119, 183, .11); }
 .offer-stage-resource--missing { border-color: #d9534f; background: #fff6f5; }
 :root[data-theme="dark"] .offer-stage-resource { border-color: #3b4d61; background: #18222d; color: #e2ecf6; }
+/* Etapa repetida (2026-12-07): above, the stages checked by sector, side by side; below, "Ordem de execução" with every
+   passage in the order it is made, its sector, time, machine and the Repetir button. */
+.offer-stage-hint.offer-stage-hint--text { display: block; line-height: 1.55; }
+.offer-stage-hint--text svg { vertical-align: -2px; }
+.offer-stage-groups.offer-stage-picker { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px 24px; margin-bottom: 22px; }
+.offer-stage-options.offer-stage-picks { flex-direction: column; flex-wrap: nowrap; gap: 9px; }
+.offer-stage-picks .offer-stage-pick { gap: 7px; cursor: pointer; }
+.offer-stage-picks .offer-stage-pick:not(.offer-stage-item--selected) { color: #6b7f93; }
+.offer-stage-picks .offer-stage-item--selected { color: #173f6a; font-weight: 600; }
+.offer-stage-count { padding: 1px 7px; border-radius: 999px; color: #fff; background: #0c4c91; font-size: 11px; font-weight: 700; }
+.offer-stage-sequence-title { margin: 0 0 6px; color: #17447b; font-size: 14px; }
+/* Each passage in two lines: the order, sector, name and actions above; the time and the machine below the name. The
+   numbers are joined by a thin line, like the steps of a sequence. */
+.offer-stage-sequence { display: grid; max-width: 860px; margin: 0; padding: 0; list-style: none; }
+.offer-stage-sequence .offer-stage-item { display: grid; grid-template-columns: 24px 24px minmax(0, 1fr) auto; align-items: center; gap: 4px 6px; padding: 6px 6px 9px 0; border-radius: 6px; }
+.offer-stage-sequence .offer-stage-item::before { content: ''; position: absolute; top: 0; bottom: 0; left: 41.25px; width: 1.5px; background: #d8e3ee; }
+.offer-stage-sequence .offer-stage-item:first-child::before { top: 21px; }
+.offer-stage-sequence .offer-stage-item:last-child::before { bottom: auto; height: 21px; }
+.offer-stage-sequence .offer-stage-item:only-child::before { display: none; }
+.offer-stage-sequence .offer-stage-item:hover { background: #f4f8fc; }
+.offer-stage-sequence .offer-stage-number { z-index: 1; }
+.offer-stage-sequence .offer-stage-drag { height: 30px; }
+.offer-stage-plan { display: flex; grid-column: 3 / -1; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.offer-stage-plan .offer-stage-time { margin-left: 0; }
+.offer-stage-plan .offer-stage-resource { flex: 0 1 280px; }
+.offer-stage-name { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; color: #173f6a; font-size: 13px; }
+.offer-stage-name strong { font-weight: 600; }
+.offer-stage-sector { padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+.offer-stage-sector--machining { color: #2f5d8a; background: #e4eef8; }
+.offer-stage-sector--boilermaking { color: #87501f; background: #f8ebde; }
+.offer-stage-sector--painting { color: #5d4585; background: #eee8f6; }
+.offer-stage-sector--other { color: #4f6479; background: #ebf0f4; }
+.offer-stage-actions { display: inline-flex; align-items: center; gap: 4px; }
+/* Room for the ✕ of the last passage on every line, so the Repetir buttons stay in one column. */
+.offer-stage-sequence .offer-stage-actions { min-width: 116px; }
+.offer-stage-repeat { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border: 1px solid #cbd9e6; border-radius: 5px; background: #fff; color: #0c4c91; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.offer-stage-repeat:hover:not(:disabled) { border-color: #8fb3d6; background: #edf4fb; }
+.offer-stage-remove { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #a3283a; cursor: pointer; }
+.offer-stage-remove:hover:not(:disabled) { background: #fdecee; }
+.offer-stage-repeat:focus-visible, .offer-stage-remove:focus-visible { outline: 2px solid #0c4c91; outline-offset: 1px; }
+.offer-stage-repeat:disabled, .offer-stage-remove:disabled { cursor: default; opacity: .5; }
+.offer-stage-notice { margin: 10px 0 0; padding: 8px 12px; border-radius: 6px; color: #a3283a; background: #fdecee; font-size: 12px; font-weight: 600; }
+.offer-stage-empty { margin: 0; color: #7b8fa3; font-size: 12px; }
 .piece-autocomplete-hint { display: block; margin-top: 5px; color: #6b84a0; font-size: 11px; font-weight: 400; }
 .piece-history-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 12px 14px; border-left: 3px solid #0c4c91; border-radius: 6px; background: #edf5fc; color: #284b6c; font-size: 13px; }
 .piece-history-banner div { display: grid; gap: 2px; }

@@ -38,18 +38,60 @@ export const onStageCatalogChange = (listener) => { listeners.add(listener); ret
 setStageCatalog(seedStageCatalog())
 
 const sameText = (left, right) => String(left ?? '').trim().localeCompare(String(right ?? '').trim(), 'pt-BR', { sensitivity: 'base' }) === 0
-const catalogRow = (code) => stageCatalog.find((row) => row.code === code)
-export const stageLabel = (key) => catalogRow(key)?.name || key
+
+// Etapa repetida (2026-12-07): the piece goes back to a stage later in the order ("Corte e dobra · 2ª vez"). Each passage
+// is a stage of its own in the offer and in the OS, with its own time, machine or service, pieces and planning: its code is
+// the code of the stage with "#2", "#3"… Name, sector, machines, price sheet line and whether it is active come from the
+// stage itself. The passages of a stage always come in their order (the 2ª vez after the 1ª).
+const PASSAGE_CODE = /^(.+)#([1-9]\d*)$/
+const PASSAGE_NAME = /^(.+?) · ([1-9]\d*)ª vez$/i
+export function stagePassage(code) {
+  const match = PASSAGE_CODE.exec(String(code ?? ''))
+  return match && Number(match[2]) > 1 ? { base: match[1], number: Number(match[2]) } : { base: code, number: 1 }
+}
+export const baseStageCode = (code) => stagePassage(code).base
+export const passageCode = (code, number) => number > 1 ? `${baseStageCode(code)}#${number}` : baseStageCode(code)
+const passageName = (name, number) => number > 1 ? `${name} · ${number}ª vez` : name
+// The code of the next passage of a stage in a list of stages (the 2ª vez when only the 1ª is there).
+export const nextPassageCode = (stages, code) => passageCode(code, Math.max(0, ...stages.filter((key) => baseStageCode(key) === baseStageCode(code)).map((key) => stagePassage(key).number)) + 1)
+// Whether the passages of each stage are in their order and without gaps: the 1ª, then the 2ª vez, then the 3ª…
+export function passagesInOrder(stages = []) {
+  const seen = new Map()
+  return stages.every((code) => {
+    const { base, number } = stagePassage(code)
+    if (number !== (seen.get(base) || 0) + 1) return false
+    seen.set(base, number)
+    return true
+  })
+}
+export const passagesOrderMessage = 'A repetição de uma etapa precisa ficar depois da vez anterior dessa etapa.'
+// A stage renamed in Etapas: the name kept by an OS for a passage ("Corte e dobra · 2ª vez") follows it. Null: another stage.
+export function renamedStageName(name, from, to) {
+  if (sameText(name, from)) return to
+  const match = PASSAGE_NAME.exec(String(name ?? '').trim())
+  return match && sameText(match[1], from) ? passageName(to, Number(match[2])) : null
+}
+
+const catalogRow = (code) => { const base = baseStageCode(code); return stageCatalog.find((row) => row.code === base) }
+export const stageLabel = (key) => passageName(catalogRow(key)?.name || baseStageCode(key), stagePassage(key).number)
 export const stageActive = (key) => catalogRow(key)?.active === true
+// A stage of the catalog (active or not) or a passage of one.
+export const stageKnown = (key) => Boolean(catalogRow(key))
 // Etapas que são linhas de serviço da planilha de um cliente (server/contractTables.js): a planilha (nestle, etiqueta) e a
 // linha dela. As demais etapas não têm planilha.
 export const stageContract = (key) => catalogRow(key)?.contract || null
 export const stageContractRow = (key) => catalogRow(key)?.contract ? catalogRow(key).rowId : null
-// The code of a stage kept by name in an OS (operation.stages, events): the current name or one it had before.
+// The code of a stage kept by name in an OS (operation.stages, events): the current name or one it had before. A passage
+// ("Corte e dobra · 2ª vez") gives the code of its passage.
+const codeByName = (name) => (stageCatalog.find((row) => sameText(row.name, name)) ?? stageCatalog.find((row) => row.aliases.some((alias) => sameText(alias, name))))?.code ?? null
 export function stageCodeOf(stage) {
   const name = typeof stage === 'string' ? stage : stage?.name
   if (!name) return null
-  return (stageCatalog.find((row) => sameText(row.name, name)) ?? stageCatalog.find((row) => row.aliases.some((alias) => sameText(alias, name))))?.code ?? null
+  const code = codeByName(name)
+  if (code) return code
+  const match = PASSAGE_NAME.exec(String(name).trim())
+  const base = match && Number(match[2]) > 1 && codeByName(match[1])
+  return base ? passageCode(base, Number(match[2])) : null
 }
 // The machines and services configured for a stage ({ type, id }, the default first); empty means any of them.
 export const stageResourceChoices = (key) => catalogRow(key)?.resources || []

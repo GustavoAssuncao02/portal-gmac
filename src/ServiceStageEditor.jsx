@@ -1,19 +1,21 @@
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy, rectSortingStrategy } from '@dnd-kit/sortable'
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useEffect, useState } from 'react'
-import { GripVertical } from 'lucide-react'
-import { stageActive, stageLabel, stageResourceChoices, orderedStageSelection } from '../server/serviceStages.js'
+import { GripVertical, Repeat, X } from 'lucide-react'
+import { baseStageCode, passagesInOrder, passagesOrderMessage, stageActive, stageGroupLabel, stageLabel, stagePassage, stageResourceChoices } from '../server/serviceStages.js'
 import { bySector } from './machineSectors.js'
 import { minutesLabel, stageTotal } from '../server/entryMode.js'
+import { stageGroupTone } from './serviceProgress.js'
+import { PayableModal } from './PayableModal.jsx'
 import { upper } from './displayCase.js'
 
-function SortableStageItem({ id, label, disabled, group = false, selected = false, children }) {
+function SortableStageItem({ id, label, disabled, children }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useSortable({ id, disabled, transition: null })
-  const handle = <button type="button" ref={setActivatorNodeRef} className="offer-stage-drag" {...attributes} {...listeners} disabled={disabled} aria-label={`Reordenar ${group ? 'grupo' : 'etapa'} ${label}`} title={`Reordenar ${label}`}><GripVertical size={16} /></button>
-  return <div ref={setNodeRef} data-stage-id={id} className={`${group ? 'offer-stage-group' : 'offer-stage-item'}${selected ? ' offer-stage-item--selected' : ''}${isDragging ? ' offer-stage-dragging' : ''}`} style={{ transform: CSS.Transform.toString(transform) }}>
-    {group ? <div className="offer-stage-heading">{handle}<h3>{upper(label)}</h3>{children[0]}</div> : handle}{group ? children.slice(1) : children}
-  </div>
+  return <li ref={setNodeRef} data-stage-id={id} className={`offer-stage-item offer-stage-item--selected${isDragging ? ' offer-stage-dragging' : ''}`} style={{ transform: CSS.Transform.toString(transform) }}>
+    <button type="button" ref={setActivatorNodeRef} className="offer-stage-drag" {...attributes} {...listeners} disabled={disabled} aria-label={`Reordenar etapa ${label}`} title={`Reordenar ${label}`}><GripVertical size={16} /></button>
+    {children}
+  </li>
 }
 
 // Planned time of a checked stage, typed as hours and minutes and saved in minutes when the field is left. It is
@@ -58,58 +60,89 @@ function StageResourceSelect({ code, label, value, options: all, disabled, onCha
   </select>
 }
 
-function SortableStages({ ids, onMove, vertical = false, children }) {
+function SortableStages({ ids, onMove, children }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   return <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => {
     if (!over || active.id === over.id) return
     const from = ids.indexOf(active.id), to = ids.indexOf(over.id)
     if (from !== -1 && to !== -1) onMove(arrayMove(ids, from, to))
   }}>
-    <SortableContext items={ids} strategy={vertical ? verticalListSortingStrategy : rectSortingStrategy}>{children}</SortableContext>
+    <SortableContext items={ids} strategy={verticalListSortingStrategy}>{children}</SortableContext>
   </DndContext>
 }
 
-// The stages are a stack read from top to bottom: each checked stage shows its position in the execution (1, 2, 3…),
-// counted across the groups in their order. Dragging a stage or a group renumbers everything at once.
 const rateText = (value) => `${Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/h`
+// Most stages a service can have (server/orderEditing.js), the repetitions included.
+const MAX_STAGES = 32
 
+// Two parts (2026-12-07). Above, the stages are checked by sector. Below, "Ordem de execução" has the checked stages in the
+// order they are made, read from top to bottom: dragged from any sector to any place, each with its time and its machine
+// or service. "Repetir" makes the piece go back to a stage later ("Corte e dobra · 2ª vez", server/serviceStages.js): the
+// new passage comes at the end of the order, with its own time, machine, pieces and planning.
 // `sheet` (offers of the Nestlé and etiquetas of the Belgo, server/contractTables.js): { title, rates } — the stages are the
 // service lines of the client's price sheet, each one with the normal rate of the sheet beside its name.
-export default function ServiceStageEditor({ layout, stages, onLayoutChange, onToggle, disabled, stageTimes, onStageTime, stageResources, resourceOptions, onStageResource, pieces, sheet = null }) {
+export default function ServiceStageEditor({ layout, stages, onToggle, onOrderChange, onRepeat, onRemove, disabled, stageTimes, onStageTime, stageResources, resourceOptions, onStageResource, pieces, sheet = null }) {
+  const [confirming, setConfirming] = useState(null)
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!notice) return undefined
+    const timer = setTimeout(() => setNotice(''), 6000)
+    return () => clearTimeout(timer)
+  }, [notice])
+  const passages = (key) => stages.filter((code) => baseStageCode(code) === key).length
   // A deactivated stage (Etapas) shows only where it is checked; it can be unchecked, not checked again.
-  const shown = (key) => stageActive(key) || stages.includes(key)
+  const shown = (key) => stageActive(key) || passages(key) > 0
   const visibleGroups = layout.filter((entry) => entry.stages.some(shown))
-  const sequence = orderedStageSelection(layout, stages), position = (key) => sequence.indexOf(key) + 1
+  // A stage repeated in the order is unchecked with all its passages, after a confirmation.
+  const toggle = (key) => passages(key) > 1 ? setConfirming(key) : onToggle(key)
+  const move = (next) => {
+    if (!passagesInOrder(next)) return setNotice(passagesOrderMessage)
+    setNotice('')
+    onOrderChange(next)
+  }
+  // Only the last passage of a stage is removed on its own, so the passages keep their numbers. "Repetir" shows only on
+  // active stages: a deactivated one (or one an older OS kept by a name out of Etapas) is not checked again.
+  const lastPassage = (code) => stagePassage(code).number > 1 && stagePassage(code).number === passages(baseStageCode(code))
   return <fieldset><legend>Etapas do serviço</legend>
     {sheet && <p className="offer-stage-hint offer-stage-sheet"><strong>Planilha {sheet.title}:</strong> as etapas são as linhas de serviço da planilha do cliente, com o valor da hora normal. Marque as que vão ser feitas e escolha em cada uma a <strong>máquina ou o serviço</strong> do portal que vai executar: é por ele que o operador e o planejamento acompanham a produção. O PDF sai com a linha escolhida.</p>}
-    <p className="offer-stage-hint">As etapas marcadas são feitas <strong>de cima para baixo</strong>, na ordem dos números. Arraste <GripVertical size={13} aria-hidden="true" /> para mudar a ordem de uma etapa ou de um grupo.{onStageTime && <> Ao lado de cada etapa marcada, informe o <strong>tempo previsto</strong> {pieces ? 'de uma peça' : 'para a OS inteira'} (obrigatório): é a meta que o operador vê e a base do planejamento das máquinas.</>}{onStageResource && <> Escolha também a <strong>máquina ou o serviço</strong> de cada etapa (obrigatório): o operador não escolhe no tablet, a etapa já vem com ele.</>}</p>
-    <div className="offer-stage-groups">
-    <SortableStages ids={visibleGroups.map(({ group }) => group)} vertical onMove={(groups) => {
-      let index = 0
-      onLayoutChange(layout.map((entry) => {
-        if (!groups.includes(entry.group)) return entry
-        const group = groups[index++]
-        return layout.find((item) => item.group === group)
-      }))
-    }}>
-      {visibleGroups.map((entry) => {
-        const options = entry.stages.filter(shown)
-        const numbers = options.filter((key) => stages.includes(key)).map(position)
-        return <SortableStageItem key={entry.group} id={entry.group} label={entry.group} group disabled={disabled}>
-        <span className="offer-stage-range">{numbers.length ? numbers.length === 1 ? `Etapa ${numbers[0]}` : `Etapas ${numbers[0]} a ${numbers.at(-1)}` : 'Nenhuma etapa marcada'}</span>
-        <SortableStages ids={options} vertical onMove={(keys) => {
-          let index = 0
-          onLayoutChange(layout.map((item) => item.group === entry.group ? { ...item, stages: item.stages.map((key) => keys.includes(key) ? keys[index++] : key) } : item))
-        }}>
-          <div className="offer-stage-options offer-stage-stack">{options.map((key) => <SortableStageItem key={key} id={key} label={stageLabel(key)} disabled={disabled} selected={stages.includes(key)}>
-            <span className="offer-stage-number" aria-hidden="true">{stages.includes(key) ? position(key) : ''}</span>
-            {stages.includes(key) && <span className="sr-only" id={`stage-order-${key}`}>Etapa {position(key)} da execução</span>}
-            <label><input type="checkbox" checked={stages.includes(key)} disabled={disabled} aria-describedby={stages.includes(key) ? `stage-order-${key}` : undefined} onChange={() => onToggle(key)} />{upper(stageLabel(key))}{sheet?.rates?.[key] != null && <span className="offer-stage-rate" title="Valor da hora normal na planilha do cliente">{rateText(sheet.rates[key])}</span>}{!stageActive(key) && <span className="offer-stage-inactive" title="Desativada em Etapas: some das ofertas novas. Pode ser desmarcada, mas não marcada de novo.">desativada</span>}</label>
-            {onStageTime && stages.includes(key) && <StageTimeInput label={stageLabel(key)} minutes={stageTimes?.[key]} disabled={disabled} pieces={pieces} onChange={(minutes) => onStageTime(key, minutes)} />}
-            {onStageResource && stages.includes(key) && <StageResourceSelect code={key} label={stageLabel(key)} value={stageResources?.[key]} options={resourceOptions} disabled={disabled} onChange={(choice) => onStageResource(key, choice)} />}
-          </SortableStageItem>)}</div>
-        </SortableStages>
-      </SortableStageItem>})}
-    </SortableStages>
-  </div></fieldset>
+    <p className="offer-stage-hint offer-stage-hint--text">Marque as etapas que vão ser feitas. A ordem fica em <strong>Ordem de execução</strong>, logo abaixo.</p>
+    <div className="offer-stage-groups offer-stage-picker">
+      {visibleGroups.map((entry) => <div key={entry.group} className="offer-stage-group" data-stage-id={entry.group}>
+        <div className="offer-stage-heading"><h3>{upper(entry.group)}</h3></div>
+        <div className="offer-stage-options offer-stage-picks">{entry.stages.filter(shown).map((key) => {
+          const count = passages(key)
+          return <label key={key} data-stage-id={key} className={`offer-stage-item offer-stage-pick${count ? ' offer-stage-item--selected' : ''}`}>
+            <input type="checkbox" checked={count > 0} disabled={disabled} onChange={() => toggle(key)} />{upper(stageLabel(key))}
+            {count > 1 && <span className="offer-stage-count" title={`Está ${count} vezes na ordem de execução`}>{count}×</span>}
+            {sheet?.rates?.[key] != null && <span className="offer-stage-rate" title="Valor da hora normal na planilha do cliente">{rateText(sheet.rates[key])}</span>}
+            {!stageActive(key) && <span className="offer-stage-inactive" title="Desativada em Etapas: some das ofertas novas. Pode ser desmarcada, mas não marcada de novo.">desativada</span>}
+          </label>
+        })}</div>
+      </div>)}
+    </div>
+    <h3 className="offer-stage-sequence-title">Ordem de execução</h3>
+    <p className="offer-stage-hint offer-stage-hint--text">As etapas são feitas <strong>de cima para baixo</strong>, na ordem dos números. Arraste <GripVertical size={13} aria-hidden="true" /> para mudar a ordem, também entre setores. <strong>Repetir</strong> faz a peça voltar a uma etapa: a nova passagem entra no fim, com tempo e máquina próprios.{onStageTime && <> Em cada etapa, informe o <strong>tempo previsto</strong> {pieces ? 'de uma peça' : 'para a OS inteira'} (obrigatório): é a meta que o operador vê e a base do planejamento das máquinas.</>}{onStageResource && <> Escolha também a <strong>máquina ou o serviço</strong> de cada etapa (obrigatório): o operador não escolhe no tablet, a etapa já vem com ele.</>}</p>
+    {stages.length ? <SortableStages ids={stages} onMove={move}>
+      <ol className="offer-stage-sequence">{stages.map((code, index) => {
+        const label = stageLabel(code), group = stageGroupLabel(code)
+        return <SortableStageItem key={code} id={code} label={label} disabled={disabled}>
+          <span className="offer-stage-number" aria-hidden="true">{index + 1}</span>
+          <span className="sr-only">Etapa {index + 1} da execução:</span>
+          <span className="offer-stage-name">{group && <span className={`offer-stage-sector offer-stage-sector--${stageGroupTone(group)}`}>{upper(group)}</span>}<strong>{upper(label)}</strong></span>
+          <span className="offer-stage-actions">
+            {stageActive(code) && <button type="button" className="offer-stage-repeat" disabled={disabled || stages.length >= MAX_STAGES} aria-label={`Repetir ${upper(label)}`} title={stages.length >= MAX_STAGES ? `Um serviço tem no máximo ${MAX_STAGES} etapas` : 'Fazer a peça voltar a esta etapa depois: entra no fim da ordem'} onClick={() => onRepeat(code)}><Repeat size={14} aria-hidden="true" />Repetir</button>}
+            {lastPassage(code) && <button type="button" className="offer-stage-remove" disabled={disabled} aria-label={`Remover ${upper(label)}`} title="Remover esta passagem" onClick={() => onRemove(code)}><X size={15} aria-hidden="true" /></button>}
+          </span>
+          {(onStageTime || onStageResource) && <span className="offer-stage-plan">
+            {onStageTime && <StageTimeInput label={label} minutes={stageTimes?.[code]} disabled={disabled} pieces={pieces} onChange={(minutes) => onStageTime(code, minutes)} />}
+            {onStageResource && <StageResourceSelect code={code} label={label} value={stageResources?.[code]} options={resourceOptions} disabled={disabled} onChange={(choice) => onStageResource(code, choice)} />}
+          </span>}
+        </SortableStageItem>
+      })}</ol>
+    </SortableStages> : <p className="offer-stage-empty">Nenhuma etapa marcada.</p>}
+    {notice && <p className="offer-stage-notice" role="status">{notice}</p>}
+    {confirming && <PayableModal title={`Desmarcar ${upper(stageLabel(confirming))}?`} onClose={() => setConfirming(null)} className="offer-stage-confirm" footer={<><button type="button" className="admin-tool-button" onClick={() => setConfirming(null)}>Cancelar</button><button type="button" className="admin-tool-button admin-tool-button--primary" onClick={() => { onToggle(confirming); setConfirming(null) }}>Desmarcar todas</button></>}>
+      <p>{upper(stageLabel(confirming))} está {passages(confirming)} vezes na ordem de execução. Desmarcar tira todas as passagens, com o tempo e a máquina de cada uma.</p>
+    </PayableModal>}
+  </fieldset>
 }

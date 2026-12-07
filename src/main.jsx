@@ -106,7 +106,7 @@ import { latestOnly, pollWhileVisible } from './polling.js'
 import { newId } from './newId.js'
 import { LayoutGrid, Eye, Hash, Link2, PackageMinus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
 import { proposalCosts, proposalPricing, osValueOf, hoursText, marginLimits, PROPOSAL_MARGIN_GAP } from '../server/proposalMath.js'
-import { stageLabel, serviceDetails, serviceDescriptionText, readStageLayout, orderedStageSelection, stagePlanProblem, stagePlanPlace, setStageCatalog, onStageCatalogChange, defaultStageResource, stageContract, stageContractRow } from '../server/serviceStages.js'
+import { stageLabel, serviceDetails, serviceDescriptionText, readStageLayout, baseStageCode, nextPassageCode, stagePlanProblem, stagePlanPlace, setStageCatalog, onStageCatalogChange, defaultStageResource, stageContract, stageContractRow } from '../server/serviceStages.js'
 import { contractMaterialUnit, contractOf, contractTitles } from '../server/contractTables.js'
 import { findInventoryMaterial, materialsStock, normalizeSearch, purchaseMaterialRequests } from './offerResources.js'
 import { deadlineCategories } from './serviceDeadline.js'
@@ -1977,12 +1977,12 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     saveResources({ materials: materials.filter((material) => material.id !== id) })
   }
 
-  // A checked stage comes with its default machine or service (Etapas); the planner can still change it.
+  // A checked stage comes with its default machine or service (Etapas); the planner can still change it. It enters at the end
+  // of the order of execution; unchecking takes out every passage of the stage ("· 2ª vez"...).
   function toggleStage(stage) {
     const currentStages = resourceDraft.current.stages
     const adding = !currentStages.includes(stage)
-    const selected = adding ? [...currentStages, stage] : currentStages.filter((key) => key !== stage)
-    const nextStages = orderedStageSelection(resourceDraft.current.stageLayout, selected)
+    const nextStages = adding ? [...currentStages, stage] : currentStages.filter((key) => baseStageCode(key) !== stage)
     setStages(nextStages)
     const preset = adding && !resourceDraft.current.stageResources?.[stage] && defaultStageResource(stage, { machines, laborServices })
     if (!preset) return saveResources({ stages: nextStages })
@@ -2028,11 +2028,35 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     saveResources({ stageResources: next })
   }
 
-  function reorderStageLayout(nextLayout) {
-    const nextStages = orderedStageSelection(nextLayout, resourceDraft.current.stages)
-    setStageLayout(nextLayout)
+  function reorderStages(nextStages) {
     setStages(nextStages)
-    saveResources({ stageLayout: nextLayout, stages: nextStages })
+    saveResources({ stages: nextStages })
+  }
+
+  // The piece goes back to a stage: a new passage at the end of the order, with the machine of the stage and no time (the
+  // time of each passage is its own, so nothing is doubled without being typed).
+  function repeatStage(code) {
+    const current = resourceDraft.current
+    const added = nextPassageCode(current.stages, code)
+    const nextStages = [...current.stages, added]
+    const nextResources = { ...current.stageResources }
+    if (current.stageResources?.[code]) nextResources[added] = current.stageResources[code]
+    else delete nextResources[added]
+    const field = perPiece ? 'stageTimesPerPiece' : 'stageTimes'
+    const nextTimes = { ...current[field] }
+    delete nextTimes[added]
+    setStages(nextStages)
+    setStageResources(nextResources)
+    if (perPiece) setStageTimesPerPiece(nextTimes)
+    else setStageTimes(nextTimes)
+    saveResources({ stages: nextStages, stageResources: nextResources, [field]: nextTimes })
+  }
+
+  // Only the last passage of a stage is removed (the order of execution offers the ✕ only on it).
+  function removePassage(code) {
+    const nextStages = resourceDraft.current.stages.filter((key) => key !== code)
+    setStages(nextStages)
+    saveResources({ stages: nextStages })
   }
 
   function selectKind(nextKind) {
@@ -2154,7 +2178,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
             </div>
             <div className="offer-resource-subsection offer-process-settings">
               {pieceHistory && emptyResources && <div className="piece-history-banner" role="status"><div><strong>Esta peça já foi feita antes.</strong><span>Dá para preencher os materiais, as etapas e os tempos com base no histórico{pieceHistory.samples ? ` (média de ${pieceHistory.samples} ${pieceHistory.samples === 1 ? 'registro' : 'registros'})` : ` (última vez: ${pieceHistory.source || 'oferta anterior'})`}.</span></div><button type="button" className="offer-add-resource-button" disabled={saving} onClick={async () => { if (await saveResources(pieceHistory.resources)) setPieceHistory(null) }}>Preencher com o histórico</button></div>}
-              <ServiceStageEditor layout={stageLayout} stages={stages} onLayoutChange={reorderStageLayout} onToggle={toggleStage} disabled={locked} stageTimes={perPiece ? stageTimesPerPiece : stageTimes} pieces={perPiece ? Number(offer.quantity) || 1 : null} onStageTime={changeStageTime} stageResources={stageResources} resourceOptions={{ machines, laborServices }} onStageResource={changeStageResource} sheet={sheet ? { title: contractTitles[sheet], rates: sheetRates } : null} />
+              <ServiceStageEditor layout={stageLayout} stages={stages} onToggle={toggleStage} onOrderChange={reorderStages} onRepeat={repeatStage} onRemove={removePassage} disabled={locked} stageTimes={perPiece ? stageTimesPerPiece : stageTimes} pieces={perPiece ? Number(offer.quantity) || 1 : null} onStageTime={changeStageTime} stageResources={stageResources} resourceOptions={{ machines, laborServices }} onStageResource={changeStageResource} sheet={sheet ? { title: contractTitles[sheet], rates: sheetRates } : null} />
               <fieldset><legend>Tipo</legend><div className="offer-kind-options"><label><input type="radio" name="offer-kind" checked={kind === 'service'} onChange={() => selectKind('service')} />Serviço</label><label><input type="radio" name="offer-kind" checked={kind === 'product'} onChange={() => selectKind('product')} />Produto</label></div></fieldset>
               <fieldset><legend>Fabricado a partir de</legend><div className="offer-kind-options">{[['sample', 'Amostra'], ['drawing', 'Desenho']].map(([key, label]) => <label key={key}><input type="radio" name="manufactured-from" checked={details.manufacturedFrom === key} onChange={() => updateDetails('manufacturedFrom', key)} />{label}</label>)}</div></fieldset>
               <fieldset><legend>Têmpera</legend><div className="offer-kind-options">{[[true, 'Sim'], [false, 'Não']].map(([key, label]) => <label key={label}><input type="radio" name="tempering" checked={details.tempering === key} onChange={() => updateDetails('tempering', key)} />{label}</label>)}</div></fieldset>

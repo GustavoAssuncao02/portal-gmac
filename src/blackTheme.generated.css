@@ -8083,6 +8083,59 @@
     border-color: #303133;
     color: #bec2c5
 }
+:root[data-theme="dark"][data-tone="black"] .offer-stage-picks .offer-stage-pick:not(.offer-stage-item--selected) {
+    color: #cdcfd2
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-picks .offer-stage-item--selected {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-sequence-title {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-sequence .offer-stage-item::before {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-sequence .offer-stage-item:hover {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-name {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-sector--machining {
+    color: #bec2c5;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-sector--boilermaking {
+    background: #30251a
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-sector--painting {
+    background: #231a30
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-sector--other {
+    color: #bfc2c5;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-repeat {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-repeat:hover:not(:disabled) {
+    border-color: #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-remove:hover:not(:disabled) {
+    background: #301a1c
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-repeat:focus-visible, :root[data-theme="dark"][data-tone="black"] .offer-stage-remove:focus-visible {
+    outline: 2px solid #47494c
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-notice {
+    background: #301a1c
+}
+:root[data-theme="dark"][data-tone="black"] .offer-stage-empty {
+    color: #bfc2c5
+}
 :root[data-theme="dark"][data-tone="black"] .piece-autocomplete-hint {
     color: #bec1c5
 }

@@ -4,6 +4,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.40',
+    date: '2026-12-07',
+    notes: [
+      'Ofertas e Editar OS: "Ordem de execução" com as etapas na ordem em que são feitas, arrastadas de qualquer setor para qualquer posição',
+      'Ofertas e Editar OS: botão "Repetir" para a peça voltar a uma etapa ("Corte e dobra · 2ª vez"), com tempo, máquina, peças e planejamento próprios',
+    ],
+  },
+  {
     version: '1.0.39',
     date: '2026-12-05',
     notes: [

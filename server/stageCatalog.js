@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mutateStore, readStore } from './offers.js'
 import { registerSectorNames } from './registries.js'
 import { requireAdminOrOperator } from './access.js'
-import { seedStageCatalog, setStageCatalog } from './serviceStages.js'
+import { renamedStageName, seedStageCatalog, setStageCatalog } from './serviceStages.js'
 import { nestleLabor, etiquetaLabor } from './proposalDefaults.js'
 import { contractModels, contractStageCode, contractStageSuffix, contractTitles } from './contractTables.js'
 
@@ -137,12 +137,21 @@ function stageResourcesOf(body, store, current) {
   return resources
 }
 
-// A renamed stage: the OS that kept the old name in their production and records show the new one.
+// A renamed stage: the OS that kept the old name in their production and records show the new one, its passages too
+// ("Corte e dobra · 2ª vez", server/serviceStages.js).
 async function renameInOrders(pool, from, to) {
   const renameStages = (state) => {
     let changed = false
-    for (const stage of state?.stages || []) if (sameText(stage.name, from)) { stage.name = to; changed = true }
+    for (const stage of state?.stages || []) {
+      const renamed = renamedStageName(stage.name, from, to)
+      if (renamed) { stage.name = renamed; changed = true }
+    }
     return changed
+  }
+  const renameEvent = (event) => {
+    const renamed = renamedStageName(event.stageName, from, to)
+    if (renamed) event.stageName = renamed
+    return Boolean(renamed)
   }
   if (pool) {
     const [states] = await pool.execute('SELECT order_code, data FROM order_operations WHERE data LIKE ?', [`%${from}%`])
@@ -153,13 +162,13 @@ async function renameInOrders(pool, from, to) {
     const [events] = await pool.execute('SELECT id, data FROM order_operation_events WHERE data LIKE ?', [`%${from}%`])
     for (const row of events) {
       const event = typeof row.data === 'string' ? JSON.parse(row.data) : row.data
-      if (sameText(event.stageName, from)) { event.stageName = to; await pool.execute('UPDATE order_operation_events SET data = ? WHERE id = ?', [JSON.stringify(event), row.id]) }
+      if (renameEvent(event)) await pool.execute('UPDATE order_operation_events SET data = ? WHERE id = ?', [JSON.stringify(event), row.id])
     }
   }
   await mutateStore((store) => {
     for (const order of [...(store.orders || []), ...(store.cancelledOrders || [])]) {
       renameStages(order.operation)
-      for (const event of order.operationEvents || []) if (sameText(event.stageName, from)) event.stageName = to
+      for (const event of order.operationEvents || []) renameEvent(event)
     }
   })
 }

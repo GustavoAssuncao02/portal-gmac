@@ -1,4 +1,4 @@
-import { productionStages, stageCodeOf, stageLabel, stageGroupLabel } from './serviceStages.js'
+import { stageKnown, stageCodeOf, stageLabel, stageGroupLabel } from './serviceStages.js'
 import { activeSessions } from './operationSessions.js'
 import { resourceAllowed } from './operatorResources.js'
 
@@ -21,7 +21,7 @@ const sameName = (left, right) => String(left).localeCompare(String(right), 'pt-
 export function orderStages(order) {
   const codes = order?.resources?.stages ?? order?.proposal?.stages ?? []
   return codes.map((code) => {
-    const name = productionStages.some(([key]) => key === code) ? stageLabel(code) : code
+    const name = stageKnown(code) ? stageLabel(code) : code
     const stage = order.operation?.stages?.find((item) => item.name === name || stageCodeOf(item) === code)
     return { code, name, key: stage?.key ?? null, done: Number(order.operation?.stageCounts?.[stage?.key] || 0), plannedMinutes: Number(order.resources?.stageTimes?.[code]) || 0, resource: order.resources?.stageResources?.[code] || null, group: stageGroupLabel(code) }
   })

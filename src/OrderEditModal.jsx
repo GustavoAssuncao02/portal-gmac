@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2, Save, X, RotateCcw } from 'lucide-react'
 import ServiceStageEditor from './ServiceStageEditor.jsx'
-import { productionStages, stageCodeOf, stageLabel, serviceDetails, readStageLayout, orderedStageSelection, defaultStageResource } from '../server/serviceStages.js'
+import { stageKnown, stageCodeOf, stageLabel, serviceDetails, readStageLayout, baseStageCode, nextPassageCode, defaultStageResource } from '../server/serviceStages.js'
 import { activeSessions } from '../server/operationSessions.js'
 import { newId } from './newId.js'
 import { cachedResource, payableRequest, money, dateLabel } from './payablesApi.js'
@@ -112,16 +112,22 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
   const resource = (field, value) => setDraft((current) => ({ ...current, order: { ...current.order, resources: { ...current.order.resources, [field]: value } } }))
   const proposal = (field, value) => setDraft((current) => ({ ...current, order: { ...current.order, proposal: { ...current.order.proposal, [field]: value } } }))
   const row = (kind, id, field, value) => resource(kind, resources[kind].map((item) => item.id === id ? { ...item, [field]: value } : item))
-  // A checked stage comes with its default machine or service (Etapas), as in the offer.
+  // A checked stage comes with its default machine or service (Etapas), as in the offer: at the end of the order of
+  // execution. Unchecking takes out every passage of the stage ("· 2ª vez"...).
   function toggleStage(code) {
     const adding = !resources.stages.includes(code)
-    const selected = adding ? [...resources.stages, code] : resources.stages.filter((key) => key !== code)
-    resource('stages', orderedStageSelection(resources.stageLayout, selected))
+    resource('stages', adding ? [...resources.stages, code] : resources.stages.filter((key) => baseStageCode(key) !== code))
     const preset = adding && !resources.stageResources?.[code] && defaultStageResource(code, resourceOptions)
     if (preset) resource('stageResources', { ...resources.stageResources, [code]: preset })
   }
-  function reorder(layout) {
-    setDraft((current) => ({ ...current, order: { ...current.order, resources: { ...current.order.resources, stageLayout: layout, stages: orderedStageSelection(layout, current.order.resources.stages) } } }))
+  // The piece goes back to a stage: a new passage at the end, with the machine of the stage and no time, as in the offer.
+  function repeatStage(code) {
+    const added = nextPassageCode(resources.stages, code), field = perPiece ? 'stageTimesPerPiece' : 'stageTimes'
+    const times = { ...resources[field] }, plans = { ...resources.stageResources }
+    delete times[added]
+    if (resources.stageResources?.[code]) plans[added] = resources.stageResources[code]
+    else delete plans[added]
+    setDraft((current) => ({ ...current, stageCounts: { ...current.stageCounts, [added]: 0 }, order: { ...current.order, resources: { ...current.order.resources, stages: [...current.order.resources.stages, added], [field]: times, stageResources: plans } } }))
   }
   async function submit(event) {
     event.preventDefault()
@@ -184,8 +190,8 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
             </div>)}
           </>}
           {tab === 'process' && <div className="offer-process-settings os-edit-process">
-            <ServiceStageEditor layout={resources.stageLayout} stages={resources.stages} onLayoutChange={reorder} onToggle={toggleStage} disabled={locked} stageTimes={perPiece ? resources.stageTimesPerPiece : resources.stageTimes} pieces={perPiece ? pieces : null} onStageTime={(code, minutes) => { const field = perPiece ? 'stageTimesPerPiece' : 'stageTimes', next = { ...resources[field] }; if (minutes) next[code] = minutes; else delete next[code]; resource(field, next) }} stageResources={resources.stageResources} resourceOptions={resourceOptions} onStageResource={(code, choice) => { const next = { ...resources.stageResources }; if (choice) next[code] = choice; else delete next[code]; resource('stageResources', next) }} />
-            {resources.stages.filter((key) => !productionStages.some(([code]) => code === key)).map((key) => <label key={key} className="os-edit-checkbox"><input type="checkbox" checked onChange={() => toggleStage(key)} />{key}</label>)}
+            <ServiceStageEditor layout={resources.stageLayout} stages={resources.stages} onToggle={toggleStage} onOrderChange={(stages) => resource('stages', stages)} onRepeat={repeatStage} onRemove={(code) => resource('stages', resources.stages.filter((key) => key !== code))} disabled={locked} stageTimes={perPiece ? resources.stageTimesPerPiece : resources.stageTimes} pieces={perPiece ? pieces : null} onStageTime={(code, minutes) => { const field = perPiece ? 'stageTimesPerPiece' : 'stageTimes', next = { ...resources[field] }; if (minutes) next[code] = minutes; else delete next[code]; resource(field, next) }} stageResources={resources.stageResources} resourceOptions={resourceOptions} onStageResource={(code, choice) => { const next = { ...resources.stageResources }; if (choice) next[code] = choice; else delete next[code]; resource('stageResources', next) }} />
+            {resources.stages.filter((key) => !stageKnown(key)).map((key) => <label key={key} className="os-edit-checkbox"><input type="checkbox" checked onChange={() => toggleStage(key)} />{key}</label>)}
             <div className="os-edit-grid">
               <label className="os-edit-field">Tipo<select aria-label="Tipo" value={resources.kind} onChange={(event) => resource('kind', event.target.value)}><option value="service">Serviço</option><option value="product">Produto</option></select></label>
               <label className="os-edit-field">Fabricado a partir de<select aria-label="Fabricado a partir de" value={resources.manufacturedFrom || ''} onChange={(event) => resource('manufacturedFrom', event.target.value || null)}><option value="">Não informado</option><option value="sample">Amostra</option><option value="drawing">Desenho</option></select></label>

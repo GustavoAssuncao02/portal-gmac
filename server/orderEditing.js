@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { productionStages, stageLabel, stageActive, stageCodeOf, readStageLayout, validStageLayout, serviceDetails, stagePlanProblem } from './serviceStages.js'
+import { stageKnown, passagesInOrder, passagesOrderMessage, stageLabel, stageActive, stageCodeOf, readStageLayout, validStageLayout, serviceDetails, stagePlanProblem } from './serviceStages.js'
 import { contractOf } from './contractTables.js'
 import { cleanStagePerPiece, cleanStageResources, cleanStageTimes } from './pieces.js'
 import { validEntryMode, withEntryMode } from './entryMode.js'
@@ -79,12 +79,13 @@ export function editOrder(order, state, body, catalog = {}) {
   if (entryMode === 'piece' && source.resources?.materials?.some((item) => item?.quantityPerPiece != null && !(Number(item.quantityPerPiece) > 0))) fail(400, 'Informe a quantidade por peça de cada material.')
   const resources = withEntryMode({ ...source.resources, entryMode }, fields.quantity)
   if (!Array.isArray(resources.stages) || !resources.stages.length || resources.stages.length > 32 || new Set(resources.stages).size !== resources.stages.length) fail(400, 'Selecione de 1 a 32 etapas sem repetições.')
-  const known = new Set(productionStages.map(([key]) => key))
   const existingNames = new Set(state.stages.map((stage) => stage.name))
-  if (resources.stages.some((key) => typeof key !== 'string' || !known.has(key) && !existingNames.has(key))) fail(400, 'Etapa de serviço inválida.')
+  if (resources.stages.some((key) => typeof key !== 'string' || !stageKnown(key) && !existingNames.has(key))) fail(400, 'Etapa de serviço inválida.')
+  // Etapa repetida (server/serviceStages.js): each passage after the previous one of its stage.
+  if (!passagesInOrder(resources.stages)) fail(400, passagesOrderMessage)
   // A deactivated stage stays in the OS that has it, but cannot be added to another one.
   const current = new Set([...(order.resources?.stages || []), ...state.stages.map((stage) => stageCodeOf(stage) || stage.name)])
-  const reactivated = resources.stages.filter((key) => known.has(key) && !current.has(key) && !stageActive(key))
+  const reactivated = resources.stages.filter((key) => stageKnown(key) && !current.has(key) && !stageActive(key))
   if (reactivated.length) fail(400, `A etapa ${reactivated.map(stageLabel).join(', ')} está desativada em Etapas: não pode ser marcada.`)
   if (!validStageLayout(resources.stageLayout)) fail(400, 'Ordem dos grupos ou subetapas inválida.')
   if (!['service', 'product'].includes(resources.kind) || typeof resources.strictProcess !== 'boolean' || resources.tempering != null && typeof resources.tempering !== 'boolean' || resources.manufacturedFrom != null && !['sample', 'drawing'].includes(resources.manufacturedFrom) || resources.urgency != null && !['normal', 'emergency'].includes(resources.urgency)) fail(400, 'Confira o tipo e as opções do processo.')
