@@ -11,7 +11,7 @@ import { stageCodeOf, stageLabel, serviceDetails } from './serviceStages.js'
 import { machineRows, sectorLabel } from './machines.js'
 import { laborServiceRows } from './laborServices.js'
 import { requireAdmin, adminIdentity, revokeAccountSessions } from './accounts.js'
-import { orderHistory } from './orderHistory.js'
+import { liveWorkText, orderHistory } from './orderHistory.js'
 import { pieceCatalog, pieceKey, pieceSuggestion, pieceLeadTime } from './pieces.js'
 import { contractOf } from './contractTables.js'
 import { sheetRows } from './stageLabor.js'
@@ -20,7 +20,7 @@ import { accessFields, employeeRecords, employeesWithActivity, isOperator, isSta
 import { editOrder } from './orderEditing.js'
 import { pendingOrderMaterials } from './pendingMaterials.js'
 import { addNotification, completedServiceNotice } from './notificationEvents.js'
-import { activeSessions, activeSince } from './operationSessions.js'
+import { activeSessions, activeSince, closeStageSegment, EDIT_PAUSE_REASON, endSession } from './operationSessions.js'
 import { editEventTime } from './operationEventTime.js'
 import { addManualEvent, addManualPeriod, manualEventTypes } from './operationManualEvents.js'
 import { blockedMessage, createLoginThrottle } from './loginThrottle.js'
@@ -99,15 +99,6 @@ function assertSession(state, sessionId, sessionToken) {
 const STAGE_DONE_REASON = 'Etapa concluída'
 const allStagesDone = (state, order) => state.stages.length > 0 && state.stages.every((stage) => Number(state.stageCounts[stage.key] || 0) === Number(order.quantity))
 
-// Time in each stage is the time of the people working on it, added up: every session is on one stage at a time.
-function closeStageSegment(state, session, at) {
-  if (!session.stageKey) return 0
-  const duration = Math.max(0, Date.parse(at) - Date.parse(session.stageSince || session.startedAt))
-  state.stageTimeMs ||= {}
-  state.stageTimeMs[session.stageKey] = Number(state.stageTimeMs[session.stageKey] || 0) + duration
-  session.stageSince = at
-  return duration
-}
 // The stage chosen by the operator; without a choice, the first stage that is not finished. In a mandatory sequence
 // (Processo Injessado) a stage opens only when the one before it has all the pieces of the OS.
 function workStage(state, order, stageKey) {
@@ -121,16 +112,9 @@ function workStage(state, order, stageKey) {
   return state.stages.find((item) => Number(state.stageCounts[item.key] || 0) < Number(order.quantity)) || state.stages[0]
 }
 
-// Removes one employee from the OS; project time stops only when nobody else is working.
-function endSession(state, session, at) {
-  closeStageSegment(state, session, at)
-  state.activeSessions = state.activeSessions.filter((item) => item.id !== session.id)
-  if (state.activeSessions.length) return
-  state.accumulatedMs = Number(state.accumulatedMs || 0) + Math.max(0, Date.parse(at) - Date.parse(state.activeSince || session.startedAt))
-  state.activeSince = null
-}
-
 const sessionDuration = (session, at = new Date().toISOString()) => Math.max(0, Date.parse(at) - Date.parse(session.startedAt))
+// "ANA", "ANA e JOÃO", "ANA, JOÃO e PEDRO".
+const namesList = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0] || ''
 const resourceLabel = (machineName, laborServiceName) => machineName ? `Máquina ${machineName}` : laborServiceName ? `Serviço ${laborServiceName}` : 'Sem máquina ou serviço'
 
 // A session uses either one machine or one labor service at a time.
@@ -308,7 +292,7 @@ export default function createOperationsRouter(pool) {
     if (!error.status) console.error('Falha na operação da OS:', error)
     // What the refusal involved (field and range, conflicting record): saved with the request in the system logs.
     if (error.logDetails) response.locals.logDetails = error.logDetails
-    response.status(error.status || 500).json({ message: error.status ? error.message : 'Não foi possível registrar a operação.', ...(error.code === 'PENDING_MATERIALS' ? { code: error.code, pendingMaterials: error.pendingMaterials } : {}), ...(error.code === 'COMPLETED_BY_REQUIRED' ? { code: error.code } : {}), ...(error.code === 'WORKING_ELSEWHERE' ? { code: error.code, busyOrder: error.busyOrder } : {}), ...(['MACHINE_BUSY', 'MACHINE_MAINTENANCE'].includes(error.code) ? { code: error.code } : {}) })
+    response.status(error.status || 500).json({ message: error.status ? error.message : 'Não foi possível registrar a operação.', ...(error.code === 'PENDING_MATERIALS' ? { code: error.code, pendingMaterials: error.pendingMaterials } : {}), ...(error.code === 'COMPLETED_BY_REQUIRED' ? { code: error.code } : {}), ...(error.code === 'WORKING_ELSEWHERE' ? { code: error.code, busyOrder: error.busyOrder } : {}), ...(['MACHINE_BUSY', 'MACHINE_MAINTENANCE'].includes(error.code) ? { code: error.code } : {}), ...(error.code === 'ACTIVE_SESSIONS' ? { code: error.code, activeSessions: error.activeSessions } : {}) })
   }
 
   // The registration of employees (CPF, e-mail, birth date and operator codes) is for the administrative portal only.
@@ -654,7 +638,8 @@ export default function createOperationsRouter(pool) {
       const result = await changeOperation(request.params.code, async (state, order, store, connection) => {
         const previousMaterials = structuredClone(order.resources?.materials || [])
         const previousMaterialIds = new Set(previousMaterials.map((material) => material.id))
-        const changes = editOrder(order, state, { ...request.body, actorName: request.adminName }, { machines: store.machines, laborServices: store.laborServices })
+        // `continued`/`paused`: the sessions of the employees working when the production changed (their keys stay out of the history).
+        const { at, continued, paused, ...changes } = editOrder(order, state, { ...request.body, actorName: request.adminName }, { machines: store.machines, laborServices: store.laborServices })
         if (order.labelQuote && !order.labelWithoutNumber && !String(order.labelNumber ?? '').trim()) throw new OperationError(400, 'Esta OS é de etiqueta: o número da etiqueta não pode ficar em branco.')
         // Faturada em partes (server/partialBilling.js): the client may give up the rest, never what was already billed.
         if (Number(order.quantity) < billedPieces(order)) throw new OperationError(400, `Esta OS já tem ${billedPieces(order)} peças faturadas: a quantidade não pode ficar abaixo disso.`)
@@ -671,9 +656,16 @@ export default function createOperationsRouter(pool) {
         } else for (const key of keys) offer[key] = structuredClone(order[key])
         offer.updatedAt = order.updatedAt
         const labels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
-        return eventFor('order_edited', null, { employeeName: request.adminName || 'Administrador', adminId: request.adminId, changes, details: `Campos atualizados: ${changes.changed.map((key) => labels[key] || key).join(', ') || 'nenhuma alteração'}.${order.deadlineChange && changes.changed.includes('deadline') ? ` Justificativa do novo prazo: ${order.deadlineChange.reason}` : ''}` })
+        const editor = request.adminName || 'Administrador'
+        const why = ({ session, outcome }) => outcome === 'stage-removed' ? `a etapa ${session.stageName} saiu da OS` : `a etapa ${session.stageName} ficou com todas as peças`
+        const live = [continued.length ? `${namesList(continued.map((session) => session.employeeName || 'Funcionário'))} ${continued.length > 1 ? 'continuaram' : 'continuou'} trabalhando` : '', ...paused.map((item) => `o trabalho de ${item.session.employeeName || 'um funcionário'} foi pausado (${why(item)})`)].filter(Boolean)
+        // `liveWork`: kept apart so the history (server/orderHistory.js), which rebuilds the summary, shows it too.
+        const liveWork = live.join('; ')
+        const edited = { ...eventFor('order_edited', null, { employeeName: editor, adminId: request.adminId, changes, ...(liveWork ? { liveWork } : {}), details: `Campos atualizados: ${changes.changed.map((key) => labels[key] || key).join(', ') || 'nenhuma alteração'}.${liveWorkText(liveWork)}${order.deadlineChange && changes.changed.includes('deadline') ? ` Justificativa do novo prazo: ${order.deadlineChange.reason}` : ''}` }), at }
+        // Whoever was on a stage that left the OS (or got every piece) is paused, as a pause on the tablet.
+        return [edited, ...paused.map((item) => ({ ...eventFor('paused', item.session, { reason: EDIT_PAUSE_REASON, durationMs: sessionDuration(item.session, at), adminId: request.adminId, details: `Pausado pela alteração da OS feita por ${editor}: ${why(item)}.` }), at }))]
       }, true)
-      response.json({ item: { ...result.order, operation: result.operation }, event: result.event })
+      response.json({ item: { ...result.order, operation: result.operation }, event: result.events[0] })
     } catch (error) { sendError(response, error) }
   })
 

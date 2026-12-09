@@ -7,6 +7,7 @@ import { bankInUse } from './banks.js'
 import { ensureCfops, validCfopName } from './cfops.js'
 import { refreshStageCatalog } from './stageCatalog.js'
 import { actorOf, recordRegistryChange } from './registryHistory.js'
+import { EDIT_PAUSE_REASON } from './operationSessions.js'
 
 // Simple registrations kept by the users themselves: the sectors of the employees and the reasons an operator can choose
 // when pausing a work session. Each item is only a name.
@@ -98,6 +99,7 @@ function registryRoutes(router, { path, key, label, requireAdmin, readAccess = r
     if (problem) fail(400, problem)
     if (key === 'cfops') await ensureCfops()
     if (key === 'pauseReasons' && sameName(name, SWITCH_PAUSE_REASON)) fail(409, `"${SWITCH_PAUSE_REASON}" é registrado pelo sistema quando o operador muda de OS.`)
+    if (key === 'pauseReasons' && sameName(name, EDIT_PAUSE_REASON)) fail(409, `"${EDIT_PAUSE_REASON}" é registrado pelo sistema quando uma alteração da OS pausa o trabalho de um funcionário.`)
     const extra = Object.fromEntries(fields.map(([field, limit]) => [field, clean(request.body?.[field], limit)]))
     const item = await mutateStore((store) => {
       store[key] ||= []

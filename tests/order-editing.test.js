@@ -126,7 +126,8 @@ test('editing validates dates, quantities, ordered counts and stages; preserves 
   invalid((item) => { item.stageCounts.painting = 5 })
   invalid((item) => { item.order.resources.stages.push('bad') })
   invalid((item) => { item.order.quantity = 20 }, 409)
-  invalid((item) => { item.expectedOperation.stageCounts['stage-1'] = 3 }, 409)
+  // Opened with 3 pieces in Tornearia, the tablet went to 4 and this edit typed 2: the save is refused (tests/order-edit-live.test.js).
+  invalid((item) => { item.expectedOperation.stageCounts['stage-1'] = 3; item.stageCounts.turning = 2 }, 409)
   // Margins follow the offers (0 to 1000%); the discount stays between 0 and 100%.
   const rejects = (mutate, message) => {
     const payload = structuredClone(draft)

@@ -4,6 +4,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.41',
+    date: '2026-12-09',
+    notes: [
+      'Editar OS: etapas, processo e peças podem ser alterados com o serviço em andamento, sem encerrar o trabalho no tablet; antes de salvar aparece quem continua trabalhando e quem tem o trabalho pausado',
+      'Editar OS: peças registradas no tablet enquanto a janela estava aberta são mantidas ao salvar',
+    ],
+  },
+  {
     version: '1.0.40',
     date: '2026-12-07',
     notes: [

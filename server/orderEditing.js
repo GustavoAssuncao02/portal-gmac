@@ -4,7 +4,7 @@ import { contractOf } from './contractTables.js'
 import { cleanStagePerPiece, cleanStageResources, cleanStageTimes } from './pieces.js'
 import { validEntryMode, withEntryMode } from './entryMode.js'
 import { realChangedFields } from './orderHistory.js'
-import { activeSessions } from './operationSessions.js'
+import { activeSessions, EDIT_PAUSE_REASON, endSession, sessionResourceName } from './operationSessions.js'
 import { isClientDocument } from './clientDocument.js'
 import { invalidUnitMessage, materialUnit, unitPriceLabel, validMaterialUnit, validQuantityFor } from './materialUnits.js'
 import { quantityUnitMessage, quantityUnitOf, validQuantityUnit } from './quantityUnits.js'
@@ -50,9 +50,26 @@ function editedStagePlans(previous, sent, stages, catalog) {
   return result
 }
 
+// What happens to each employee working on the OS when the edit is saved (2026-12-09): they go on working, with the same
+// key on the tablet, unless their stage left the OS ('stage-removed') or got every piece in the edit ('stage-complete'),
+// which pauses them with EDIT_PAUSE_REASON. A stage that keeps all its pieces with the whole OS done keeps them working,
+// as on the tablet, until the OS is concluded.
+function sessionOutcome(session, { stages, counts, state, previousQuantity, quantity, allDone }) {
+  if (!session.stageKey) return 'continue'
+  const stage = stages.find((item) => item.key === session.stageKey)
+  if (!stage) return 'stage-removed'
+  const doneBefore = Number(state.stageCounts?.[stage.key] || 0) >= previousQuantity
+  return !allDone && !doneBefore && counts[stage.key] >= quantity ? 'stage-complete' : 'continue'
+}
+
 // `catalog`: the registered machines and labor services ({ machines, laborServices }), for the plans of the stages.
 export function editOrder(order, state, body, catalog = {}) {
-  if (body.expectedUpdatedAt !== (order.updatedAt || order.createdAt) || JSON.stringify(body.expectedOperation) !== JSON.stringify(operationVersion(state))) fail(409, 'A OS foi alterada enquanto você editava. Feche a edição e abra novamente para carregar os dados atuais.')
+  // The office edits while the factory works (2026-12-09): pieces registered and work started or paused on the tablet
+  // while the window was open are kept. The edit is refused only when someone else changed the OS or its stages, when the
+  // OS was concluded or reopened meanwhile, or when this edit changed the pieces of a stage that also got pieces on the tablet.
+  const expected = body.expectedOperation
+  const loadedCounts = expected?.stageCounts
+  if (body.expectedUpdatedAt !== (order.updatedAt || order.createdAt) || !loadedCounts || typeof loadedCounts !== 'object' || JSON.stringify(expected.stages) !== JSON.stringify(state.stages) || (expected.status === 'completed') !== (state.status === 'completed')) fail(409, 'A OS foi alterada enquanto você editava. Feche a edição e abra novamente para carregar os dados atuais.')
   if (state.status === 'completed' && body.confirmCompleted !== true) fail(409, 'Confirme a edição desta OS finalizada.')
   const source = body.order || {}
   const fields = Object.fromEntries([['company', 160], ['service', 160], ['description', 5000], ['labelNumber', 80]].map(([key, limit]) => [key, text(source[key], limit)]))
@@ -150,26 +167,49 @@ export function editOrder(order, state, body, catalog = {}) {
     const name = stageLabel(code)
     return state.stages.find((stage) => stage.name === name) || { key: `stage-${randomUUID()}`, name }
   })
-  const counts = Object.fromEntries(stages.map((stage, index) => [stage.key, numeric(body.stageCounts?.[resources.stages[index]], `Peças de ${stage.name}`, { integer: true, max: fields.quantity })]))
+  const counts = Object.fromEntries(stages.map((stage, index) => {
+    const sent = body.stageCounts?.[resources.stages[index]], label = `Peças de ${stage.name}`
+    if (!state.stages.some((item) => item.key === stage.key)) return [stage.key, numeric(sent, label, { integer: true, max: fields.quantity })]
+    const loaded = Number(loadedCounts[stage.key] || 0), current = Number(state.stageCounts?.[stage.key] || 0)
+    // Not changed in this edit: the count of now, with what the tablet registered while the window was open.
+    if (sent !== '' && sent != null && Number(sent) === loaded) return [stage.key, numeric(current, label, { integer: true, max: fields.quantity })]
+    if (current !== loaded && Number(sent) !== current) fail(409, `Enquanto você editava, foram registradas peças na etapa ${stage.name} no tablet (agora são ${current}). Feche a edição e abra novamente para ver as quantidades atuais.`)
+    return [stage.key, numeric(sent, label, { integer: true, max: fields.quantity })]
+  }))
   if (resources.strictProcess && stages.some((stage, index) => index > 0 && counts[stage.key] > counts[stages[index - 1].key])) fail(400, 'No processo sequencial, uma etapa não pode ter mais peças que a etapa anterior. Ajuste as quantidades ou desmarque Processo Injessado.')
   const productionChanged = fields.quantity !== Number(order.quantity) || resources.strictProcess !== serviceDetails(order.resources).strictProcess || JSON.stringify(stages) !== JSON.stringify(state.stages) || JSON.stringify(counts) !== JSON.stringify(state.stageCounts)
-  if (activeSessions(state).length && productionChanged) fail(409, 'Encerre as sessões ativas antes de alterar etapas, processo ou quantidades produzidas.')
+  // Employees working: the edit goes in without stopping them, once the office has seen who goes on and who is paused.
+  // The answer is the list of [session, outcome] the window showed; another list (someone started or stopped meanwhile)
+  // asks again.
+  const working = productionChanged ? activeSessions(state) : []
+  const allDone = stages.every((stage) => counts[stage.key] === fields.quantity)
+  const outcomes = working.map((session) => ({ session, outcome: sessionOutcome(session, { stages, counts, state, previousQuantity: Number(order.quantity), quantity: fields.quantity, allDone }) }))
+  if (outcomes.length && JSON.stringify(body.activeSessionsConfirmation) !== JSON.stringify(outcomes.map(({ session, outcome }) => [session.id, outcome]))) {
+    const error = new Error('Há funcionários trabalhando nesta OS. Confirme as alterações com o serviço em andamento.')
+    throw Object.assign(error, { status: 409, code: 'ACTIVE_SESSIONS', activeSessions: outcomes.map(({ session, outcome }) => ({ id: session.id, employeeName: session.employeeName || null, stageName: session.stageName || null, resource: sessionResourceName(session) || null, outcome })) })
+  }
+  const at = new Date().toISOString()
   const before = { ...Object.fromEntries(Object.keys(fields).map((key) => [key, structuredClone(order[key] ?? null)])), stages: structuredClone(state.stages), stageCounts: structuredClone(state.stageCounts) }
   // A new requested deadline must be justified; the last change stays on the OS and every change goes to the history.
   if (fields.deadline !== order.deadline) {
     const reason = text(body.deadlineReason || '', 1000)
     if (reason.length < 10) fail(400, 'Justifique a alteração do prazo solicitado (pelo menos 10 caracteres).')
-    fields.deadlineChange = { from: order.deadline || null, to: fields.deadline, reason, by: body.actorName || 'Administrador', at: new Date().toISOString() }
+    fields.deadlineChange = { from: order.deadline || null, to: fields.deadline, reason, by: body.actorName || 'Administrador', at }
   }
-  Object.assign(order, fields, { updatedAt: new Date().toISOString() })
+  Object.assign(order, fields, { updatedAt: at })
   state.stages = stages
   state.stageCounts = counts
+  // The time of whoever is paused stays with the stage they were on, up to the moment of the edit.
+  const paused = outcomes.filter(({ outcome }) => outcome !== 'continue')
+  if (paused.length && !Array.isArray(state.activeSessions)) state.activeSessions = activeSessions(state)
+  for (const { session } of paused) endSession(state, session, at)
   if (state.status !== 'completed') {
-    const allDone = stages.every((stage) => counts[stage.key] === fields.quantity)
     state.status = activeSessions(state).length ? allDone ? 'finalizing' : 'running' : state.startedAt ? 'paused' : 'waiting'
+    if (paused.length && !activeSessions(state).length) state.lastPauseReason = EDIT_PAUSE_REASON
   }
   const { deadlineChange: _deadlineChange, ...comparable } = fields
   const after = { ...comparable, stages: structuredClone(stages), stageCounts: structuredClone(counts) }
   const changed = realChangedFields({ before, after, changed: Object.keys(after) })
-  return { before, after, changed }
+  // `continued` and `paused`: the employees working when the edit changed the production, for the history of the OS.
+  return { before, after, changed, at, continued: outcomes.filter(({ outcome }) => outcome === 'continue').map(({ session }) => session), paused }
 }

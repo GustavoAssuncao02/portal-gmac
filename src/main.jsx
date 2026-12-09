@@ -131,7 +131,8 @@ async function apiRequest(url, options = {}) {
   const token = window.sessionStorage.getItem('gmac-admin-token')
   const response = await fetch(url, { ...options, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw Object.assign(new Error(data.message || 'Não foi possível concluir a operação.'), { status: response.status })
+  // `code` and `data`: what the server sent with a refusal that asks for a confirmation (e.g. ACTIVE_SESSIONS in Editar OS).
+  if (!response.ok) throw Object.assign(new Error(data.message || 'Não foi possível concluir a operação.'), { status: response.status, code: data.code, data })
   return data
 }
 

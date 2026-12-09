@@ -17,6 +17,11 @@
 .os-action-choice label.is-disabled strong { color: #7d8b99; }
 .os-action-note { margin: 0; color: #5f7489; font-size: 12.5px; line-height: 1.5; }
 .os-action-content > p.os-action-note--standalone { margin: -8px 0 20px; font-size: 12.5px; }
+/* Saving an OS with employees working: who goes on and who is paused (the colors are the ones of .os-quantity-notice). */
+.os-live-edit-modal { width: min(560px, calc(100% - 24px)); }
+.os-live-edit-list { margin: 0 0 16px; line-height: 1.5; }
+.os-live-edit-list:last-of-type { margin-bottom: 24px; }
+.os-live-edit-notice strong { display: block; margin-bottom: 4px; }
 .os-edit-modal { width: min(980px, calc(100% - 24px)); }
 .os-edit-modal[open] { display: flex; flex-direction: column; overflow: hidden; }
 .os-edit-modal > .os-history-heading { flex: 0 0 auto; }

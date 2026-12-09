@@ -70,6 +70,25 @@ export function OrderActionModal({ order, action, onConfirm, onClose }) {
   </dialog>
 }
 
+// Who goes on working and who is paused when the edit changes the production of an OS with employees working (the list
+// comes from the server, server/orderEditing.js). Opened over the edit window; Voltar returns to it without saving.
+const pausedWhy = { 'stage-removed': 'a etapa sai da OS', 'stage-complete': 'a etapa fica com todas as peças' }
+const workerLine = (item) => [upper(item.employeeName || 'Funcionário'), upper(item.stageName || 'Sem etapa'), item.resource && upper(item.resource)].filter(Boolean).join(' · ')
+function ActiveSessionsConfirm({ order, sessions, onConfirm, onClose }) {
+  const dialog = useRef(null)
+  useDialog(dialog)
+  const going = sessions.filter((item) => item.outcome === 'continue'), stopping = sessions.filter((item) => item.outcome !== 'continue')
+  // Esc and the click outside close only this window, not the edit below it.
+  return <dialog ref={dialog} className="os-history-modal os-action-modal os-live-edit-modal" aria-labelledby="os-live-edit-title" onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose() }} {...backdropClose(onClose)}>
+    <header className="os-history-heading"><div><h2 id="os-live-edit-title">Salvar com o serviço em andamento?</h2><p>{order.code} · {upper(order.service)}</p></div><button className="os-icon-button" type="button" onClick={onClose} aria-label="Fechar confirmação" title="Fechar confirmação"><X size={18} /></button></header>
+    <div className="os-action-content"><p>{sessions.length > 1 ? 'Há funcionários trabalhando nesta OS agora.' : 'Há um funcionário trabalhando nesta OS agora.'} As alterações entram sem precisar encerrar o trabalho no tablet.</p>
+      {going.length > 0 && <div className="os-quantity-notice os-live-edit-list"><strong>{going.length > 1 ? 'Continuam trabalhando, sem parar:' : 'Continua trabalhando, sem parar:'}</strong><ul>{going.map((item) => <li key={item.id}>{workerLine(item)}</li>)}</ul><small>As etapas novas aparecem sozinhas no tablet.</small></div>}
+      {stopping.length > 0 && <div className="os-quantity-notice os-live-edit-list"><strong>{stopping.length > 1 ? 'Terão o trabalho pausado:' : 'Terá o trabalho pausado:'}</strong><ul>{stopping.map((item) => <li key={item.id}>{workerLine(item)}: {pausedWhy[item.outcome]}</li>)}</ul><small>{stopping.length > 1 ? 'No tablet, escolhem outra etapa para começar de novo. O tempo até agora fica na etapa em que estavam.' : 'No tablet, escolhe outra etapa para começar de novo. O tempo até agora fica na etapa em que estava.'}</small></div>}
+      <footer className="os-edit-actions"><button className="os-button" type="button" onClick={onClose}>Voltar</button><button className="os-button os-edit-primary" type="button" onClick={onConfirm}><Save size={16} />Salvar alterações</button></footer>
+    </div>
+  </dialog>
+}
+
 export function orderEditDraft(order) {
   const source = structuredClone(order)
   const stages = source.operation.stages.map((stage) => stageCodeOf(stage) || stage.name)
@@ -88,6 +107,9 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
   const [error, setError] = useState('')
   const [files, setFiles] = useState([])
   const [deadlineReason, setDeadlineReason] = useState('')
+  // Employees working when the save changes the production: the server lists them and the edit waits for the confirmation.
+  const [workingReview, setWorkingReview] = useState(null)
+  const working = activeSessions(order.operation)
   // Machines and labor services registered, for the machine or service of each stage.
   const [resourceOptions, setResourceOptions] = useState({ machines: [], laborServices: [] })
   useEffect(() => {
@@ -129,23 +151,28 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
     else delete plans[added]
     setDraft((current) => ({ ...current, stageCounts: { ...current.stageCounts, [added]: 0 }, order: { ...current.order, resources: { ...current.order.resources, stages: [...current.order.resources.stages, added], [field]: times, stageResources: plans } } }))
   }
-  async function submit(event) {
-    event.preventDefault()
+  // `activeSessionsConfirmation`: the list the confirmation window showed, as the server compares it ([session, outcome]).
+  async function save(activeSessionsConfirmation) {
     if (pending.current) return
     pending.current = true
     setBusy(true)
     setError('')
     try {
       if (deadlineChanged && deadlineReason.trim().length < 10) { setTab('data'); throw new Error('Justifique a alteração do prazo solicitado (pelo menos 10 caracteres).') }
-      if (!saved.current) { await onSave({ ...draft, deadlineReason: deadlineChanged ? deadlineReason.trim() : '', stageCounts: Object.fromEntries(resources.stages.map((code) => [code, draft.stageCounts[code] ?? 0])), confirmCompleted }); saved.current = true }
+      if (!saved.current) { await onSave({ ...draft, deadlineReason: deadlineChanged ? deadlineReason.trim() : '', stageCounts: Object.fromEntries(resources.stages.map((code) => [code, draft.stageCounts[code] ?? 0])), confirmCompleted, ...(activeSessionsConfirmation ? { activeSessionsConfirmation } : {}) }); saved.current = true }
       for (const file of files) {
         await onUpload(file)
         setFiles((current) => current.filter((entry) => entry !== file))
       }
       onClose()
     } catch (caught) {
-      setError(`${saved.current ? 'A OS foi salva, mas um anexo não foi enviado. ' : ''}${caught.message}`)
+      if (!saved.current && caught.code === 'ACTIVE_SESSIONS' && Array.isArray(caught.data?.activeSessions)) setWorkingReview(caught.data.activeSessions)
+      else setError(`${saved.current ? 'A OS foi salva, mas um anexo não foi enviado. ' : ''}${caught.message}`)
     } finally { pending.current = false; setBusy(false) }
+  }
+  function submit(event) {
+    event.preventDefault()
+    save()
   }
   const field = (label, key, options = {}) => <label className="os-edit-field" key={key}>{label}<input value={data[key] || ''} onChange={(event) => update(key, event.target.value)} {...options} /></label>
   const numberField = (label, key) => <label className="os-edit-field" key={key}>{label}<input type="number" min="0" max={{ margin: 1000, discount: 100 }[key]} step="0.01" value={data.proposal[key] ?? ''} onChange={(event) => proposal(key, event.target.value)} required /></label>
@@ -190,6 +217,7 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
             </div>)}
           </>}
           {tab === 'process' && <div className="offer-process-settings os-edit-process">
+            {working.length > 0 && <div className="os-quantity-notice os-live-edit-notice" role="status"><strong>Serviço em andamento: {working.map((session) => `${upper(session.employeeName || 'Funcionário')} (${upper(session.stageName || 'sem etapa')})`).join(', ')}.</strong><small>Etapas, processo e peças podem ser alterados sem parar o trabalho no tablet. Só tem o trabalho pausado quem estiver numa etapa retirada ou que ficar com todas as peças; ao salvar, aparece quem continua e quem para.</small></div>}
             <ServiceStageEditor layout={resources.stageLayout} stages={resources.stages} onToggle={toggleStage} onOrderChange={(stages) => resource('stages', stages)} onRepeat={repeatStage} onRemove={(code) => resource('stages', resources.stages.filter((key) => key !== code))} disabled={locked} stageTimes={perPiece ? resources.stageTimesPerPiece : resources.stageTimes} pieces={perPiece ? pieces : null} onStageTime={(code, minutes) => { const field = perPiece ? 'stageTimesPerPiece' : 'stageTimes', next = { ...resources[field] }; if (minutes) next[code] = minutes; else delete next[code]; resource(field, next) }} stageResources={resources.stageResources} resourceOptions={resourceOptions} onStageResource={(code, choice) => { const next = { ...resources.stageResources }; if (choice) next[code] = choice; else delete next[code]; resource('stageResources', next) }} />
             {resources.stages.filter((key) => !stageKnown(key)).map((key) => <label key={key} className="os-edit-checkbox"><input type="checkbox" checked onChange={() => toggleStage(key)} />{key}</label>)}
             <div className="os-edit-grid">
@@ -217,5 +245,6 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
       </div>
       <footer className="os-edit-footer">{error && <p className="os-edit-error" role="alert">{error}</p>}<div className="os-edit-actions"><button className="os-button" type="button" onClick={close} disabled={busy}>Cancelar</button><button className="os-button os-edit-primary" type="submit" disabled={busy}><Save size={16} />{busy ? 'Salvando...' : saved.current ? 'Reenviar anexos' : 'Salvar alterações'}</button></div></footer>
     </form>
+    {workingReview && <ActiveSessionsConfirm order={order} sessions={workingReview} onClose={() => setWorkingReview(null)} onConfirm={() => { const confirmation = workingReview.map((item) => [item.id, item.outcome]); setWorkingReview(null); save(confirmation) }} />}
   </dialog>
 }

@@ -72,6 +72,9 @@ export function recordOrderEvent(order, type, actorName, details) {
 const financeLabels = { created: 'criada', edited: 'editada', paid: 'baixada (paga)', received: 'baixada (recebida)', reversed: 'baixa estornada', deleted: 'excluída', deactivated: 'desativada', reactivated: 'reativada', attachment_added: 'anexo adicionado', attachment_removed: 'anexo removido' }
 const money = (cents) => (Number(cents || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
+// An edit saved with employees working (server/orderEditing.js): who went on working and who was paused.
+export const liveWorkText = (liveWork) => liveWork ? ` Alterada com o serviço em andamento: ${liveWork}.` : ''
+
 export function orderHistory(store, order, operationEvents, admin) {
   const operation = operationEvents.map((event) => {
     if (!admin) { const { changes, ...publicEvent } = event; return publicEvent }
@@ -79,7 +82,7 @@ export function orderHistory(store, order, operationEvents, admin) {
     // The summary is rebuilt from the real differences, so editions saved before this check also read correctly.
     const justification = String(event.details || '').match(/Justificativa do novo prazo: .*/)?.[0]
     const fields = realChangedFields(event.changes).map((key) => fieldLabels[key] || key)
-    return { ...event, lines: describeOrderChanges(event.changes), details: `Campos atualizados: ${fields.join(', ') || 'nenhuma alteração'}.${justification ? ` ${justification}` : ''}` }
+    return { ...event, lines: describeOrderChanges(event.changes), details: `Campos atualizados: ${fields.join(', ') || 'nenhuma alteração'}.${liveWorkText(event.liveWork)}${justification ? ` ${justification}` : ''}` }
   })
   if (!admin) return operation
   const audit = [...(order.auditEvents || [])]
