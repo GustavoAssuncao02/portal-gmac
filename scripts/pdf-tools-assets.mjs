@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 
 // Ferramentas PDF (2026-12-10): the files of the OCR (tesseract.js) are published by the portal itself, never fetched from
 // a CDN: the worker, the engine (WebAssembly, the three builds the browser picks from: relaxed SIMD, SIMD or neither) and
@@ -28,6 +29,37 @@ export function ocrFiles() {
 
 const VIRTUAL = 'virtual:pdf-tools-ocr'
 
+// The big libraries only the Ferramentas PDF use. With them in the build of the whole interface, it needed more memory and
+// went from half a minute to two to four minutes on the hosting, before the server starts (2026-12-12). In the build each
+// one is bundled on its own by esbuild (outside this process and with far less memory) into
+// assets/lib/<name>-<version>.js, and the screens import that address when they need it.
+const LIBRARIES = {
+  docx: "export * from 'docx'",
+  'docx-preview': "export { renderAsync } from 'docx-preview'",
+  'tesseract.js': "export { createWorker } from 'tesseract.js'",
+  '@embedpdf/pdfium': "export * from '@embedpdf/pdfium'",
+}
+const libraryFile = (name) => `assets/lib/${name.replace(/^@/, '').replace(/[^a-z0-9]+/gi, '-')}-${versionOf(name)}.js`
+
+// Also given to the build of the worker, which is a separate one (vite.config.js).
+export function pdfToolsLibraries() {
+  return {
+    name: 'gmac-pdf-tools-libraries',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId: (id) => Object.hasOwn(LIBRARIES, id) ? { id: `/${libraryFile(id)}`, external: 'absolute' } : null,
+  }
+}
+
+async function bundledLibrary(name) {
+  const result = await build({
+    stdin: { contents: LIBRARIES[name], resolveDir: root, loader: 'js' },
+    bundle: true, minify: true, write: false, format: 'esm', platform: 'browser', target: 'es2020', legalComments: 'inline', logLevel: 'error',
+    define: { 'process.env.NODE_ENV': '"production"', global: 'globalThis' },
+  })
+  return result.outputFiles[0].contents
+}
+
 export default function pdfToolsAssetsPlugin() {
   const { files, paths } = ocrFiles()
   return {
@@ -42,7 +74,8 @@ export default function pdfToolsAssetsPlugin() {
         response.end(read(file))
       })
     },
-    generateBundle() {
+    async generateBundle() {
+      for (const name of Object.keys(LIBRARIES)) this.emitFile({ type: 'asset', fileName: libraryFile(name), source: await bundledLibrary(name) })
       for (const [fileName, file] of Object.entries(files)) this.emitFile({ type: 'asset', fileName, source: read(file) })
     },
   }

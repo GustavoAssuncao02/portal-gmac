@@ -1,8 +1,9 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import devNetworkPlugin from './scripts/dev-network.mjs'
+import iconPackagePlugin from './scripts/icon-package.mjs'
 import interfaceVersionPlugin from './scripts/interface-version.mjs'
-import pdfToolsAssetsPlugin from './scripts/pdf-tools-assets.mjs'
+import pdfToolsAssetsPlugin, { pdfToolsLibraries } from './scripts/pdf-tools-assets.mjs'
 
 // True when a module is reached only from the Ferramentas PDF (src/pdfTools/), directly or through other such libraries.
 const pdfToolsOnly = new Map()
@@ -22,10 +23,12 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'PORT')
   const apiPort = Number(process.env.PORT || env.PORT || 3002)
   return {
-    plugins: [react(), devNetworkPlugin(), interfaceVersionPlugin(), pdfToolsAssetsPlugin()],
+    plugins: [react(), devNetworkPlugin(), interfaceVersionPlugin(), pdfToolsAssetsPlugin(), pdfToolsLibraries(), iconPackagePlugin()],
     // The PDF engine runs in a worker of its own, built as a module (it imports the engine and the fonts).
-    worker: { format: 'es' },
+    worker: { format: 'es', plugins: () => [pdfToolsLibraries()] },
     build: {
+      // Memory: the hosting builds the interface with little of it (scripts/icon-package.mjs, scripts/pdf-tools-assets.mjs).
+      reportCompressedSize: false,
       rollupOptions: {
         output: {
           // Libraries change far less often than the portal itself; in their own files they stay in the browser cache across deploys.

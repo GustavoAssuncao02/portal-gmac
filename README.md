@@ -143,7 +143,7 @@ npm install
 npm start
 ```
 
-`dist/` não vai para o GitHub. Com `NODE_ENV=production` (ou `BUILD_ON_START=true`), `npm start` (e o `server.js` da raiz, usado por pm2 e forever) instala as dependências quando faltam ou estão mais velhas que o `package-lock.json` (a hospedagem nem sempre roda `npm install` no deploy) e gera a interface sempre que algum arquivo dela for mais novo que o último build (`scripts/ensure-build.mjs`). As chaves `true`/`production` valem com qualquer caixa (`True`, `Production`), como o painel da hospedagem às vezes grava. Por isso Vite, o plugin do React e o PostCSS ficam em `dependencies`: a hospedagem instala só elas em produção. Fora de produção nada muda: o desenvolvimento segue com Vite e os testes geram o próprio build.
+`dist/` não vai para o GitHub. Com `NODE_ENV=production` (ou `BUILD_ON_START=true`), `npm start` (e o `server.js` da raiz, usado por pm2 e forever) instala as dependências quando não são as do `package-lock.json` (a hospedagem nem sempre roda `npm install` no deploy) e gera a interface quando o código dela não é o do último build (`scripts/ensure-build.mjs`). A comparação é pelo conteúdo, não pela data dos arquivos: reiniciar ou atualizar sem código novo não gera nada. A geração é feita em `dist-next/` e só troca a interface publicada quando termina; se falhar, o portal sobe com a anterior. O site só responde depois da geração. As chaves `true`/`production` valem com qualquer caixa (`True`, `Production`), como o painel da hospedagem às vezes grava. Por isso Vite, o plugin do React e o PostCSS ficam em `dependencies`: a hospedagem instala só elas em produção. Fora de produção nada muda: o desenvolvimento segue com Vite e os testes geram o próprio build.
 
 Variáveis de ambiente no servidor, além das do banco e das credenciais:
 
@@ -169,6 +169,7 @@ Confirme no painel da hospedagem a porta encaminhada e quantos proxies ficam à 
 **SaveInCloud (Jelastic)**
 
 - Servidor de aplicação Node.js com deploy pelo repositório do GitHub; `PROCESS_MANAGER=npm` faz o contêiner usar `npm start`. Com pm2, o arquivo iniciado é o `server.js` da raiz, que faz o mesmo.
+- `JELASTIC_EXPOSE=8080` nas variáveis do nó Node.js: a hospedagem espera um tempo limitado até o Node abrir a porta e só então liga o endereço do site a ela. Sem a variável, uma geração demorada na partida deixa o portal rodando e o site em 502.
 - Banco: MySQL no mesmo ambiente. Em `DB_HOST`, use o endereço interno do nó do banco (IP da rede local do ambiente ou `nodeXXXX-env-XXXX...`), porta `3306`. Crie o banco importando `database/schema.sql` (ou um dump do banco local) pelo phpMyAdmin.
 - Sem um administrador na tabela `users`, ninguém entra no portal: leve ao menos o administrador junto com o dump do banco local.
 - O MySQL é obrigatório: sem `DB_HOST`, `DB_USER` e `DB_NAME` o portal não sobe. As tabelas são criadas sozinhas no primeiro start. Se a pasta de `DATA_DIR` ainda tiver um `offers.json` ou `fiscal-catalog.json` da versão anterior e o banco estiver vazio, eles são importados para o banco uma única vez (o `offers.json` vai para `backups/`). O catálogo fiscal também é baixado sozinho.
