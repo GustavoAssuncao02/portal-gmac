@@ -3,13 +3,12 @@ import { arrayMove } from '@dnd-kit/sortable'
 import { Download, FileArchive, Scissors } from 'lucide-react'
 import { call } from '../engine/client.js'
 import PageGrid, { SOURCE_COLORS } from '../PageGrid.jsx'
-import { baseName, Busy, closeDocs, ErrorNote, messageOf, openPdf, pagesLabel, parsePages, rangesLabel, saveFile, saveFiles, ToolHeader, usePersistent } from '../shared.jsx'
+import { baseName, Busy, closeDocs, ErrorNote, messageOf, openPdf, pagesLabel, parsePages, rangesLabel, saveFile, ToolHeader, usePersistent } from '../shared.jsx'
 
 // Separar PDF. The pages can be dragged to another place first, in both modes (2026-12-11): the numbers, the parts and
 // the files follow the order on the screen; a page moved shows the page it was ("p. 7"). "Dividir em partes": a click on
 // the scissors between two pages cuts there (or "a cada N páginas", or the intervals typed); a page dragged goes into the
-// part where it is dropped, the other parts keep their pages; each part is downloaded on its own, or all with one click
-// (each in its PDF, 2026-12-12; in one .zip for who prefers it).
+// part where it is dropped, the other parts keep their pages; each part is downloaded on its own or all in a .zip.
 // "Extrair páginas": the pages marked (click, or typed as 1-3, 5) become one PDF, in the order on the screen, or one PDF
 // per page.
 const sequence = (count) => Array.from({ length: count }, (_, index) => index)
@@ -96,13 +95,12 @@ export default function SplitTool({ files, onBack, askPassword }) {
     try { setDone(await task()) } catch (caught) { setError(messageOf(caught)) } finally { setBusy('') }
   }
   const downloadPart = ([first, last]) => run(async () => { const name = partName(first, last); saveFile(await build(range(first, last)), name); return name })
-  const downloadAll = (list, zipped = false) => run(async () => {
+  const downloadAll = (list) => run(async () => {
     const outputs = []
     for (const [position, [first, last]] of list.entries()) {
       setBusy(`Gerando ${position + 1} de ${list.length}...`)
       outputs.push({ name: partName(first, last), bytes: await build(range(first, last)) })
     }
-    if (!zipped) return saveFiles(outputs, 'application/pdf', setBusy)
     const zip = await call('zip', [outputs])
     const name = `${baseName(doc.name)} (separado).zip`
     saveFile(zip, name, 'application/zip')
@@ -115,15 +113,9 @@ export default function SplitTool({ files, onBack, askPassword }) {
   function leave() { closeDocs([doc?.id]); onBack() }
   return <section className="pdf-tool">
     <ToolHeader title="Separar PDF" onBack={leave} note={doc ? `${doc.name} · ${pagesLabel(count)}` : ''}>
-      {mode === 'parts' && parts.length > 1 && <>
-        <button type="button" className="admin-tool-button" disabled={Boolean(busy)} onClick={() => downloadAll(parts, true)}><FileArchive size={16} aria-hidden="true" />Em um .zip</button>
-        <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={Boolean(busy)} onClick={() => downloadAll(parts)}><Download size={16} aria-hidden="true" />Baixar as {parts.length} partes</button>
-      </>}
+      {mode === 'parts' && parts.length > 1 && <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={Boolean(busy)} onClick={() => downloadAll(parts)}><FileArchive size={16} aria-hidden="true" />Baixar as {parts.length} partes (.zip)</button>}
       {mode === 'pick' && marked.length > 0 && <>
-        {marked.length > 1 && <>
-          <button type="button" className="admin-tool-button" disabled={Boolean(busy)} onClick={() => downloadAll(marked.map((position) => [position, position]), true)}><FileArchive size={16} aria-hidden="true" />Por página, em .zip</button>
-          <button type="button" className="admin-tool-button" disabled={Boolean(busy)} onClick={() => downloadAll(marked.map((position) => [position, position]))}><Download size={16} aria-hidden="true" />Um PDF por página</button>
-        </>}
+        <button type="button" className="admin-tool-button" disabled={Boolean(busy)} onClick={() => downloadAll(marked.map((position) => [position, position]))}><FileArchive size={16} aria-hidden="true" />Uma por arquivo (.zip)</button>
         <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={Boolean(busy)} onClick={downloadPicked}><Download size={16} aria-hidden="true" />Baixar {pagesLabel(marked.length)} em um PDF</button>
       </>}
     </ToolHeader>

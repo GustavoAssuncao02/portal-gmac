@@ -87,19 +87,6 @@ async function download(trigger) {
   await item.saveAs(target)
   return { name: item.suggestedFilename(), path: target, bytes: await readFile(target) }
 }
-// One click, several files: every download that starts, until there are `count` of them and no other one comes.
-async function downloadMany(trigger, count) {
-  const items = [], onDownload = (item) => items.push(item)
-  page.on('download', onDownload)
-  await trigger()
-  for (let waited = 0; items.length < count && waited < 90000; waited += 100) await page.waitForTimeout(100)
-  await page.waitForTimeout(900)
-  page.off('download', onDownload)
-  assert.equal(items.length, count)
-  const saved = {}
-  for (const item of items) { const target = path.join(downloads, item.suggestedFilename()); await item.saveAs(target); saved[item.suggestedFilename()] = await readFile(target) }
-  return saved
-}
 const tool = (name) => page.getByRole('button', { name: new RegExp(name) })
 // Drags the thumbnail at `from` onto the one at `to` with the mouse (as a person does).
 async function dragThumb(thumbs, from, to) {
@@ -171,30 +158,18 @@ try {
   assert.deepEqual(await page.locator('.pdf-parts li span').allInnerTexts(), ['página 1 · 1 página', 'páginas 2 a 3 · 2 páginas'])
   await page.getByRole('button', { name: 'Voltar à ordem original' }).waitFor()
   await shot('05-separar-ordem')
-  // One click, the two PDFs, no .zip; "Em um .zip" has the same two files.
-  const partPages = async (parts, suffix) => (await pdfText(parts[Object.keys(parts).find((name) => name.endsWith(suffix))])).map((text) => text.match(/página \d/)[0])
-  const direct = await downloadMany(() => page.getByRole('button', { name: 'Baixar as 2 partes', exact: true }).click(), 2)
-  await page.locator('.pdf-done').filter({ hasText: 'Baixado: 2 arquivos.' }).waitFor()
-  await shot('05-separar-baixado')
-  const zip = await download(() => page.getByRole('button', { name: 'Em um .zip' }).click())
-  assert.match(zip.name, /\(separado\)\.zip$/)
-  const zipped = unzipSync(new Uint8Array(zip.bytes))
-  assert.deepEqual(Object.keys(zipped).sort(), Object.keys(direct).sort())
-  for (const parts of [direct, zipped]) {
-    assert.deepEqual(await partPages(parts, '(página 1).pdf'), ['página 2'])
-    assert.deepEqual(await partPages(parts, '(páginas 2-3).pdf'), ['página 3', 'página 1'])
-  }
+  const zip = await download(() => page.getByRole('button', { name: /Baixar as 2 partes/ }).click())
+  const parts = unzipSync(new Uint8Array(zip.bytes))
+  const partPages = async (suffix) => (await pdfText(parts[Object.keys(parts).find((name) => name.endsWith(suffix))])).map((text) => text.match(/página \d/)[0])
+  assert.deepEqual(await partPages('(página 1).pdf'), ['página 2'])
+  assert.deepEqual(await partPages('(páginas 2-3).pdf'), ['página 3', 'página 1'])
   // Extrair keeps the order on the screen: the 1st and 3rd thumbnails are pages 2 and 1.
   await page.getByRole('tab', { name: 'Extrair páginas' }).click()
   await page.locator('.pdf-thumb-page').nth(0).click()
-  await page.getByRole('button', { name: /Baixar 1 página em um PDF/ }).waitFor()
-  assert.equal(await page.getByRole('button', { name: /Um PDF por página|\.zip/ }).count(), 0)
   await page.locator('.pdf-thumb-page').nth(2).click()
   await shot('06-separar-extrair')
   const picked = await download(() => page.getByRole('button', { name: /Baixar 2 páginas em um PDF/ }).click())
   assert.deepEqual((await pdfText(picked.bytes)).map((text) => text.match(/página \d/)[0]), ['página 2', 'página 1'])
-  const singles = await downloadMany(() => page.getByRole('button', { name: 'Um PDF por página' }).click(), 2)
-  assert.deepEqual(Object.keys(singles).map((name) => name.match(/\(.*\)/)[0]), ['(página 1)', '(página 3)'])
   await home()
 
   // ---- Ocultar informações: CPF, values and bank data out of the file ----
@@ -280,10 +255,8 @@ try {
   await back()
   await choose(() => tool('PDF para imagens').click(), ['B.pdf'])
   await page.locator('.pdf-grid canvas').first().waitFor()
-  const pictures = await downloadMany(() => page.getByRole('button', { name: /Baixar as imagens/ }).click(), 2)
-  assert.deepEqual(Object.keys(pictures).map((name) => path.extname(name)), ['.png', '.png'])
-  const picturesZip = await download(() => page.getByRole('button', { name: 'Em um .zip' }).click())
-  assert.deepEqual(Object.keys(unzipSync(new Uint8Array(picturesZip.bytes))).sort(), Object.keys(pictures).sort())
+  const pictures = await download(() => page.getByRole('button', { name: /Baixar as imagens/ }).click())
+  assert.deepEqual(Object.keys(unzipSync(new Uint8Array(pictures.bytes))).map((name) => path.extname(name)), ['.png', '.png'])
 
   assert.deepEqual(errors, [])
   console.log('Ferramentas PDF: telas em test-results/pdf-tools')

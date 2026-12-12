@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Download, FileArchive, FileImage, FileText, FileType2, ImagePlus, Images, Trash2 } from 'lucide-react'
+import { Download, FileImage, FileText, FileType2, ImagePlus, Images, Trash2 } from 'lucide-react'
 import { call, closeAll } from '../engine/client.js'
 import { hasOcrLayer, looksScanned } from '../edit/lines.js'
 import PageGrid from '../PageGrid.jsx'
-import { baseName, Busy, clearPersistent, ErrorNote, IMAGE_ACCEPT, imageMime, isDocx, isImage, isPdf, messageOf, openPdf, pagesLabel, parsePages, PDF_ACCEPT, pickFiles, readBytes, saveFile, saveFiles, sizeLabel, ToolHeader, useDropZone, usePersistent } from '../shared.jsx'
+import { baseName, Busy, clearPersistent, ErrorNote, IMAGE_ACCEPT, imageMime, isDocx, isImage, isPdf, messageOf, openPdf, pagesLabel, parsePages, PDF_ACCEPT, pickFiles, readBytes, saveFile, sizeLabel, ToolHeader, useDropZone, usePersistent } from '../shared.jsx'
 
 // Converter arquivos: Imagens → PDF, PDF → imagens, Word → PDF and PDF → Word. Choosing the kind opens the file picker at
 // once; files dropped on the screen pick the kind by themselves (pictures, .docx, PDF).
@@ -115,8 +115,7 @@ function PdfToImages({ files, onBack, askPassword }) {
   const { doc, busy, setBusy, error, setError } = useOpenedPdf(files, askPassword, onBack, 'images')
   const [format, setFormat] = useState('image/png'), [dpi, setDpi] = useState(150), [pages, setPages] = useState('')
   const [done, setDone] = useState('')
-  // Each picture on its own, or all in one .zip (2026-12-12: before, more than one always came in a .zip).
-  async function convert(zipped = false) {
+  async function convert() {
     setError(''); setDone('')
     let indices
     try { indices = pages.trim() ? parsePages(pages, doc.pages.length) : doc.pages.map((_, index) => index) } catch (caught) { setError(caught.message); return }
@@ -128,20 +127,18 @@ function PdfToImages({ files, onBack, askPassword }) {
         const picture = await call('picture', [doc.id, index, { scale: dpi / 72, type: format, quality: 0.9 }])
         outputs.push({ name: `${baseName(doc.name)} - página ${index + 1}.${extension}`, bytes: picture.bytes })
       }
-      if (!zipped) setDone(await saveFiles(outputs, format, setBusy))
-      else {
+      if (outputs.length === 1) { saveFile(outputs[0].bytes, outputs[0].name, format); setDone(outputs[0].name) } else {
         setBusy('Juntando em um .zip...')
         const zip = await call('zip', [outputs])
         const name = `${baseName(doc.name)} (imagens).zip`
         saveFile(zip, name, 'application/zip')
-        setDone(`${name} · ${outputs.length} ${outputs.length === 1 ? 'imagem' : 'imagens'}`)
+        setDone(`${name} · ${outputs.length} imagens`)
       }
     } catch (caught) { setError(messageOf(caught)) } finally { setBusy('') }
   }
   return <section className="pdf-tool">
     <ToolHeader title="PDF para imagens" onBack={onBack} backLabel="Converter" note={doc ? `${doc.name} · ${pagesLabel(doc.pages.length)}` : ''}>
-      {doc?.pages.length > 1 && <button type="button" className="admin-tool-button" disabled={Boolean(busy)} onClick={() => convert(true)}><FileArchive size={16} aria-hidden="true" />Em um .zip</button>}
-      <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={Boolean(busy) || !doc} onClick={() => convert()}><Download size={16} aria-hidden="true" />Baixar {pages.trim() ? 'as páginas escolhidas' : doc?.pages.length === 1 ? 'a imagem' : 'as imagens'}</button>
+      <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={Boolean(busy) || !doc} onClick={convert}><Download size={16} aria-hidden="true" />Baixar {pages.trim() ? 'as páginas escolhidas' : doc?.pages.length === 1 ? 'a imagem' : 'as imagens'}</button>
     </ToolHeader>
     <div className="pdf-options-row">
       <label>Formato<select value={format} onChange={(event) => setFormat(event.target.value)}><option value="image/png">PNG (melhor para texto)</option><option value="image/jpeg">JPG (menor, para fotos)</option></select></label>

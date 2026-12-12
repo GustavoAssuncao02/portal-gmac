@@ -64,18 +64,6 @@ export function saveFile(data, name, type = 'application/pdf') {
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
-// Several files with one click, each one on its own (2026-12-12: no .zip to open for two parts). One after the other with
-// a short wait: a browser drops downloads started all at the same moment. The browser asks once whether the portal may
-// download several files, and the page is not told the answer, so the message says what to do when only one arrives.
-const SAVE_GAP = 350
-export async function saveFiles(files, type, onProgress) {
-  for (const [position, file] of files.entries()) {
-    if (position) await new Promise((resolve) => setTimeout(resolve, SAVE_GAP))
-    onProgress?.(`Baixando ${position + 1} de ${files.length}...`)
-    saveFile(file.bytes, file.name, type)
-  }
-  return files.length === 1 ? files[0].name : `${files.length} arquivos. Se só o primeiro chegou, permita vários downloads no navegador e baixe de novo.`
-}
 export function sizeLabel(bytes) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB`
