@@ -1,6 +1,6 @@
 import express from 'express'
 import { randomUUID } from 'node:crypto'
-import { readStore, mutateStore, stillCreating, deadlineRequired, quantityRequired, isDay } from './offers.js'
+import { readStore, mutateStore, changeOffer, stillCreating, deadlineRequired, quantityRequired, isDay } from './offers.js'
 import { adminIdentity } from './accounts.js'
 import { readFiscalCatalog, plain } from './fiscalCatalog.js'
 import { defaultIssuers, nestleLabor, nestleMaterials, etiquetaLabor, etiquetaMaterials } from './proposalDefaults.js'
@@ -14,9 +14,11 @@ import { refreshStageCatalog, syncContractStages } from './stageCatalog.js'
 import { documentDigits } from './clientDocument.js'
 import { actorOf } from './registryHistory.js'
 import { legacyPaymentDays, paymentDaysValue } from './clientPaymentTerm.js'
-import { sameWorkText, sentenceLines, sentenceText, upperText } from './workText.js'
-import { MAIN_ITEM, combinedResources, hasPendingQuantity, isMultiItem, itemView, offerItemList, offerLocked, proposalItemShares } from './offerItems.js'
+import { sameWorkText, sentenceText, upperText } from './workText.js'
+import { MAIN_ITEM, combinedResources, documentScope, hasPendingQuantity, isMultiItem, itemView, offerItemList, offerLocked, printsDescription, proposalItemShares, proposalTitle, titleScope } from './offerItems.js'
 import { CHARGE_SITUATIONS, chargeSituationNames, SURCHARGE_MAX, surchargesOf } from './labelQuoteRules.js'
+import { quoteFileName, quotesOf, replaceProposal } from './quoteHistory.js'
+import { currentQuote, lastQuote, sentQuoteOf } from './quoteStatus.js'
 
 export const documentModels = ['model-a', 'model-b', 'nestle', 'etiqueta']
 const tableModels = ['nestle', 'etiqueta']
@@ -213,11 +215,21 @@ export function claimQuoteNumber(store, document) {
 
 // Nestlé sheets follow their own sequence (Nº da solicitação): the form comes with the number after the last one issued,
 // and the user may type another one.
-const nestleOffers = (store, exceptOfferId = null) => store.offers.filter((item) => item.id !== exceptOfferId && item.proposal?.document?.model === 'nestle')
-const nestleNumbers = (store, exceptOfferId = null) => nestleOffers(store, exceptOfferId)
-  .map((item) => String(item.proposal.document.number || '').trim()).filter((number) => /^\d{1,15}$/.test(number)).map(Number)
+// Every Nestlé number an offer had: the one of its quote, the ones in its history and the ones that left by e-mail before the
+// history existed. A number that was in another quote is taken too (2026-12-12: 2022952 is of two offers).
+const nestleNumbersOf = (offer) => [offer.proposal, ...(offer.quoteHistory || [])].map((quote) => quote?.document ? (quote.document.model === 'nestle' ? quote.document.number : null) : quote?.model === 'nestle' ? quote.number : null)
+  .concat((offer.proposalEmails || []).flatMap((email) => email.attachments || []).map(sentQuoteOf).filter((quote) => quote?.model === 'nestle').map((quote) => quote.number))
+  .map((number) => String(number ?? '').trim()).filter(Boolean)
+const otherOffers = (store, exceptOfferId) => store.offers.filter((item) => item.id !== exceptOfferId)
+const nestleNumbers = (store, exceptOfferId = null) => otherOffers(store, exceptOfferId).flatMap(nestleNumbersOf).filter((number) => /^\d{1,15}$/.test(number)).map(Number)
 // The numbers of the other Nestlé proposals and the offer of each one: the form warns before repeating one (2026-12-03).
-export const usedNestleNumbers = (store, exceptOfferId = null) => Object.fromEntries(nestleOffers(store, exceptOfferId).map((item) => [String(item.proposal.document.number || '').trim(), item.code]).filter(([number]) => number))
+export const usedNestleNumbers = (store, exceptOfferId = null) => Object.fromEntries(otherOffers(store, exceptOfferId).flatMap((item) => nestleNumbersOf(item).map((number) => [number, item.code])))
+// Made again, a quote that never left keeps its number (2026-12-12): a new one each time left gaps in the control of the
+// office (2022960 and 2022967). Once sent, the next quote takes a new number, as the client has the one before.
+export function unsentNestleNumber(offer) {
+  const quote = currentQuote(offer) || lastQuote(offer)
+  return quote?.model === 'nestle' && !quote.sentAt && quote.number ? quote.number : null
+}
 export function nextNestleNumber(store, settings = proposalSettings(store)) {
   return String(Math.max(settings.lastNestleNumber, ...nestleNumbers(store)) + 1)
 }
@@ -233,6 +245,8 @@ export function claimNestleNumber(store, document, offerId, repeated = null) {
 // `client`: the registered client of the offer (Cadastros › Clientes); its payment term fills the letter models.
 // Peça/serviço and descrição are kept in capitals; the form opens with them as the client will read them, first letter in
 // capital and the rest in small letters (server/workText.js), and the PDF prints what the form has.
+// Every model opens only with the title of the offer (titleScope and proposalTitle, server/offerItems.js): the descrição is
+// internal. `proposalScope` is what was typed in the form of the last proposal of the offer (rememberScope).
 export async function buildDraft({ model, store, offer, value, deadline, client = null }) {
   if (!documentModels.includes(model)) fail('Modelo de proposta inválido.')
   const settings = proposalSettings(store)
@@ -240,6 +254,7 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
   const issuerId = settings.defaultIssuer[model]
   const issuer = settings.issuers.find((item) => item.id === issuerId)
   const base = { model, issuerId, date: todayBahia() }
+  const typedScope = isMultiItem(source) ? '' : String(source?.proposalScope || '').trim()
   if (!tableModels.includes(model)) {
     const catalog = await readFiscalCatalog()
     const previous = lastFiscal(store, source)
@@ -247,7 +262,7 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
     const quantityValue = Number(source?.quantity) > 0 ? Number(source.quantity) : 1
     return {
       ...base, quoteNumber: nextQuoteNumber(store, settings), customer: source?.company || '', customerDocument: formatDocument(source?.cnpj), requester: String(source?.requester || '').slice(0, requesterLimit), attention: String(source?.buyer || '').slice(0, 80), subject: sentenceText(source?.service),
-      scope: sentenceLines(source?.description),
+      scope: typedScope ? typedScope.split('\n') : titleScope(source),
       items: [{ description: sentenceText(source?.service) || 'Serviço', quantity: quantityValue, unit: quantityUnitPdf(source?.quantityUnit), unitPrice: round2(total / quantityValue) }],
       ...(isMultiItem(source) ? severalItemsDraft(source, model, total) : {}),
       deliveryTerm: /^\d{4}-\d{2}-\d{2}$/.test(String(deadline || '').trim()) ? String(deadline).trim().split('-').reverse().join('/') : String(deadline || '').trim(), paymentDays: client?.paymentDays || null, validityDays: settings.validityDays, important: settings.important,
@@ -268,7 +283,7 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
     return { id: row.id, quantity: parts[0]?.quantity || null, situation: parts[0]?.situation || 'normal' }
   }
   return {
-    ...base, number: model === 'nestle' ? nextNestleNumber(store, settings) : source?.labelNumber || '', labelNumber: source?.labelNumber || '', componentName: sentenceText(source?.service), description: sentenceText(source?.description), quantity: source?.quantity || 1, quantityUnit: quantityUnitPdf(source?.quantityUnit),
+    ...base, number: model === 'nestle' ? nextNestleNumber(store, settings) : source?.labelNumber || '', labelNumber: source?.labelNumber || '', componentName: sentenceText(source?.service), description: model !== 'nestle' && typedScope ? typedScope.slice(0, 600) : proposalTitle(source).slice(0, 600), quantity: source?.quantity || 1, quantityUnit: quantityUnitPdf(source?.quantityUnit),
     requester: String(source?.requester || '').slice(0, requesterLimit), responsible: '', equipment: '', component: '', contact: issuer.contact,
     labor: table.labor.map(laborRow),
     materials: table.materials.map((row) => ({ id: row.id, quantity: totalOf(row.id) || null })),
@@ -277,18 +292,21 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
   }
 }
 
-// An offer with several items (server/offerItems.js): the Objeto names the items, the Escopo has one line per item and the
+// A document generated before 2026-12-11 came with the descrição of the offer: reopened, it comes with the title. Anything
+// else typed there is kept.
+export const savedTitle = (saved, source) => !printsDescription(source, saved) ? {} : Array.isArray(saved.scope) ? { scope: titleScope(source) } : { description: proposalTitle(source).slice(0, 600) }
+
+// An offer with several items (server/offerItems.js): the Objeto names the items, the Escopo one per line (titleScope) and the
 // model B one line of composition per item, with its part of the value (in the proportion of its cost); the model A keeps
 // its single line, for the whole.
 function severalItemsDraft(offer, model, total) {
   const list = offerItemList(offer)
   const shares = proposalItemShares(offer, { osValue: total })
-  const subject = list.map((item) => sentenceText(item.service)).filter(Boolean).join(', ').slice(0, 300)
-  const scope = list.map((item, index) => `${index + 1}. ${sentenceText(item.service)}${item.description ? `: ${sentenceLines(item.description).join(' ')}` : ''}`.slice(0, 600))
+  const subject = proposalTitle(offer).slice(0, 300)
   const items = model === 'model-b'
     ? list.map((item, index) => { const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1; return { description: sentenceText(item.service) || `Item ${index + 1}`, quantity, unit: quantityUnitPdf(item.quantityUnit), unitPrice: round2(shares[index].osValue / quantity) } })
     : [{ description: `Serviços conforme escopo (${list.length} itens)`, quantity: 1, unit: 'Cj', unitPrice: round2(total) }]
-  return { subject, scope, items }
+  return { subject, items }
 }
 
 // ---------- Normalization of what the user confirmed in the form; prices always come from the saved price list.
@@ -297,7 +315,8 @@ export async function normalizeDocument(model, input, store, { labelOptional = f
   if (!input || typeof input !== 'object') fail('Preencha os dados do documento.')
   const settings = proposalSettings(store)
   const issuer = settings.issuers.find((item) => item.id === input.issuerId) || fail('Selecione a empresa emissora.')
-  const common = { model, issuerId: issuer.id, issuer, date: isoDate(input.date) }
+  // `descriptionInternal`: what goes printed is the title or was typed in the form, never the descrição by itself (server/offerItems.js).
+  const common = { model, issuerId: issuer.id, issuer, date: isoDate(input.date), descriptionInternal: true }
   if (tableModels.includes(model)) {
     const table = settings.tables[model]
     const pick = (rows, list, kind) => {
@@ -438,21 +457,23 @@ export function documentProposal({ item, option = {}, document, model, stages, g
 export function withItemShares(offer, proposal) {
   return isMultiItem(offer) ? { ...proposal, items: proposalItemShares(offer, proposal) } : proposal
 }
-// What was corrected in the proposal becomes the offer's own text (2026-11-30): the Objeto is its peça/serviço and the
-// Escopo its descrição (in the sheets, the Nome do componente and the Descrição do serviço). Saved in capitals like every
-// peça/serviço and descrição, so the screens, the OS and a proposal made again come corrected. Only a different text
-// counts: letter case, spaces and blank lines are not a correction. An Objeto longer than the peça/serviço allows (160)
-// stays only in the proposal.
+// What was corrected in the proposal becomes the offer's own text (2026-11-30): the Objeto is its peça/serviço (in the
+// sheets, the Nome do componente of the Etiqueta and the Descrição do serviço of the Nestlé, which prints only the title).
+// Saved in capitals like every peça/serviço, so the screens, the OS and a proposal made again come corrected. Only a
+// different text counts: letter case, spaces and blank lines are not a correction. An Objeto longer than the peça/serviço
+// allows (160) stays only in the proposal. The descrição is internal (2026-12-11): the proposal never changes it.
 export function proposalTextCorrections(offer, document) {
-  const texts = document.model === 'nestle' ? { description: document.description }
-    : document.model === 'etiqueta' ? { service: document.componentName, description: document.description }
-      : { service: document.subject, description: (document.scope || []).join('\n') }
-  const changes = {}
-  const service = upperText(texts.service).replace(/\s+/g, ' ').trim()
-  if (service && service.length <= 160 && !sameWorkText(service, offer.service)) changes.service = service
-  const description = upperText(texts.description).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join('\n')
-  if (description && description.length <= 5000 && !sameWorkText(description, offer.description)) changes.description = description
-  return changes
+  const title = { nestle: document.description, etiqueta: document.componentName }[document.model] ?? document.subject
+  const service = upperText(title).replace(/\s+/g, ' ').trim()
+  return service && service.length <= 160 && !sameWorkText(service, offer.service) ? { service } : {}
+}
+// The Escopo typed in the form (the Descrição do serviço of the Etiqueta sheet) stays with the offer, so a proposal
+// discarded by a change in the offer and made again comes with it. Left as the title, there is nothing to keep.
+export function rememberScope(offer, document) {
+  if (document.model === 'nestle') return
+  const typed = documentScope(document).trim()
+  if (typed && !sameWorkText(typed, titleScope(offer).join('\n'))) offer.proposalScope = typed
+  else delete offer.proposalScope
 }
 
 // The registered client of an offer, by its CNPJ/CPF (as the proposal e-mail finds it).
@@ -501,16 +522,32 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     response.json({ settings })
   }))
 
+  // Histórico das cotações (server/quoteHistory.js): every quote of the offer and the PDF of the ones replaced.
+  router.get('/offers/:id/quotes', requireAdmin, handle(async (request, response) => {
+    const store = await readStore()
+    const offer = store.offers.find((item) => item.id === request.params.id) || fail('Oferta não encontrada.', 404)
+    response.set('Cache-Control', 'no-store').json(quotesOf(store, offer))
+  }))
+  router.get('/offers/:id/quotes/:quoteId/pdf', requireAdmin, handle(async (request, response) => {
+    const offer = (await readStore()).offers.find((item) => item.id === request.params.id)
+    const quote = offer?.quoteHistory?.find((item) => item.id === request.params.quoteId && item.document) || fail('Cotação não encontrada.', 404)
+    response.type('pdf').attachment(quoteFileName(quote.document, offer)).send(await renderProposalDocument(quote.document))
+  }))
+
   router.get('/offers/:id/proposal-draft', requireAdmin, handle(async (request, response) => {
     const store = await readStore()
     const offer = store.offers.find((item) => item.id === request.params.id) || fail('Oferta não encontrada.', 404)
     const model = String(request.query.model || '')
     const client = await clientOfOffer(accounts, offer)
-    const fresh = await buildDraft({ model, store, offer, value: request.query.value, deadline: request.query.deadline, client })
+    // "Recomeçar com dados do sistema" starts again from the title, without the Escopo typed before.
+    const fresh = await buildDraft({ model, store, offer: request.query.fresh ? { ...offer, proposalScope: '' } : offer, value: request.query.value, deadline: request.query.deadline, client })
     // Reopening the saved document keeps what was typed, but a new PDF takes the next quote number and today's date
     // (2026-12-04: a proposal made again days later still printed the date of the first one).
-    const draft = offer.proposal?.document?.model === model && !request.query.fresh ? { ...fromSaved(offer.proposal.document, proposalSettings(store)), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
-    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, offer.id) } : {}) })
+    const usedNumbers = model === 'nestle' ? usedNestleNumbers(store, offer.id) : null, nextNumber = fresh.number
+    const unsent = usedNumbers && unsentNestleNumber(offer), kept = unsent && !usedNumbers[unsent] ? unsent : null
+    if (kept) fresh.number = kept
+    const draft = offer.proposal?.document?.model === model && !request.query.fresh ? { ...fromSaved(offer.proposal.document, proposalSettings(store)), ...savedTitle(offer.proposal.document, offer), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
+    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(usedNumbers ? { usedNumbers, ...(kept && kept !== nextNumber ? { keptNumber: kept, nextNumber } : {}) } : {}) })
   }))
 
   router.post('/offers/:id/proposal-document', requireAdmin, handle(async (request, response) => {
@@ -533,7 +570,7 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     const stages = isMultiItem(offer) ? combinedResources(offer).stages : offer.resources?.stages ?? offer.proposal?.stages ?? []
     const document = await normalizeDocument(model, input, before)
     await renderProposalDocument(document)
-    const updated = await mutateStore((store) => {
+    const updated = await changeOffer(request, (store) => {
       const item = store.offers.find((entry) => entry.id === request.params.id)
       if (!item || offerLocked(item) || item.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
       if (item.status === 'creating') fail(stillCreating, 409)
@@ -543,11 +580,11 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       // An option with no delivery term takes the requested deadline: it is the "Prazo acordado" of the OS.
       const chosen = option && typeof option === 'object' ? option : {}
       const agreed = chosen.deadline == null || String(chosen.deadline).trim() === '' ? { ...chosen, deadline: item.deadline } : chosen
-      item.proposal = withItemShares(item, documentProposal({ item, option: agreed, document, model, stages, generatedBy: request.adminName || null }))
+      replaceProposal(item, withItemShares(item, documentProposal({ item, option: agreed, document, model, stages, generatedBy: request.adminName || null })), request.adminName)
       item.status = 'proposed'
       // Generated together with the proposal, the correction does not discard it (as a change in Informações would). With
       // several items the Objeto and the Escopo name all of them: they are not the text of the first item.
-      if (!isMultiItem(item)) Object.assign(item, proposalTextCorrections(item, document))
+      if (!isMultiItem(item)) { Object.assign(item, proposalTextCorrections(item, document)); rememberScope(item, document) }
       remember(store, model, document, assignments)
       return item
     })

@@ -1,0 +1,165 @@
+/* Operação › Orçamentos Nestlé (NestleQuotesScreen.jsx): the paper sheet of the office, nine columns, the whole width of the
+   window without scrolling sideways. The sizes grow with the window (HD, Full HD, 4K). */
+.nestle-screen { container: nestle / inline-size; display: flex; flex-direction: column; min-width: 0; }
+.admin-tools-heading:has(.nestle-toolbar) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-bottom: 12px; }
+.admin-tools-heading:has(.nestle-toolbar) h1 { margin: 0; white-space: nowrap; }
+.nestle-toolbar { display: flex; flex: 1 1 800px; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.admin-tools-main .nestle-search { display: flex; flex: 1 1 240px; flex-direction: row; align-items: center; gap: 8px; min-width: 0; height: 42px; padding-left: 12px; border: 1px solid #ccdae7; border-radius: 7px; background: #fff; color: #5f7489; }
+.admin-tools-main .nestle-search input[type="search"] { flex: 1; width: 100%; height: 100%; padding: 0 10px 0 0; border: 0; outline: 0; background: transparent; font-size: 14px; text-overflow: ellipsis; }
+.admin-tools-main .nestle-search input[type="search"]:focus-visible { outline: 0; }
+.nestle-search:focus-within { outline: 2px solid #467ba8; outline-offset: 1px; }
+.nestle-filters { display: flex; flex-wrap: wrap; gap: 7px; }
+.nestle-filters .offer-filter { gap: 7px; padding: 0 8px 0 10px; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.nestle-filters .offer-filter strong { width: auto; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; font-size: 12px; }
+.nestle-filters .offer-filter--selected { border-color: #2f7fd0; }
+.nestle-excel { min-height: 42px; }
+.nestle-error { margin: 0 0 12px; }
+
+.nestle-sheet { min-width: 0; overflow: auto; border: 1px solid #d2dfeb; border-radius: 8px; background: #fff; }
+.nestle-sheet:focus-visible { outline: 2px solid #467ba8; outline-offset: 1px; }
+.nestle-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; color: #203e58; font-size: 12.5px; line-height: 1.35; }
+.nestle-table th { position: sticky; z-index: 2; top: 0; padding: 9px 8px; border-bottom: 1px solid #c6d7e7; background: #e6eff8; color: #0c4c91; font-size: 11.5px; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.nestle-table .sort-header-button { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-transform: inherit; cursor: pointer; }
+.nestle-table td { padding: 6px 8px; border-bottom: 1px solid #e1eaf2; vertical-align: middle; overflow-wrap: anywhere; }
+.nestle-table :is(th, td) + :is(th, td) { border-left: 1px solid #e1eaf2; }
+.nestle-table tbody tr:last-child td { border-bottom: 0; }
+.nestle-table tbody tr:hover td { background: #f4f9fe; }
+.nestle-table th.nestle-col-day { width: 8.4%; }
+.nestle-table th.nestle-col-requester { width: 10%; }
+.nestle-table th.nestle-col-number { width: 9.8%; }
+.nestle-table th.nestle-col-labor { width: 12.2%; }
+.nestle-table th.nestle-col-materials { width: 9.8%; }
+.nestle-table th.nestle-col-value { width: 6.2%; }
+.nestle-table th.nestle-col-pdc { width: 9.6%; }
+.nestle-table th.nestle-col-status { width: 11.8%; }
+
+/* The highlighter of the paper: the PDC arrived. */
+.nestle-table .nestle-row--pdc td { background: #fff0e2; }
+.nestle-table .nestle-row--pdc:hover td { background: #ffe7d1; }
+.nestle-row--pdc td:first-child { --nestle-marker: #ef8b33; box-shadow: inset 4px 0 0 var(--nestle-marker); }
+.nestle-row--refused .nestle-service, .nestle-row--refused .nestle-number strong { color: #6b8095; text-decoration: line-through; text-decoration-thickness: 1px; }
+
+.nestle-col-day strong { display: block; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: normal; }
+.nestle-table small { display: block; margin-top: 2px; color: #5b7389; font-size: 11px; line-height: 1.35; }
+.nestle-col-requester span { display: block; overflow-wrap: break-word; }
+.nestle-none { color: #6b8095; }
+.nestle-number { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.nestle-number strong { color: #0b3c70; font-size: 15px; font-variant-numeric: tabular-nums; }
+.nestle-number .quote-history-button { flex: none; margin: -4px 0; }
+.nestle-earlier { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.nestle-table .nestle-earlier small { margin-top: 1px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.nestle-table .nestle-earlier .nestle-earlier--found { padding: 0 4px; border-radius: 3px; background: #ffe9a8; color: #6b4a00; font-weight: 700; }
+.nestle-unsent { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 9px; background: #ffe6e8; color: #b3262f; font-size: 11px; font-style: normal; font-weight: 600; white-space: nowrap; }
+.nestle-service { display: block; font-weight: 600; overflow-wrap: break-word; }
+.nestle-codes { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 1px; }
+.nestle-codes button { padding: 1px 0; border: 0; background: none; color: #1a5ea0; font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.nestle-codes button:hover { text-decoration: underline; text-underline-offset: 2px; }
+.nestle-table .nestle-found { padding: 3px 7px; border-radius: 4px; background: #fff4d1; color: #6b4a00; }
+.nestle-lines span { display: inline-block; white-space: nowrap; }
+.nestle-lines i { margin: 0 4px; color: #6b8095; font-style: normal; }
+.nestle-lines b { color: #0b3c70; font-weight: 700; }
+.nestle-col-value { font-variant-numeric: tabular-nums; }
+td.nestle-col-value, th.nestle-col-value { text-align: right; }
+.nestle-col-value strong { white-space: nowrap; }
+
+.nestle-pdc { display: flex; align-items: center; justify-content: space-between; gap: 5px; width: 100%; min-height: 32px; padding: 4px 5px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #203e58; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; text-align: left; cursor: text; }
+.nestle-pdc--empty { overflow-wrap: normal; }
+.nestle-pdc svg { flex: none; color: #6b8095; }
+.nestle-pdc:not(.nestle-pdc--empty) svg { display: none; }
+.nestle-pdc:hover, .nestle-pdc:focus-visible { border-color: #9dbcd8; background: #fff; }
+.nestle-pdc--empty { border: 1px dashed #b9cde0; color: #5b7389; font-weight: 400; }
+.admin-tools-main .nestle-pdc-input { width: 100%; height: 32px; padding: 4px 7px; border: 2px solid #2f7fd0; border-radius: 5px; outline: 0; background: #fff; color: #203e58; font: inherit; font-weight: 700; }
+.nestle-marks { display: flex; flex-wrap: wrap; gap: 2px; }
+.nestle-marks button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 2px 4px; border: 1px solid transparent; border-radius: 5px; background: none; color: #49657d; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.nestle-marks button:hover { border-color: #c6d9ea; background: #fff; }
+.nestle-marks i { display: grid; width: 17px; height: 17px; place-items: center; border: 1.5px solid currentColor; border-radius: 4px; background: #fff; color: inherit; font-size: 15px; font-style: normal; font-weight: 700; line-height: 1; }
+.nestle-marks button[aria-pressed="true"] { color: #0b3c70; }
+.nestle-marks button[aria-pressed="true"] i { border-color: #155691; background: #155691; color: #fff; }
+.nestle-table .nestle-situation { margin-top: 3px; padding-left: 4px; font-weight: 600; }
+.nestle-table .nestle-situation--good { color: #14774a; }
+.nestle-table .nestle-situation--info { color: #1a5ea0; }
+.nestle-table .nestle-situation--warning { color: #8f5c08; }
+.nestle-table .nestle-situation--bad { color: #b3262f; }
+.nestle-empty td { padding: 44px 16px; color: #5f7489; text-align: center; }
+.nestle-count { display: flex; align-items: center; margin: 8px 2px 0; color: #5f7489; font-size: 12.5px; }
+
+/* On the computer the whole sheet fits the window: only the rows scroll, under the header. */
+@media (min-width: 1101px) and (min-height: 560px) {
+  .admin-tools-main:has(.nestle-screen) { display: flex; height: 100vh; flex-direction: column; }
+  /* The round button of the notes stands beside the count, never over a row. */
+  body:has(.nestle-screen) .dashboard-shell.dashboard-shell > main:not(:fullscreen) { padding-bottom: 22px; }
+  .nestle-count { flex: none; min-height: 52px; margin: 6px 2px 0; }
+  .nestle-screen { flex: 1; min-height: 0; }
+  .nestle-sheet { flex: 0 1 auto; min-height: 100px; }
+}
+@media (min-width: 1101px) and (max-width: 1500px) {
+  .admin-tools-heading:has(.nestle-toolbar) h1 { font-size: 24px; }
+}
+@media (min-width: 1800px) {
+  .nestle-filters .offer-filter { gap: 9px; padding: 0 10px 0 13px; font-size: 13px; }
+  .admin-tools-main .nestle-search { max-width: 620px; }
+  .nestle-marks { gap: 6px; }
+  .nestle-pdc:not(.nestle-pdc--empty) svg { display: block; }
+  .nestle-table { font-size: 14px; }
+  .nestle-table th { padding: 12px; font-size: 13px; }
+  .nestle-table td { padding: 8px 12px; }
+  .nestle-table small, .nestle-unsent, .nestle-table .nestle-earlier small, .nestle-codes button { font-size: 12.5px; }
+  .nestle-number strong { font-size: 18px; }
+}
+@media (min-width: 2500px) {
+  .nestle-table { font-size: 17px; }
+  .nestle-table th { padding: 16px; font-size: 15px; }
+  .nestle-table td { padding: 14px 16px; }
+  .nestle-table small, .nestle-unsent, .nestle-table .nestle-earlier small, .nestle-codes button { font-size: 15px; }
+  .nestle-number strong { font-size: 22px; }
+  .nestle-marks i { width: 21px; height: 21px; font-size: 19px; }
+  .admin-tools-main .nestle-search { max-width: 1000px; height: 50px; }
+  .admin-tools-main .nestle-search input[type="search"], .nestle-filters .offer-filter, .nestle-count { font-size: 16px; }
+  .nestle-filters .offer-filter, .nestle-excel { height: 50px; font-size: 16px; }
+}
+@media (min-width: 3400px) {
+  .nestle-table { font-size: 20px; }
+  .nestle-table th { font-size: 17px; }
+  .nestle-table small, .nestle-unsent, .nestle-table .nestle-earlier small, .nestle-codes button { font-size: 17px; }
+  .nestle-number strong { font-size: 26px; }
+}
+
+/* Phone: the Excel goes along with the filters. */
+@media (max-width: 760px) {
+  .nestle-toolbar { justify-content: flex-start; gap: 8px; }
+  .nestle-filters { display: contents; }
+}
+/* iPad lying down: the same table, with the columns adjusted. */
+@container nestle (max-width: 1020px) {
+  .nestle-table th { padding: 9px 6px; font-size: 11px; }
+  .nestle-table td { padding: 6px; }
+  .nestle-table .sort-header-button { gap: 2px; }
+  .nestle-table th.nestle-col-requester { width: 10.4%; }
+  .nestle-table th.nestle-col-pdc { width: 10%; }
+  .nestle-table th.nestle-col-status { width: 12.4%; }
+  .nestle-pdc--empty svg { display: none; }
+  .nestle-marks { gap: 0; }
+}
+/* Tablet and phone: each quote is a card, with the name of each field. */
+@container nestle (max-width: 900px) {
+  .nestle-sheet { overflow: visible; border: 0; background: none; }
+  .nestle-table, .nestle-table tbody { display: block; }
+  .nestle-table thead { display: none; }
+  .nestle-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; overflow: hidden; border: 1px solid #d2dfeb; border-radius: 8px; background: #fff; }
+  .nestle-table tbody td, .nestle-table tbody tr:last-child td { display: block; padding: 9px 12px; border: 0; border-bottom: 1px solid #e9f0f6; }
+  .nestle-table tbody td[data-label]:before { display: block; margin-bottom: 2px; color: #5b7389; font-size: 11px; font-weight: 600; content: attr(data-label); }
+  .nestle-table .nestle-col-number { order: -3; }
+  .nestle-table .nestle-col-day { order: -2; }
+  .nestle-table .nestle-col-service { grid-column: 1 / -1; order: -1; }
+  td.nestle-col-value { text-align: left; }
+  .nestle-row--pdc td:first-child { box-shadow: none; }
+  .nestle-table .nestle-row--pdc { border-color: #efb27c; }
+  .nestle-table .nestle-empty { display: block; }
+  .nestle-number strong { font-size: 18px; }
+  .nestle-pdc, .admin-tools-main .nestle-pdc-input { min-height: 44px; }
+  .nestle-marks button { min-height: 44px; padding: 2px 12px 2px 6px; }
+  .nestle-codes button { min-height: 32px; font-size: 13px; }
+}
+
+/* Dark modes: the search without a second frame. */
+:root[data-theme="dark"] .admin-tools-main .nestle-search input[type="search"] { border: 0; background: transparent; }

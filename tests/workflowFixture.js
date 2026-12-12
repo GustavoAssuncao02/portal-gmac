@@ -19,7 +19,7 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   const directory = await mkdtemp(path.join(results, 'workflow-'))
   // The copied modules keep their data next to them; a DATA_DIR from the shell would point them at real data.
   delete process.env.DATA_DIR
-  for (const name of ['offerItems.js', 'partialBilling.js', 'stockCategories.js', 'menuOrder.js', 'clientCities.js', 'stockEntries.js', 'supplierInvoice.js', 'cfops.js', 'holidays.js', 'planningAdjust.js', 'workNumbers.js', 'operatorResources.js', 'orderInvoices.js', 'quantityUnits.js', 'contractTables.js', 'developers.js', 'systemLog.js', 'developerActivities.js', 'proposalDeadlineRules.js', 'proposalDeadlineNotices.js', 'offerRejection.js', 'zipFile.js', 'adminInventory.js', 'labelQuotes.js', 'labelQuoteRules.js', 'clientPaymentTerm.js', 'offerRequesters.js', 'retroactiveEntry.js', 'offerPresence.js', 'emailTemplates.js', 'emailSignature.js', 'entryMode.js', 'registryHistory.js', 'materialStock.js', 'invoiceImport.js', 'loginThrottle.js', 'liveUpdates.js','planning.js','planningRules.js', 'byName.js', 'offers.js', 'stageLabor.js', 'proposalEmails.js', 'stageCatalog.js', 'orderHistory.js', 'pieces.js', 'access.js', 'orderMaterials.js', 'pendingMaterials.js', 'operations.js', 'orderEditing.js', 'operatorAuth.js', 'employeeAccess.js', 'employeeActivity.js', 'serviceStages.js', 'machines.js', 'laborServices.js', 'accounts.js', 'reports.js', 'reportData.js', 'documentExports.js', 'payables.js', 'payableRules.js', 'receivables.js', 'bankStatements.js', 'ofx.js', 'materialRequests.js', 'notificationRules.js', 'notificationEvents.js', 'operationSessions.js', 'operationEventTime.js', 'operationManualEvents.js', 'materialRequestCodes.js', 'notifications.js', 'fiscalCatalog.js', 'dataDirectory.js', 'proposalDocuments.js', 'clientDocument.js', 'proposalDefaults.js', 'proposalPdf.js', 'proposalBrand.js', 'proposalMath.js', 'moneyWords.js', 'store.js', 'materialUnits.js', 'banks.js', 'operatorAccount.js', 'registries.js', 'requesters.js','serviceLocation.js', 'materialRequestSources.js', 'inventory.js', 'inventoryAppearance.js', 'materialIcons.js', 'uploads.js', 'machineUsage.js', 'accountPlan.js', 'accountPlanRules.js', 'dre.js', 'dreRules.js', 'dreExport.js', 'passwordReset.js', 'supportTickets.js', 'ticketRules.js', 'sitePreRegistration.js', 'offerRequests.js', 'homeWidgets.js', 'notes.js', 'noteRules.js', 'bulkAccounts.js', 'workText.js']) {
+  for (const name of ['nestleSheet.js', 'nestleQuotes.js', 'offerHistory.js', 'quoteHistory.js', 'quoteStatus.js', 'offerItems.js', 'partialBilling.js', 'stockCategories.js', 'menuOrder.js', 'clientCities.js', 'stockEntries.js', 'supplierInvoice.js', 'cfops.js', 'holidays.js', 'planningAdjust.js', 'workNumbers.js', 'operatorResources.js', 'orderInvoices.js', 'quantityUnits.js', 'contractTables.js', 'developers.js', 'systemLog.js', 'developerActivities.js', 'proposalDeadlineRules.js', 'proposalDeadlineNotices.js', 'offerRejection.js', 'zipFile.js', 'adminInventory.js', 'labelQuotes.js', 'labelQuoteRules.js', 'clientPaymentTerm.js', 'offerRequesters.js', 'retroactiveEntry.js', 'offerPresence.js', 'emailTemplates.js', 'emailSignature.js', 'entryMode.js', 'registryHistory.js', 'materialStock.js', 'invoiceImport.js', 'loginThrottle.js', 'liveUpdates.js','planning.js','planningRules.js', 'byName.js', 'offers.js', 'stageLabor.js', 'proposalEmails.js', 'stageCatalog.js', 'orderHistory.js', 'pieces.js', 'access.js', 'orderMaterials.js', 'pendingMaterials.js', 'operations.js', 'orderEditing.js', 'operatorAuth.js', 'employeeAccess.js', 'employeeActivity.js', 'serviceStages.js', 'machines.js', 'laborServices.js', 'accounts.js', 'reports.js', 'reportData.js', 'documentExports.js', 'payables.js', 'payableRules.js', 'receivables.js', 'bankStatements.js', 'ofx.js', 'materialRequests.js', 'notificationRules.js', 'notificationEvents.js', 'operationSessions.js', 'operationEventTime.js', 'operationManualEvents.js', 'materialRequestCodes.js', 'notifications.js', 'fiscalCatalog.js', 'dataDirectory.js', 'proposalDocuments.js', 'clientDocument.js', 'proposalDefaults.js', 'proposalPdf.js', 'proposalBrand.js', 'proposalMath.js', 'moneyWords.js', 'store.js', 'materialUnits.js', 'banks.js', 'operatorAccount.js', 'registries.js', 'requesters.js','serviceLocation.js', 'materialRequestSources.js', 'inventory.js', 'inventoryAppearance.js', 'materialIcons.js', 'uploads.js', 'machineUsage.js', 'accountPlan.js', 'accountPlanRules.js', 'dre.js', 'dreRules.js', 'dreExport.js', 'passwordReset.js', 'supportTickets.js', 'ticketRules.js', 'sitePreRegistration.js', 'offerRequests.js', 'homeWidgets.js', 'notes.js', 'noteRules.js', 'bulkAccounts.js', 'workText.js']) {
     await copyFile(path.join(root, 'server', name), path.join(directory, name))
   }
   // PDFs use the bundled logo and fonts.
@@ -44,6 +44,7 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   const { default: notificationsRouter } = await import(pathToFileURL(path.join(directory, 'notifications.js')))
   const { default: fiscalRouter } = await import(pathToFileURL(path.join(directory, 'fiscalCatalog.js')))
   const { default: proposalDocumentsRouter } = await import(pathToFileURL(path.join(directory, 'proposalDocuments.js')))
+  const { default: nestleQuotesRouter } = await import(pathToFileURL(path.join(directory, 'nestleQuotes.js')))
   const { default: operatorAccountRouter } = await import(pathToFileURL(path.join(directory, 'operatorAccount.js')))
   const { default: registriesRouter } = await import(pathToFileURL(path.join(directory, 'registries.js')))
   const { default: stageCatalogRouter } = await import(pathToFileURL(path.join(directory, 'stageCatalog.js')))
@@ -244,6 +245,7 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   // Tests never reach the Anthropic API; they pass a fake analysis.
   app.use('/api', fiscalRouter(requireAdmin))
   app.use('/api', proposalDocumentsRouter(requireAdmin, accounts))
+  app.use('/api', nestleQuotesRouter(requireAdmin))
   app.use('/api', notificationsRouter({ requireAdmin, payables, receivables, loadInventory: notificationInventory }))
   app.use('/api', materialRequestsRouter(requireAdmin, inventoryPool, accounts))
   app.use('/api', inventoryRouter(stockPool, requireAdmin))
@@ -307,6 +309,13 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
     // Uses `admin`, so a test that renews the session (after a password change) updates every later call.
     async adminRequest(route, method = 'GET', body, headers = this.admin) {
       return this.request(route, method, body, headers)
+    },
+    // A change that makes the current quote no longer valid (server/quoteHistory.js): refused first, with the quote in the
+    // answer, and made once confirmed, as the window of the screens does.
+    async confirmedRequest(route, method, body, headers = this.admin) {
+      const asked = await this.request(route, method, body, headers)
+      if (asked.status !== 409 || asked.data.code !== 'QUOTE_DISCARD') throw new Error(`Esperada a pergunta sobre a cotação: ${asked.status} ${JSON.stringify(asked.data)}`)
+      return this.request(`${route}${route.includes('?') ? '&' : '?'}discardQuote=${encodeURIComponent(asked.data.quote.key)}`, method, body, headers)
     },
     async close() {
       // Open live connections (GET /api/live) would keep the server waiting: they are closed with it.

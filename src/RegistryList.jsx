@@ -14,8 +14,8 @@ const plain = (value) => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g
 // also dates, from the latest) }; text starts from A and a second click reverses. Rows without a value always stay last.
 // With no `initialKey` the rows keep their own order until a title is clicked. `saveAs`: the screen of a list, whose
 // order is kept when the person leaves it and comes back (src/savedListState.js).
-export function useTableSort(rows, columns, initialKey = null, saveAs = null) {
-  const [sort, setSort] = useSavedState(saveAs, 'sort', { key: initialKey, direction: 1 })
+export function useTableSort(rows, columns, initialKey = null, saveAs = null, initialDirection = 1) {
+  const [sort, setSort] = useSavedState(saveAs, 'sort', { key: initialKey, direction: initialDirection })
   const column = columns.find((item) => item.key === sort.key)
   const compare = (left, right) => {
     const a = column.value(left), b = column.value(right), emptyA = a == null || a === '', emptyB = b == null || b === ''

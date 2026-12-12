@@ -6,6 +6,7 @@ import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 // The review of 2026-11-30, as it happened: Nilson types the offers, Lola opens each proposal, corrects the text and sends
 // it. Proposal 13591 (Objeto and Escopo corrected, the 3.1 line and the e-mail kept the old name), 13596 (only the Escopo)
 // and 13597 (a change in the offer discarded the proposal, which came back with the original text).
+// 2026-12-11 (OF-2026-0139): the form opens only with the title; the descrição is internal and never reaches the PDF.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 const browser = await chromium.launch()
@@ -83,34 +84,36 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
 
-  // ---- 13591: the form opens as the client reads it; the Objeto is corrected and the 3.1 line follows it.
+  // ---- 13591: the form opens as the client reads it, only with the title; the Objeto is corrected and the Escopo and the
+  // 3.1 line follow it.
   await openProposal(belgo)
   let letter = await openLetter()
-  assert.deepEqual([await objeto(letter).inputValue(), await item31(letter).inputValue(), await escopo(letter).inputValue()], ['Fabricação de peças do pacote02', 'Fabricação de peças do pacote02', 'Fabricação de peças do pacote02,comforme desenho'])
+  assert.deepEqual([await objeto(letter).inputValue(), await item31(letter).inputValue(), await escopo(letter).inputValue()], ['Fabricação de peças do pacote02', 'Fabricação de peças do pacote02', 'Fabricação de peças do pacote02'])
+  await letter.getByText('A descrição da oferta é interna e não vai para o PDF.').waitFor()
   await objeto(letter).click()
   await objeto(letter).press('End')
   for (let index = 0; index < 2; index++) await objeto(letter).press('Backspace')
   await objeto(letter).pressSequentially(' 02')
   assert.equal(await item31(letter).inputValue(), 'Fabricação de peças do pacote 02', 'the 3.1 line follows the Objeto while typing')
-  await escopo(letter).fill('Fabricação de peças do pacote 02, conforme desenho')
+  assert.equal(await escopo(letter).inputValue(), 'Fabricação de peças do pacote 02', 'and so does the Escopo')
   await chooseNbs(letter)
   await page.screenshot({ path: 'test-results/proposal-review-form.png' })
   let pdf = await generate(letter)
   assert.match(pdf, /presente proposta para Fabricação de peças do pacote 02\./)
   assert.match(pdf, /3\.1 Fabricação de peças do pacote 02 /, 'the price line has the correction')
-  assert.match(pdf, /Fabricação de peças do pacote 02, conforme desenho/)
-  assert.doesNotMatch(pdf, /pacote02|FABRICAÇÃO/, 'neither the old text nor capitals reach the client')
+  assert.match(pdf, /2\. Escopo • Fabricação de peças do pacote 02 3\. Composição/, 'the Escopo is the title')
+  assert.doesNotMatch(pdf, /pacote02|FABRICAÇÃO|[Dd]esenho/, 'neither the old text, capitals nor the internal descrição reach the client')
   let email = await emailDraft()
   assert.match(email.subject, /^Proposta comercial nº \d+ · Fabricação de peças do pacote 02 · GMAC Usinagem$/)
   assert.match(email.message, /referente a Fabricação de peças do pacote 02 \(1 /)
   // The offer took the correction, in capitals: the screen shows the new name.
-  assert.deepEqual([(await offerOf(belgo.id)).service, (await offerOf(belgo.id)).description], ['FABRICAÇÃO DE PEÇAS DO PACOTE 02', 'FABRICAÇÃO DE PEÇAS DO PACOTE 02, CONFORME DESENHO'])
+  assert.deepEqual([(await offerOf(belgo.id)).service, (await offerOf(belgo.id)).description], ['FABRICAÇÃO DE PEÇAS DO PACOTE 02', 'FABRICAÇÃO DE PEÇAS DO PACOTE02,COMFORME DESENHO'])
   await page.locator('.proposal-service-client h2', { hasText: 'FABRICAÇÃO DE PEÇAS DO PACOTE 02' }).waitFor()
 
-  // ---- 13596: only the Escopo corrected; the PDF and the e-mail say the same thing.
+  // ---- 13596: only the Escopo typed, with what the client needs to read; the PDF and the e-mail say the same thing.
   await openProposal(rosca)
   letter = await openLetter()
-  assert.equal(await escopo(letter).inputValue(), 'Fabricaçao de rosca com 6600mm de comprimento com tubo de 3”SCH 80 passo da rosca 260mm chapa de 1/4”')
+  assert.equal(await escopo(letter).inputValue(), 'Rosca de saída do percolado de pena')
   await escopo(letter).fill('Fabricação de rosca com 6600mm de comprimento com tubo de 3”SCH 80 passo da rosca 260mm chapa de 1/4”')
   await chooseNbs(letter)
   pdf = await generate(letter)
@@ -120,8 +123,8 @@ try {
   email = await emailDraft()
   assert.match(email.subject, / · Rosca de saída do percolado de pena · /)
 
-  // ---- 13597: corrected ("percolador"), then a change in the details of the offer discards the proposal. Made again,
-  // it comes with the correction, not with the text Nilson typed.
+  // ---- 13597: corrected ("percolador"). Another descrição keeps the proposal (it is not printed); another stage discards it
+  // and, made again, it comes with the correction and the Escopo typed, not with the text Nilson typed.
   await openProposal(outra)
   letter = await openLetter()
   await objeto(letter).fill('Rosca do percolador de pena')
@@ -132,15 +135,24 @@ try {
   await page.locator('.proposal-back-button').click()
   const details = page.getByLabel('Descrição do serviço', { exact: true })
   await details.waitFor()
-  assert.equal(await details.inputValue(), 'FABRICAÇÃO DE UMA ROSCA EM AÇO CARBONO COM TUBO DE 3”SCH 80, COMPRIMENTO 7500MM, PASSO 280 E DIÂMETRO 250MM')
-  await details.fill(`${await details.inputValue()}\nPintura na cor azul`)
+  assert.equal(await details.inputValue(), outra.description, 'the proposal did not change the descrição')
+  await details.fill('Escopo em anexo')
   await details.blur()
+  for (let attempt = 0; attempt < 40 && (await offerOf(outra.id)).description !== 'ESCOPO EM ANEXO'; attempt++) await page.waitForTimeout(250)
+  assert.deepEqual([(await offerOf(outra.id)).description, (await offerOf(outra.id)).status], ['ESCOPO EM ANEXO', 'proposed'], 'the descrição is internal: the proposal stays')
+  // Tempered or not is not in the price nor in the PDF: at 11:00 it erased the proposal, now it stays (2026-12-12). Another
+  // stage is in the price: it asks first.
+  const saved = () => page.waitForResponse((response) => response.url().includes(`/offers/${outra.id}/resources`) && response.request().method() === 'PUT')
+  await Promise.all([saved(), page.locator('input[name="tempering"]').last().check()])
+  assert.equal((await offerOf(outra.id)).status, 'proposed')
+  await page.getByRole('checkbox', { name: 'PINTURA', exact: true }).check()
+  await page.getByRole('dialog', { name: 'Esta oferta já tem uma cotação gerada', exact: true }).getByRole('button', { name: 'Mudar mesmo assim', exact: true }).click()
   for (let attempt = 0; attempt < 40 && (await offerOf(outra.id)).proposal; attempt++) await page.waitForTimeout(250)
-  assert.equal((await offerOf(outra.id)).proposal, null, 'the change discarded the proposal, as at 11:00')
+  assert.equal((await offerOf(outra.id)).proposal, null, 'the change discarded the proposal')
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
   await page.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()
   letter = await openLetter()
-  assert.deepEqual([await objeto(letter).inputValue(), await item31(letter).inputValue(), await escopo(letter).inputValue()], ['Rosca do percolador de pena', 'Rosca do percolador de pena', 'Fabricação de uma rosca em aço carbono com tubo de 3”SCH 80, comprimento 7500mm, passo 280 e diâmetro 250mm\nPintura na cor azul'])
+  assert.deepEqual([await objeto(letter).inputValue(), await item31(letter).inputValue(), await escopo(letter).inputValue()], ['Rosca do percolador de pena', 'Rosca do percolador de pena', 'Fabricação de uma rosca em aço carbono com tubo de 3”SCH 80, comprimento 7500mm, passo 280 e diâmetro 250mm'])
   await page.screenshot({ path: 'test-results/proposal-review-redone.png' })
 
   // A 3.1 line changed on its own stops following the Objeto.
@@ -154,7 +166,7 @@ try {
   await page.locator('.offer-information-edit').click()
   const info = page.getByRole('dialog', { name: 'Editar informações do serviço', exact: true })
   const infoDescription = info.getByLabel(/^Descrição do serviço/)
-  assert.equal(await infoDescription.inputValue(), 'FABRICAÇÃO DE UMA ROSCA EM AÇO CARBONO COM TUBO DE 3”SCH 80, COMPRIMENTO 7500MM, PASSO 280 E DIÂMETRO 250MM\nPINTURA NA COR AZUL')
+  assert.equal(await infoDescription.inputValue(), 'ESCOPO EM ANEXO')
   await infoDescription.fill('Fabricação de uma rosca em aço carbono\nPintura na cor verde')
   await page.screenshot({ path: 'test-results/proposal-review-edit-description.png' })
   await info.getByRole('button', { name: 'Salvar alterações', exact: true }).click()

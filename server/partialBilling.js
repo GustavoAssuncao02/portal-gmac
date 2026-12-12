@@ -18,13 +18,24 @@ export function readyPieces(order, operation) {
   return Math.min(quantity, ...stages.map((stage) => whole(operation.stageCounts?.[stage.key])))
 }
 
-export const partialInvoices = (order) => (order?.invoices || []).filter((invoice) => invoice.partial)
-export const billedPieces = (order) => partialInvoices(order).reduce((total, invoice) => total + whole(invoice.pieces), 0)
-export const partialValueCents = (order) => partialInvoices(order).reduce((total, invoice) => total + (Number(invoice.valueCents) || 0), 0)
+// Toda nota de "Faturar peças prontas" guarda `partial: true` e as `pieces`. A que levou todas as peças da OS (2026-12-11,
+// OS-2026-0061: "4 de 4") é a NF-e da OS inteira, não uma parte: aparece e conta como a nota de sempre, e a OS é concluída
+// com ela (src/OrderInvoiceModal.jsx). Decidido pelas peças, então uma nota já gravada assim é lida do mesmo jeito. Sem a
+// quantidade da OS, continua parte, como antes.
+const pieceNotes = (order) => (order?.invoices || []).filter((invoice) => invoice.partial)
+const takesEveryPiece = (invoice, order) => whole(order?.quantity) > 0 && whole(invoice?.pieces) >= whole(order?.quantity)
+export const isPartialInvoice = (invoice, order) => Boolean(invoice?.partial) && !takesEveryPiece(invoice, order)
+export const partialInvoices = (order) => pieceNotes(order).filter((invoice) => isPartialInvoice(invoice, order))
+// Peças e valor já faturados por essas notas, inclusive a que levou todas.
+export const billedPieces = (order) => pieceNotes(order).reduce((total, invoice) => total + whole(invoice.pieces), 0)
+export const partialValueCents = (order) => pieceNotes(order).reduce((total, invoice) => total + (Number(invoice.valueCents) || 0), 0)
 export const billedInParts = (order) => partialInvoices(order).length > 0
 
 // Prontas e ainda sem nota: o máximo de "Peças nesta nota".
 export const piecesToBill = (order, operation) => Math.max(0, readyPieces(order, operation) - billedPieces(order))
+// A nota com estas peças fecha o faturamento: com ela, todas as peças da OS (prontas, já que a nota só leva peças prontas)
+// têm nota, e a OS é concluída na hora. É a NF-e da OS inteira, ou a última parte.
+export const finishesBilling = (order, pieces) => whole(order?.quantity) > 0 && billedPieces(order) + whole(pieces) >= whole(order?.quantity)
 
 // "Valor proporcional": o valor da OS ÷ quantidade × peças (em centavos).
 export function proportionalCents(order, valueCents, pieces) {

@@ -5,7 +5,7 @@ import { payableRequest } from './payablesApi.js'
 import { invoicedAt } from './invoiceWaiting.js'
 import { upper } from './displayCase.js'
 import WorkNumbers from './WorkNumbers.jsx'
-import { billedInParts, billedPieces, partialInvoices, receivedNotesText } from '../server/partialBilling.js'
+import { billedInParts, billedPieces, isPartialInvoice, partialInvoices, receivedNotesText } from '../server/partialBilling.js'
 import './partialBilling.css'
 
 const moment = (value) => Number.isFinite(value) ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' }) : '—'
@@ -26,7 +26,7 @@ function billedDays(order) {
 function billedParts(order) {
   const parts = partialInvoices(order).map((file) => Number(file.pieces) || 0)
   const left = Math.max(0, (Number(order.quantity) || 0) - billedPieces(order))
-  const finals = (order.invoices || []).filter((file) => !file.partial).length
+  const finals = (order.invoices || []).filter((file) => !isPartialInvoice(file, order)).length
   const pieces = finals && left ? [...parts, left] : parts
   return `${parts.length + finals} ${parts.length + finals === 1 ? 'nota' : 'notas'} · ${pieces.join(' + ')} ${pieces.length === 1 && pieces[0] === 1 ? 'peça' : 'peças'}`
 }

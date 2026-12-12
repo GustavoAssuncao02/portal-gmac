@@ -1,0 +1,50 @@
+/* "Ver oferta" (OfferOverview.jsx): the same sheet of Ver OS, with the history of the offer at the side. */
+/* The dark theme gives every .order-detail-card a border; this one has no frame in the light look either. */
+:root .order-detail-card.os-detail.offer-overview { border: 0; background: transparent; }
+.offer-overview .os-detail-title h2 small { color: #52728e; font-size: 14px; font-weight: 600; }
+.offer-overview-situation { display: inline-block; margin-top: 8px; padding: 5px 10px; border-radius: 5px; background: #e8f3ff; color: #1a5ea0; font-size: 12px; font-weight: 700; }
+.offer-overview-situation--good { background: #e2f7eb; color: #14804e; }
+.offer-overview-situation--warning { background: #fff4db; color: #8f5c08; }
+.offer-overview-situation--bad { background: #ffe6e8; color: #c22f39; }
+.offer-overview .offer-overview-order { border-color: #155691; background: #155691; color: #fff; }
+.offer-overview .offer-overview-order:hover { border-color: #0b457c; background: #0b457c; }
+.offer-overview-values { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 22px; }
+.offer-overview-noquote + .offer-overview-values { padding-top: 18px; }
+.offer-overview .offer-overview-item { margin: 0; padding: 14px 0 14px; border-top: 1px solid #e0e8ef; color: #173f6a; font-size: 15px; }
+.offer-overview-item small { color: #52728e; font-size: 12px; font-weight: 600; }
+.offer-overview .os-resource-table td:first-child { width: 46%; }
+.offer-overview .os-attachments ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+/* The history: one mark for each event, joined by a line. */
+.offer-history ol { margin: 0; padding: 0; list-style: none; }
+.offer-event { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding-bottom: 20px; }
+.offer-event:not(:last-child)::before { position: absolute; top: 28px; bottom: 0; left: 13px; width: 2px; background: #dce6ed; content: ''; }
+.offer-event:last-child { padding-bottom: 0; }
+.offer-event-mark { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: #edf2f6; color: #4f6b85; }
+.offer-event--info .offer-event-mark { background: #e8f3ff; color: #1a5ea0; }
+.offer-event--good .offer-event-mark { background: #e2f7eb; color: #14804e; }
+.offer-event--warning .offer-event-mark { background: #fff4db; color: #8f5c08; }
+.offer-event--bad .offer-event-mark { background: #ffe6e8; color: #c22f39; }
+.offer-event strong { display: block; padding-top: 4px; color: #203e58; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.offer-event-when { margin: 3px 0 0; color: #5b7389; font-size: 12px; line-height: 1.45; }
+.offer-event ul { display: grid; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
+.offer-event li { color: #355470; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.offer-event li b { color: #4f6b85; font-weight: 600; }
+.offer-event li em { display: block; color: #5b7389; font-size: 12px; font-style: normal; }
+.offer-event li i { color: #5b7389; font-style: normal; }
+.offer-event-from { color: #5b7389; }
+.offer-event-link { display: inline-block; margin: 8px 14px 0 0; padding: 0; border: 0; background: none; color: #0c4c91; font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.offer-history-partial { margin: 20px 0 0; padding: 12px 14px; border-radius: 6px; background: #f2f6fa; color: #49657d; font-size: 12.5px; line-height: 1.5; }
+
+/* The buttons that open it: on the list, beside Ver OS (alone on its line when the number of buttons is odd). */
+.offer-view-button { border: 2px solid #2f7fd0; color: #1a5ea0; }
+.offer-table-actions .offer-view-button:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+.offer-history-open { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-left: auto; padding: 8px 14px; border: 1px solid #c6d9ea; border-radius: 7px; background: #fff; color: #16548d; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.offer-history-open:hover { border-color: #24679e; background: #f0f6fc; }
+@media (max-width: 760px) {
+  .offer-overview-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .offer-history-open { min-height: 44px; margin-left: 0; }
+  .offer-event-link { padding: 6px 0; }
+  .offer-overview .os-resource-table th { overflow-wrap: normal; }
+  .offer-overview .os-resource-table:not(.offer-overview-stages) td:not(:first-child) { white-space: nowrap; overflow-wrap: normal; }
+}

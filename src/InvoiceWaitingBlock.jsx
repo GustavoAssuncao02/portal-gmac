@@ -10,7 +10,7 @@ import { byLongestWait, invoiceWait } from './invoiceWaiting.js'
 import { upper } from './displayCase.js'
 import WorkNumbers from './WorkNumbers.jsx'
 import { osValueOf } from '../server/proposalMath.js'
-import { billedInParts, remainingBilling } from '../server/partialBilling.js'
+import { billedInParts, isPartialInvoice, remainingBilling } from '../server/partialBilling.js'
 import './partialBilling.css'
 
 const completedLabel = (order) => {
@@ -26,7 +26,7 @@ const completedLabel = (order) => {
 // Billed in parts (server/partialBilling.js): what the last note has to bill, "Falta faturar 5 de 10 peças · R$ 2.500,00".
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 // The last note (not in parts) bills what was left: nothing is missing once it is attached.
-const missingBilling = (order) => billedInParts(order) && !(order.invoices || []).some((file) => !file.partial) ? remainingBilling(order, order.labelQuote ? 0 : Math.round(osValueOf(order.proposal) * 100)) : null
+const missingBilling = (order) => billedInParts(order) && !(order.invoices || []).some((file) => !isPartialInvoice(file, order)) ? remainingBilling(order, order.labelQuote ? 0 : Math.round(osValueOf(order.proposal) * 100)) : null
 export default function InvoiceWaitingBlock({ orders, now, open, cityOf, onToggle, onSelectOrder, onCompletedStatus, onMaterialAlert }) {
   const today = todayBahia(new Date(now))
   // Without a title chosen, the one waiting longest first; numbers and dates start from the largest, text from A.

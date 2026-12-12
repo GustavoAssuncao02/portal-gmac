@@ -9,7 +9,7 @@ import ClientQuickForm from './ClientQuickForm.jsx'
 import './payables.css'
 import './partialBilling.css'
 import { upper } from './displayCase.js'
-import { partialInvoices, piecesText, proportionalCents, remainingBilling } from '../server/partialBilling.js'
+import { finishesBilling, isPartialInvoice, partialInvoices, piecesText, proportionalCents, remainingBilling } from '../server/partialBilling.js'
 
 // NF-e da OS (server/orderInvoices.js): "Aguardando NF-e" and Ver OS › NF-e open this window. The PDF of the invoice is read
 // in the layouts Contas a Receber already reads; the user checks each note (as in "Importar notas (PDF)") and "Concluir
@@ -20,6 +20,13 @@ const plainDocument = (value) => String(value || '').replace(/\D/g, '')
 const base = (code) => `/orders/${encodeURIComponent(code)}/invoices`
 export const invoiceNotCompleted = 'A OS não está concluída, não é possível importar a NF-e.'
 const accountLine = (row) => `${row.id} · ${money(row.valueCents)}${row.installments > 1 ? ` em ${row.installments} parcelas` : ''} · vence em ${dateLabel(row.dueDate)}`
+// A possible duplicate (409 of the server): "substitui a nota 57?" when the account is of a note taken out of this OS.
+const duplicateAsk = (data, row, list) => data.replace ? { kind: 'replace', row, replace: data.replace, list } : { kind: 'duplicate', row, matches: data.matches || [], list }
+// A note that replaces the one taken out says so on its card until it is saved, with "desfazer".
+const undoReplace = { mode: 'post', replaceId: null, replacing: null, allowDuplicate: false }
+function ReplaceMark({ row, onUndo }) {
+  return <em className="order-invoice-mode">No lugar da {row.replacing?.documentNumber ? `nota ${row.replacing.documentNumber}` : 'nota anterior'} ({row.replaceId}) <button type="button" className="payable-link" onClick={onUndo}>desfazer</button></em>
+}
 // The name of an NF-e on the OS: its kind and number or, for a PDF the portal could not read (2026-11-30), the file name.
 export const invoiceTitle = (invoice) => invoice.number ? `${invoice.label} ${invoice.number}` : invoice.name || invoice.label || 'NF-e'
 // An NF-e attached without an account receivable of its own and without one posted before ("Só anexar na OS"): its
@@ -46,6 +53,20 @@ async function returnNoteRequest(url, file) {
 // The questions asked before attaching: a possible duplicate, a note of another company, concluding without NF-e.
 // `partial`: "Faturar peças prontas", where nothing concludes the OS.
 function Question({ ask, order, busy, partial = false, onAnswer, onClose }) {
+  // "A NF-e 969 substitui a nota 57?" (2026-12-11): the note matches the open account of a note taken out of this OS, the same
+  // sale. Substituir hands that account to this note (server/receivables.js replaceInvoiceAccount); nothing is created.
+  if (ask.kind === 'replace') {
+    const previous = ask.replace.documentNumber ? `nota ${ask.replace.documentNumber}` : 'nota anterior', note = `${ask.row.label} ${ask.row.documentNumber}`
+    return <PayableModal title={`A ${note} substitui a ${previous}?`} busy={busy} onClose={onClose} footer={<>
+      <button type="button" className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button>
+      <button type="button" className="admin-tool-button" disabled={busy} onClick={() => onAnswer('post')}>Criar outra conta</button>
+      <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy} onClick={() => onAnswer('replace')}>{busy ? 'Salvando...' : 'Substituir'}</button>
+    </>}>
+      <p>A {previous} foi tirada desta OS, mas a conta a receber dela continua aberta:</p>
+      <ul className="order-invoice-matches"><li><strong>{accountLine(ask.replace)}</strong></li></ul>
+      <p>Ao substituir, a conta passa a ser da <strong>{note}</strong>, com o número, o PDF e a classificação desta nota.</p>
+    </PayableModal>
+  }
   if (ask.kind === 'duplicate') return <PayableModal title="Possível lançamento duplicado" busy={busy} onClose={onClose} footer={<>
     <button type="button" className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button>
     {!ask.later && <button type="button" className="admin-tool-button" disabled={busy} onClick={() => onAnswer('attach')}>Só anexar na OS</button>}
@@ -58,7 +79,8 @@ function Question({ ask, order, busy, partial = false, onAnswer, onClose }) {
   // A PDF the portal could not read is attached without an account receivable: asked first (2026-11-30).
   if (ask.kind === 'unread') {
     const many = ask.rows.length > 1
-    const attachOnly = order.concluded || partial
+    // In "Faturar peças prontas" the OS goes on, unless the note finishes the billing (`closes`).
+    const attachOnly = order.concluded || (partial && !ask.closes)
     return <PayableModal title="Anexar sem gerar conta a receber" busy={busy} onClose={onClose} footer={<><button type="button" className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button><button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy} onClick={() => onAnswer('unread')}>{busy ? 'Salvando...' : attachOnly ? 'Anexar NF-e' : 'Anexar e concluir OS'}</button></>}>
       <p><strong>Nenhuma conta a receber será gerada {many ? 'para estes PDFs' : 'para este PDF'}.</strong></p>
       <p>O portal não conseguiu ler a nota {many ? 'destes arquivos' : 'deste arquivo'}:</p>
@@ -114,7 +136,12 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
   const piecesCount = Math.floor(Number(pieces) || 0)
   const piecesValid = piecesCount >= 1 && piecesCount <= available
   const proportional = order && piecesValid ? proportionalCents(order, order.valueCents, piecesCount) : 0
-  const billedNotes = partialInvoices({ invoices: attached })
+  const billedNotes = partialInvoices({ quantity: order?.quantity, invoices: attached })
+  // The note that finishes the billing (server/partialBilling.js): every piece of the OS has its note with it, and the OS is
+  // concluded right after, as with Importar NF-e. With every piece in it, it is the NF-e of the whole OS, not a part.
+  const closes = Boolean(order && piecesValid && finishesBilling({ quantity: order.quantity, invoices: attached }, piecesCount))
+  const wholeNote = closes && !isPartialInvoice({ partial: true, pieces: piecesCount }, order)
+  const working = order?.working || []
   const remaining = order ? remainingBilling({ quantity: order.quantity, invoices: attached }, order.valueCents) : null
   const onlyPartial = billedNotes.length > 0 && billedNotes.length === attached.length
   const partialBlock = !order ? '' : order.completed ? 'A OS já foi concluída: anexe a NF-e final em Importar NF-e.' : order.labelQuote ? 'A OS de etiqueta é faturada no fim, com o orçamento.' : !available ? 'Esta OS não tem peças prontas sem nota.' : ''
@@ -122,7 +149,10 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
 
   async function chooseReturn(file) {
     setReturnFile(file)
-    if (!file || returnTyped.current) return
+    if (returnTyped.current) return
+    // The number read from the file chosen before does not stay with another one.
+    setReturnNumber('')
+    if (!file) return
     setReturnReading(true)
     try { const result = await returnNoteRequest(`${returnNotesUrl(code)}/read?name=${encodeURIComponent(file.name)}`, file); if (!returnTyped.current && result.number) setReturnNumber(result.number) } catch { /* the number is typed */ } finally { setReturnReading(false) }
   }
@@ -139,7 +169,8 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
       const drafts = invoiceDrafts(results, info.classifications).map((row) => {
         const note = found.get(row.fileId), otherClient = Boolean(order.cnpj && row.customerDocument && row.customerDocument !== order.cnpj)
         const warnings = [...row.warnings,
-          ...(note.duplicates?.length ? [`Possível lançamento duplicado: esta nota pode já estar em ${note.duplicates.map((item) => item.id).join(', ')}. Ao concluir, você escolhe o que fazer.`] : []),
+          ...(note.replaces ? [`Parece substituir a ${note.replaces.documentNumber ? `nota ${note.replaces.documentNumber}` : 'nota anterior'}, que foi tirada desta OS (conta ${note.replaces.id}). Ao concluir, você escolhe o que fazer.`]
+            : note.duplicates?.length ? [`Possível lançamento duplicado: esta nota pode já estar em ${note.duplicates.map((item) => item.id).join(', ')}. Ao concluir, você escolhe o que fazer.`] : []),
           ...(otherClient ? [`A nota é de ${documentLabel(row.customerDocument)}, e a OS é de ${order.company} (${documentLabel(order.cnpj)}).`] : [])]
         return { ...row, selected: true, duplicateOf: null, warnings, duplicates: note.duplicates || [], otherClient, clientConfirmed: false, mode: 'post', allowDuplicate: false }
       })
@@ -167,8 +198,8 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
     if (other) return setAsk({ kind: 'client', row: other })
     // The OS already has an NF-e with its account receivable: each new note asks before generating another one. The notes of
     // the billing in parts are expected: the last note bills what they left.
-    const posted = attached.filter((file) => file.accounts?.length && !file.partial)
-    const again = posted.length ? list.find((row) => !row.unread && row.mode !== 'attach' && !row.againConfirmed) : null
+    const posted = attached.filter((file) => file.accounts?.length && !isPartialInvoice(file, order))
+    const again = posted.length ? list.find((row) => !row.unread && !['attach', 'replace'].includes(row.mode) && !row.againConfirmed) : null
     if (again) return setAsk({ kind: 'again', row: again, posted, list })
     const unread = list.filter((row) => row.unread)
     if (unread.some((row) => !row.confirmed)) return setAsk({ kind: 'unread', rows: unread, list })
@@ -176,7 +207,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
     let attachedNow = false
     try {
       if (list.length) {
-        await payableRequest(base(code), 'POST', { notes: list.map((row) => row.unread ? { fileId: row.fileId, unread: true, mode: 'attach' } : ({ fileId: row.fileId, kind: row.kind, clientId: clientOf(row).id, documentNumber: row.documentNumber.trim(), issueDate: row.issueDate, description: row.description, value: row.value, iss: row.iss || '', classificationId: row.classificationId, installments: row.installments, mode: row.mode, allowDuplicate: row.allowDuplicate })) })
+        await payableRequest(base(code), 'POST', { notes: list.map((row) => row.unread ? { fileId: row.fileId, unread: true, mode: 'attach' } : ({ fileId: row.fileId, kind: row.kind, clientId: clientOf(row).id, documentNumber: row.documentNumber.trim(), issueDate: row.issueDate, description: row.description, value: row.value, iss: row.iss || '', classificationId: row.classificationId, installments: row.installments, mode: row.mode, replaceId: row.replaceId, allowDuplicate: row.allowDuplicate })) })
         attachedNow = true
         setRows([])
         await load().catch(() => {})
@@ -186,7 +217,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
     } catch (caught) {
       if (caught.data?.duplicate) {
         const row = list.find((item) => item.fileId === caught.data.fileId)
-        if (row) setAsk({ kind: 'duplicate', row, matches: caught.data.matches || [], list })
+        if (row) setAsk(duplicateAsk(caught.data, row, list))
         else setError(caught.message)
       } else setError(attachedNow ? `A NF-e foi anexada, mas a OS não foi concluída: ${caught.message} Clique em Concluir OS para tentar de novo.` : caught.message)
     } finally { setBusy(false) }
@@ -197,26 +228,38 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
     if (list.length > 1) return setError('No faturamento parcial, anexe uma nota por vez: tire as outras da lista.')
     if (!piecesValid) return setError(`Informe as peças desta nota: de 1 a ${available} (prontas e ainda sem nota).`)
     if (returnFile && !returnNumber.trim()) return setError('Informe o número da nota de retorno, ou tire o arquivo.')
+    if (!returnFile && returnNumber.trim()) return setError('Selecione o arquivo da nota de retorno, ou apague o número.')
     const [row] = list
     if (!row.unread) {
       const message = blockOf(row, clientOf(row))
       if (message) { update(row.key, { error: message }); return setError('Confira a nota abaixo.') }
       if (row.otherClient && !row.clientConfirmed) return setAsk({ kind: 'client', row })
-    } else if (!row.confirmed) return setAsk({ kind: 'unread', rows: [row], list, pieces: piecesCount })
+    } else if (!row.confirmed) return setAsk({ kind: 'unread', rows: [row], list, pieces: piecesCount, closes })
     setBusy(true)
     let posted = false
     try {
-      await payableRequest(base(code), 'POST', { partial: { pieces: piecesCount }, notes: [row.unread ? { fileId: row.fileId, unread: true, mode: 'attach' } : { fileId: row.fileId, kind: row.kind, clientId: clientOf(row).id, documentNumber: row.documentNumber.trim(), issueDate: row.issueDate, description: row.description, value: row.value, iss: row.iss || '', classificationId: row.classificationId, installments: row.installments, mode: row.mode, allowDuplicate: row.allowDuplicate }] })
+      await payableRequest(base(code), 'POST', { partial: { pieces: piecesCount }, notes: [row.unread ? { fileId: row.fileId, unread: true, mode: 'attach' } : { fileId: row.fileId, kind: row.kind, clientId: clientOf(row).id, documentNumber: row.documentNumber.trim(), issueDate: row.issueDate, description: row.description, value: row.value, iss: row.iss || '', classificationId: row.classificationId, installments: row.installments, mode: row.mode, replaceId: row.replaceId, allowDuplicate: row.allowDuplicate }] })
       posted = true
       setRows([])
       if (returnFile) {
-        try { await returnNoteRequest(`${returnNotesUrl(code)}?name=${encodeURIComponent(returnFile.name)}&type=${encodeURIComponent(returnFile.type || 'application/octet-stream')}&number=${encodeURIComponent(returnNumber.trim())}`, returnFile) } catch (caught) { window.alert(`O faturamento parcial foi lançado, mas a nota de retorno não foi anexada: ${caught.message} Anexe-a em Ver OS › Nota de retorno.`) }
+        try { await returnNoteRequest(`${returnNotesUrl(code)}?name=${encodeURIComponent(returnFile.name)}&type=${encodeURIComponent(returnFile.type || 'application/octet-stream')}&number=${encodeURIComponent(returnNumber.trim())}`, returnFile) } catch (caught) { window.alert(`${closes ? 'A nota foi lançada' : 'O faturamento parcial foi lançado'}, mas a nota de retorno não foi anexada: ${caught.message} Anexe-a em Ver OS › Nota de retorno.`) }
+      }
+      if (closes) {
+        try { await concludeOrder() } catch (caught) { window.alert(`A nota foi lançada, mas a OS não foi concluída: ${caught.message} Conclua a OS em Serviços em andamento.`) }
       }
       await onDone()
     } catch (caught) {
-      if (caught.data?.duplicate) setAsk({ kind: 'duplicate', row, matches: caught.data.matches || [], list })
+      if (caught.data?.duplicate) setAsk(duplicateAsk(caught.data, row, list))
       else setError(posted ? `O faturamento parcial foi lançado: ${caught.message}` : caught.message)
     } finally { setBusy(false) }
+  }
+  // The OS concluded with the note that finished the billing: by the portal (sessions still open end with it) and then
+  // acknowledged, as Concluir OS and Importar NF-e do. Concluded meanwhile on the tablet, only the acknowledgement is left.
+  async function concludeOrder() {
+    const route = `/operations/orders/${encodeURIComponent(code)}`
+    let failed = null
+    try { await payableRequest(`${route}/admin-complete`, 'POST', {}) } catch (caught) { failed = caught }
+    try { await payableRequest(`${route}/acknowledge-completion`, 'POST', {}) } catch (caught) { throw failed || caught }
   }
   async function answer(choice) {
     const current = ask
@@ -231,7 +274,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
       setRows(next)
       return conclude(next)
     }
-    const patch = choice === 'confirm' ? { clientConfirmed: true } : choice === 'again-post' ? { againConfirmed: true } : choice === 'attach' || choice === 'again-attach' ? { mode: 'attach', allowDuplicate: false } : { mode: 'post', allowDuplicate: true }
+    const patch = choice === 'replace' ? { mode: 'replace', replaceId: current.replace.id, replacing: current.replace, allowDuplicate: false } : choice === 'confirm' ? { clientConfirmed: true } : choice === 'again-post' ? { againConfirmed: true } : choice === 'attach' || choice === 'again-attach' ? { mode: 'attach', allowDuplicate: false } : { mode: 'post', allowDuplicate: true }
     const next = (current.list || rows).map((row) => row.key === current.row.key ? { ...row, ...patch } : row)
     setRows(next)
     await conclude(next)
@@ -246,7 +289,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
   const missingLast = onlyPartial && remaining?.pieces > 0
   const footer = info && (partial ? <>
     <button type="button" className="admin-tool-button" disabled={busy} onClick={close}>Cancelar</button>
-    {ready && <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy || reading || returnReading || !rows.length} onClick={() => conclude()}><Check size={16} />{busy ? 'Salvando...' : 'Lançar faturamento parcial'}</button>}
+    {ready && <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy || reading || returnReading || !rows.length} onClick={() => conclude()}><Check size={16} />{busy ? 'Salvando...' : closes ? 'Lançar NF-e e concluir OS' : 'Lançar faturamento parcial'}</button>}
   </> : <>
     <button type="button" className="admin-tool-button" disabled={busy} onClick={close}>Cancelar</button>
     {ready && !order.concluded && (!attached.length || missingLast) && !rows.length && <button type="button" className="admin-tool-button" disabled={busy || reading} onClick={() => setAsk({ kind: 'skip', remaining: missingLast ? remaining : null })}><CircleOff size={16} />Concluir sem NF-e</button>}
@@ -268,17 +311,19 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
           <p className="invoice-import-warning" role="note"><TriangleAlert size={14} aria-hidden="true" />{row.message}</p>
           <p className="order-invoice-unread-note">Será anexado na OS com as peças desta nota, <strong>sem gerar conta a receber</strong>. A conta pode ser gerada depois, em Ver OS › NF-e.</p>
         </article> : <InvoiceCard key={row.key} row={row} client={clientOf(row)} classifications={info.classifications} disabled={busy} selectable={false} onChange={(patch) => update(row.key, patch)} onRegister={() => setRegistering(row)}
-          extra={<span className="order-invoice-card-actions"><button type="button" className="payable-link" disabled={busy} onClick={() => takeOut(row)}>Tirar da lista</button></span>} />)}</div>
+          extra={<span className="order-invoice-card-actions">{row.mode === 'replace' && <ReplaceMark row={row} onUndo={() => update(row.key, undoReplace)} />}<button type="button" className="payable-link" disabled={busy} onClick={() => takeOut(row)}>Tirar da lista</button></span>} />)}</div>
         {rows.length > 1 && <p className="bank-warning bank-warning--warning" role="alert"><TriangleAlert size={16} aria-hidden="true" />No faturamento parcial, anexe uma nota por vez: tire as outras da lista.</p>}
         {readRows.length === 1 && piecesValid && (safeCents(readRows[0].value) === proportional
           ? <p className="partial-billing-check" role="status"><Check size={15} aria-hidden="true" />Confere com o valor {piecesCount === 1 ? 'da peça' : `das ${piecesCount} peças`}</p>
           : <p className="bank-warning bank-warning--warning" role="note"><TriangleAlert size={16} aria-hidden="true" />O valor da nota ({money(safeCents(readRows[0].value))}) é diferente do valor proporcional {piecesCount === 1 ? 'da peça' : `das ${piecesCount} peças`} ({money(proportional)}). Vale o valor da nota.</p>)}
         <fieldset className="partial-billing-return" disabled={busy}><legend>Nota de retorno destas peças (opcional)</legend>
-          <div><label>Arquivo da nota<input type="file" aria-label="Arquivo da nota de retorno" onChange={(event) => chooseReturn(event.target.files[0] || null)} /></label>
-            <label>Número da nota<input value={returnNumber} maxLength={60} onChange={(event) => { returnTyped.current = true; setReturnNumber(event.target.value) }} placeholder={returnReading ? 'Lendo o número do PDF...' : 'Número da nota de retorno'} /></label></div>
-          <small>Quando o material do cliente volta junto com as peças.</small>
+          <div><label>Número da nota de retorno<input value={returnNumber} maxLength={60} autoComplete="off" onChange={(event) => { returnTyped.current = Boolean(event.target.value.trim()); setReturnNumber(event.target.value) }} placeholder={returnReading ? 'Lendo o número do PDF...' : 'Digite o número da nota'} /></label>
+            <label>Arquivo da nota de retorno<input type="file" onChange={(event) => chooseReturn(event.target.files[0] || null)} /></label></div>
+          <small>Quando o material do cliente volta junto com as peças. Com a nota anexada, o número é obrigatório.</small>
         </fieldset>
-        <p className="payable-hint">Gera a conta a receber {piecesValid ? `${piecesCount === 1 ? 'da peça' : `das ${piecesCount} peças`}` : 'destas peças'} agora. A OS continua em andamento{piecesValid && order.quantity - order.billedPieces - piecesCount > 0 ? ` com as outras ${order.quantity - order.billedPieces - piecesCount}` : ''}; quando a produção terminar, a OS vai para <strong>Não faturado</strong> com o que falta.</p>
+        {closes ? <p className="payable-hint">Gera a conta a receber {piecesCount === 1 ? 'da peça' : `das ${piecesCount} peças`} agora. {wholeNote ? 'São todas as peças da OS: esta é a NF-e da OS inteira, e a OS é' : 'São as últimas peças da OS: com esta nota, a OS fica toda faturada e é'} <strong>concluída</strong> e vai para <strong>Faturado</strong>.</p>
+          : <p className="payable-hint">Gera a conta a receber {piecesValid ? `${piecesCount === 1 ? 'da peça' : `das ${piecesCount} peças`}` : 'destas peças'} agora. A OS continua em andamento{piecesValid && order.quantity - order.billedPieces - piecesCount > 0 ? ` com as outras ${order.quantity - order.billedPieces - piecesCount}` : ''}; quando a produção terminar, a OS vai para <strong>Não faturado</strong> com o que falta.</p>}
+        {closes && working.length > 0 && <p className="bank-warning bank-warning--warning" role="note"><TriangleAlert size={16} aria-hidden="true" />Com a OS concluída, {working.length === 1 ? `a sessão de ${working[0]} é encerrada` : `as sessões de ${working.slice(0, -1).join(', ')} e ${working.at(-1)} são encerradas`}.</p>}
       </>}
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
     </>}
@@ -305,7 +350,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
             <p className="invoice-import-warning" role="note"><TriangleAlert size={14} aria-hidden="true" />{row.message}</p>
             <p className="order-invoice-unread-note">Será anexado na OS <strong>sem gerar conta a receber</strong>. A conta pode ser gerada depois, em Ver OS › NF-e, ou em Contas a Receber.</p>
           </article> : <InvoiceCard key={row.key} row={row} client={clientOf(row)} classifications={info.classifications} disabled={busy} selectable={false} onChange={(patch) => update(row.key, patch)} onRegister={() => setRegistering(row)}
-            extra={<span className="order-invoice-card-actions">{row.mode === 'attach' && <em className="order-invoice-mode">Só anexar, sem conta a receber <button type="button" className="payable-link" onClick={() => update(row.key, { mode: 'post', allowDuplicate: false, againConfirmed: false })}>desfazer</button></em>}<button type="button" className="payable-link" disabled={busy} onClick={() => takeOut(row)}>Tirar da lista</button></span>} />)}</div>
+            extra={<span className="order-invoice-card-actions">{row.mode === 'attach' && <em className="order-invoice-mode">Só anexar, sem conta a receber <button type="button" className="payable-link" onClick={() => update(row.key, { mode: 'post', allowDuplicate: false, againConfirmed: false })}>desfazer</button></em>}{row.mode === 'replace' && <ReplaceMark row={row} onUndo={() => update(row.key, undoReplace)} />}<button type="button" className="payable-link" disabled={busy} onClick={() => takeOut(row)}>Tirar da lista</button></span>} />)}</div>
           {differs ? <p className="bank-warning bank-warning--warning" role="note"><TriangleAlert size={16} aria-hidden="true" />O total {rows.length + attached.length > 1 ? 'das notas' : 'da nota'} ({money(notesCents)}) é diferente do valor da OS ({money(order.valueCents)}). Vale o valor {rows.length + attached.length > 1 ? 'das notas' : 'da nota'}.</p> : null}
         </>}
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
@@ -336,15 +381,16 @@ export function OrderInvoiceReceivableModal({ code, file, onClose, onDone }) {
   useEffect(() => { payableRequest(base(code)).then((result) => { setInfo(result); setRow(laterDraft(result.order, result.invoices.find((item) => item.id === file.id) || file, result.classifications)) }).catch((caught) => setError(caught.message)) }, [code, file.id])
   const clients = [...(info?.clients || []), ...newClients]
   const client = row?.customerDocument ? clients.find((item) => plainDocument(item.document) === plainDocument(row.customerDocument)) : null
-  async function save(allowDuplicate = false) {
+  // `replaceId`: "Substituir" in "A NF-e 969 substitui a nota 57?"; `allowDuplicate`: "Lançar mesmo assim" / "Criar outra conta".
+  async function save({ allowDuplicate = false, replaceId = null } = {}) {
     const block = blockOf(row, client)
     if (block) { setRow({ ...row, error: block }); return }
     setBusy(true); setError('')
     try {
-      await payableRequest(`${base(code)}/${encodeURIComponent(file.id)}/receivable`, 'POST', { note: { clientId: client.id, documentNumber: row.documentNumber.trim(), issueDate: row.issueDate, description: row.description, value: row.value, iss: row.iss || '', classificationId: row.classificationId, installments: row.installments, allowDuplicate } })
+      await payableRequest(`${base(code)}/${encodeURIComponent(file.id)}/receivable`, 'POST', { note: { clientId: client.id, documentNumber: row.documentNumber.trim(), issueDate: row.issueDate, description: row.description, value: row.value, iss: row.iss || '', classificationId: row.classificationId, installments: row.installments, allowDuplicate, ...(replaceId ? { mode: 'replace', replaceId } : {}) } })
       await onDone()
     } catch (caught) {
-      if (caught.data?.duplicate) setAsk({ kind: 'duplicate', later: true, row, matches: caught.data.matches || [] })
+      if (caught.data?.duplicate) setAsk({ ...duplicateAsk(caught.data, row, null), later: true })
       else setError(caught.message)
     } finally { setBusy(false) }
   }
@@ -355,15 +401,17 @@ export function OrderInvoiceReceivableModal({ code, file, onClose, onDone }) {
       <div className="invoice-import"><InvoiceCard row={row} client={client} classifications={info.classifications} disabled={busy} selectable={false} onChange={(patch) => setRow((current) => ({ ...current, ...patch }))} onRegister={() => setRegistering(true)} /></div>
     </>}
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
-    {ask && <Question ask={ask} order={info?.order} busy={busy} onAnswer={() => { setAsk(null); save(true) }} onClose={() => setAsk(null)} />}
+    {ask && <Question ask={ask} order={info?.order} busy={busy} onAnswer={(choice) => { const current = ask; setAsk(null); save(choice === 'replace' ? { replaceId: current.replace.id } : { allowDuplicate: true }) }} onClose={() => setAsk(null)} />}
     {registering && row && <ClientQuickForm initial={{ name: row.customerName, document: plainDocument(row.customerDocument) }} onClose={() => setRegistering(false)} onCreated={async (created) => { setNewClients((current) => [...current, { id: String(created.id), name: created.name, document: plainDocument(created.document) }]); setRegistering(false) }} />}
   </PayableModal>
 }
 
 // Taking an NF-e out of the OS: two boxes, two answers. The PDF leaves the OS (marked when the window opens, since the ×
 // was clicked) and, apart, the account receivable it generated is deleted. An account with a receipt or reconciled stays.
+// The account goes with its note by default (2026-12-11, OS-2026-0061: a wrong note taken out left its account behind):
+// marked with "Remover a NF-e" when the window opens and whenever that box is marked again; it can be unmarked.
 export function OrderInvoiceRemoveModal({ code, file, onClose, onDone }) {
-  const [info, setInfo] = useState(null), [removeFile, setRemoveFile] = useState(true), [removeAccounts, setRemoveAccounts] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [info, setInfo] = useState(null), [removeFile, setRemoveFile] = useState(true), [removeAccounts, setRemoveAccounts] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('')
   useEffect(() => { payableRequest(base(code)).then((result) => setInfo(result.invoices.find((item) => item.id === file.id) || { accounts: [], existing: [] })).catch((caught) => setError(caught.message)) }, [code, file.id])
   const accounts = info?.accounts || [], blocked = Boolean(info?.deleteBlock)
   async function confirm() {
@@ -373,7 +421,7 @@ export function OrderInvoiceRemoveModal({ code, file, onClose, onDone }) {
   return <PayableModal title={`Remover ${invoiceTitle(file)}`} busy={busy} onClose={onClose} footer={<><button type="button" className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button><button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy || !info || (!removeFile && !(removeAccounts && accounts.length))} onClick={confirm}>{busy ? 'Removendo...' : 'Confirmar'}</button></>}>
     <p>Marque o que deseja remover:</p>
     <fieldset className="order-invoice-remove" disabled={busy || !info}>
-      <label><input type="checkbox" checked={removeFile} onChange={(event) => setRemoveFile(event.target.checked)} /><span><strong>Remover a NF-e da OS</strong><small>O PDF sai da {code}.</small></span></label>
+      <label><input type="checkbox" checked={removeFile} onChange={(event) => { setRemoveFile(event.target.checked); if (event.target.checked) setRemoveAccounts(true) }} /><span><strong>Remover a NF-e da OS</strong><small>O PDF sai da {code}.</small></span></label>
       <label className={!accounts.length || blocked ? 'is-disabled' : ''}><input type="checkbox" checked={removeAccounts && accounts.length > 0 && !blocked} disabled={!accounts.length || blocked} onChange={(event) => setRemoveAccounts(event.target.checked)} /><span><strong>{accounts.length > 1 ? 'Excluir as contas a receber geradas por ela' : 'Excluir a conta a receber gerada por ela'}</strong>
         <small>{!info ? 'Verificando...' : !accounts.length ? 'Esta NF-e não tem conta a receber gerada por ela.' : blocked ? `Não pode ser excluída: ${info.deleteBlock}` : accounts.map((row) => `${row.id} · ${money(row.valueCents)} · vence em ${dateLabel(row.dueDate)}`).join('; ')}</small></span></label>
     </fieldset>

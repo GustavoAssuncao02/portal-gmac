@@ -64,9 +64,9 @@ test('an older offer with a separate details text joins it to the description wi
   assert.equal(kept.status, 'proposed')
   assert.ok(kept.proposal)
 
-  // A different text goes in the proposal, so it discards it like any other change in the details.
+  // The description is internal (2026-12-11): a different text keeps the proposal, which does not print it.
   const changed = (await fixture.adminRequest(`${route}/resources`, 'PUT', { ...kept.resources, description: 'Bolinho de banana' })).data.item
   assert.equal(changed.description, 'BOLINHO DE BANANA')
-  assert.equal(changed.status, 'review')
-  assert.equal(changed.proposal, null)
+  assert.equal(changed.status, 'proposed')
+  assert.ok(changed.proposal)
 })

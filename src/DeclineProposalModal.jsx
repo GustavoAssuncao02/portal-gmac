@@ -73,7 +73,8 @@ const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'curr
 // the same purchase order, nota de entrada and files; the others stay "Não aprovado" and can be accepted later here.
 export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose }) {
   const formId = useId(), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const [purchaseOrder, setPurchaseOrder] = useState(''), [entryInvoice, setEntryInvoice] = useState(''), [files, setFiles] = useState([]), [opened, setOpened] = useState(null)
+  // The PDC already typed in Orçamentos Nestlé comes filled in.
+  const [purchaseOrder, setPurchaseOrder] = useState(offer.purchaseOrderNumber || ''), [entryInvoice, setEntryInvoice] = useState(''), [files, setFiles] = useState([]), [opened, setOpened] = useState(null)
   const several = isMultiItem(offer)
   const [approved, setApproved] = useState(() => pendingOfferItems(offer).map((item) => item.id))
   const chosen = several ? offerItemList(offer).filter((item) => !item.orderCode && approved.includes(item.id)) : []

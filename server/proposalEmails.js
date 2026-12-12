@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { rm, writeFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { dataDirectory } from './dataDirectory.js'
-import { mutateStore, proposalPdfFile, readStore } from './offers.js'
+import { changeOffer, mutateStore, proposalPdfFile, readStore } from './offers.js'
 import { proposalSettings } from './proposalDocuments.js'
 import { createMailer } from './passwordReset.js'
 import { documentDigits } from './clientDocument.js'
@@ -198,7 +198,7 @@ export default function createProposalEmailsRouter(accounts, requireAdmin, { mai
     }
     const { registered, warnings } = await registerContacts(offer, input.register, [...to, ...cc], actorOf(request))
     const record = { id: randomUUID(), sentAt: new Date().toISOString(), sentBy: request.adminId ?? null, sentByName: request.adminName || 'Administrador', from, to, cc, subject, message, signature, templateId, registered, attachments:stored.map(({ id, name, contentType, content, proposal }) => ({ id, name, contentType, size: content.length, proposal: Boolean(proposal) })) }
-    const item = await mutateStore((store) => {
+    const item = await changeOffer(request, (store) => {
       const current = store.offers.find((entry) => entry.id === offer.id)
       if (!current) return null
       current.proposalEmails = [record, ...(current.proposalEmails || [])]

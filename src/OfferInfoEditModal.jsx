@@ -14,11 +14,14 @@ import { contractModelFor, contractOf, contractTitles } from '../server/contract
 import { serviceDescriptionText } from '../server/serviceStages.js'
 import { sameWorkText } from '../server/workText.js'
 import { MAIN_ITEM, isMultiItem } from '../server/offerItems.js'
+import { currentQuote } from '../server/quoteStatus.js'
+import { useQuoteDiscard, withQuoteKey } from './QuoteStatus.jsx'
 
 // Informações do serviço of an offer not yet accepted: corrects the client, requester, buyer, piece, description, request date, requested
 // deadline, quantity and label without creating the offer again (PUT /api/offers/:id). What goes printed on the proposal
-// discards a generated one: the screen says so before saving.
-const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'description', 'labelNumber', 'deadline', 'quantity', 'quantityUnit']
+// makes a generated one no longer valid: the screen says so and, when saving, asks (src/QuoteStatus.jsx). The description is
+// internal and never does.
+const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'labelNumber', 'deadline', 'quantity', 'quantityUnit']
 // The description (2026-11-30) is the same text of Etapas do serviço › Descrição do serviço, in the details screen.
 const formOf = (offer) => ({ proposalDeadline: offer.proposalDeadline || '', cnpj: maskClientDocument(offer.cnpj || ''), company: offer.company || '', requesters: offerRequesterNames(offer).length ? offerRequesterNames(offer) : [''], buyer: offer.buyer || '', service: offer.service || '', description: serviceDescriptionText(offer.description, offer.resources?.serviceDescription), requestedAt: requestDay(offer.requestedAt), deadline: offer.deadline || '', quantity: offer.quantityPending ? '' : String(offer.quantity ?? ''), quantityPending: Boolean(offer.quantityPending), quantityUnit: quantityUnitOf(offer.quantityUnit), labelNumber: offer.labelNumber || '', notes: offer.notes || '' })
 
@@ -44,8 +47,10 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
   const original = formOf(offer)
   // Several requesters go printed joined by ", ", as the server saves them.
   const printedValue = (values, key) => (key === 'requester' ? values.requesters.map((name) => name.trim()).filter(Boolean).join(requesterSeparator) : String(values[key]).trim())
-  // The description is saved in capitals: another letter case or spacing is the same text.
-  const changesProposal = Boolean(offer.proposal) && printed.some((key) => (key === 'cnpj' ? documentDigits(form.cnpj) !== documentDigits(original.cnpj) : key === 'description' ? !sameWorkText(form.description, original.description) : printedValue(form, key) !== printedValue(original, key)))
+  // Another letter case or spacing is the same text.
+  const changesProposal = Boolean(offer.proposal) && printed.some((key) => (key === 'cnpj' ? documentDigits(form.cnpj) !== documentDigits(original.cnpj) : !sameWorkText(printedValue(form, key), printedValue(original, key))))
+  const quote = changesProposal ? currentQuote(offer) : null
+  const [guarded, quoteDialog] = useQuoteDiscard()
   const described = !sameWorkText(form.description, original.description)
   // Nestlé and etiquetas of the Belgo (server/contractTables.js): another sheet (or none) clears the stages and materials
   // chosen for the previous one. Offers from before the sheets keep the normal flow.
@@ -60,7 +65,7 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
     event.preventDefault()
     setBusy(true); setError('')
     try {
-      const result = await payableRequest(`/offers/${offer.id}${itemId && itemId !== MAIN_ITEM ? `?item=${encodeURIComponent(itemId)}` : ''}`, 'PUT', { ...form, quantity: form.quantityPending ? null : Number(form.quantity) })
+      const result = await guarded((key) => payableRequest(withQuoteKey(`/offers/${offer.id}${itemId && itemId !== MAIN_ITEM ? `?item=${encodeURIComponent(itemId)}` : ''}`, key), 'PUT', { ...form, quantity: form.quantityPending ? null : Number(form.quantity) }))
       await onSaved(result, { resized, described })
     } catch (caught) { setError(caught.message); setBusy(false) }
   }
@@ -94,11 +99,12 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
       </div></fieldset>
       {(changesProposal || resized || sheetChange) && <div className="offer-info-edit-notes" role="note">
         {sheetChange && <p><strong>{nextSheet ? `A oferta passa a usar a planilha ${contractTitles[nextSheet]}.` : 'A oferta deixa de usar a planilha do cliente e segue o fluxo normal.'}</strong>{sheetClears ? ' Ao salvar, as etapas e os materiais já escolhidos serão limpos para serem escolhidos de novo.' : ''}</p>}
-        {changesProposal && <p><strong>A proposta já gerada será descartada.</strong> Estes dados vão impressos na proposta: ao salvar, a oferta volta para "Em análise" e a proposta é gerada de novo com os dados corrigidos. As opções de preço salvas continuam.</p>}
+        {changesProposal && <p><strong>{quote?.number ? `A cotação nº ${quote.number}` : 'A proposta já gerada'}{quote?.sentAt ? ', já enviada,' : ''} deixa de valer com esta mudança.</strong> Estes dados vão impressos nela: ao salvar, o portal pede a confirmação. Ela fica guardada com o PDF, e as opções de preço salvas continuam.</p>}
         {resized && <p>Os materiais e tempos lançados por peça serão recalculados para {Number(form.quantity)} {Number(form.quantity) === 1 ? 'peça' : 'peças'}.</p>}
       </div>}
       {error && <p className="workflow-error" role="alert">{error}</p>}
       <div className="offer-modal-actions"><button className="offer-modal-cancel" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="manual-offer-button" type="submit" disabled={busy}>{busy ? 'Salvando...' : 'Salvar alterações'}</button></div></form>
     </section>
+    {quoteDialog}
   </div>
 }

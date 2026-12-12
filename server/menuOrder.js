@@ -4,7 +4,7 @@
 export const MENU_GROUPS = {
   operational: { label: 'Gestão Operacional', pages: ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos'] },
   cadastros: { label: 'Cadastros', pages: ['Fornecedores', 'Administradores', 'Funcionários', 'Setores', 'Clientes', 'Solicitantes', 'Compradores', 'Modelos de e-mail', 'Bancos', 'CFOP', 'Razões de pausas'] },
-  operation: { label: 'Operação', pages: ['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Planejamento'] },
+  operation: { label: 'Operação', pages: ['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Planejamento'] },
   finance: { label: 'Gestão Financeira', pages: ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Grupos de contas', 'Classificações'] },
 }
 // A group is `group:<key>` in the order of the menu; a screen is its name.

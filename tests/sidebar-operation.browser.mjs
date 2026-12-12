@@ -12,7 +12,7 @@ page.on('pageerror', (error) => errors.push(error.message))
 const sidebar = page.locator('.sidebar')
 const group = sidebar.getByRole('button', { name: 'Operação', exact: true })
 const submenu = sidebar.locator('#sidebar-operation-menu')
-const members = ['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Planejamento']
+const members = ['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Planejamento']
 const navigate = (name) => sidebar.getByRole('button', { name, exact: true }).click()
 const active = () => submenu.locator('.nav-item--active').getAttribute('aria-label')
 try {

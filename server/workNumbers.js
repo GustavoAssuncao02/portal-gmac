@@ -1,4 +1,5 @@
 import { offerItemText } from './offerItems.js'
+import { isPartialInvoice } from './partialBilling.js'
 
 // The numbers that identify a job, shown below the code of the offer or OS (2026-12-03): one line each and only the ones that
 // exist. They are the same on the office panels, on the factory TV and on the tablet.
@@ -20,7 +21,7 @@ const piecesOf = (file) => String(file.number ?? '').trim() && Number(file.piece
 export function invoiceNumbers(order) {
   const joined = (numbers) => [...new Set(numbers.map((number) => String(number ?? '').trim()).filter(Boolean))].join(', ')
   const invoices = order?.invoices || []
-  const withPieces = invoices.some((file) => !file.partial) ? (file) => file.number : piecesOf
+  const withPieces = invoices.some((file) => !isPartialInvoice(file, order)) ? (file) => file.number : piecesOf
   return [
     ['NFS-e', joined(invoices.filter((file) => file.label === 'NFS-e').map(withPieces))],
     ['NF-e', joined(invoices.filter((file) => file.label !== 'NFS-e').map(withPieces))],

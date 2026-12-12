@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { invoicePdf, sampleNfse } from './invoiceSample.js'
-import { billedPieces, piecesToBill, proportionalCents, readyPieces, receivedNotesText, remainingBilling } from '../server/partialBilling.js'
+import { billedInParts, billedPieces, finishesBilling, isPartialInvoice, partialInvoices, piecesToBill, proportionalCents, readyPieces, receivedNotesText, remainingBilling } from '../server/partialBilling.js'
 import { invoiceNumbers } from '../server/workNumbers.js'
 import { invoicedAt } from '../src/invoiceWaiting.js'
 
@@ -120,4 +120,71 @@ test('Faturar peças prontas: the note of the ready pieces now, the OS goes on, 
   // Faturado counts from the last note.
   assert.equal(invoicedAt(order), Math.max(...order.invoices.map((file) => Date.parse(file.uploadedAt))))
   assert.equal(invoicedAt({ invoices: [{ uploadedAt: '2026-12-01T10:00:00Z' }, { uploadedAt: '2026-12-03T10:00:00Z' }] }), Date.parse('2026-12-01T10:00:00Z'), 'an OS without notes in parts counts from its first note, as before')
+})
+
+// 2026-12-11 (OS-2026-0061): "Faturar peças prontas" with every piece of the OS (4 de 4) showed "Faturamento parcial" and
+// left the OS in progress. A note with every piece is the NF-e of the whole OS; the note that finishes the billing concludes
+// the OS. Decided by the pieces, so the note already saved like that reads the same way.
+test('a note with every piece of the OS is its whole NF-e, not a part', () => {
+  const order = { quantity: 4, invoices: [{ partial: true, pieces: 4, number: '969', label: 'NF-e', valueCents: 83508 }] }
+  assert.equal(isPartialInvoice(order.invoices[0], order), false)
+  assert.deepEqual([partialInvoices(order).length, billedInParts(order), billedPieces(order)], [0, false, 4], 'not billed in parts, but its pieces are billed')
+  assert.equal(piecesToBill(order, { status: 'paused', stages: [{ key: 'a' }], stageCounts: { a: 4 } }), 0, 'nothing left to bill while the OS is still open')
+  assert.deepEqual(remainingBilling(order, 83508), { pieces: 0, valueCents: 0 })
+  assert.deepEqual(invoiceNumbers(order), [['NF-e', '969']], 'only the number, as the note of always')
+  const parts = { quantity: 4, invoices: [{ partial: true, pieces: 2 }, { partial: true, pieces: 2 }] }
+  assert.ok(parts.invoices.every((file) => isPartialInvoice(file, parts)), 'two notes of 2 of 4 stay parts')
+  assert.equal(isPartialInvoice({ number: '1' }, parts), false, 'the note of always')
+  assert.deepEqual([finishesBilling({ quantity: 4, invoices: [] }, 4), finishesBilling({ quantity: 4, invoices: [] }, 3), finishesBilling({ quantity: 4, invoices: [{ partial: true, pieces: 2 }] }, 2), finishesBilling({ quantity: 0, invoices: [] }, 0)], [true, false, true, false])
+})
+
+test('Faturar peças prontas with every piece: the NF-e of the whole OS, and the OS concluded with it', async (t) => {
+  const f = await createWorkflowFixture({ accountsEnv: env, fillClassifications: false })
+  t.after(() => f.close())
+  await (await f.serverModule('accountPlan.js')).ensureAccountPlan()
+  const admin = { Authorization: `Bearer ${(await f.request('/auth/login', 'POST', { cpf: env.DEMO_ADMIN_CPF, password: env.DEMO_ADMIN_PASSWORD })).data.token}` }
+  const operator = { Authorization: `Bearer ${f.operatorToken}` }
+  const worker = (await f.request('/employees', 'POST', { name: 'Operador Ficticio', birthDate: '1990-01-01', cpf: '00000000001', email: 'operador@example.invalid', identification: '001' }, admin)).data.item
+  const offer = (await f.request('/offers', 'POST', { ...offerDraft, ...client }, admin)).data.item
+  await f.request(`/offers/${offer.id}/resources`, 'PUT', { materials: [], laborEntries: [], stages: ['cut-bend'], kind: 'service' }, admin)
+  await f.request(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', title: 'Teste', deadline: offerDraft.deadline, serviceValue: 100 } }, admin)
+  const os = (await f.request(`/offers/${offer.id}/accept`, 'POST', undefined, admin)).data.item
+  const base = `/orders/${os.code}/invoices`
+  const read = async (name, body) => { const response = await fetch(`${f.url}/api${base}/read?name=${encodeURIComponent(name)}&partial=1`, { method: 'POST', headers: { ...admin, 'Content-Type': 'application/octet-stream' }, body }); return { status: response.status, data: await response.json() } }
+  // Every piece made and the OS not concluded on the tablet (as after Reabrir OS): the operator is still in it.
+  const route = `/operations/orders/${os.code}`
+  const started = await f.request(`${route}/start`, 'POST', { employeeId: worker.id }, operator)
+  const session = { sessionId: started.data.operation.activeSession.id, sessionToken: started.data.sessionToken }
+  await f.request(`${route}/stages/${started.data.operation.stages[0].key}`, 'POST', { ...session, quantity: 10 }, operator)
+
+  const info = (await f.request(base, 'GET', undefined, admin)).data
+  assert.deepEqual([info.order.completed, info.order.quantity, info.order.readyPieces, info.order.billedPieces, info.order.working.length], [false, 10, 10, 0, 1], 'the window names who is still working')
+  const first = await read('NFS 451.pdf', await invoicePdf([sampleNfse]))
+  assert.equal(first.status, 200, JSON.stringify(first.data))
+  const registered = (await f.request('/clients', 'POST', { name: client.company, document: client.cnpj, documentType: 'cnpj' }, admin)).data.item
+  const note = noteOf(first.data.items[0], registered.id, info.classifications.find((item) => item.code === '7.02').id)
+  const posted = await f.request(base, 'POST', { partial: { pieces: 10 }, notes: [note] }, admin)
+  assert.equal(posted.status, 201, JSON.stringify(posted.data))
+  const [whole] = posted.data.items
+  assert.deepEqual([whole.partial, whole.pieces, whole.accounts.length], [true, 10, 1], 'saved with its pieces, as every note of the window')
+  let store = await f.mutateStore((data) => structuredClone(data))
+  let order = store.orders.find((item) => item.code === os.code)
+  assert.match(order.auditEvents.at(-1).details, /anexada \(todas as 10 peças da OS\): conta a receber/)
+  assert.doesNotMatch(order.auditEvents.at(-1).details, /faturamento parcial/)
+  assert.deepEqual([isPartialInvoice(order.invoices[0], order), billedInParts(order)], [false, false], 'not a part')
+  assert.deepEqual(invoiceNumbers(order), [['NFS-e', '2026000000451']])
+  assert.equal((await read('nota.pdf', await invoicePdf([sampleNfse]))).data.message, 'Esta OS não tem peças prontas sem nota.')
+
+  // What the window does right after: concluded by the portal (the open session ends) and acknowledged.
+  assert.equal((await f.request(`${route}/admin-complete`, 'POST', {}, admin)).status, 200)
+  assert.equal((await f.request(`${route}/acknowledge-completion`, 'POST', {}, admin)).status, 200)
+  const operation = (await f.request('/operations/orders', 'GET', undefined, admin)).data.items.find((item) => item.code === os.code).operation
+  assert.equal(operation.status, 'completed')
+  assert.ok(operation.completionAcknowledgedAt, 'concluded: it goes to Faturado')
+  assert.equal((operation.activeSessions || []).length, 0)
+  store = await f.mutateStore((data) => structuredClone(data))
+  order = store.orders.find((item) => item.code === os.code)
+  assert.equal(store.receivables.filter((row) => row.orderCode === os.code && !row.inactive).length, 1, 'one account, the one of the note')
+  const receipts = (await f.request(`/invoiced-orders/receipts?codes=${os.code}`, 'GET', undefined, admin)).data
+  assert.equal(receipts.notes?.[os.code], undefined, 'Faturado reads it as the note of always, without notes in parts')
 })

@@ -1,0 +1,26 @@
+/* Histórico das cotações: the "i" beside the Nº da cotação in Ver OS and the window with every quote of the offer. */
+.quote-history-button { display:inline-grid; width:24px; height:24px; margin:-6px 0 -6px 3px; padding:0; place-items:center; border:0; border-radius:50%; background:none; color:#0c4c91; vertical-align:middle; cursor:pointer; }
+.quote-history-button:hover { background:#e6eff8; }
+/* The window opens inside the card of the OS, whose sections have a space and a line of their own. */
+.payable-modal.quote-history section { margin:0; padding:0; border:0; }
+.payable-modal.quote-history section + section { margin-top:22px; }
+.quote-history .payable-modal-body h3 { margin:0 0 8px; color:#4f6b85; font-size:12px; font-weight:600; }
+.quote-row { display:grid; width:100%; grid-template-columns:150px minmax(0,1fr) auto minmax(74px,auto); align-items:center; gap:6px 16px; padding:12px 14px; border:1px solid #d5e1ec; border-radius:7px; background:#fff; color:#203e58; font:inherit; font-size:13px; text-align:left; }
+.quote-row + .quote-row { margin-top:8px; }
+button.quote-row { cursor:pointer; }
+button.quote-row:hover { border-color:#0c4c91; background:#f4f8fc; }
+.quote-row-main { display:grid; gap:2px; }
+.quote-row-main strong { font-size:15px; }
+.quote-row-main span, .quote-row small { color:#5b7389; font-size:12px; }
+.quote-row-dates { display:grid; gap:2px; }
+.quote-row-total { font-size:14px; white-space:nowrap; }
+.quote-row-open { display:inline-flex; grid-column:4; justify-self:end; align-items:center; gap:2px; color:#0c4c91; font-size:12px; font-weight:600; white-space:nowrap; }
+.quote-row--nofile .quote-row-open { color:#5b7389; font-weight:400; }
+.quote-history-empty { margin:0; color:#5b7389; font-size:13px; }
+.quote-history .payable-hint { margin:12px 0 0; }
+@media (max-width:640px) {
+  .quote-row { grid-template-columns:minmax(0,1fr) auto; }
+  .quote-row-dates { grid-row:2; grid-column:1 / -1; }
+  .quote-row-total { grid-row:1; grid-column:2; }
+  .quote-row-open { grid-row:3; grid-column:1 / -1; }
+}

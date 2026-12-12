@@ -85,8 +85,12 @@ test('offer settings, materials and the rate of the registered machine survive p
   const pdf = await fetch(`${fixture.url}/api/offers/${id}/proposal.pdf`, { headers: fixture.admin })
   assert.equal(pdf.status, 200)
   assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), '%PDF')
-  const changed = await fixture.adminRequest(`/offers/${id}/resources`, 'PUT', { ...saved.data.item.resources, kind: 'service' })
+  // Produto or Serviço does not change the price: the proposal stays. Another stage does, once confirmed.
+  const kept = await fixture.adminRequest(`/offers/${id}/resources`, 'PUT', { ...saved.data.item.resources, kind: 'service' })
+  assert.equal(kept.data.item.proposal.key, 'A')
+  const changed = await fixture.confirmedRequest(`/offers/${id}/resources`, 'PUT', { ...saved.data.item.resources, kind: 'service', stages: ['turning', 'milling', 'painting'] })
   assert.equal(changed.data.item.proposal, null)
+  await fixture.adminRequest(`/offers/${id}/resources`, 'PUT', { ...saved.data.item.resources, kind: 'service' })
   await fixture.adminRequest(`/offers/${id}/proposal`, 'POST', { proposal, layout: 'classic' })
   const accepted = await fixture.adminRequest(`/offers/${id}/accept`, 'POST')
   assert.equal(accepted.status, 201)

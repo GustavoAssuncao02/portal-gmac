@@ -88,13 +88,17 @@ function paymentHint(client, days) {
   return days ? `Ao gerar o PDF, o prazo fica salvo no cadastro de ${name}.` : `${name} ainda não tem prazo de pagamento cadastrado.`
 }
 
+// Under the Escopo (the Descrição do serviço of the sheets): every model opens only with the title (server/offerItems.js).
+const internalDescription = 'Vem só com o título da oferta. A descrição da oferta é interna e não vai para o PDF.'
+const moreForTheClient = `${internalDescription} Se o cliente precisar de mais detalhes, escreva aqui.`
+
 function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient, labelCalc = null }) {
   const issuer = settings.issuers.find((item) => item.id === draft.issuerId)
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
   const setItem = (index, field, value) => setDraft((current) => ({ ...current, items: current.items.map((item, position) => position === index ? { ...item, [field]: value } : item) }))
   // An item written like the Objeto follows it (2026-11-30): the correction of the Objeto reaches the 3.1 line too. An
-  // item changed on its own stops following.
-  const setSubject = (value) => setDraft((current) => ({ ...current, subject: value, items: current.items.map((item) => sameWorkText(item.description, current.subject) ? { ...item, description: value } : item) }))
+  // item changed on its own stops following. The Escopo opens with the title too (2026-12-11) and follows it the same way.
+  const setSubject = (value) => setDraft((current) => ({ ...current, subject: value, scope: sameWorkText(current.scope.join('\n'), current.subject) ? [value] : current.scope, items: current.items.map((item) => sameWorkText(item.description, current.subject) ? { ...item, description: value } : item) }))
   const total = letterTotal({ items: draft.items.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) || 0 })) })
   const registered = (code) => catalog?.companies?.find((company) => company.cnpj === issuer?.cnpj.replace(/\D/g, ''))?.activities?.some((row) => row.code === code)
   const scopeText = draft.scope.join('\n')
@@ -121,6 +125,7 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient, 
     <section className="proposal-doc-section"><h3>1. Refere-se e 2. Escopo</h3>
       <label>Objeto da proposta<span className="proposal-doc-prefix">Submetemos à apreciação de V.S.ª a presente proposta para</span><input required maxLength={300} value={draft.subject} onChange={(event) => setSubject(event.target.value)} /></label>
       <label>Escopo (um tópico por linha){model === 'model-b' ? ' · numerado' : ' · em tópicos'}<AutoTextarea minRows={3} value={scopeText} onChange={(event) => set('scope', event.target.value.split('\n'))} /></label>
+      <p className="payable-hint">{moreForTheClient}</p>
     </section>
     {labelCalc && <LabelQuotePricing calc={labelCalc} draft={draft} setDraft={setDraft} />}
     <section className="proposal-doc-section"><div className="proposal-doc-heading"><h3>3. Composição e preço global</h3>{model === 'model-b' && <div className="proposal-doc-tools"><button type="button" className="admin-tool-button" onClick={() => set('items', [...draft.items, { description: '', quantity: 1, unit: 'Un', unitPrice: '', group: draft.items.at(-1)?.group || '' }])}><Plus size={16} />Adicionar item</button></div>}</div>
@@ -209,10 +214,12 @@ function tableDocument(model, draft, settings) {
   return { labor: rowsOf('labor'), materials: rowsOf('materials'), freight: model === 'etiqueta' ? { ...draft.freight, places: table.freight } : undefined }
 }
 
-function TableForm({ model, draft, setDraft, settings, assignments, setAssignments, repeatedOn, labelWithoutNumber = false, usageTitle = 'Registrado no sistema (previsto na oferta)' }) {
+function TableForm({ model, draft, setDraft, settings, assignments, setAssignments, repeatedOn, keptNumber = null, labelWithoutNumber = false, usageTitle = 'Registrado no sistema (previsto na oferta)' }) {
   const table = settings.tables[model]
   const [filled, setFilled] = useState(false)
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
+  // The Descrição do serviço opens with the title, as the Nome do componente: while it is the same text, it follows it.
+  const setComponentName = (value) => setDraft((current) => ({ ...current, componentName: value, description: sameWorkText(current.description, current.componentName) ? value : current.description }))
   const document = tableDocument(model, draft, settings)
   const totals = tableTotals(document)
   const update = (kind, id, change) => set(kind, draft[kind].map((row) => row.id === id ? { ...row, ...change } : row))
@@ -236,8 +243,8 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
     <section className="proposal-doc-section"><h3>{model === 'nestle' ? 'Dados da solicitação (células amarelas)' : 'Identificação da etiqueta'}</h3><div className="proposal-doc-grid">
       <label>Empresa emissora<select aria-label="Empresa emissora" value={draft.issuerId} onChange={(event) => { const issuer = settings.issuers.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, issuerId: event.target.value, contact: issuer.contact })) }}>{settings.issuers.map((item) => <option key={item.id} value={item.id}>{item.label} · {item.cnpj}</option>)}</select></label>
       <label>Data<input type="date" required value={draft.date} onChange={(event) => set('date', event.target.value)} /></label>
-      {model === 'nestle' ? <label>Nº da solicitação<input required maxLength={40} value={draft.number} onChange={(event) => set('number', event.target.value)} />{repeatedOn && <small className="proposal-number-repeated" role="status">Este número já foi usado na {repeatedOn}. O PDF vai sair com o número repetido.</small>}</label> : <label>Etiqueta<input required={!labelWithoutNumber} placeholder={labelWithoutNumber ? 'Sem número' : undefined} maxLength={40} value={draft.labelNumber} onChange={(event) => set('labelNumber', event.target.value)} /></label>}
-      {model === 'etiqueta' && <><label className="proposal-doc-wide">Nome do componente<input required maxLength={120} value={draft.componentName} onChange={(event) => set('componentName', event.target.value)} /></label>
+      {model === 'nestle' ? <label>Nº da solicitação<input required maxLength={40} value={draft.number} onChange={(event) => set('number', event.target.value)} />{repeatedOn && <small className="proposal-number-repeated" role="status">Este número já foi usado na {repeatedOn}. O PDF vai sair com o número repetido.</small>}{keptNumber && keptNumber.number === String(draft.number).trim() && <small className="proposal-number-kept">Mesmo número: a cotação anterior não foi enviada pelo portal. O cliente já recebeu de outra forma? <button type="button" onClick={() => set('number', keptNumber.next)}>Usar o {keptNumber.next}</button></small>}</label> : <label>Etiqueta<input required={!labelWithoutNumber} placeholder={labelWithoutNumber ? 'Sem número' : undefined} maxLength={40} value={draft.labelNumber} onChange={(event) => set('labelNumber', event.target.value)} /></label>}
+      {model === 'etiqueta' && <><label className="proposal-doc-wide">Nome do componente<input required maxLength={120} value={draft.componentName} onChange={(event) => setComponentName(event.target.value)} /></label>
         <label>Equipamento<input maxLength={120} value={draft.equipment} onChange={(event) => set('equipment', event.target.value)} /></label>
         <label>Componente<input maxLength={120} value={draft.component} onChange={(event) => set('component', event.target.value)} /></label>
         <label>Responsável<input maxLength={80} value={draft.responsible} onChange={(event) => set('responsible', event.target.value)} /></label></>}
@@ -245,6 +252,7 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
       <label>Quantidade<span className="proposal-doc-inline"><QuantityInput label="Quantidade de peças" value={draft.quantity} onChange={(value) => set('quantity', value)} />{model === 'nestle' && <input aria-label="Unidade" maxLength={10} value={draft.quantityUnit} onChange={(event) => set('quantityUnit', event.target.value)} />}</span></label>
       <label>Nome para contato<input maxLength={80} value={draft.contact} onChange={(event) => set('contact', event.target.value)} /></label>
       <label className="proposal-doc-full">Descrição do serviço<AutoTextarea minRows={2} required maxLength={600} value={draft.description} onChange={(event) => set('description', event.target.value)} /></label>
+      <p className="payable-hint proposal-doc-full">{model === 'nestle' ? internalDescription : moreForTheClient}</p>
     </div></section>
     {draft.usage?.length > 0 && <section className="proposal-doc-section proposal-usage"><h3>{usageTitle}</h3>
       <p className="payable-hint">Cada registro foi lançado na linha correspondente da planilha. Troque a linha quando precisar; a escolha fica lembrada para as próximas.</p>
@@ -292,7 +300,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
       const next = data.draft
       // Units are limited to unit, kg and metre; older proposals with other units reopen as unit.
       if (next.items) next.items = next.items.map((item) => ({ ...item, unit: proposalUnit(item.unit), unitPrice: apiMoney(item.unitPrice) }))
-      setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setUsedNumbers(data.usedNumbers || {}); setLabelCalc(data.labelCalc || null); setModel(key)
+      setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setUsedNumbers(data.usedNumbers || {}); setKeptNumber(data.keptNumber ? { number: data.keptNumber, next: data.nextNumber } : null); setLabelCalc(data.labelCalc || null); setModel(key)
     } catch (caught) { setError(caught.message) } finally { setLoading(false) }
   }
 
@@ -317,6 +325,8 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
 
   // The Nº da solicitação of another Nestlé proposal may be repeated; the form says whose it is.
   const [usedNumbers, setUsedNumbers] = useState({})
+  // Made again, a Nestlé quote never sent by the portal keeps its number; the next one is a click away.
+  const [keptNumber, setKeptNumber] = useState(null)
   const repeatedOn = model === 'nestle' ? usedNumbers[String(draft?.number ?? '').trim()] : null
   useEffect(() => { if (initialModel) load(initialModel) }, [])
   // Letter models charge what is typed in their items. A price list (Nestlé) charges the contract prices: its total is
@@ -338,7 +348,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
         {loading && <p className="payable-hint" role="status">Carregando dados do sistema...</p>}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </div> : <form id={formId} onSubmit={submit}><fieldset disabled={busy}>
-        {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} labelCalc={orderCode ? labelCalc : null} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} labelWithoutNumber={offer.labelWithoutNumber === true} assignments={assignments} setAssignments={setAssignments} repeatedOn={repeatedOn} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
+        {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} labelCalc={orderCode ? labelCalc : null} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} labelWithoutNumber={offer.labelWithoutNumber === true} assignments={assignments} setAssignments={setAssignments} repeatedOn={repeatedOn} keptNumber={keptNumber} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </fieldset></form>}
     </PayableModal>

@@ -4,6 +4,22 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.42',
+    date: '2026-12-12',
+    notes: [
+      'Orçamentos Nestlé: nova tela em Operação com todas as cotações da Nestlé, PDC, status, busca por horas e material e Excel',
+      'Proposta Nestlé: cotação que não foi enviada mantém o número quando é refeita',
+      'Ofertas: uma cotação gerada não é mais apagada sem confirmação, e a tela mostra se já foi enviada, quando e por quem',
+      'Ofertas: botão "Ver oferta" nas aceitas e recusadas, com o histórico de quem fez o quê',
+      'Ver OS: "i" ao lado do Nº da cotação com todas as cotações e o PDF de cada uma; campos em nova ordem',
+      'Proposta em PDF: sai só com o título da oferta, e a descrição fica interna',
+      'Ordem de serviço: "Faturar peças prontas" com todas as peças conclui a OS',
+      'Ordem de serviço: ao trocar a NF-e, a conta a receber passa para a nota nova',
+      'Nota de retorno: o número da nota é obrigatório',
+      'Melhorias gerais: listas atualizadas ao abrir cada tela e datas corretas depois das 21h',
+    ],
+  },
+  {
     version: '1.0.41',
     date: '2026-12-09',
     notes: [

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { proposalSections } from '../server/offers.js'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
-const offer = { code: 'OF-2026-0001', service: 'Estrutura', company: 'Cliente', cnpj: '12345678000190', labelNumber: 'E1', quantity: 5, deadline: '2026-12-20', description: 'Descrição' }
+const offer = { code: 'OF-2026-0001', service: 'Estrutura', company: 'Cliente', cnpj: '12345678000190', labelNumber: 'E1', quantity: 5, deadline: '2026-12-20', description: 'Escopo em anexo' }
 const resources = { materials: [{ name: 'Chapa', detail: '10 mm', quantity: 20, unitPrice: 12.5 }], laborEntries: [{ resource: 'Torno', hours: 3, hourlyRate: 80 }], stages: ['cut-bend'], kind: 'service' }
 const proposal = { key: 'A', title: 'Opção A', deadline: '2026-12-20', serviceValue: 5000, materials: 250, labor: 240, margin: 37.77, discount: 3, profit: 4510.55, machine: '3 horas', serviceTime: '3 horas', stages: ['cut-bend'], kind: 'service' }
 
@@ -14,6 +14,9 @@ test('the customer proposal never shows margin, profit, costs or unit prices', (
   // No cell may carry a margin, profit, cost total or unit price (checked as exact numbers, not as text).
   const numbers = sections.flatMap((section) => section.rows.flat()).filter((value) => typeof value === 'number')
   for (const hidden of [37.77, 4510.55, 250, 240, 12.5, 80, 250.5]) assert.ok(!numbers.includes(hidden), `${hidden} must not be present`)
+  // The descrição of the offer is internal (2026-12-11): the customer reads the peça/serviço.
+  assert.doesNotMatch(JSON.stringify(sections), /escopo em anexo/i)
+  assert.ok(JSON.stringify(sections).includes('Estrutura'))
   // Materials and labor are listed by name, specification, quantity and hours only.
   assert.deepEqual(sections.find((section) => section.name === 'Materiais necessários').rows, [['Chapa', '10 mm', 20, 'kg']])
   assert.deepEqual(sections.find((section) => section.name === 'Mão de obra').rows, [['Torno', 3]])

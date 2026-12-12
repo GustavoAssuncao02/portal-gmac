@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
-import { hasPendingQuantity, itemView, offerItemText, offerLocked, pendingOfferItems, pendingQuantityItems, proposalItemShares, splitTotal } from '../server/offerItems.js'
+import { hasPendingQuantity, itemView, offerItemText, offerLocked, pendingOfferItems, pendingQuantityItems, printsDescription, proposalItemShares, proposalTitle, splitTotal, titleScope } from '../server/offerItems.js'
 import { osValueOf } from '../server/proposalMath.js'
 import { materialRequestSources, sourceOrder } from '../server/materialRequestSources.js'
 import { invoiceNumbers, workNumbers } from '../server/workNumbers.js'
@@ -43,6 +43,17 @@ test('the value of each item: shares that add up to the total, the line of each 
   assert.equal(osValueOf({ offerItemShare: true, osValue: 125, document: { total: 500 } }), 125, 'the OS of an item charges its part')
   assert.equal(osValueOf({ osValue: 125, document: { total: 500 } }), 500, 'a proposal of one item is read as before')
   assert.equal(itemView({ id: 'o', service: 'A' }, 'main').service, 'A')
+})
+
+// 2026-12-11 (OF-2026-0139): the client reads only the titles; the descrição of each item is internal.
+test('the proposal of several items names their titles, never their descrição', () => {
+  const offer = { service: 'EIXO', description: 'ESCOPO EM ANEXO', extraItems: [{ id: 'x', service: 'FLANGE', description: 'VER COM O NILSON' }] }
+  assert.deepEqual([proposalTitle(offer), titleScope(offer)], ['Eixo, Flange', ['1. Eixo', '2. Flange']])
+  const before = { scope: ['1. Eixo: Escopo em anexo', '2. Flange: Ver com o nilson'] }
+  assert.equal(printsDescription(offer, before), true, 'a proposal of before still prints it')
+  assert.equal(printsDescription(offer, { scope: titleScope(offer) }), false)
+  assert.equal(printsDescription(offer, { ...before, descriptionInternal: true }), false, 'typed on purpose')
+  assert.equal(printsDescription({ ...offer, proposal: null }), false)
 })
 
 test('an offer with several items: created, planned item by item, changed while open', async () => {

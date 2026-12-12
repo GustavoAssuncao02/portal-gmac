@@ -101,7 +101,10 @@ try {
   // The gross profit of the option B: the price of the composition follows.
   await pricing.getByRole('button', { name: `B · ${margins[1].margin.toLocaleString('pt-BR')}%`, exact: true }).click()
   const unit = letter.getByLabel('Valor unitário do item 1', { exact: true })
-  assert.equal(spaces(await unit.inputValue()), money(priceWith(margins[1].margin)).replace('R$ ', ''))
+  // The field follows an instant after the click: wait for it before reading.
+  const priceB = money(priceWith(margins[1].margin)).replace('R$ ', '')
+  for (let tries = 0; tries < 40 && spaces(await unit.inputValue()) !== priceB; tries++) await page.waitForTimeout(50)
+  assert.equal(spaces(await unit.inputValue()), priceB)
   await letter.getByRole('combobox', { name: 'NBS (serviço)' }).fill('1.2001.50.00')
   await letter.getByRole('button', { name: /Usar o código digitado/ }).click()
   const download = page.waitForEvent('download')

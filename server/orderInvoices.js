@@ -6,13 +6,14 @@ import { dataDirectory } from './dataDirectory.js'
 import { readStore, mutateStore } from './offers.js'
 import { receiveFile, sendStoredFile, uploadLimits } from './uploads.js'
 import { readInvoices, invoicePdf } from './invoiceImport.js'
-import { invoiceDuplicates, invoiceLabel, orderValue, postInvoiceAccount, receivableStatus, receivableSummaries, receivablesDeleteBlock, removeReceivables } from './receivables.js'
+import { invoiceDuplicates, invoiceLabel, orderValue, postInvoiceAccount, receivableStatus, receivableSummaries, receivablesDeleteBlock, removeReceivables, replaceInvoiceAccount, replaceableInvoiceAccount } from './receivables.js'
 import { classificationList } from './accountPlan.js'
 import { operationStates } from './reportData.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
 import { recordOrderEvent } from './orderHistory.js'
 import { cents, invoiceNumber } from './payableRules.js'
-import { billedPieces, partialValueCents, piecesText, piecesToBill, readyPieces } from './partialBilling.js'
+import { billedPieces, isPartialInvoice, partialValueCents, piecesText, piecesToBill, readyPieces } from './partialBilling.js'
+import { activeSessions } from './operationSessions.js'
 
 // NF-e da OS (2026-11-28): the third kind of attachment of an OS, after "Anexos da OS" and "Anexos administrativos". It is
 // the PDF of the invoice issued for the service, in one of the layouts Contas a Receber already reads (server/
@@ -57,6 +58,24 @@ const invoiceView = (store, invoice) => {
   return { ...invoice, accounts, existing: receivableSummaries(store, invoice.existingReceivableIds || []), deleteBlock: accounts.length ? receivablesDeleteBlock(store, accounts.map((row) => row.id)) : null }
 }
 
+// "A NF-e 969 substitui a nota 57?" (2026-12-11): among the possible duplicates of a note, the open account of a note taken
+// out of this OS that is the same sale (server/receivables.js replaceableInvoiceAccount). The window offers "Substituir".
+const ownedAccounts = (order) => new Set((order.invoices || []).flatMap((invoice) => invoice.receivableIds || []))
+function replaceableOf(store, order, duplicates, note) {
+  const owned = ownedAccounts(order)
+  for (const match of duplicates) { const rows = replaceableInvoiceAccount(store, order, match.id, note, owned); if (rows) return rows }
+  return null
+}
+const replaceView = (rows) => ({ id: rows[0].id, documentNumber: rows[0].documentNumber || '', valueCents: rows.reduce((total, row) => total + row.valueCents, 0), dueDate: rows[0].dueDate, installments: rows.length })
+// `mode: 'replace'`: the account chosen in that window, checked again (it may have changed meanwhile).
+function replacedAccount(store, order, note) {
+  const rows = replaceableInvoiceAccount(store, order, String(note.replaceId || ''), note, ownedAccounts(order))
+  if (!rows) fail('A conta a receber da nota anterior mudou e não pode mais ser usada para esta nota. Feche a janela e anexe a nota de novo.', 409)
+  return rows
+}
+const replacedText = (rows) => rows[0].documentNumber ? `nota ${rows[0].documentNumber}` : 'nota anterior'
+const decimalOf = (cents) => ((Number(cents) || 0) / 100).toFixed(2)
+
 export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts }) {
   const router = express.Router()
   // A prefix: it covers every route below (Express 4).
@@ -95,7 +114,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const order = orderOf(store, request.params.code)
     const operation = await operationOf(order)
     response.set('Cache-Control', 'no-store').json({
-      order: { code: order.code, offerId: order.offerId, company: order.company, cnpj: digits(order.cnpj), service: order.service, labelNumber: order.labelNumber || '', ...orderValue(order), completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), labelQuotePending: Boolean(order.labelQuote?.pending), invoiceSkipped: order.invoiceSkipped || null, quantity: Number(order.quantity) || 0, readyPieces: readyPieces(order, operation), billedPieces: billedPieces(order), partialValueCents: partialValueCents(order), labelQuote: Boolean(order.labelQuote) },
+      order: { code: order.code, offerId: order.offerId, company: order.company, cnpj: digits(order.cnpj), service: order.service, labelNumber: order.labelNumber || '', ...orderValue(order), completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), labelQuotePending: Boolean(order.labelQuote?.pending), invoiceSkipped: order.invoiceSkipped || null, quantity: Number(order.quantity) || 0, readyPieces: readyPieces(order, operation), billedPieces: billedPieces(order), partialValueCents: partialValueCents(order), labelQuote: Boolean(order.labelQuote), working: operation?.status === 'completed' ? [] : [...new Set(activeSessions(operation).map((session) => session.employeeName).filter(Boolean))] },
       invoices: (order.invoices || []).map((invoice) => invoiceView(store, invoice)),
       classifications: classificationList(store).filter((item) => !item.inactive && !item.groupInactive && item.nature !== 'expense'),
       clients: await clientsList(),
@@ -139,11 +158,13 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
       const items = await mutateStore((store) => {
         init(store)
         store.orderInvoiceUploads.push(...files.map((file, index) => ({ ...file, orderCode: order.code, userId: request.actor.id, kind: notes[index].kind, at: new Date().toISOString() })))
-        return notes.map((note) => ({
-          ...note, label: invoiceLabel[note.kind], source: name,
-          client: clients.find((client) => note.customerDocument && client.document === note.customerDocument) || null,
-          duplicates: invoiceDuplicates(store, order.code, { documentNumber: note.documentNumber, customerName: note.customerName, customerDocument: note.customerDocument, valueCents: note.valueCents, dueDates: (note.installments || []).map((part) => part.dueDate) }),
-        }))
+        return notes.map((note) => {
+          const duplicates = invoiceDuplicates(store, order.code, { documentNumber: note.documentNumber, customerName: note.customerName, customerDocument: note.customerDocument, valueCents: note.valueCents, dueDates: (note.installments || []).map((part) => part.dueDate) })
+          // The card says it already when the note looks like the one that replaces a note taken out of this OS.
+          const asTyped = { iss: decimalOf(note.issCents), installments: (note.installments || []).map((part) => ({ dueDate: part.dueDate, value: decimalOf(part.valueCents) })) }
+          const replaceable = duplicates.length ? replaceableOf(store, order, duplicates, asTyped) : null
+          return { ...note, label: invoiceLabel[note.kind], source: name, client: clients.find((client) => note.customerDocument && client.document === note.customerDocument) || null, duplicates, ...(replaceable ? { replaces: replaceView(replaceable) } : {}) }
+        })
       })
       response.json({ source: name, items, problems })
     } catch (error) {
@@ -204,7 +225,8 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         // Another note in parts may have been posted meanwhile: the pieces are checked again.
         if (partial && partial.pieces > piecesToBill(order, operationNow)) fail(`Esta OS tem ${piecesText(piecesToBill(order, operationNow))} prontas e ainda sem nota: confira as peças desta nota.`, 409)
         const partialFields = partial ? { partial: true, pieces: partial.pieces } : {}
-        const partialText = partial ? ` (faturamento parcial: ${piecesText(partial.pieces)} de ${Number(order.quantity) || 0})` : ''
+        // A note with every piece of the OS is its whole NF-e (server/partialBilling.js), not a part.
+        const partialText = !partial ? '' : isPartialInvoice({ partial: true, pieces: partial.pieces }, order) ? ` (faturamento parcial: ${piecesText(partial.pieces)} de ${Number(order.quantity) || 0})` : ` (todas as ${piecesText(partial.pieces)} da OS)`
         // Every possible duplicate is checked before anything is posted (two notes of the same OS would match each other).
         const prepared = notes.map((note) => {
           const upload = store.orderInvoiceUploads.find((file) => file.id === String(note.fileId) && file.orderCode === order.code && String(file.userId) === String(request.actor.id))
@@ -215,12 +237,16 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
           let valueCents = 0
           try { valueCents = cents(note.value || '0') } catch { valueCents = 0 }
           const duplicates = invoiceDuplicates(store, order.code, { documentNumber: note.documentNumber, customerName: client?.name || '', customerDocument: client?.document || '', valueCents, dueDates: installments.map((part) => part.dueDate) })
-          return { note, upload, duplicates, valueCents }
+          const replaced = note.mode === 'replace' ? replacedAccount(store, order, note) : null
+          return { note, upload, duplicates, valueCents, replaced }
         })
-        const pending = prepared.find(({ note, duplicates }) => note.mode !== 'attach' && duplicates.length && note.allowDuplicate !== true)
-        if (pending) fail(`Possível lançamento duplicado: a ${invoiceLabel[pending.upload.kind] || 'NF-e'} ${clean(pending.note.documentNumber, 40)} pode já estar em ${pending.duplicates.map((row) => row.id).join(', ')}.`, 409, { duplicate: true, fileId: pending.upload.id, matches: pending.duplicates })
+        const pending = prepared.find(({ note, duplicates }) => !['attach', 'replace'].includes(note.mode) && duplicates.length && note.allowDuplicate !== true)
+        if (pending) {
+          const replaceable = replaceableOf(store, order, pending.duplicates, pending.note)
+          fail(`Possível lançamento duplicado: a ${invoiceLabel[pending.upload.kind] || 'NF-e'} ${clean(pending.note.documentNumber, 40)} pode já estar em ${pending.duplicates.map((row) => row.id).join(', ')}.`, 409, { duplicate: true, fileId: pending.upload.id, matches: pending.duplicates, ...(replaceable ? { replace: replaceView(replaceable) } : {}) })
+        }
         const added = []
-        for (const { note, upload, duplicates, valueCents } of prepared) {
+        for (const { note, upload, duplicates, valueCents, replaced } of prepared) {
           const unread = upload.kind === 'unread'
           if (unread) {
             const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind: 'unread', unread: true, label: 'NF-e', number: '', valueCents: 0, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds: [], existingReceivableIds: [], ...partialFields }
@@ -231,11 +257,12 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
             continue
           }
           const kind = upload.kind === 'nfe' ? 'nfe' : 'nfse'
-          const receivableIds = note.mode === 'attach' ? [] : await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copies.get(upload.id))
-          const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind, label: invoiceLabel[kind], number: invoiceNumber(clean(note.documentNumber, 160)), valueCents, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds, existingReceivableIds: note.mode === 'attach' ? duplicates.map((row) => row.id) : [], ...partialFields }
+          const number = invoiceNumber(clean(note.documentNumber, 160)), previous = replaced ? replacedText(replaced) : ''
+          const receivableIds = note.mode === 'attach' ? [] : replaced ? replaceInvoiceAccount(store, request.actor, replaced, note, copies.get(upload.id), { label: `${invoiceLabel[kind]} ${number}`, orderCode: order.code }) : await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copies.get(upload.id))
+          const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind, label: invoiceLabel[kind], number, valueCents, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds, existingReceivableIds: note.mode === 'attach' ? duplicates.map((row) => row.id) : [], ...partialFields }
           order.invoices = [...(order.invoices || []), invoice]
           store.orderInvoiceUploads = store.orderInvoiceUploads.filter((file) => file.id !== upload.id)
-          recordOrderEvent(order, 'invoice_added', actorName, `${invoice.label} ${invoice.number} anexada${partialText}${receivableIds.length ? `: conta a receber ${receivableIds.join(', ')}` : invoice.existingReceivableIds.length ? `, sem gerar conta a receber (já lançada em ${invoice.existingReceivableIds.join(', ')})` : ', sem gerar conta a receber'}.`)
+          recordOrderEvent(order, 'invoice_added', actorName, `${invoice.label} ${invoice.number} anexada${partialText}${replaced ? ` no lugar da ${previous}: a conta a receber ${receivableIds.join(', ')} passou para esta nota` : receivableIds.length ? `: conta a receber ${receivableIds.join(', ')}` : invoice.existingReceivableIds.length ? `, sem gerar conta a receber (já lançada em ${invoice.existingReceivableIds.join(', ')})` : ', sem gerar conta a receber'}.`)
           added.push(invoice)
         }
         // With its NF-e, an OS concluded without one is not "Sem NF-e" anymore.
@@ -280,12 +307,17 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         let valueCents = 0
         try { valueCents = cents(note.value || '0') } catch { valueCents = 0 }
         const duplicates = invoiceDuplicates(store, order.code, { documentNumber: note.documentNumber, customerName: client?.name || '', customerDocument: client?.document || '', valueCents, dueDates: installments.map((part) => part.dueDate) })
-        if (duplicates.length && note.allowDuplicate !== true) fail(`Possível lançamento duplicado: a nota ${clean(note.documentNumber, 40)} pode já estar em ${duplicates.map((row) => row.id).join(', ')}.`, 409, { duplicate: true, fileId: invoice.id, matches: duplicates })
+        const replaced = note.mode === 'replace' ? replacedAccount(store, order, note) : null
+        if (!replaced && duplicates.length && note.allowDuplicate !== true) {
+          const replaceable = replaceableOf(store, order, duplicates, note)
+          fail(`Possível lançamento duplicado: a nota ${clean(note.documentNumber, 40)} pode já estar em ${duplicates.map((row) => row.id).join(', ')}.`, 409, { duplicate: true, fileId: invoice.id, matches: duplicates, ...(replaceable ? { replace: replaceView(replaceable) } : {}) })
+        }
         const actorName = request.actor.name || request.adminName || 'Administrador'
         const kind = ['nfe', 'nfse'].includes(invoice.kind) ? invoice.kind : 'nfe'
-        const receivableIds = await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copy)
-        Object.assign(invoice, { receivableIds, existingReceivableIds: [], valueCents, number: invoice.number || invoiceNumber(clean(note.documentNumber, 160)) })
-        recordOrderEvent(order, 'invoice_receivable', actorName, `${invoiceTitle(invoice)}: conta a receber ${receivableIds.join(', ')} gerada.`)
+        const number = invoice.number || invoiceNumber(clean(note.documentNumber, 160)), previous = replaced ? replacedText(replaced) : ''
+        const receivableIds = replaced ? replaceInvoiceAccount(store, request.actor, replaced, note, copy, { label: `${invoiceLabel[kind]} ${number}`, orderCode: order.code }) : await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copy)
+        Object.assign(invoice, { receivableIds, existingReceivableIds: [], valueCents, number })
+        recordOrderEvent(order, 'invoice_receivable', actorName, replaced ? `${invoiceTitle(invoice)}: a conta a receber ${receivableIds.join(', ')} da ${previous} passou para esta nota.` : `${invoiceTitle(invoice)}: conta a receber ${receivableIds.join(', ')} gerada.`)
         order.updatedAt = new Date().toISOString()
         return { items: receivableIds, invoices: order.invoices.map((item) => invoiceView(store, item)) }
       })
@@ -338,7 +370,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
       return [order.code, receiptState(receivables.filter((row) => ids.has(row.id)))]
     }))
     // Billed in parts (server/partialBilling.js): the state of each note, in the order they were attached ("1ª nota recebida").
-    const notes = Object.fromEntries(listed.filter((order) => (order.invoices || []).some((invoice) => invoice.partial)).map((order) => [order.code, order.invoices.map((invoice) => { const ids = idsOf(invoice); return receiptState(receivables.filter((row) => ids.has(row.id))) })]))
+    const notes = Object.fromEntries(listed.filter((order) => (order.invoices || []).some((invoice) => isPartialInvoice(invoice, order))).map((order) => [order.code, order.invoices.map((invoice) => { const ids = idsOf(invoice); return receiptState(receivables.filter((row) => ids.has(row.id))) })]))
     response.set('Cache-Control', 'no-store').json({ orders, ...(Object.keys(notes).length ? { notes } : {}) })
   }))
 

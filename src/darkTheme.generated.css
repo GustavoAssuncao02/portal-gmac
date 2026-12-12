@@ -1352,6 +1352,12 @@
     background: #162b43;
     color: #e1ebf6
 }
+:root[data-theme="dark"] .os-return-number input[aria-invalid="true"] {
+    border-color: #36516f
+}
+:root[data-theme="dark"] .os-return-number small {
+    color: #b2c2d1
+}
 :root[data-theme="dark"] .dashboard-shell.admin-home-shell {
     background: #162b43
 }
@@ -3452,6 +3458,12 @@
 }
 :root[data-theme="dark"] .proposal-number-repeated {
     color: #ecc689
+}
+:root[data-theme="dark"] .proposal-number-kept {
+    color: #b1c3d2
+}
+:root[data-theme="dark"] .proposal-number-kept button {
+    color: #e1ebf6
 }
 :root[data-theme="dark"] .proposal-model-saved {
     border: 1px solid #36516f;
@@ -6433,6 +6445,328 @@
 :root[data-theme="dark"] .admin-invoiced-notes-received {
     color: #b8c1cc
 }
+:root[data-theme="dark"] .quote-history-button {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-history-button:hover {
+    background: #203c59
+}
+:root[data-theme="dark"] .quote-history .payable-modal-body h3 {
+    color: #b2c2d1
+}
+:root[data-theme="dark"] .quote-row {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] button.quote-row:hover {
+    border-color: #4778ae;
+    background: #203c59
+}
+:root[data-theme="dark"] .quote-row-main span, :root[data-theme="dark"] .quote-row small {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .quote-row-open {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-row--nofile .quote-row-open {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .quote-history-empty {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .quote-status {
+    border: 1px solid #36516f;
+    border-left: 4px solid #36516f;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-status button {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-status button:hover {
+    border-color: #4778ae;
+    background: #203c59
+}
+:root[data-theme="dark"] .quote-status--sent {
+    border-color: #36516f;
+    border-left-color: #47ae78;
+    background: #203c2a;
+    color: #98ddbd
+}
+:root[data-theme="dark"] .quote-status--lost {
+    border-color: #36516f;
+    border-left-color: #ae7447;
+    background: #3c2f20;
+    color: #ecb589
+}
+:root[data-theme="dark"] .quote-discard-facts {
+    border: 1px solid #36516f;
+    background: #203c59
+}
+:root[data-theme="dark"] .quote-discard-facts dt {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .quote-discard-facts dd {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-discard-facts dd small {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .quote-discard-modal p {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-overview .os-detail-title h2 small {
+    color: #b1c3d2
+}
+:root[data-theme="dark"] .offer-overview-situation {
+    background: #203c59;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .offer-overview-situation--good {
+    background: #203c2c;
+    color: #89ecbe
+}
+:root[data-theme="dark"] .offer-overview-situation--warning {
+    background: #3c3320;
+    color: #ecc689
+}
+:root[data-theme="dark"] .offer-overview-situation--bad {
+    background: #3c2022;
+    color: #e49096
+}
+:root[data-theme="dark"] .offer-overview .offer-overview-order {
+    border-color: #477dae;
+    background: #19568d;
+    color: #f2f6fc
+}
+:root[data-theme="dark"] .offer-overview .offer-overview-order:hover {
+    border-color: #477cae;
+    background: #144573
+}
+:root[data-theme="dark"] .offer-overview .offer-overview-item {
+    border-top: 1px solid #36516f;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-overview-item small {
+    color: #b1c3d2
+}
+:root[data-theme="dark"] .offer-event:not(:last-child)::before {
+    background: #203c59
+}
+:root[data-theme="dark"] .offer-event-mark {
+    background: #203c59;
+    color: #b2c2d1
+}
+:root[data-theme="dark"] .offer-event--info .offer-event-mark {
+    background: #203c59;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .offer-event--good .offer-event-mark {
+    background: #203c2c;
+    color: #89ecbe
+}
+:root[data-theme="dark"] .offer-event--warning .offer-event-mark {
+    background: #3c3320;
+    color: #ecc689
+}
+:root[data-theme="dark"] .offer-event--bad .offer-event-mark {
+    background: #3c2022;
+    color: #e49096
+}
+:root[data-theme="dark"] .offer-event strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-event-when {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .offer-event li {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-event li b {
+    color: #b2c2d1
+}
+:root[data-theme="dark"] .offer-event li em {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .offer-event li i {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .offer-event-from {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .offer-event-link {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-history-partial {
+    background: #203c59;
+    color: #b2c3d2
+}
+:root[data-theme="dark"] .offer-view-button {
+    border: 2px solid #477aae;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .offer-history-open {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .offer-history-open:hover {
+    border-color: #477fae;
+    background: #203c59
+}
+:root[data-theme="dark"] .admin-tools-main .nestle-search {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #b7c2cd
+}
+:root[data-theme="dark"] .nestle-search:focus-within {
+    outline: 2px solid #36516f
+}
+:root[data-theme="dark"] .nestle-filters .offer-filter--selected {
+    border-color: #477aae
+}
+:root[data-theme="dark"] .nestle-sheet {
+    border: 1px solid #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .nestle-sheet:focus-visible {
+    outline: 2px solid #36516f
+}
+:root[data-theme="dark"] .nestle-table {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .nestle-table th {
+    border-bottom: 1px solid #36516f;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .nestle-table td {
+    border-bottom: 1px solid #36516f
+}
+:root[data-theme="dark"] .nestle-table :is(th, td) + :is(th, td) {
+    border-left: 1px solid #36516f
+}
+:root[data-theme="dark"] .nestle-table tbody tr:hover td {
+    background: #203c59
+}
+:root[data-theme="dark"] .nestle-table .nestle-row--pdc td {
+    background: #3c2d20
+}
+:root[data-theme="dark"] .nestle-table .nestle-row--pdc:hover td {
+    background: #3c2d20
+}
+:root[data-theme="dark"] .nestle-row--refused .nestle-service, :root[data-theme="dark"] .nestle-row--refused .nestle-number strong {
+    color: #b8c2cc
+}
+:root[data-theme="dark"] .nestle-table small {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .nestle-none {
+    color: #b8c2cc
+}
+:root[data-theme="dark"] .nestle-number strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .nestle-table .nestle-earlier .nestle-earlier--found {
+    background: #3c3520;
+    color: #eccd89
+}
+:root[data-theme="dark"] .nestle-unsent {
+    background: #3c2022;
+    color: #e78d93
+}
+:root[data-theme="dark"] .nestle-codes button {
+    color: #a9c2da
+}
+:root[data-theme="dark"] .nestle-table .nestle-found {
+    background: #3c3520;
+    color: #eccd89
+}
+:root[data-theme="dark"] .nestle-lines i {
+    color: #b8c2cc
+}
+:root[data-theme="dark"] .nestle-lines b {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .nestle-pdc {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .nestle-pdc svg {
+    color: #b8c2cc
+}
+:root[data-theme="dark"] .nestle-pdc:hover, :root[data-theme="dark"] .nestle-pdc:focus-visible {
+    border-color: #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .nestle-pdc--empty {
+    border: 1px dashed #36516f;
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .admin-tools-main .nestle-pdc-input {
+    border: 2px solid #477aae;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .nestle-marks button {
+    color: #b2c3d2
+}
+:root[data-theme="dark"] .nestle-marks button:hover {
+    border-color: #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .nestle-marks i {
+    background: #162b43
+}
+:root[data-theme="dark"] .nestle-marks button[aria-pressed="true"] {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .nestle-marks button[aria-pressed="true"] i {
+    border-color: #477dae;
+    background: #19568d;
+    color: #f2f6fc
+}
+:root[data-theme="dark"] .nestle-table .nestle-situation--good {
+    color: #89ebbf
+}
+:root[data-theme="dark"] .nestle-table .nestle-situation--info {
+    color: #a9c2da
+}
+:root[data-theme="dark"] .nestle-table .nestle-situation--warning {
+    color: #ecc689
+}
+:root[data-theme="dark"] .nestle-table .nestle-situation--bad {
+    color: #e78d93
+}
+:root[data-theme="dark"] .nestle-empty td {
+    color: #b7c2cd
+}
+:root[data-theme="dark"] .nestle-count {
+    color: #b7c2cd
+}
+@container nestle (max-width: 900px) {
+    :root[data-theme="dark"] .nestle-table tbody tr {
+        border: 1px solid #36516f;
+        background: #162b43
+    }
+}
+@container nestle (max-width: 900px) {
+    :root[data-theme="dark"] .nestle-table tbody td, :root[data-theme="dark"] .nestle-table tbody tr:last-child td {
+        border-bottom: 1px solid #36516f
+    }
+}
+@container nestle (max-width: 900px) {
+    :root[data-theme="dark"] .nestle-table tbody td[data-label]:before {
+        color: #b5c2ce
+    }
+}
+@container nestle (max-width: 900px) {
+    :root[data-theme="dark"] .nestle-table .nestle-row--pdc {
+        border-color: #36516f
+    }
+}
 :root[data-theme="dark"] {
     color: #c1cfde;
     background: #162b43
@@ -8230,10 +8564,6 @@
     color: #ecc789;
     background: #3c3320
 }
-:root[data-theme="dark"] .offer-filter--approved strong {
-    color: #89ecbe;
-    background: #203c2c
-}
 :root[data-theme="dark"] .offer-filter--rejected strong {
     color: #e78d90;
     background: #3c2022
@@ -8252,7 +8582,10 @@
 :root[data-theme="dark"] .offer-filter--selected.offer-filter--review {
     background: #3c3220
 }
-:root[data-theme="dark"] .offer-filter--selected.offer-filter--approved {
+:root[data-theme="dark"] .offer-filter--selected.offer-filter--proposed {
+    background: #203c59
+}
+:root[data-theme="dark"] .offer-filter--selected.offer-filter--accepted {
     background: #203c2b
 }
 :root[data-theme="dark"] .offer-filter--selected.offer-filter--rejected {
@@ -9616,7 +9949,10 @@
 :root[data-theme="dark"] .offer-status-cell .offer-sent-since--late {
     color: #ecb489
 }
-:root[data-theme="dark"][data-theme="dark"] .offer-status-cell .offer-sent-since--late {
+:root[data-theme="dark"] .offer-status-cell .offer-sent-since--lost {
+    color: #ecb489
+}
+:root[data-theme="dark"][data-theme="dark"] .offer-status-cell .offer-sent-since:is(.offer-sent-since--late, .offer-sent-since--lost) {
     color: #ecb789
 }
 :root[data-theme="dark"] .offer-lead-time {

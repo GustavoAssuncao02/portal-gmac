@@ -47,6 +47,7 @@ import createSupportTicketsRouter from './supportTickets.js'
 import createNotesRouter from './notes.js'
 import createProposalDeadlineNotices from './proposalDeadlineNotices.js'
 import createOfferRequestsRouter from './offerRequests.js'
+import createNestleQuotesRouter from './nestleQuotes.js'
 import { inventorySignal } from './notificationEvents.js'
 import { createApiRateLimiter } from './rateLimit.js'
 import { ensureInventoryAppearance } from './inventoryAppearance.js'
@@ -189,6 +190,7 @@ app.use('/api', createDreRouter(accounts, requireAdmin))
 app.use('/api', createBankStatementsRouter(accounts, requireAdmin))
 app.use('/api', createFiscalRouter(requireAdmin))
 app.use('/api', createProposalDocumentsRouter(requireAdmin, accounts))
+app.use('/api', createNestleQuotesRouter(requireAdmin))
 app.use('/api', createSupportTicketsRouter(accounts, requireAdmin))
 // Anotações e Tarefas: the reminders and the notices of a task near its day are checked every minute.
 const notesRouter = createNotesRouter(accounts, requireAdmin)

@@ -5,6 +5,7 @@ import EmployeeActivityModal from './EmployeeActivityModal.jsx'
 import PasswordRecovery from './PasswordRecovery.jsx'
 import PasswordHistoryModal from './PasswordHistoryModal.jsx'
 import OrderDetails from './OrderDetails.jsx'
+import OfferOverview from './OfferOverview.jsx'
 import RejectOfferModal from './RejectOfferModal.jsx'
 import RejectionReasonModal from './RejectionReasonModal.jsx'
 import { rejectable } from '../server/offerRejection.js'
@@ -43,6 +44,8 @@ import { useClientCity } from './clientCity.js'
 import RequesterNameInput, { RequesterListInput } from './RequesterNameInput.jsx'
 import { offerRequesterNames, requestersLabel } from '../server/offerRequesters.js'
 import ProposalEmailModal, { ProposalEmailHistory } from './ProposalEmailModal.jsx'
+import { LostQuoteLine, QuoteStatusNote, useQuoteDiscard, withQuoteKey } from './QuoteStatus.jsx'
+import { currentQuote } from '../server/quoteStatus.js'
 import StagesScreen from './StagesScreen.jsx'
 import { documentDigits, documentKind, maskClientDocument } from '../server/clientDocument.js'
 import DownloadLink from './DownloadLink.jsx'
@@ -88,6 +91,7 @@ import { applySeasonIcons } from './loginThemes/seasonIcons.js'
 import SectorPicker from './SectorPicker.jsx'
 import OperatorMachinePicker from './OperatorMachinePicker.jsx'
 import PlanningScreen from './PlanningScreen.jsx'
+import NestleQuotesScreen from './NestleQuotesScreen.jsx'
 import ServiceStageEditor from './ServiceStageEditor.jsx'
 import MaterialAppearance, { MaterialIconFilter, MaterialVisual } from './MaterialAppearance.jsx'
 import { StockCategoriesModal, useStockCategories } from './StockCategories.jsx'
@@ -104,7 +108,7 @@ import { ThemeContext, useAccountAppearance, useAccountTheme } from './accountTh
 import { MENU_GROUPS, groupKey, menuOrder, pageLabel } from '../server/menuOrder.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { newId } from './newId.js'
-import { LayoutGrid, Eye, Hash, Link2, PackageMinus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
+import { TableProperties, LayoutGrid, Eye, Hash, Link2, PackageMinus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
 import { proposalCosts, proposalPricing, osValueOf, hoursText, marginLimits, PROPOSAL_MARGIN_GAP } from '../server/proposalMath.js'
 import { stageLabel, serviceDetails, serviceDescriptionText, readStageLayout, baseStageCode, nextPassageCode, stagePlanProblem, stagePlanPlace, setStageCatalog, onStageCatalogChange, defaultStageResource, stageContract, stageContractRow } from '../server/serviceStages.js'
 import { contractMaterialUnit, contractOf, contractTitles } from '../server/contractTables.js'
@@ -140,7 +144,11 @@ const jsonOptions = (method, body) => ({ method, headers: { 'Content-Type': 'app
 const loadMachineHistory = (id, query, signal) => apiRequest(`/api/machines/${encodeURIComponent(id)}/history?${query}`, { signal, cache: 'no-store' })
 const loadMachineUsage = (url, signal) => apiRequest(url, { signal, cache: 'no-store' })
 const attachmentUrl = (offerId, attachmentId) => `/api/offers/${offerId}/attachments/${attachmentId}`
-const displayDate = (value) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—'
+// The screens that show the offers and the OS of the portal, all from the same two lists (refreshWorkflow). The ones where an
+// offer is edited (Detalhes da oferta, Fazer proposta) are left out: they read again when something is saved.
+const workflowScreens = ['Dashboard', 'Ofertas e serviços', 'Oferta', 'Serviços em andamento', 'Serviços concluídos', 'Ordem de serviço', 'Pedidos', 'Planejamento', 'Orçamentos Nestlé', 'Anotações e Tarefas']
+// A plain day is shown as it is; a moment, on its day in Bahia (from 21:00 on it is already the next day in UTC).
+const displayDate = (value) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : 'America/Bahia' }) : '—'
 const currency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 async function uploadOfferAttachment(offerId, file) {
@@ -228,6 +236,8 @@ const navigation = [
   ['Serviços em andamento', 'services'],
   ['Serviços concluídos', 'completed-services'],
   ['Ofertas e serviços', 'offers'],
+  // Orçamentos Nestlé (2026-12-12): the sheet of the quotes sent to Nestlé and their purchase orders.
+  ['Orçamentos Nestlé', 'nestle-quotes'],
   ['Planejamento', 'planning'],
   ['Clientes', 'clients'],
   ['Solicitantes', 'requesters'],
@@ -248,7 +258,7 @@ const navigation = [
   ['Relatórios', 'reports'],
   ['Ticket', 'ticket'],
   ['Configurações', 'settings'],
-  // Anotações e Tarefas (2026-11-24): personal or shared annotations and tasks, right below Configurações.
+  // Anotações e Tarefas (2026-11-24): personal or shared annotations and tasks.
   ['Anotações e Tarefas', 'notes'],
   // Only for the developers (server/developers.js), right below Anotações e Tarefas.
   ['Desenvolvedor', 'developer'],
@@ -423,7 +433,7 @@ function Sidebar({ collapsed, onToggle, activeNav, onNavigate, onLogout }) {
   }
   function navigationItem([label, icon]) {
     return <button className={`nav-item ${activeNav === label ? 'nav-item--active' : ''}`} key={label} type="button" title={pageLabel(label)} aria-label={pageLabel(label)} onClick={() => { setMobileOpen(false); onNavigate(label) }}>
-      {['payables', 'receivables', 'treasury', 'cash-flow', 'batch', 'bank', 'bi', 'dre', 'dre-adjustments', 'account-groups', 'classifications', 'suppliers', 'completed-services', 'sectors', 'pause-reasons', 'banks', 'cfops', 'planning', 'requesters', 'buyers', 'stages', 'ticket', 'email-templates', 'developer', 'notes'].includes(icon) ? (() => { const NavIcon = { cfops: Hash, planning: CalendarClock, payables: CreditCard, receivables: HandCoins, treasury: Banknote, 'cash-flow': ChartNoAxesCombined, batch: Layers, bank: Landmark, bi: ChartColumn, dre: FileChartColumn, 'dre-adjustments': FilePenLine, 'account-groups': FolderTree, classifications: Tags, suppliers: Truck, 'completed-services': ListChecks, sectors: Building2, 'pause-reasons': CirclePause, banks: Landmark, requesters: Contact, buyers: ShoppingCart, stages: ListOrdered, ticket: Ticket, 'email-templates': Mail, developer: Terminal, notes: NotebookPen }[icon]; return <NavIcon className="icon nav-icon" size={20} /> })() : <Icon name={icon} className="nav-icon" />}
+      {['payables', 'receivables', 'treasury', 'cash-flow', 'batch', 'bank', 'bi', 'dre', 'dre-adjustments', 'account-groups', 'classifications', 'suppliers', 'completed-services', 'sectors', 'pause-reasons', 'banks', 'cfops', 'planning', 'nestle-quotes', 'requesters', 'buyers', 'stages', 'ticket', 'email-templates', 'developer', 'notes'].includes(icon) ? (() => { const NavIcon = { cfops: Hash, planning: CalendarClock, 'nestle-quotes': TableProperties, payables: CreditCard, receivables: HandCoins, treasury: Banknote, 'cash-flow': ChartNoAxesCombined, batch: Layers, bank: Landmark, bi: ChartColumn, dre: FileChartColumn, 'dre-adjustments': FilePenLine, 'account-groups': FolderTree, classifications: Tags, suppliers: Truck, 'completed-services': ListChecks, sectors: Building2, 'pause-reasons': CirclePause, banks: Landmark, requesters: Contact, buyers: ShoppingCart, stages: ListOrdered, ticket: Ticket, 'email-templates': Mail, developer: Terminal, notes: NotebookPen }[icon]; return <NavIcon className="icon nav-icon" size={20} /> })() : <Icon name={icon} className="nav-icon" />}
       <span>{pageLabel(label)}</span>
     </button>
   }
@@ -1437,7 +1447,7 @@ const offerColumns = [
   { key: 'status', label: 'Status', value: (offer) => offer.status },
   { key: 'origin', label: 'Origem', value: (offer) => offer.origin || offer.source },
 ]
-function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offers, orders = [], onRefresh, onSelectOffer, onSelectOrder, workflowError, user }) {
+function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offers, orders = [], onRefresh, onSelectOffer, onViewOffer, onSelectOrder, workflowError, user }) {
   const cityOf = useClientCity()
   // An accepted offer whose OS is already concluded (NF-e attached or "Concluir sem NF-e") says "OS concluída" in the
   // place of "Aceita", apart from the ones still in progress (2026-12-04).
@@ -1632,12 +1642,12 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
             {offerList.rows.map((offer) => <div className={`offers-table-row${proposalDeadlineBadge(offer, today) ? ` offers-table-row--deadline-${proposalDeadlineBadge(offer, today).tone}` : ''}`} key={offer.id}>
               <div className="offer-piece"><strong>{upper(offer.service)}{isMultiItem(offer) && <small className="offer-piece-more">{moreItemsText(offer)}</small>}</strong><span>{offer.code}</span>{isMultiItem(offer) && <OfferItemLines offer={offer} />}<WorkNumbers as="span" record={offer} order={itemOrderCodes(offer).length ? orders.find((order) => order.code === itemOrderCodes(offer)[0]) : null} /></div>
               <span data-label="Cliente">{offer.company}{cityOf(offer.cnpj) && <small className="client-city">{upper(cityOf(offer.cnpj))}</small>}</span><span data-label="Etiqueta">{offer.labelNumber || (offer.labelWithoutNumber ? 'Sem número' : "—")}</span><span data-label="Quantidade">{isMultiItem(offer) ? itemsCountText(offer) : quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
-              <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : orderConcluded(offer) ? 'concluded' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : orderConcluded(offer) ? 'OS concluída' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : isMultiItem(offer) ? acceptedItemsText(offer).title : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{isMultiItem(offer) ? offer.status === 'accepted' && <span>{acceptedItemsText(offer).detail}</span> : offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={offer.proposalEmails?.[0]?.sentAt || offer.proposal.generatedAt} sent={Boolean(offer.proposalEmails?.length)} />}</div>
+              <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : orderConcluded(offer) ? 'concluded' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : orderConcluded(offer) ? 'OS concluída' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : isMultiItem(offer) ? acceptedItemsText(offer).title : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{isMultiItem(offer) ? offer.status === 'accepted' && <span>{acceptedItemsText(offer).detail}</span> : offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={currentQuote(offer)?.sentAt || offer.proposal.generatedAt} sent={Boolean(currentQuote(offer)?.sentAt)} />}{offer.status === 'review' && <LostQuoteLine offer={offer} />}</div>
               <span data-label="Origem">{offer.origin}</span>
               <div className={`offer-table-actions${isCreating(offer) ? ' offer-table-actions--creating' : ''}`}>
-                {isCreating(offer) ? <><CreatingOfferBadge offer={offer} onOpen={() => openCreatingOffer(offer)} />{rejectable(offer) && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setRejectingOffer(offer) }}><X size={15} aria-hidden="true" />Recusar</button>}</> : offer.status === 'rejected' ? <>{offer.proposalDecline ? <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUndoingOffer(offer) }}>Desfazer recusa</button> : <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnrejectingOffer(offer) }}>Desfazer recusa</button>}<button className="offer-reason-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setReasonOfferId(offer.id) }}>Ver motivo</button></> : offer.status === 'accepted'
-                  ? isMultiItem(offer) ? <><button className="offer-review-button" type="button" onClick={() => itemOrderCodes(offer).length > 1 ? setChoosingOrders(offer) : onSelectOrder(itemOrderCodes(offer)[0])}>Ver OS ({itemOrderCodes(offer).length})</button>{pendingOfferItems(offer).length > 0 && <button className="offer-accept-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAcceptingOffer(offer) }}>{pendingOfferItems(offer).length === 1 ? `Aceitar item ${offerItemList(offer).findIndex((item) => item.id === pendingOfferItems(offer)[0].id) + 1}` : 'Aceitar itens'}</button>}<button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnacceptingOffer(offer) }}>Desfazer aceite</button></>
-                  : <><button className="offer-review-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS</button><button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnacceptingOffer(offer) }}>Desfazer aceite</button></>
+                {isCreating(offer) ? <><CreatingOfferBadge offer={offer} onOpen={() => openCreatingOffer(offer)} />{rejectable(offer) && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setRejectingOffer(offer) }}><X size={15} aria-hidden="true" />Recusar</button>}</> : offer.status === 'rejected' ? <><button className="offer-view-button" type="button" onClick={() => onViewOffer(offer.id)}>Ver oferta</button>{offer.proposalDecline ? <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUndoingOffer(offer) }}>Desfazer recusa</button> : <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnrejectingOffer(offer) }}>Desfazer recusa</button>}<button className="offer-reason-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setReasonOfferId(offer.id) }}>Ver motivo</button></> : offer.status === 'accepted'
+                  ? isMultiItem(offer) ? <><button className="offer-view-button" type="button" onClick={() => onViewOffer(offer.id)}>Ver oferta</button><button className="offer-review-button" type="button" onClick={() => itemOrderCodes(offer).length > 1 ? setChoosingOrders(offer) : onSelectOrder(itemOrderCodes(offer)[0])}>Ver OS ({itemOrderCodes(offer).length})</button>{pendingOfferItems(offer).length > 0 && <button className="offer-accept-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAcceptingOffer(offer) }}>{pendingOfferItems(offer).length === 1 ? `Aceitar item ${offerItemList(offer).findIndex((item) => item.id === pendingOfferItems(offer)[0].id) + 1}` : 'Aceitar itens'}</button>}<button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnacceptingOffer(offer) }}>Desfazer aceite</button></>
+                  : <><button className="offer-view-button" type="button" onClick={() => onViewOffer(offer.id)}>Ver oferta</button><button className="offer-review-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS</button><button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnacceptingOffer(offer) }}>Desfazer aceite</button></>
                   : <>{savedProposal(offer) ? <button className="offer-review-button" type="button" onClick={() => window.dispatchEvent(new CustomEvent('gmac-proposal-open', { detail: offer.id }))}>Proposta salva</button> : <button className="offer-review-button" type="button" onClick={() => onSelectOffer(offer.id)}>{offer.status === 'review' ? 'Em análise' : 'Ver proposta'}</button>}{rejectable(offer) && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setRejectingOffer(offer) }}><X size={15} aria-hidden="true" />Recusar</button>}{offer.proposal && <button className="offer-accept-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAcceptingOffer(offer) }}>✓ Aceitar Oferta</button>}{offer.status === 'review' && labelQuoteOffer(offer) && <button className="offer-accept-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setAcceptingOffer(offer) }}>✓ Abrir OS da etiqueta</button>}{offer.proposal && !offer.orderCode && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setDecliningOffer(offer) }}><X size={15} aria-hidden="true" />Cliente recusou</button>}</>}
               </div>
             </div>)}
@@ -1721,18 +1731,19 @@ function OfferDetailsV2(props) {
   const currentUser = useContext(AdminIdentityContext)
   useOfferPresence(fullOffer?.id, isCreating(fullOffer) && fullOffer?.editingBy?.id != null && currentUser?.id != null && String(fullOffer.editingBy.id) === String(currentUser.id))
   const [choice, setChoice] = useState(null), [adding, setAdding] = useState(false), [removing, setRemoving] = useState(null), [pieces, setPieces] = useState([])
+  const [guarded, quoteDialog] = useQuoteDiscard()
   const itemId = choice?.offerId === fullOffer?.id && offerItemList(fullOffer).some((item) => item.id === choice.itemId) ? choice.itemId : MAIN_ITEM
   const offer = fullOffer && isMultiItem(fullOffer) ? itemView(fullOffer, itemId) : fullOffer
   useEffect(() => { if (adding) apiRequest('/api/pieces').then((data) => setPieces(data.items || [])).catch(() => setPieces([])) }, [adding])
   async function addItem(item) {
-    const { item: saved } = await apiRequest(`/api/offers/${encodeURIComponent(fullOffer.id)}/items`, jsonOptions('POST', item))
+    const { item: saved } = await guarded((key) => apiRequest(withQuoteKey(`/api/offers/${encodeURIComponent(fullOffer.id)}/items`, key), jsonOptions('POST', item)))
     const added = saved.extraItems?.at(-1)
     if (added) await applyPieceSuggestion({ ...added, id: saved.id }, added.id).catch(() => {})
     await onRefresh()
     if (added) setChoice({ offerId: fullOffer.id, itemId: added.id })
   }
   async function removeItem() {
-    await apiRequest(`/api/offers/${encodeURIComponent(fullOffer.id)}/items/${encodeURIComponent(removing.item.id)}`, { method: 'DELETE' })
+    await guarded((key) => apiRequest(withQuoteKey(`/api/offers/${encodeURIComponent(fullOffer.id)}/items/${encodeURIComponent(removing.item.id)}`, key), { method: 'DELETE' }))
     setChoice(null)
     await onRefresh()
   }
@@ -1741,10 +1752,11 @@ function OfferDetailsV2(props) {
     <OfferItemDetails key={itemId} {...props} offer={offer} fullOffer={fullOffer} itemId={itemId} itemsStrip={strip} />
     {adding && <AddOfferItemModal offer={fullOffer} pieces={pieces} onConfirm={addItem} onClose={() => setAdding(false)} />}
     {removing && <RemoveOfferItemModal offer={fullOffer} item={removing.item} index={removing.index} onConfirm={removeItem} onClose={() => setRemoving(null)} />}
+    {quoteDialog}
   </>
 }
 
-function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, fullOffer = offer, itemId = MAIN_ITEM, itemsStrip = null, onRefresh, onSelectOrder }) {
+function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, fullOffer = offer, itemId = MAIN_ITEM, itemsStrip = null, onRefresh, onSelectOrder, onViewHistory }) {
   const cityOf = useClientCity()
   // An accepted offer is closed for editing; with several items, also the item that was not approved (it has no OS).
   const several = Boolean(fullOffer && isMultiItem(fullOffer))
@@ -1784,6 +1796,8 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
   const resourceDraft = useRef({ materials, laborEntries, stages, stageLayout, kind, ...details, stageTimes, stageResources, entryMode, stageTimesPerPiece })
   const persistedResources = useRef(resourceDraft.current)
   const saveQueue = useRef(Promise.resolve())
+  // A change in the price of an offer with its quote generated is confirmed first (src/QuoteStatus.jsx).
+  const [guarded, quoteDialog] = useQuoteDiscard()
   const pendingSaves = useRef(0)
   const activeOfferId = useRef(offer?.id)
   activeOfferId.current = offer?.id
@@ -1880,7 +1894,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     // Serialize snapshots so rapid stage/type changes cannot overwrite newer choices.
     const task = saveQueue.current.then(async () => {
       try {
-        const { item } = await apiRequest(`/api/offers/${offerId}/resources${itemQuery}`, jsonOptions('PUT', draft))
+        const { item } = await guarded((key) => apiRequest(withQuoteKey(`/api/offers/${offerId}/resources${itemQuery}`, key), jsonOptions('PUT', draft)))
         const saved = { ...item.resources, description: item.description }
         if (activeOfferId.current === offerId) persistedResources.current = saved
         if (activeOfferId.current === offerId && resourceDraft.current === draft) {
@@ -1913,7 +1927,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
           setStageTimesPerPiece(persistedResources.current.stageTimesPerPiece || {})
           setStageResources(persistedResources.current.stageResources || {})
         }
-        if (activeOfferId.current === offerId) setAttachmentError(error.message)
+        if (activeOfferId.current === offerId) error.quoteKept ? setInfoNotice(error.message) : setAttachmentError(error.message)
         return false
       } finally {
         pendingSaves.current -= 1
@@ -2153,7 +2167,8 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
         <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
         <div className="offer-details-header"><button className="offer-back-button" type="button" onClick={() => onNavigate('Ofertas e serviços')} aria-label="Voltar para ofertas"><ArrowLeft size={24} aria-hidden="true" /></button><h1>Detalhes da oferta {offer.code}</h1>{isCreating(offer) && (offer.openForTeam && !offer.editingBy
           ? <span className="offer-details-creating" title="Oferta em aberto: quem abrir primeiro pela lista assume a oferta"><Icon name="edit" />Em aberto · Aguardando responsável</span>
-          : <span className="offer-details-creating" title="Só depois de clicar em Fazer proposta a oferta fica disponível na lista para todos"><Icon name="edit" />Criando oferta{offer.editingBy?.name ? ` · ${offer.editingBy.name}` : ''}</span>)}</div>
+          : <span className="offer-details-creating" title="Só depois de clicar em Fazer proposta a oferta fica disponível na lista para todos"><Icon name="edit" />Criando oferta{offer.editingBy?.name ? ` · ${offer.editingBy.name}` : ''}</span>)}<OfferHistoryButton onClick={onViewHistory} /></div>
+        <QuoteStatusNote offer={fullOffer} />
         {itemsStrip}
         <div className="offer-details-grid">
           <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{locked ? <small>{offer.orderCode ? `Oferta aceita: corrija pela ${offer.orderCode}` : 'Item não aprovado: aceite pela lista de ofertas'}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div><h2>{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</h2><p className="offer-details-description">{upper(offer.description)}</p><div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>Prazo solicitado pelo cliente</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
@@ -2196,8 +2211,9 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
         </div>
         <div className="offer-details-footer"><div className="offer-details-tip"><span>♡</span><p>Os anexos ficam vinculados à solicitação e à OS gerada.</p></div><div className="offer-details-actions"><label className="offer-attachment-button">📎 <strong>Anexo</strong><input className="visually-hidden-file" type="file" onChange={addAttachment} /></label>{rejectable(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setRejecting(true)}><X size={16} aria-hidden="true" />Recusar oferta</button>}{isCreating(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setDiscarding(true)}><Trash2 size={16} aria-hidden="true" />Descartar oferta</button>}{offer.orderCode ? <button className="offer-proposal-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS {offer.orderCode}</button> : locked ? null : <button className="offer-proposal-button" type="button" onClick={goToProposal} disabled={saving}><Icon name="edit" /><strong>{saving ? 'Salvando...' : labelOffer ? 'Abrir OS da etiqueta' : 'Fazer proposta'}</strong></button>}</div></div>{openingLabel && <AcceptOfferModal offer={offer} onConfirm={async (body) => (await apiRequest(`/api/offers/${offer.id}/accept`, jsonOptions('POST', body))).item} onAccepted={async (item) => { await onRefresh(); onSelectOrder(item.code) }} onClose={() => setOpeningLabel(false)} />}{attachmentError && <p className="workflow-error" role="alert">{attachmentError}</p>}
       </main>
-      {editingInfo && <OfferInfoEditModal offer={offer} itemId={itemId} onClose={() => setEditingInfo(false)} onSaved={async (result, { resized, described }) => { await onRefresh(); if (resized || described || result.contractCleared) setResourcesVersion((value) => value + 1); setEditingInfo(false); setInfoNotice([result.proposalDiscarded ? 'Informações atualizadas. A proposta foi descartada: gere de novo com os dados corrigidos.' : 'Informações atualizadas.', result.contractCleared ? 'A planilha da oferta mudou: escolha de novo as etapas e os materiais.' : ''].filter(Boolean).join(' ')) }} />}
+      {editingInfo && <OfferInfoEditModal offer={offer} itemId={itemId} onClose={() => setEditingInfo(false)} onSaved={async (result, { resized, described }) => { await onRefresh(); if (resized || described || result.contractCleared) setResourcesVersion((value) => value + 1); setEditingInfo(false); setInfoNotice([result.proposalDiscarded ? 'Informações atualizadas. A cotação anterior não vale mais e ficou guardada em “Ver cotações”: gere outra com os dados novos.' : 'Informações atualizadas.', result.contractCleared ? 'A planilha da oferta mudou: escolha de novo as etapas e os materiais.' : ''].filter(Boolean).join(' ')) }} />}
       {infoNotice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{infoNotice}</p>}
+      {quoteDialog}
       {discarding && <DiscardOfferModal offer={offer} onConfirm={discardOffer} onClose={() => setDiscarding(false)} />}
       {rejecting && <RejectOfferModal offer={offer} onConfirm={async (_, justification) => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/reject`, jsonOptions('POST', { justification })); await onRefresh().catch(() => {}); onNavigate('Ofertas e serviços') }} onClose={() => setRejecting(false)} />}
       {askingQuantity && <OfferQuantityModal offer={fullOffer} onConfirm={confirmQuantity} onClose={() => setAskingQuantity(false)} />}
@@ -2205,7 +2221,12 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
   )
 }
 
-function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, onRefresh, onSelectOrder }) {
+// "Histórico da oferta" in the details and in Fazer proposta: opens Ver oferta (OfferOverview.jsx) and comes back here.
+function OfferHistoryButton({ onClick }) {
+  return <button className="offer-history-open" type="button" onClick={onClick}><History size={17} aria-hidden="true" />Histórico da oferta</button>
+}
+
+function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, onRefresh, onSelectOrder, onViewHistory }) {
   const cityOf = useClientCity()
   // Vários itens numa cotação (server/offerItems.js): the options sum the items; an accepted offer may have several OS.
   const several = Boolean(offer && isMultiItem(offer))
@@ -2265,6 +2286,9 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   const [draftSaving, setDraftSaving] = useState(false)
   // A proposal generated after the last save already differs from what was saved.
   const [unsaved, setUnsaved] = useState(Boolean(draft) && generatedLater)
+  // Values changed here and not saved yet: "Histórico da oferta" leaves the screen, so it asks before losing them.
+  const changedHere = useRef(false)
+  const openHistory = () => { if (!changedHere.current || window.confirm('Você mudou valores desta proposta e ainda não salvou. Se abrir o histórico agora, essas mudanças se perdem. Abrir mesmo assim?')) onViewHistory() }
   useEffect(() => {
     let active = true
     apiRequest('/api/proposal-margins').then(({ items }) => {
@@ -2302,6 +2326,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   function updateProposal(key, field, value) {
     setGenerated(false)
     setUnsaved(true)
+    changedHere.current = true
     setProposals((current) => current.map((proposal) => proposal.key === key ? { ...proposal, [field]: value } : proposal))
   }
 
@@ -2337,6 +2362,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
     try {
       await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/proposal-draft`, jsonOptions('PUT', { selectedKey, options: proposals.map(({ key, margin, discount, deadline }) => ({ key, margin: Number(margin), discount: Number(discount), deadline: String(deadline ?? '') })) }))
       setUnsaved(false)
+      changedHere.current = false
       await onRefresh().catch(() => {})
     } catch (caught) { setError(caught.message) }
     finally { setDraftSaving(false) }
@@ -2400,7 +2426,8 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
       <main className="proposal-main">
         <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
-        <div className="proposal-header"><div><button className="proposal-back-button" type="button" onClick={() => onNavigate('Detalhes da oferta')} aria-label="Voltar para detalhes"><ArrowLeft size={24} aria-hidden="true" /></button><div><h1>Fazer proposta</h1><p>Escolha uma das quatro opções e ajuste os valores para esta solicitação.</p></div></div></div>
+        <div className="proposal-header"><div><button className="proposal-back-button" type="button" onClick={() => onNavigate('Detalhes da oferta')} aria-label="Voltar para detalhes"><ArrowLeft size={24} aria-hidden="true" /></button><div><h1>Fazer proposta</h1><p>Escolha uma das quatro opções e ajuste os valores para esta solicitação.</p></div></div><OfferHistoryButton onClick={openHistory} /></div>
+        <QuoteStatusNote offer={offer} />
         <section className="proposal-service-summary"><div className="proposal-service-image">▰</div><div className="proposal-service-client"><h2>{upper(offer.service)}{several && <span className="proposal-more-items">{moreItemsText(offer)}: {offerItemList(offer).slice(1).map((item) => upper(item.service)).join(', ')}</span>}</h2><span>Cliente solicitante</span><strong>{offer.company}</strong>{cityOf(offer.cnpj) && <small>{upper(cityOf(offer.cnpj))}</small>}<small>{documentKind(offer.cnpj)}: {offer.cnpj}</small>{offer.requester && <small>{requestersLabel(offerRequesterNames(offer).length)}: {offer.requester}</small>}<small>Etiqueta: {offer.labelNumber || 'não informada'}</small></div><div className="proposal-service-fact"><span>▣</span><div><small>Prazo solicitado</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div><span>◇</span><div><small>Quantidade</small><strong>{several ? itemsCountText(offer) : quantityText(offer)}</strong></div></div><div className="proposal-service-summary-copy"><strong>Resumo do serviço</strong><p>{upper(offer.description)}</p></div><div className="proposal-material-summary"><span>Materiais informados</span><strong>{formatMoney(materialCost)}</strong><button type="button" onClick={() => onNavigate('Detalhes da oferta')}>Ver detalhamento <span>›</span></button></div></section>
         {several && <ItemValuesTable offer={offer} option={selectedProposal} printedShares={asPrinted(selectedProposal) ? offer.proposal.items : null} />}
         {error && <p ref={errorRef} className="workflow-error" role="alert">{error}</p>}
@@ -2490,7 +2517,6 @@ function OrdersScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, ta
   const [rejectingRequest, setRejectingRequest] = useState(null)
   const [entryToast, setEntryToast] = useState('')
   useEffect(() => { if (!entryToast) return undefined; const timer = window.setTimeout(() => setEntryToast(''), 5000); return () => window.clearTimeout(timer) }, [entryToast])
-  useEffect(() => pollWhileVisible(() => onRefresh().catch(() => {}), 10000), [])
 
   async function openMaterialEntry(request) {
     if (openingMaterialId) return
@@ -2549,7 +2575,6 @@ function OrderPanel({ code: selectedOrderCode, order: selectedOrder, offer, orde
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
-  useEffect(() => pollWhileVisible(() => onRefresh().catch(() => {}), 10000), [selectedOrderCode])
   const operation = selectedOrder?.operation
   const activeMs = operation ? operationElapsed(operation, now) : 0
   const seconds = Math.floor(activeMs / 1000)
@@ -2598,6 +2623,18 @@ function OrderPanel({ code: selectedOrderCode, order: selectedOrder, offer, orde
 }
 
 // The OS has its own screen, opened from the service panels, offers and material requests.
+// "Ver oferta" (OfferOverview.jsx): only to read, opened from the list, the details or Fazer proposta.
+function OfferOverviewScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, orders, showHistory, onSelectOrder, onBack, loading }) {
+  return <div className="dashboard-shell orders-shell orders-shell--detail">
+    <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
+    <main className="orders-main"><WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
+      <div className="orders-header"><h1>Oferta</h1></div>
+      {offer ? <OfferOverview key={offer.id} offer={offer} orders={orders} showHistory={showHistory} onSelectOrder={onSelectOrder} onBack={onBack} BackIcon={<Icon name="collapse" />} />
+        : <div className="os-missing"><p role={loading ? 'status' : 'alert'}>{loading ? 'Carregando oferta...' : 'Esta oferta não está mais na lista.'}</p>{!loading && <button className="os-button" type="button" onClick={onBack}>Voltar</button>}</div>}
+    </main>
+  </div>
+}
+
 function OrderScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offers, orders, selectedOrderCode, onRefresh, onBack, onReopened, workflowLoading }) {
   return <div className="dashboard-shell orders-shell orders-shell--detail">
     <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
@@ -2724,7 +2761,7 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   </div>
 }
 
-function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offers, orders, selectedOfferId, selectedOrderCode, onRefresh, onSelectOffer, onSelectOrder, onCloseOrder, onOrderReopened, reopenedCode, onOpenPayables, payableFilters, workflowError, workflowLoading, materialRequestTarget, onRequestLocated, panelFilter }) {
+function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offers, orders, selectedOfferId, selectedOrderCode, onRefresh, onSelectOffer, onViewOffer, onCloseOffer, offerView, onSelectOrder, onCloseOrder, onOrderReopened, reopenedCode, onOpenPayables, payableFilters, workflowError, workflowLoading, materialRequestTarget, onRequestLocated, panelFilter }) {
   const toolProps = { Sidebar, WorkspaceTabs, navigationProps: { collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs } }
   if (['Contas a Pagar', 'Business Intelligence', 'Fornecedores'].includes(activeNav)) return <PayablesScreen {...toolProps} accountFilters={payableFilters} mode={{ 'Contas a Pagar': 'accounts', 'Business Intelligence': 'bi', 'Fornecedores': 'suppliers' }[activeNav]} />
   if (['Grupos de contas', 'Classificações'].includes(activeNav)) return <AccountPlanScreen key={activeNav} {...toolProps} mode={activeNav === 'Grupos de contas' ? 'groups' : 'classifications'} />
@@ -2742,6 +2779,7 @@ function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavig
   if (activeNav === 'Serviços') return <LaborServicesScreen {...toolProps} />
   if (activeNav === 'Etapas') return <StagesScreen {...toolProps} />
   if (activeNav === 'Planejamento') return <PlanningScreen {...toolProps} orders={orders} ordersLoading={workflowLoading} renderOrder={(code, back) => <OrderPanel code={code} order={orders.find((order) => order.code === code)} offer={linkedOffer(offers, orders, code)} orders={orders} loading={workflowLoading} onRefresh={onRefresh} onBack={back} onReopened={() => {}} />} />
+  if (activeNav === 'Orçamentos Nestlé') return <NestleQuotesScreen {...toolProps} orders={orders} onSelectOrder={onSelectOrder} onSelectOffer={onSelectOffer} onViewOffer={onViewOffer} />
   if (activeNav === 'Setores') return <SimpleRegistryScreen key="sectors" {...toolProps} title="Setores" singular="setor" endpoint="/sectors" nameLabel="Nome do setor" countLabel="Em uso por" count={(item) => [[item.employees, 'funcionário', 'funcionários'], [item.machines, 'máquina', 'máquinas'], [item.laborServices, 'serviço', 'serviços']].filter(([total]) => total).map(([total, one, many]) => `${total} ${total === 1 ? one : many}`).join(' · ') || '—'} />
   if (activeNav === 'Solicitantes') return <RequestersScreen key="requesters" {...toolProps} />
   if (activeNav === 'Compradores') return <RequestersScreen key="buyers" {...toolProps} kind={contactKinds.buyers} />
@@ -2758,9 +2796,10 @@ function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavig
   if (activeNav === 'Funcionários') return <RegistrationScreen key="employee" kind="employee" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
   if (activeNav === 'Administradores') return <RegistrationScreen key="admin" kind="admin" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
   if (activeNav === 'Clientes') return <RegistrationScreen key="client" kind="client" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
-  if (activeNav === 'Ofertas e serviços') return <Offers orders={orders} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offers={offers} onRefresh={onRefresh} onSelectOffer={onSelectOffer} onSelectOrder={onSelectOrder} workflowError={workflowError} user={user} />
-  if (activeNav === 'Detalhes da oferta') return <OfferDetailsV2 collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === selectedOfferId)} onRefresh={onRefresh} onSelectOrder={onSelectOrder} />
-  if (activeNav === 'Fazer proposta') return <ProposalBuilder collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === selectedOfferId)} onRefresh={onRefresh} onSelectOrder={onSelectOrder} />
+  if (activeNav === 'Ofertas e serviços') return <Offers orders={orders} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offers={offers} onRefresh={onRefresh} onSelectOffer={onSelectOffer} onViewOffer={onViewOffer} onSelectOrder={onSelectOrder} workflowError={workflowError} user={user} />
+  if (activeNav === 'Oferta') return <OfferOverviewScreen collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === offerView.id)} orders={orders} showHistory={offerView.showHistory} loading={workflowLoading} onSelectOrder={onSelectOrder} onBack={onCloseOffer} />
+  if (activeNav === 'Detalhes da oferta') return <OfferDetailsV2 collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === selectedOfferId)} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onViewHistory={() => onViewOffer(selectedOfferId, { showHistory: true })} />
+  if (activeNav === 'Fazer proposta') return <ProposalBuilder collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === selectedOfferId)} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onViewHistory={() => onViewOffer(selectedOfferId, { showHistory: true })} />
   if (activeNav === 'Pedidos') return <OrdersScreen collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offers={offers} orders={orders} onSelectOffer={onSelectOffer} onSelectOrder={onSelectOrder} onRefresh={onRefresh} materialRequestTarget={materialRequestTarget} onRequestLocated={onRequestLocated} />
   if (activeNav === 'Ordem de serviço') return <OrderScreen collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offers={offers} orders={orders} selectedOrderCode={selectedOrderCode} onRefresh={onRefresh} onBack={onCloseOrder} onReopened={onOrderReopened} workflowLoading={workflowLoading} />
   return <AdminServicesView key={activeNav} offers={offers} highlightCode={reopenedCode} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} orders={orders} onSelectOrder={onSelectOrder} onRefresh={onRefresh} workflowError={workflowError} initialFilter={activeNav === 'Serviços em andamento' ? panelFilter : null} userId={user?.id} />
@@ -2837,6 +2876,8 @@ function App() {
   const [selectedOfferId, setSelectedOfferId] = useState(null)
   const [selectedOrderCode, setSelectedOrderCode] = useState(null)
   const [orderOrigin, setOrderOrigin] = useState(null)
+  // "Ver oferta": the offer shown, the screen it was opened from and whether it was opened by "Histórico da oferta".
+  const [offerView, setOfferView] = useState({ id: null, origin: null, showHistory: false })
   const [reopenedCode, setReopenedCode] = useState(null)
   const [materialRequestTarget, setMaterialRequestTarget] = useState(null)
   // Filter Serviços em andamento opens on, when the Início asks for one (`onNavigate(label, { panelFilter })`).
@@ -2865,14 +2906,13 @@ function App() {
 
   // Going back to a screen finds it at the same scroll it was left (src/savedListState.js): the panel after Ver OS, a tab
   // clicked again. A screen opened for the first time, for another offer or OS or on a filter of the Início starts at its top.
-  const screenDetail = activeNav === 'Ordem de serviço' ? selectedOrderCode : ['Detalhes da oferta', 'Fazer proposta'].includes(activeNav) ? selectedOfferId : ''
+  const screenDetail = activeNav === 'Ordem de serviço' ? selectedOrderCode : ['Detalhes da oferta', 'Fazer proposta'].includes(activeNav) ? selectedOfferId : activeNav === 'Oferta' ? offerView.id : ''
   useScreenScroll(isDashboard ? `${activeNav}|${screenDetail ?? ''}` : null)
 
+  const [readWorkflow] = useState(() => latestOnly(() => Promise.all([apiRequest('/api/offers'), apiRequest('/api/operations/orders')])))
   async function refreshWorkflow() {
     try {
-      const [offersResult, ordersResult] = await Promise.all([apiRequest('/api/offers'), apiRequest('/api/operations/orders')])
-      setOffers(offersResult.items)
-      setOrders(ordersResult.items)
+      await readWorkflow(([offersResult, ordersResult]) => { setOffers(offersResult.items); setOrders(ordersResult.items) })
       setWorkflowError('')
     } catch (error) {
       setWorkflowError(`Não foi possível carregar ofertas e OS: ${error.message}`)
@@ -2881,7 +2921,7 @@ function App() {
   }
 
   // Only with an administrator session (one being restored): on the login screen these lists would be refused (401), and
-  // the login loads them itself.
+  // the first screen after the login reads them itself.
   useEffect(() => { if (!operatorToken && window.sessionStorage.getItem('gmac-admin-token')) refreshWorkflow().catch(() => {}) }, [operatorToken])
 
   useEffect(() => {
@@ -2903,7 +2943,7 @@ function App() {
         if (!user || user.id == null || !user.name) throw new Error('Não foi possível confirmar sua conta.')
         let workspace
         try { workspace = JSON.parse(window.sessionStorage.getItem('gmac-admin-workspace') || 'null') } catch { workspace = null }
-        const validPages = [...navigation.map(([name]) => name), 'Detalhes da oferta', 'Fazer proposta', 'Ordem de serviço'].filter((name) => (user.role !== 'staff' || !isFinancialPage(name)) && (name !== 'Desenvolvedor' || isDeveloper(user)))
+        const validPages = [...navigation.map(([name]) => name), 'Detalhes da oferta', 'Fazer proposta', 'Oferta', 'Ordem de serviço'].filter((name) => (user.role !== 'staff' || !isFinancialPage(name)) && (name !== 'Desenvolvedor' || isDeveloper(user)))
         if (String(workspace?.userId) === String(user.id) && validPages.includes(workspace?.activeNav)) {
           setActiveNav(workspace.activeNav)
           setOpenTabs([...new Set([...(Array.isArray(workspace.tabs) ? workspace.tabs.filter((tab) => validPages.includes(tab)) : []), workspace.activeNav])])
@@ -2911,6 +2951,7 @@ function App() {
           setSelectedOfferId(typeof workspace.offerId === 'string' ? workspace.offerId : null)
           setSelectedOrderCode(typeof workspace.orderCode === 'string' ? workspace.orderCode : null)
           setOrderOrigin(validPages.includes(workspace.orderOrigin) ? workspace.orderOrigin : null)
+          setOfferView({ id: typeof workspace.offerView?.id === 'string' ? workspace.offerView.id : null, origin: validPages.includes(workspace.offerView?.origin) ? workspace.offerView.origin : null, showHistory: false })
         }
         setAdminUser(user)
         setIsDashboard(true)
@@ -2925,19 +2966,35 @@ function App() {
 
   useEffect(() => {
     if (!isDashboard || !adminUser || !window.sessionStorage.getItem('gmac-admin-token')) return
-    window.sessionStorage.setItem('gmac-admin-workspace', JSON.stringify({ userId: adminUser.id, activeNav, tabs: openTabs, collapsed: sidebarCollapsed, offerId: selectedOfferId, orderCode: selectedOrderCode, orderOrigin }))
-  }, [isDashboard, adminUser, activeNav, openTabs, sidebarCollapsed, selectedOfferId, selectedOrderCode, orderOrigin])
+    window.sessionStorage.setItem('gmac-admin-workspace', JSON.stringify({ userId: adminUser.id, activeNav, tabs: openTabs, collapsed: sidebarCollapsed, offerId: selectedOfferId, orderCode: selectedOrderCode, orderOrigin, offerView }))
+  }, [isDashboard, adminUser, activeNav, openTabs, sidebarCollapsed, selectedOfferId, selectedOrderCode, orderOrigin, offerView])
 
   useEffect(() => {
-    // Screens of work in progress, finished services and offers refresh by themselves, as the panel does.
-    if (!isDashboard || !['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Dashboard'].includes(activeNav)) return undefined
-    return pollWhileVisible(() => refreshWorkflow().catch(() => {}), 10000)
+    // The screens that show the offers and the OS read them when they open, so what other people did while another screen was
+    // open is there at once (2026-12-12: it could take a minute), and then refresh by themselves, as the panel does.
+    if (!isDashboard || !workflowScreens.includes(activeNav)) return undefined
+    const refresh = () => refreshWorkflow().catch(() => {})
+    refresh()
+    return pollWhileVisible(refresh, 10000)
   }, [isDashboard, activeNav])
 
   function selectOffer(id) {
     forgetScroll('Detalhes da oferta')
     setSelectedOfferId(id)
     navigateTo('Detalhes da oferta')
+  }
+
+  // "Ver oferta" (from the list) and "Histórico da oferta" (from the details and Fazer proposta).
+  function viewOffer(id, { showHistory = false } = {}) {
+    forgetScroll('Oferta')
+    setOfferView({ id, origin: activeNav === 'Oferta' ? offerView.origin : activeNav, showHistory })
+    navigateTo('Oferta')
+  }
+  // Leaves Ver oferta and returns to the screen it was opened from.
+  function closeOffer() {
+    const origin = offerView.origin || 'Ofertas e serviços'
+    setOpenTabs((current) => { const next = current.filter((tab) => tab !== 'Oferta'); return next.includes(origin) ? next : [...next, origin] })
+    setActiveNav(origin)
   }
 
   // The notice of a saved proposal opens it; the offers are read first, so the screen starts from the values just saved.
@@ -3049,7 +3106,6 @@ function App() {
     setSelectedOrderCode(null)
     setPassword('')
     setIsDashboard(true)
-    refreshWorkflow().catch(() => {})
   }
 
   function logoutAdmin() {
@@ -3108,7 +3164,7 @@ function App() {
   if (restoringSession) return <main className="session-restore"><img src="/images/gmac-logo-transparent.png" alt="GMAC Metalúrgica" />{restoreError ? <><p role="alert">{restoreError}</p><div><button type="button" className="admin-tool-button admin-tool-button--primary" onClick={() => setRestoreAttempt((value) => value + 1)}>Tentar novamente</button><button type="button" className="admin-tool-button" onClick={logoutAdmin}>Sair</button></div></> : <p role="status">Restaurando sessão...</p>}</main>
   // The birthday screen stays in the same place of both returns, so it keeps fading out over the portal that opens behind it.
   const birthdayScreen = birthday && <BirthdayGreeting name={birthday.name} onContinue={() => enterAdmin(birthday.user, birthday.token)} onClosed={() => setBirthday(null)} />
-  if (isDashboard) return <><ThemeContext.Provider value={appearance}><AdminIdentityContext.Provider value={adminUser}><WorkspaceTabsContext.Provider value={closeAllTabs}><Dashboard user={adminUser} onUpdateUser={setAdminUser} collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((current) => !current)} activeNav={activeNav} onNavigate={navigateTo} onCloseTab={closeTab} onReorderTabs={reorderTabs} tabs={openTabs} onLogout={logoutAdmin} offers={offers} orders={orders} selectedOfferId={selectedOfferId} selectedOrderCode={selectedOrderCode} onRefresh={refreshWorkflow} onSelectOffer={selectOffer} onSelectOrder={selectOrder} onCloseOrder={closeOrder} onOrderReopened={orderReopened} reopenedCode={reopenedCode} onOpenPayables={openPayables} payableFilters={payableFilters} workflowError={workflowError} workflowLoading={workflowLoading} materialRequestTarget={materialRequestTarget} onRequestLocated={setMaterialRequestTarget} panelFilter={panelFilter} />{adminUser && <NotesButton key={adminUser.id} activeNav={activeNav} onNavigate={navigateTo} offers={offers} orders={orders} onSelectOrder={selectOrder} onSelectOffer={selectOffer} />}</WorkspaceTabsContext.Provider></AdminIdentityContext.Provider></ThemeContext.Provider>{birthdayScreen}</>
+  if (isDashboard) return <><ThemeContext.Provider value={appearance}><AdminIdentityContext.Provider value={adminUser}><WorkspaceTabsContext.Provider value={closeAllTabs}><Dashboard user={adminUser} onUpdateUser={setAdminUser} collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((current) => !current)} activeNav={activeNav} onNavigate={navigateTo} onCloseTab={closeTab} onReorderTabs={reorderTabs} tabs={openTabs} onLogout={logoutAdmin} offers={offers} orders={orders} selectedOfferId={selectedOfferId} selectedOrderCode={selectedOrderCode} onRefresh={refreshWorkflow} onSelectOffer={selectOffer} onViewOffer={viewOffer} onCloseOffer={closeOffer} offerView={offerView} onSelectOrder={selectOrder} onCloseOrder={closeOrder} onOrderReopened={orderReopened} reopenedCode={reopenedCode} onOpenPayables={openPayables} payableFilters={payableFilters} workflowError={workflowError} workflowLoading={workflowLoading} materialRequestTarget={materialRequestTarget} onRequestLocated={setMaterialRequestTarget} panelFilter={panelFilter} />{adminUser && <NotesButton key={adminUser.id} activeNav={activeNav} onNavigate={navigateTo} offers={offers} orders={orders} onSelectOrder={selectOrder} onSelectOffer={selectOffer} />}</WorkspaceTabsContext.Provider></AdminIdentityContext.Provider></ThemeContext.Provider>{birthdayScreen}</>
 
   // Commemorative looks (Christmas, New Year, Carnival...; dates in loginThemes/calendar.js): decorations on top of
   // the same screen, the login itself is unchanged.

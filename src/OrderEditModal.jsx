@@ -37,6 +37,8 @@ export function OrderActionModal({ order, action, onConfirm, onClose }) {
   const reopen = action === 'reopen'
   // Reopening an OS with its NF-e or an account receivable asks, with two boxes, what leaves with the reopening: the
   // NF-e and, apart, the accounts. Unmarked, they stay; an account with a receipt or reconciled cannot be marked.
+  // Marking "Remover a NF-e" marks the accounts too (2026-12-11, OS-2026-0061: the account of a wrong note stayed behind);
+  // they can be unmarked.
   const [linked, setLinked] = useState(null)
   const [removeInvoices, setRemoveInvoices] = useState(false)
   const [deleteAccounts, setDeleteAccounts] = useState(false)
@@ -61,7 +63,7 @@ export function OrderActionModal({ order, action, onConfirm, onClose }) {
     <div className="os-action-content"><p>{reopen ? 'Deseja reabrir esta ordem de serviço? As quantidades produzidas e o histórico serão mantidos, e a OS voltará ao painel de serviços em andamento.' : 'Esta ordem de serviço já foi finalizada. Tem certeza de que deseja editar seus dados?'}</p>
       {reopen && (invoices.length > 0 || items.length > 0) && <div className="os-action-receivables">
         <fieldset className="os-action-choice" disabled={busy}><legend>Ao reabrir, marque o que deve ser removido:</legend>
-          {invoices.length > 0 && <label><input type="checkbox" checked={removeInvoices} onChange={(event) => setRemoveInvoices(event.target.checked)} /><span><strong>{invoices.length > 1 ? 'Remover as NF-e da OS' : 'Remover a NF-e da OS'}</strong><small>{invoices.map((file) => `${file.label} ${file.number}`).join(', ')}. Desmarcada, fica anexada na OS.</small></span></label>}
+          {invoices.length > 0 && <label><input type="checkbox" checked={removeInvoices} onChange={(event) => { setRemoveInvoices(event.target.checked); if (event.target.checked) setDeleteAccounts(true) }} /><span><strong>{invoices.length > 1 ? 'Remover as NF-e da OS' : 'Remover a NF-e da OS'}</strong><small>{invoices.map((file) => `${file.label} ${file.number}`).join(', ')}. Desmarcada, fica anexada na OS.</small></span></label>}
           {items.length > 0 && <label className={deletable ? '' : 'is-disabled'}><input type="checkbox" checked={deletable && deleteAccounts} disabled={!deletable} onChange={(event) => setDeleteAccounts(event.target.checked)} /><span><strong>{items.length > 1 ? 'Excluir as contas a receber' : 'Excluir a conta a receber'}</strong><small>{items.map(receivableLine).join('; ')}</small><small>{deletable ? 'Marcada, os lançamentos saem do financeiro e o histórico registra a exclusão. Desmarcada, continuam como estão.' : `Não é possível excluir: ${linked.deleteBlock} ${items.length > 1 ? 'Elas serão mantidas.' : 'Ela será mantida.'}`}</small></span></label>}
         </fieldset>
       </div>}

@@ -80,8 +80,8 @@ try {
     await modal.getByRole('button', { name: 'Recusar oferta', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Recusada')
-    // TCK-0006: the actions left are undoing the refusal and, since 2026-11-29, "Ver motivo".
-    assert.deepEqual(await row.getByRole('button').allInnerTexts(), ['Desfazer recusa', 'Ver motivo'])
+    // TCK-0006: the actions left are undoing the refusal and, since 2026-11-29, "Ver motivo"; since 2026-12-12, "Ver oferta".
+    assert.deepEqual(await row.getByRole('button').allInnerTexts(), ['Ver oferta', 'Desfazer recusa', 'Ver motivo'])
     const code = (await fixture.adminRequest('/offers')).data.items.find((item) => item.service === service.toUpperCase()).code
     await row.getByRole('button', { name: 'Ver motivo', exact: true }).click()
     const reason = page.getByRole('dialog', { name: `Motivo da recusa · ${code}` })

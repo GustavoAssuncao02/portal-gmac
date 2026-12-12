@@ -1,6 +1,6 @@
 import express from 'express'
-import { readStore, mutateStore } from './offers.js'
-import { buildDraft, claimNestleNumber, claimQuoteNumber, clientOfOffer, documentProposal, fromSaved, normalizeDocument, paymentClientView, proposalSettings, remember, rememberClientPaymentDays, usedNestleNumbers } from './proposalDocuments.js'
+import { readStore, changeOffer } from './offers.js'
+import { buildDraft, claimNestleNumber, claimQuoteNumber, clientOfOffer, documentProposal, fromSaved, normalizeDocument, paymentClientView, proposalSettings, remember, rememberClientPaymentDays, savedTitle, usedNestleNumbers } from './proposalDocuments.js'
 import { actorOf } from './registryHistory.js'
 import { renderProposalDocument } from './proposalPdf.js'
 import { osValueOf, proposalCosts, proposalMargins, round2 } from './proposalMath.js'
@@ -12,6 +12,7 @@ import { formatQuantity, materialUnit, validQuantityFor } from './materialUnits.
 import { CHARGE_SITUATIONS, chargedParts, chargeSituationNames, labelLetterPricing, labelPlaceholderProposal, partsText, sameParts, sheetSituationOf, tidyParts } from './labelQuoteRules.js'
 import { contractModelFor } from './contractTables.js'
 import { sheetHourlyRate } from './stageLabor.js'
+import { replaceProposal } from './quoteHistory.js'
 
 // "Aguardando NF-e" of an etiqueta OS (labelQuoteRules.js): once the operators finish every piece, the window of the OS
 // shows the hours really worked and the material used. The material is corrected there (less returns to the stock, more
@@ -80,14 +81,14 @@ export function labelLetterCalc(store, order, view) {
 }
 
 // A change in what the quote was made with (material, hours charged) discards the quote already generated.
-function discardQuote(store, order) {
+function discardQuote(store, order, byName) {
   const offer = store.offers.find((item) => item.id === order.offerId)
   const discarded = !order.labelQuote.pending
   order.labelQuote = { ...order.labelQuote, pending: true, ...(discarded ? { discardedAt: new Date().toISOString() } : {}) }
   order.proposal = { ...labelPlaceholderProposal({ ...order, deadline: order.proposal?.deadline || order.deadline }), strictProcess: order.proposal?.strictProcess ?? true }
   if (offer) {
     offer.resources = structuredClone(order.resources)
-    if (discarded) offer.proposal = null
+    if (discarded) replaceProposal(offer, null, byName)
     offer.labelQuote = { pending: true }
     offer.updatedAt = new Date().toISOString()
   }
@@ -143,7 +144,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     assertWaiting(operation)
     let connection = null
     try {
-      const result = await mutateStore(async (store) => {
+      const result = await changeOffer(request, async (store) => {
         const order = labelOrder(store, request.params.code)
         const materials = order.resources?.materials || []
         const previous = structuredClone(materials)
@@ -190,10 +191,10 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
           const summary = order.inventoryConsumption?.materials?.find((row) => row.inventoryId === material.inventoryId)
           if (summary) Object.assign(summary, { quantity: kg(group.reduce((total, item) => total + Number(item.quantity), 0)), consumedQuantity: kg(group.reduce((total, item) => total + fromStock(item), 0)), purchaseQuantity: pending })
         }
-        const discarded = discardQuote(store, order)
+        const discarded = discardQuote(store, order, request.adminName)
         recordOrderEvent(order, 'label_materials_adjusted', request.adminName, `Material consumido corrigido para o orçamento da etiqueta: ${lines.join('; ')}.${discarded ? ' O orçamento gerado antes foi descartado.' : ''}`)
         return { order, changed: true, discarded }
-      }, { commit: () => connection?.commit(), rollback: () => connection?.rollback() })
+      }, { commit: () => connection?.commit(), rollback: () => connection?.rollback() }, labelOrder(before, request.params.code).offerId)
       const store = await readStore()
       const order = labelOrder(store, request.params.code)
       response.json({ ...labelQuoteView(order, operation, store.offers.find((item) => item.id === order.offerId)), changed: result.changed, discarded: Boolean(result.discarded) })
@@ -207,7 +208,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     const before = await readStore()
     const operation = await operationOf(labelOrder(before, request.params.code))
     assertWaiting(operation)
-    const result = await mutateStore((store) => {
+    const result = await changeOffer(request, (store) => {
       const order = labelOrder(store, request.params.code)
       const view = labelQuoteView(order, operation)
       const charged = { ...order.labelQuote.charged }, lines = []
@@ -220,10 +221,10 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
       }
       if (!lines.length) return { changed: false }
       order.labelQuote = { ...order.labelQuote, charged }
-      const discarded = discardQuote(store, order)
+      const discarded = discardQuote(store, order, request.adminName)
       recordOrderEvent(order, 'label_hours_adjusted', request.adminName, `Horas cobradas no orçamento da etiqueta: ${lines.join('; ')}.${discarded ? ' O orçamento gerado antes foi descartado.' : ''}`)
       return { changed: true, discarded }
-    })
+    }, undefined, labelOrder(before, request.params.code).offerId)
     const store = await readStore()
     const order = labelOrder(store, request.params.code)
     response.json({ ...labelQuoteView(order, operation, store.offers.find((item) => item.id === order.offerId)), changed: result.changed, discarded: Boolean(result.discarded) })
@@ -252,7 +253,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     const fresh = await buildDraft({ model, store, offer: source, client, value, deadline: order.proposal?.deadline || order.deadline })
     if (fresh.usage) fresh.usage = fresh.usage.map((item) => ({ ...item, source: item.kind === 'labor' ? 'Horas cobradas da OS' : 'Consumido na OS' }))
     if (letter) fresh.labelPricing = { margin }
-    const draft = reopened ? { ...fromSaved(saved, proposalSettings(store)), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), ...(letter ? { labelPricing: { margin } } : {}), usage: fresh.usage } : fresh
+    const draft = reopened ? { ...fromSaved(saved, proposalSettings(store)), ...savedTitle(saved, source), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), ...(letter ? { labelPricing: { margin } } : {}), usage: fresh.usage } : fresh
     response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(calc ? { labelCalc: calc } : {}), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, order.offerId) } : {}) })
   }))
 
@@ -264,7 +265,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     if (!labelQuoteModels(labelOrder(before, request.params.code)).includes(model)) fail('Modelo de orçamento inválido.')
     const document = await normalizeDocument(model, input, before, { labelOptional: labelOrder(before, request.params.code).labelWithoutNumber === true })
     await renderProposalDocument(document)
-    await mutateStore((store) => {
+    await changeOffer(request, (store) => {
       const order = labelOrder(store, request.params.code)
       const offer = store.offers.find((item) => item.id === order.offerId)
       claimQuoteNumber(store, document)
@@ -274,11 +275,11 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
       order.proposal = proposal
       order.labelQuote = { ...order.labelQuote, pending: false, generatedAt: version.generatedAt, generatedByName: version.generatedByName, versions: [...(order.labelQuote.versions || []), version] }
       // The offer carries the same proposal: its PDF and its e-mail are the ones of every proposal.
-      if (offer) { offer.proposal = structuredClone(proposal); offer.labelQuote = { pending: false, generatedAt: version.generatedAt }; offer.updatedAt = version.generatedAt }
+      if (offer) { replaceProposal(offer, structuredClone(proposal), request.adminName); offer.labelQuote = { pending: false, generatedAt: version.generatedAt }; offer.updatedAt = version.generatedAt }
       remember(store, model, document, assignments)
       order.updatedAt = version.generatedAt
       recordOrderEvent(order, 'label_quote_generated', request.adminName, `Orçamento da etiqueta gerado${version.number ? ` (nº ${version.number})` : ''}: ${money(document.total)}.`)
-    })
+    }, undefined, labelOrder(before, request.params.code).offerId)
     const store = await readStore()
     const order = labelOrder(store, request.params.code)
     const paymentRegistered = await rememberClientPaymentDays({ accounts, offer: order, document, actor: actorOf(request) })

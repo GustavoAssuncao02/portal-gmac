@@ -1,6 +1,6 @@
 import { hoursText, osValueOf, proposalCosts, proposalPricing, round2 } from './proposalMath.js'
 import { quantityUnitOf, validQuantityUnit, quantityUnitMessage } from './quantityUnits.js'
-import { upperText } from './workText.js'
+import { sameWorkText, sentenceLines, sentenceText, upperText } from './workText.js'
 import { contractModelFor } from './contractTables.js'
 
 // Vários itens numa cotação (2026-12-05, caso 1 da proposta "Uma oferta, várias OS e faturamento em partes"). A oferta de
@@ -71,6 +71,27 @@ export const itemOrderCodes = (offer) => offerItemList(offer).map((item) => item
 // "Não aprovado": the offer was accepted and this item did not become an OS (it can still be accepted later).
 export const itemNotApproved = (offer, item) => offer?.status === 'accepted' && !item?.orderCode
 export const pendingOfferItems = (offer) => offerItemList(offer).filter((item) => !item.orderCode)
+
+// ---------- What the client reads in the proposal (2026-12-11, OF-2026-0139): only the title of the offer, its peça/serviço;
+// with several items, the title of each one. The descrição is internal ("escopo em anexo", notes for the office and the
+// factory) and never goes to a proposal by itself: what the client should read besides the title is typed in the form.
+export const proposalTitle = (offer) => offerItemList(offer).map((item) => sentenceText(item.service)).filter(Boolean).join(', ')
+// The Escopo the form opens with, one line per item.
+export const titleScope = (offer) => isMultiItem(offer)
+  ? offerItemList(offer).map((item, index) => `${index + 1}. ${sentenceText(item.service)}`.slice(0, 600))
+  : [sentenceText(offer?.service)].filter(Boolean)
+// The text of a generated document beside the title: the Escopo of the letters, the Descrição do serviço of the sheets.
+export const documentScope = (document) => Array.isArray(document?.scope) ? document.scope.join('\n') : String(document?.description || '')
+// Until 2026-12-10 the form came filled with the descrição. Tells the documents generated that way, which still print it;
+// the ones generated since then are marked (`descriptionInternal`): whatever they print was the title or was typed there.
+const describedScope = (offer) => isMultiItem(offer)
+  ? offerItemList(offer).map((item, index) => `${index + 1}. ${sentenceText(item.service)}${item.description ? `: ${sentenceLines(item.description).join(' ')}` : ''}`.slice(0, 600)).join('\n')
+  : String(offer?.description || '')
+export function printsDescription(offer, document = offer?.proposal?.document) {
+  if (!document || document.descriptionInternal) return false
+  const printed = documentScope(document)
+  return Boolean(printed.trim()) && sameWorkText(printed, describedScope(offer)) && !sameWorkText(printed, titleScope(offer).join('\n'))
+}
 
 // The items of the offer for the proposal: every material and every hour of all of them (the options A to D sum the items).
 export function combinedResources(offer) {

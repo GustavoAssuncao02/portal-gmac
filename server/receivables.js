@@ -391,6 +391,48 @@ export async function postInvoiceAccount(store, actor, accounts, order, input, a
   return rows.map((row) => row.id)
 }
 
+// "A NF-e 969 substitui a nota 57?" (2026-12-11, OS-2026-0061): a note taken out of the OS with its account kept, and the
+// right note attached after. When the note matches that account as the same sale (same client, value, due dates and ISS)
+// and the account is still open, the account can become the new note's: number, issue date, description, classification
+// and PDF come from the new note; value, due dates and ISS stay. `owned`: the accounts the notes still on the OS generated.
+// Returns the account with its installments, or null.
+export function replaceableInvoiceAccount(store, order, id, note, owned) {
+  init(store)
+  const row = store.receivables.find((item) => item.id === String(id) && !item.inactive)
+  if (!row || row.origin !== 'invoice' || row.orderCode !== order.code) return null
+  const rows = groupOf(store, row)
+  if (rows.some((item) => owned.has(item.id) || item.inactive || item.receipt || item.partialPaidCents || item.partialOf)) return null
+  const safe = (value) => { try { return cents(value || '0') } catch { return -1 } }
+  const parts = Array.isArray(note.installments) && note.installments.length ? note.installments : [{ dueDate: note.dueDate, value: note.value }]
+  const schedule = (list) => JSON.stringify(list.map(([due, value]) => [String(due || ''), value]).sort())
+  if (schedule(rows.map((item) => [item.dueDate, item.valueCents])) !== schedule(parts.map((part) => [part.dueDate, safe(part.value)]))) return null
+  if (rows.reduce((total, item) => total + (Number(item.issCents) || 0), 0) !== safe(note.iss)) return null
+  return rows
+}
+// The account (with its installments) handed to the note that replaces the one taken out. The PDF of the old note leaves it:
+// the one a replacement put there (`invoice: true`) or else the file attached when the account was posted
+// (postInvoiceAccount records it first); other files stay.
+export function replaceInvoiceAccount(store, actor, rows, input, attachment, { label, orderCode }) {
+  init(store)
+  const documentNumber = invoiceNumber(input.documentNumber)
+  if (!clean(documentNumber)) fail('Informe o número da nota.')
+  const issueDate = validDate(input.issueDate) ? input.issueDate : rows[0].issueDate
+  const due = rows.find((row) => issueDate > row.dueDate)
+  if (due) fail(`A data de emissão não pode ser depois do vencimento (${dateLabel(due.dueDate)}).`)
+  const classification = revenueClassification(store, { classificationId: input.classificationId }, rows[0])
+  const previous = rows[0].documentNumber ? `nota ${rows[0].documentNumber}` : 'nota anterior'
+  for (const row of rows) {
+    const before = { ...row }
+    const postedWith = store.receivableEvents.find((item) => item.accountId === row.id && item.type === 'attachment_added')?.details?.name
+    const old = (row.attachments || []).find((file) => file.invoice) || (row.attachments || []).find((file) => file.name === postedWith)
+    Object.assign(row, { documentNumber, issueDate, description: clean(input.description, 5000) || row.description, ...classification, attachments: [...(attachment ? [{ ...attachment, invoice: true }] : []), ...(row.attachments || []).filter((file) => file !== old)] })
+    event(store, actor, 'edited', row.id, { changes: { before, after: { ...row } }, details: { text: `A ${previous} foi substituída pela ${label} na ${orderCode}` } })
+    if (old) event(store, actor, 'attachment_removed', row.id, { details: { name: old.name } })
+    if (attachment) event(store, actor, 'attachment_added', row.id, { details: { name: attachment.name } })
+  }
+  return rows.map((row) => row.id)
+}
+
 // Why these accounts (each with its whole installment plan) cannot be deleted, or null.
 export function receivablesDeleteBlock(store, ids) {
   init(store)

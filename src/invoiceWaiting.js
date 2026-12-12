@@ -1,4 +1,5 @@
 import { todayBahia } from '../server/payableRules.js'
+import { isPartialInvoice } from '../server/partialBilling.js'
 
 // "Aguardando NF-e" (2026-11-27): an OS whose operators finished every piece stays in Serviços em andamento until the
 // receivable is scheduled (the green button). It no longer follows the production, so it goes to its own block at the
@@ -28,7 +29,7 @@ export const INVOICED_DAYS = 30
 export const concludedOrder = (order) => order?.operation?.status === 'completed' && Boolean(order.operation.completionAcknowledgedAt)
 export function invoicedAt(order) {
   const attached = (order?.invoices || []).map((file) => Date.parse(file.uploadedAt)).filter(Number.isFinite)
-  if (attached.length) return (order.invoices || []).some((file) => file.partial) ? Math.max(...attached) : Math.min(...attached)
+  if (attached.length) return (order.invoices || []).some((file) => isPartialInvoice(file, order)) ? Math.max(...attached) : Math.min(...attached)
   return [order?.invoiceSkipped?.at, order?.operation?.completionAcknowledgedAt].map((value) => Date.parse(value)).find(Number.isFinite) ?? null
 }
 // The days count in Bahia: today and the 30 days before it. The last one invoiced first.

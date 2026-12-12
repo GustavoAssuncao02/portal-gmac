@@ -401,6 +401,7 @@ export default function createOfferRequestsRouter({ pool = null, accounts, sendM
           siteContact: { email: fields.email, whatsapp: fields.whatsapp },
           consent: { acceptedAt: state.createdAt, policyVersion: fields.policyVersion },
           siteRequest: { requestId: state.requestId, preRegisteredClientId },
+          history: [],
         }
         store.offers.unshift(item)
         if (preRegisteredClientId != null) recordRegistryChange(store, {

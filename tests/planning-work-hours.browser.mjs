@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { addDays, localDay } from '../server/planningRules.js'
+import { holidaysBetween } from '../server/holidays.js'
 
 // Planejar OS keeps its suggestions in the working hours of the factory (2026-11-28): Monday to Friday, 07:30 to 17:30,
 // no break. On a Friday with the Torno busy until 16:30, the 3h20 of Tornearia of another OS are suggested 1 hour until
@@ -18,16 +19,17 @@ const at = (day, time) => new Date(Date.parse(`${day}T${time}:00-03:00`)).toISOS
 const dayMonth = (day) => day.split('-').reverse().slice(0, 2).join('/')
 try {
   await fixture.mutateStore((store) => { store.machines = [{ id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }] })
+  // A Friday at least a week from now with the Monday after it, neither a holiday (the window asks whether the factory works
+  // on one). The deadline comes after both.
+  let friday = addDays(localDay(Date.now()), 7)
+  while (new Date(`${friday}T12:00:00Z`).getUTCDay() !== 5 || holidaysBetween({}, friday, addDays(friday, 3)).length) friday = addDays(friday, 1)
+  const monday = addDays(friday, 3), deadline = addDays(monday, 7)
   const order = async (service, stageTimes) => {
-    const offer = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, service, quantity: 10 })).data.item
+    const offer = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, service, quantity: 10, deadline })).data.item
     await fixture.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { materials: [], laborEntries: [], kind: 'service', stages: Object.keys(stageTimes), stageTimes, stageResources: { turning: { type: 'machine', id: 'torno' } } })
-    await fixture.adminRequest(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', serviceValue: 100, deadline: offerDraft.deadline } })
+    await fixture.adminRequest(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', serviceValue: 100, deadline } })
     return (await fixture.adminRequest(`/offers/${offer.id}/accept`, 'POST')).data.item
   }
-  // A Friday one or two weeks from now, and the Monday after it.
-  let friday = addDays(localDay(Date.now()), 7)
-  while (new Date(`${friday}T12:00:00Z`).getUTCDay() !== 5) friday = addDays(friday, 1)
-  const monday = addDays(friday, 3)
   // The Torno is busy on that Friday from 07:30 to 16:30 with another OS.
   const busy = await order('Eixo longo', { turning: 540 })
   assert.equal((await fixture.adminRequest('/planning/blocks', 'POST', { orderCode: busy.code, stageCode: 'turning', resourceType: 'machine', resourceId: 'torno', start: at(friday, '07:30'), minutes: 540 })).status, 201)

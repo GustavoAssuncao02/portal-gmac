@@ -259,3 +259,72 @@ test('the receipt of the NF-e accounts: received, partial, overdue or open', asy
   assert.equal(receiptState([row('2026-01-01'), row('2999-01-01')]), 'overdue')
   assert.equal(receiptState([row('2999-01-01')]), 'open')
 })
+
+// "A NF-e 969 substitui a nota 57?" (2026-12-11, OS-2026-0061): the wrong note taken out with its account kept (Reabrir OS
+// with only "Remover a NF-e"); the right note, the same sale, is offered that account instead of a duplicate, and
+// Substituir hands it over: number, PDF and classification of the new note, value and due date kept, no account created.
+test('a note taken out with its account kept: the right note replaces it in the account', async (t) => {
+  const { f, admin, staff, order, read } = await setup(t)
+  const os = await order()
+  const base = `/orders/${os.code}/invoices`
+  const registered = (await f.request('/clients', 'POST', { name: 'Cliente Exemplo Serviços Ltda', document: sampleNfse.document, documentType: 'cnpj' }, admin)).data.item
+  const classifications = (await f.request(base, 'GET', undefined, staff)).data.classifications
+  const services = classifications.find((item) => item.code === '7.02').id, sales = classifications.find((item) => item.code === '7.04').id
+  const [wrong] = (await read(os.code, 'NFS 451.pdf', await invoicePdf([sampleNfse]))).data.items
+  const first = await f.request(base, 'POST', { notes: [noteOf(wrong, registered.id, services)] }, staff)
+  const accountId = first.data.items[0].receivableIds[0]
+  await f.request(`/operations/orders/${os.code}/acknowledge-completion`, 'POST', {}, staff)
+  // As Lola did: reopened taking the note and keeping its account, concluded again.
+  assert.equal((await f.request(`/operations/orders/${os.code}/reopen`, 'POST', { receivables: 'keep', invoices: 'remove' }, admin)).status, 200)
+  await f.request(`/operations/orders/${os.code}/admin-complete`, 'POST', {}, admin)
+
+  // Another ISS is not the same sale: the duplicate question of always.
+  const [otherIss] = (await read(os.code, 'NFS 453.pdf', await invoicePdf([{ ...sampleNfse, number: '2026000000453', iss: '0,00', net: '1.654,40' }]))).data.items
+  const plain = await f.request(base, 'POST', { notes: [noteOf(otherIss, registered.id, services)] }, staff)
+  assert.deepEqual([plain.status, plain.data.duplicate, plain.data.replace], [409, true, undefined])
+  await f.request(`${base}/discard`, 'POST', { ids: [otherIss.file.id] }, staff)
+
+  const [right] = (await read(os.code, 'NFS 452.pdf', await invoicePdf([{ ...sampleNfse, number: '2026000000452' }]))).data.items
+  assert.deepEqual([right.replaces?.id, otherIss.replaces], [accountId, undefined], 'the card says it when the note was read')
+  const asked = await f.request(base, 'POST', { notes: [noteOf(right, registered.id, sales)] }, staff)
+  assert.equal(asked.status, 409)
+  assert.deepEqual(asked.data.replace, { id: accountId, documentNumber: '2026000000451', valueCents: 165440, dueDate: '2026-12-04', installments: 1 }, 'the window asks whether it replaces the note 2026000000451')
+  const replaced = await f.request(base, 'POST', { notes: [noteOf(right, registered.id, sales, { mode: 'replace', replaceId: accountId })] }, staff)
+  assert.equal(replaced.status, 201, JSON.stringify(replaced.data))
+  assert.deepEqual([replaced.data.items[0].receivableIds, replaced.data.items[0].existingReceivableIds], [[accountId], []], 'the account is now this note\'s own')
+  let data = await store(f)
+  let account = data.receivables.find((row) => row.id === accountId)
+  assert.equal(data.receivables.length, 1, 'no account created')
+  assert.deepEqual([account.documentNumber, account.classificationId, account.valueCents, account.issCents, account.dueDate, account.attachments.map((file) => file.name)], ['2026000000452', sales, 165440, 8272, '2026-12-04', ['NFS 452.pdf']])
+  assert.equal((await fetch(`${f.url}/api/receivables/${accountId}/files/${account.attachments[0].id}`, { headers: admin })).status, 200, 'the PDF of the new note')
+  assert.ok(data.receivableEvents.some((row) => row.accountId === accountId && row.type === 'edited' && row.details?.text === `A nota 2026000000451 foi substituída pela NFS-e 2026000000452 na ${os.code}`))
+  assert.match(data.orders.find((row) => row.code === os.code).auditEvents.at(-1).details, new RegExp(`^NFS-e 2026000000452 anexada no lugar da nota 2026000000451: a conta a receber ${accountId} passou para esta nota\\.$`))
+  // Now the account has its note: the same note again is the duplicate of always, and the replacement is refused.
+  const [again] = (await read(os.code, 'NFS 452.pdf', await invoicePdf([{ ...sampleNfse, number: '2026000000452' }]))).data.items
+  const twice = await f.request(base, 'POST', { notes: [noteOf(again, registered.id, sales)] }, staff)
+  assert.deepEqual([twice.status, twice.data.replace], [409, undefined])
+  assert.equal((await f.request(base, 'POST', { notes: [noteOf(again, registered.id, sales, { mode: 'replace', replaceId: accountId })] }, staff)).status, 409)
+  await f.request(`${base}/discard`, 'POST', { ids: [again.file.id] }, staff)
+
+  // "Gerar conta a receber" of a PDF attached without one asks the same, and the PDF the replacement put leaves too.
+  const replacedNote = replaced.data.items[0].id
+  assert.equal((await f.request(`${base}/${replacedNote}/remove`, 'POST', { file: true }, staff)).status, 200, 'taken out, account kept')
+  const unknown = await read(os.code, 'outro.pdf', await invoicePdf([{ kind: 'other' }]))
+  const kept = await f.request(base, 'POST', { notes: [{ fileId: unknown.data.unread[0].file.id, unread: true, mode: 'attach' }] }, staff)
+  const unread = kept.data.items[0].id
+  const later = { clientId: registered.id, documentNumber: '2026000000454', issueDate: '2026-10-20', description: 'Usinagem', value: '1654.40', iss: '82.72', classificationId: sales, installments: [{ dueDate: '2026-12-04', value: '1654.40' }] }
+  const laterAsked = await f.request(`${base}/${unread}/receivable`, 'POST', { note: later }, staff)
+  assert.deepEqual([laterAsked.status, laterAsked.data.replace?.id, laterAsked.data.replace?.documentNumber], [409, accountId, '2026000000452'])
+  const laterReplaced = await f.request(`${base}/${unread}/receivable`, 'POST', { note: { ...later, mode: 'replace', replaceId: accountId } }, staff)
+  assert.equal(laterReplaced.status, 201, JSON.stringify(laterReplaced.data))
+  data = await store(f)
+  account = data.receivables.find((row) => row.id === accountId)
+  assert.deepEqual([data.receivables.length, account.documentNumber, account.attachments.map((file) => file.name)], [1, '2026000000454', ['outro.pdf']])
+  assert.deepEqual(data.orders.find((row) => row.code === os.code).invoices.find((row) => row.id === unread).receivableIds, [accountId])
+  // An account received is not handed over.
+  await f.request(`${base}/${unread}/remove`, 'POST', { file: true }, staff)
+  await f.mutateStore((current) => { current.receivables.find((row) => row.id === accountId).receipt = { date: '2026-12-04', finalCents: 157168 } })
+  const [afterReceipt] = (await read(os.code, 'NFS 455.pdf', await invoicePdf([{ ...sampleNfse, number: '2026000000455' }]))).data.items
+  const received = await f.request(base, 'POST', { notes: [noteOf(afterReceipt, registered.id, sales)] }, staff)
+  assert.deepEqual([received.status, received.data.replace], [409, undefined])
+})

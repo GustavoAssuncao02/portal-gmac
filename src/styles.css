@@ -5167,7 +5167,6 @@ button {
 
 .offer-filter--new strong { color: #2369a4; background: #dceeff; }
 .offer-filter--review strong { color: #b17816; background: #ffedc3; }
-.offer-filter--approved strong { color: #15945a; background: #cef4df; }
 .offer-filter--rejected strong { color: #d8454a; background: #ffd9dc; }
 .offer-filter--late strong { color: #ffffff; background: #c62828; }
 
@@ -5178,7 +5177,9 @@ button {
 
 .offer-filter--selected.offer-filter--new { background: #f3f9ff; }
 .offer-filter--selected.offer-filter--review { background: #fffaf0; }
-.offer-filter--selected.offer-filter--approved { background: #f2fcf6; }
+/* Propostas and Aceitas (2026-12-11): the filters of these keys had no tint when selected (an old key, approved). */
+.offer-filter--selected.offer-filter--proposed { background: #f4f8ff; }
+.offer-filter--selected.offer-filter--accepted { background: #f2fcf6; }
 .offer-filter--selected.offer-filter--rejected { background: #fff5f5; }
 .offer-filter--selected.offer-filter--late { border-color: #f1b4b4; background: #fff5f5; }
 
@@ -7842,7 +7843,8 @@ button {
 .offer-status-cell { display: grid; justify-items: center; gap: 5px; min-width: 0; }
 .offer-status-cell .offer-sent-since { display: inline-flex; align-items: center; gap: 4px; color: #6b84a0; font-size: 11px; font-weight: 400; white-space: nowrap; }
 .offer-status-cell .offer-sent-since--late { color: #c25a0a; font-weight: 700; }
-:root[data-theme="dark"] .offer-status-cell .offer-sent-since--late { color: #f5a35a; }
+.offer-status-cell .offer-sent-since--lost { color: #c25a0a; white-space: normal; }
+:root[data-theme="dark"] .offer-status-cell .offer-sent-since:is(.offer-sent-since--late, .offer-sent-since--lost) { color: #f5a35a; }
 /* Offer details: how long the piece took the other times. */
 .offer-lead-time { display: flex; align-items: flex-start; gap: 12px; margin: 14px 0 4px; padding: 12px 14px; border: 1px solid #dce6ef; border-radius: 8px; background: #f7fafd; color: #31587f; }
 .offer-lead-time svg { flex: none; margin-top: 2px; color: #0c4c91; }

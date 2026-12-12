@@ -247,6 +247,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-list .os-stage-plan { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-plan-fields label { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-plan-fields input, :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-plan-fields select { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .os-return-number small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-eyebrow { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-heading h1 { font-size: calc(28px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-heading p { font-size: calc(12px * var(--account-font-scale)); }
@@ -581,6 +582,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-repeat-list { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .stock-entry-category { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-model-step > p { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-number-kept button { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-model-card { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-model-card strong { font-size: calc(16px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-model-card > span:not(.proposal-model-thumb) { font-size: calc(13px * var(--account-font-scale)); }
@@ -1044,6 +1046,66 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoice-billing-left strong { font-size: calc(11.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoiced-parts em { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-invoiced-notes-received { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-history .payable-modal-body h3 { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-row { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-row-main strong { font-size: calc(15px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-row-main span, :root:is([data-font-size="small"], [data-font-size="large"]) .quote-row small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-row-total { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-row-open { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-history-empty { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-status { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-status button { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-discard-facts dt { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-discard-facts dd { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .quote-discard-facts dd small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-overview .os-detail-title h2 small { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-overview-situation { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-overview .offer-overview-item { font-size: calc(15px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-overview-item small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-event strong { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-event-when { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-event li { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-event li em { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-event-link { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-history-partial { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-history-open { font-size: inherit; font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .admin-tools-main .nestle-search input[type="search"] { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-filters .offer-filter { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-filters .offer-filter strong { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table th { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table .sort-header-button { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table small { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-number strong { font-size: calc(15px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table .nestle-earlier small { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-unsent { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-codes button { font-size: inherit; font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-pdc { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .admin-tools-main .nestle-pdc-input { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-marks button { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-marks i { font-size: calc(15px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-count { font-size: calc(12.5px * var(--account-font-scale)); }
+@media (min-width: 1101px) and (max-width: 1500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-tools-heading:has(.nestle-toolbar) h1 { font-size: calc(24px * var(--account-font-scale)); } }
+@media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-filters .offer-filter { font-size: calc(13px * var(--account-font-scale)); } }
+@media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table { font-size: calc(14px * var(--account-font-scale)); } }
+@media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table th { font-size: calc(13px * var(--account-font-scale)); } }
+@media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table small, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-unsent, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table .nestle-earlier small, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-codes button { font-size: calc(12.5px * var(--account-font-scale)); } }
+@media (min-width: 1800px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-number strong { font-size: calc(18px * var(--account-font-scale)); } }
+@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table { font-size: calc(17px * var(--account-font-scale)); } }
+@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table th { font-size: calc(15px * var(--account-font-scale)); } }
+@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table small, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-unsent, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table .nestle-earlier small, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-codes button { font-size: calc(15px * var(--account-font-scale)); } }
+@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-number strong { font-size: calc(22px * var(--account-font-scale)); } }
+@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-marks i { font-size: calc(19px * var(--account-font-scale)); } }
+@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-tools-main .nestle-search input[type="search"], :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-filters .offer-filter, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-count { font-size: calc(16px * var(--account-font-scale)); } }
+@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-filters .offer-filter, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-excel { font-size: calc(16px * var(--account-font-scale)); } }
+@media (min-width: 3400px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table { font-size: calc(20px * var(--account-font-scale)); } }
+@media (min-width: 3400px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table th { font-size: calc(17px * var(--account-font-scale)); } }
+@media (min-width: 3400px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table small, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-unsent, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table .nestle-earlier small, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-codes button { font-size: calc(17px * var(--account-font-scale)); } }
+@media (min-width: 3400px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-number strong { font-size: calc(26px * var(--account-font-scale)); } }
+@container nestle (max-width: 1020px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table th { font-size: calc(11px * var(--account-font-scale)); } }
+@container nestle (max-width: 900px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table tbody td[data-label]:before { font-size: calc(11px * var(--account-font-scale)); } }
+@container nestle (max-width: 900px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-number strong { font-size: calc(18px * var(--account-font-scale)); } }
+@container nestle (max-width: 900px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-codes button { font-size: calc(13px * var(--account-font-scale)); } }
 :root:is([data-font-size="small"], [data-font-size="large"]) button, :root:is([data-font-size="small"], [data-font-size="large"]) input { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .brand-panel__title { font-size: calc(34px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .brand-panel__subtitle { font-size: calc(19px * var(--account-font-scale)); }

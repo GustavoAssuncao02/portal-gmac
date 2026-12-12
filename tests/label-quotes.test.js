@@ -93,6 +93,9 @@ test('an etiqueta opens its OS without proposal and is quoted at the end with th
   const again = await request(`/orders/${order.code}/label-quote-document`, 'POST', { model: 'etiqueta', document: { ...document, materials: document.materials } })
   assert.equal(again.status, 200, JSON.stringify(again.data))
   assert.equal(again.data.quote.versions.length, 2)
+  // The quote discarded stays in the history of the OS, each one with its PDF (server/quoteHistory.js).
+  const quotes = (await request(`/offers/${offer.id}/quotes`)).data.items
+  assert.deepEqual(quotes.map((item) => [item.number, item.current, Boolean(item.file)]), [['4521', true, true], ['4521', false, true]])
 
   // With the quote the OS is concluded and receives as any other; the etiqueta stays out of the proposal margins.
   assert.equal((await request('/receivables', 'POST', { orderCode: order.code, value: String(again.data.quote.total), dueDate })).status, 201)

@@ -47,6 +47,7 @@ const sections = {
     'POST /:id/files': 'Anexos adicionados à conta a pagar', 'DELETE /:id/files/:id': 'Anexo da conta a pagar removido',
     'POST /export': 'Contas a pagar exportadas',
   }],
+  'nestle-quotes': ['Orçamentos Nestlé', { 'PUT /:id': 'PDC ou status de orçamento Nestlé alterado', 'POST /export': 'Orçamentos Nestlé exportados' }],
   receivables: ['Contas a receber', {
     'POST /': 'Conta a receber lançada', 'PUT /:id': 'Conta a receber editada', 'DELETE /:id': 'Conta a receber excluída',
     'POST /bulk': 'Contas a receber lançadas em lote', 'POST /:id/receive': 'Recebimento registrado',
