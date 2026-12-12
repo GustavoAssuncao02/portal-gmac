@@ -91,7 +91,42 @@ function keyFieldOf(list, previous) {
   return null
 }
 
-const withDefaults = (data) => { for (const [key, value] of Object.entries(DEFAULTS)) if (data[key] === undefined) data[key] = structuredClone(value); return data }
+// A copy of data as JSON keeps them (objects, lists, texts, numbers), several times faster than structuredClone, which is
+// still used for anything else (a Date not saved yet).
+export function copyData(value) {
+  if (value === null || typeof value !== 'object') return value
+  const list = Array.isArray(value)
+  if (!list) {
+    const prototype = Object.getPrototypeOf(value)
+    if (prototype !== Object.prototype && prototype !== null) return structuredClone(value)
+  }
+  const copy = list ? value.slice() : { ...value }
+  if (list) {
+    for (let index = 0; index < copy.length; index++) { const item = copy[index]; if (item !== null && typeof item === 'object') copy[index] = copyData(item) }
+  } else for (const key in copy) { const item = copy[key]; if (item !== null && typeof item === 'object') copy[key] = copyData(item) }
+  return copy
+}
+
+// The data given to each read and each change: every caller has its own copy to use and alter, but each name (offers,
+// payables...) is only copied when it is first used. Until 2026-12 everything was copied every time, with the server
+// answering one thing at a time: the list of machines waited for a copy of the whole finance, and a few people opening
+// screens together waited seconds. The source is never altered: a change saved makes a new one (mutateStore).
+function copyOnUse(source) {
+  const data = {}
+  for (const name of Object.keys(source)) {
+    if (source[name] === undefined) continue
+    Object.defineProperty(data, name, {
+      enumerable: true, configurable: true,
+      get() { const value = copyData(source[name]); settle(data, name, value); return value },
+      set(value) { settle(data, name, value) },
+    })
+  }
+  for (const [name, value] of Object.entries(DEFAULTS)) if (!(name in data)) data[name] = structuredClone(value)
+  return data
+}
+const settle = (data, name, value) => Object.defineProperty(data, name, { value, enumerable: true, configurable: true, writable: true })
+// Never used by who received the data, so it is still exactly as in the source.
+const unused = (data, name) => Boolean(Object.getOwnPropertyDescriptor(data, name)?.get)
 
 async function loadFrom(connection) {
   const [[state]] = await connection.query('SELECT revision FROM portal_store WHERE id = 1')
@@ -107,8 +142,8 @@ async function loadFrom(connection) {
   for (const row of rows) { data[row.name] = JSON.parse(row.data); values.set(row.name, row.data) }
   // Peça/serviço and descrição of offers and OS are read in capitals even when the row still has them as typed (saved
   // before 2026-11-30 or changed by hand): the next write rewrites those rows (server/workText.js).
-  upperWorkTexts(data)
-  return { revision: Number(state.revision), data, collections, values }
+  const rewrite = upperWorkTexts(data) > 0
+  return { revision: Number(state.revision), data, collections, values, rewrite }
 }
 
 async function loadSnapshot() {
@@ -126,7 +161,7 @@ async function currentRevision(target) {
   return Number(state.revision)
 }
 
-// A fresh copy each call: callers may change what they read, as they did with the parsed file.
+// A copy of its own each call: callers may change what they read, as they did with the parsed file.
 export async function readStore() {
   await ready
   const revision = await currentRevision(storePool())
@@ -135,7 +170,7 @@ export async function readStore() {
     const snapshot = await loading
     if (!cache || snapshot.revision >= cache.revision) cache = snapshot
   }
-  return withDefaults(structuredClone(cache.data))
+  return copyOnUse(cache.data)
 }
 
 // New positions keep the rows that did not move; only inserted items get a position between their neighbours.
@@ -175,8 +210,13 @@ function plan(base, draft) {
     if (size() > before) touched.add(name)
   }
   function planName(name) {
-    const next = draft[name]
     const previous = base.collections.get(name)
+    if (unused(draft, name)) {
+      if (previous) collections.set(name, previous)
+      else values.set(name, base.values.get(name))
+      return
+    }
+    const next = draft[name]
     const keyField = Array.isArray(next) ? keyFieldOf(next, previous?.keyField) : null
     if (next === undefined || !keyField) {
       if (previous) { steps.unregister.push(name); steps.clear.push(previous.tableName) }
@@ -251,6 +291,10 @@ async function apply(connection, { steps }) {
   for (const group of batches(steps.values, (row) => row[1].length)) await connection.query('INSERT INTO portal_values (name, data) VALUES ? ON DUPLICATE KEY UPDATE data = VALUES(data)', [group])
 }
 
+// Only what the change used; and the data after it, where what was not used is the same as before.
+const used = (draft) => Object.fromEntries(Object.keys(draft).filter((name) => !unused(draft, name)).map((name) => [name, draft[name]]))
+const saved = (draft, before) => Object.fromEntries(Object.keys(draft).map((name) => [name, unused(draft, name) ? before[name] : copyData(draft[name])]))
+
 // Changes are applied one at a time. `commit` and `rollback` belong to another SQL transaction opened by the change
 // (stock movements): it is committed right before the store, and a failure undoes both.
 export function mutateStore(change, { commit, rollback } = {}) {
@@ -263,10 +307,10 @@ export function mutateStore(change, { commit, rollback } = {}) {
       open = true
       const [[state]] = await connection.query('SELECT revision FROM portal_store WHERE id = 1 FOR UPDATE')
       const base = cache?.revision === Number(state.revision) ? cache : await loadFrom(connection)
-      const draft = withDefaults(structuredClone(base.data))
+      const draft = copyOnUse(base.data)
       const result = await change(draft)
       // Whatever the change wrote, peça/serviço and descrição are saved in capitals.
-      upperWorkTexts(draft)
+      upperWorkTexts(base.rewrite ? draft : used(draft))
       const writes = plan(base, draft)
       if (writes.changed) {
         await apply(connection, writes)
@@ -275,7 +319,7 @@ export function mutateStore(change, { commit, rollback } = {}) {
       await commit?.()
       await connection.query('COMMIT')
       open = false
-      cache = writes.changed ? { revision: base.revision + 1, data: structuredClone(draft), collections: writes.collections, values: writes.values } : base
+      cache = writes.changed ? { revision: base.revision + 1, data: saved(draft, base.data), collections: writes.collections, values: writes.values } : base
       if (writes.changed) announce([...writes.touched])
       return result
     } catch (error) {

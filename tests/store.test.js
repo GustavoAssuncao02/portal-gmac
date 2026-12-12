@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { configureStore, importJsonStore, mutateStore, readStore } from '../server/store.js'
+import { configureStore, copyData, importJsonStore, mutateStore, readStore } from '../server/store.js'
 import { createTestDatabase } from './workflowFixture.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -57,6 +57,63 @@ test('what one caller changes in its copy never leaks into the next read', async
   const returned = await mutateStore((store) => store.receivables[0])
   returned.valueCents = 555
   assert.equal((await readStore()).receivables[0].valueCents, 100)
+})
+
+// 2026-12-12: each name of the data is only copied when it is used (the list of machines waited for a copy of the finance).
+test('each part is copied when it is used: the rest stays as it was, whoever reads or writes', async () => {
+  await mutateStore((store) => { store.receivables = [{ id: 'REC-1', valueCents: 100, parts: [{ at: 1 }] }]; store.machines = [{ id: 'm1', name: 'Torno' }]; store.sequence = { offers: 3 } })
+  // Opened before a change and read after it: still the moment it was opened, and a copy of its own.
+  const before = await readStore()
+  await mutateStore((store) => { store.receivables[0].parts[0].at = 2 })
+  assert.equal(before.receivables[0].parts[0].at, 1)
+  before.receivables[0].parts[0].at = 9; before.machines.push({ id: 'x' }); before.sequence = null
+  const now = await readStore()
+  assert.deepEqual([now.receivables[0].parts[0].at, now.machines.length, now.sequence], [2, 1, { offers: 3 }])
+  // A change that only looks, or only touches one name, returns data that can be used, and loses nothing.
+  const returned = await mutateStore((store) => { store.sequence.offers += 1; return store })
+  assert.deepEqual([returned.machines, returned.sequence], [[{ id: 'm1', name: 'Torno' }], { offers: 4 }])
+  returned.machines[0].name = 'outro'
+  assert.equal((await readStore()).machines[0].name, 'Torno')
+  // The whole of it, as the exports and the counts of the Desenvolvedor use.
+  const whole = await readStore()
+  assert.deepEqual({ ...whole }.machines, [{ id: 'm1', name: 'Torno' }])
+  assert.equal(JSON.parse(JSON.stringify(await readStore())).sequence.offers, 4)
+  assert.ok('machines' in whole && Object.keys(whole).includes('receivables'))
+})
+
+test('many changes in a row: what is read is always what is in the database', async () => {
+  let seed = 7
+  const random = (limit) => { seed = seed * 16807 % 2147483647; return seed % limit }
+  const names = ['payables', 'orders', 'suppliers', 'notes'], expected = copyData({ ...await readStore() })
+  for (const name of names) expected[name] = []
+  await mutateStore((store) => { for (const name of names) store[name] = [] })
+  for (let step = 0; step < 60; step++) {
+    const name = names[random(names.length)], kind = random(5), at = random(1000), key = name === 'orders' ? 'code' : 'id'
+    const change = (store) => {
+      const list = store[name]
+      if (kind <= 1 || !list.length) list.splice(at % (list.length + 1), 0, { [key]: `${name}-${step}`, values: [{ step }], text: 'a' })
+      else if (kind === 2) list[at % list.length].values.push({ step })
+      else if (kind === 3) list.splice(at % list.length, 1)
+      else store[name] = [...list].reverse()
+    }
+    change(expected)
+    const reader = await readStore()
+    await mutateStore(change)
+    if (step % 7 === 0) reader[name].length = 0
+    assert.deepEqual({ ...await readStore() }, expected, `passo ${step}`)
+  }
+  // Read again from the tables, as after a restart.
+  await configureStore(database.pool)
+  assert.deepEqual({ ...await readStore() }, expected)
+})
+
+test('the copy keeps what structuredClone keeps of the data', () => {
+  const data = { text: 'a', none: null, missing: undefined, list: [1, [2, { deep: true }], null], at: new Date(5), ['__proto__x']: 1, nested: JSON.parse('{"__proto__":{"a":{"b":1}}}') }
+  const copy = copyData(data)
+  assert.deepEqual(copy, structuredClone(data))
+  assert.ok(copy.at instanceof Date && copy.at !== data.at && copy.list[1][1] !== data.list[1][1])
+  assert.equal(Object.getPrototypeOf(copy.nested), Object.prototype)
+  assert.equal(copy.nested.a, undefined)
 })
 
 test('a change written by another process is seen on the next read', async () => {

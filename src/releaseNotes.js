@@ -4,6 +4,13 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.45',
+    date: '2026-12-12',
+    notes: [
+      'Melhorias gerais: telas e avisos abrem mais rápido, principalmente com várias pessoas usando o portal ao mesmo tempo',
+    ],
+  },
+  {
     version: '1.0.44',
     date: '2026-12-12',
     notes: [
