@@ -4,6 +4,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.43',
+    date: '2026-12-12',
+    notes: [
+      'Ferramentas PDF: nova tela no menu, abaixo de Configurações, para unir, separar, editar, ocultar informações, proteger, comprimir e converter PDFs',
+      'Ferramentas PDF: também numera páginas, põe marca d\'água e assinatura e reconhece o texto de páginas escaneadas; o arquivo não sai do seu computador',
+    ],
+  },
+  {
     version: '1.0.42',
     date: '2026-12-12',
     notes: [

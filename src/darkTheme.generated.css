@@ -6767,6 +6767,377 @@
         border-color: #36516f
     }
 }
+:root[data-theme="dark"] .pdf-tools-privacy {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .pdf-tools-privacy svg {
+    color: #89ecae
+}
+:root[data-theme="dark"] .pdf-tool-card:not(.pdf-tool-card--over) {
+    border-color: #36516f;
+    background: #162b43;
+    box-shadow: 0 1px 2px #06111d0d
+}
+:root[data-theme="dark"] .pdf-tool-card:not(.pdf-tool-card--over):hover {
+    border-color: #4778ae;
+    box-shadow: 0 4px 14px #06111d1f
+}
+:root[data-theme="dark"] .pdf-tool-card:focus-visible {
+    outline: 2px solid #36516f
+}
+:root[data-theme="dark"] .pdf-tool-card.pdf-tool-card--over {
+    border-color: #4778ae;
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-tool-card strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-tool-card > span:last-child {
+    color: #b4c2d0
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--merge {
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--split {
+    background: #3c2b20;
+    color: #eca589
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--edit {
+    background: #2e203c;
+    color: #be89eb
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--redact {
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--protect {
+    background: #203c2b;
+    color: #89ecae
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--convert {
+    background: #203c38;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--compress {
+    background: #3c3420;
+    color: #ecc389
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--numbers {
+    background: #203c59;
+    color: #ada9da
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--watermark {
+    background: #3c202d;
+    color: #ec89b2
+}
+:root[data-theme="dark"] .pdf-tool-icon.pdf-tool-icon--ocr {
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-tool.pdf-tool--drop {
+    outline: 2px dashed #4778ae
+}
+:root[data-theme="dark"] .pdf-tool-title h2 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-tool-title p {
+    color: #b4c2d0
+}
+:root[data-theme="dark"] .pdf-busy {
+    border: 1px solid #36516f;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-done {
+    border: 1px solid #36516f;
+    background: #203c2a;
+    color: #89ebb3
+}
+:root[data-theme="dark"] .pdf-notice {
+    border: 1px solid #36516f;
+    background: #3c3420;
+    color: #eccc89
+}
+:root[data-theme="dark"] .pdf-empty {
+    border: 1px dashed #36516f;
+    color: #b7c2cc
+}
+:root[data-theme="dark"] .pdf-summary {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .pdf-panel-hint {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .pdf-panel-info {
+    color: #89ebb3
+}
+:root[data-theme="dark"] .pdf-card {
+    border: 1px solid #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .pdf-card h3 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-card fieldset legend, :root[data-theme="dark"] .pdf-redact-panel fieldset legend {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .admin-tools-main .pdf-check input {
+    accent-color: #80b7f0
+}
+:root[data-theme="dark"] .pdf-thumb:hover {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-thumb--overlay .pdf-thumb-page {
+    box-shadow: 0 14px 30px #06111d4d
+}
+:root[data-theme="dark"] .pdf-thumb-page {
+    box-shadow: 0 1px 3px #06111d38
+}
+:root[data-theme="dark"] .pdf-thumb-page:focus-visible {
+    outline: 2px solid #36516f
+}
+:root[data-theme="dark"] .pdf-thumb--selected .pdf-thumb-page {
+    outline: 3px solid #4778ae
+}
+:root[data-theme="dark"] .pdf-thumb-check {
+    background: #184c85;
+    color: #f2f6fc
+}
+:root[data-theme="dark"] .pdf-thumb-footer {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .pdf-thumb-button:not(.pdf-thumb-button--danger) {
+    border-color: #36516f;
+    background: #162b43;
+    color: #e1ebf6;
+    box-shadow: 0 1px 3px #06111d33
+}
+:root[data-theme="dark"] .pdf-thumb-button:not(.pdf-thumb-button--danger):hover {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-thumb-button.pdf-thumb-button--danger {
+    border-color: #36516f;
+    background: #162b43;
+    color: #ec9089;
+    box-shadow: 0 1px 3px #06111d33
+}
+:root[data-theme="dark"] .pdf-thumb-button.pdf-thumb-button--danger:hover {
+    background: #3c2023
+}
+:root[data-theme="dark"] .pdf-thumb-image img {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-page-canvas.pdf-page-canvas--empty {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-file-chips li {
+    background: #162b43
+}
+:root[data-theme="dark"] .pdf-file-chips strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-file-chips span:not(.pdf-chip-dot) {
+    color: #b7c2cc
+}
+:root[data-theme="dark"] .pdf-split-modes {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-split-modes button:not([aria-selected="true"]) {
+    color: #b1c2d3
+}
+:root[data-theme="dark"] .pdf-split-modes button[aria-selected="true"] {
+    background: #162b43;
+    color: #e1ebf6;
+    box-shadow: 0 1px 3px #06111d26
+}
+:root[data-theme="dark"] .pdf-split-options > p {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .pdf-parts li {
+    background: #162b43
+}
+:root[data-theme="dark"] .pdf-parts li span {
+    color: #b7c2cc
+}
+:root[data-theme="dark"] .pdf-cut:not(.pdf-cut--on) {
+    border-color: #36516f;
+    background: #162b43;
+    color: #b6c2ce
+}
+:root[data-theme="dark"] .pdf-cut:not(.pdf-cut--on):hover {
+    border-color: #ae6547;
+    color: #eca589
+}
+:root[data-theme="dark"] .pdf-cut.pdf-cut--on {
+    border-color: #ae6547;
+    background: #983f1b;
+    color: #f2f6fc
+}
+:root[data-theme="dark"] .pdf-editor-toolbar {
+    border: 1px solid #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .pdf-toolbar-divider {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-bar-button:not([aria-pressed="true"], .pdf-bar-button--ok, .pdf-bar-button--danger) {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-bar-button:not([aria-pressed="true"], .pdf-bar-button--ok):hover:not(:disabled) {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-bar-button[aria-pressed="true"] {
+    border-color: #36516f;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-bar-button.pdf-bar-button--danger {
+    color: #ec9089
+}
+:root[data-theme="dark"] .pdf-bar-button.pdf-bar-button--ok {
+    background: #184c85;
+    color: #f2f6fc
+}
+:root[data-theme="dark"] .pdf-mode:not([aria-pressed="true"]) {
+    color: #a9c2da
+}
+:root[data-theme="dark"] .pdf-mode:not([aria-pressed="true"]):hover {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-mode[aria-pressed="true"] {
+    background: #184c85;
+    color: #f2f6fc
+}
+:root[data-theme="dark"] .pdf-zoom-value {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-zoom-value:hover {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-mode-hint {
+    color: #b4c2d0
+}
+:root[data-theme="dark"] .pdf-editor-pages {
+    border: 1px solid #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .pdf-insert-pages small {
+    color: #b7c2cc
+}
+:root[data-theme="dark"] .pdf-editor-viewer, :root[data-theme="dark"] .pdf-redact-viewer {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-edit-page, :root[data-theme="dark"] .pdf-redact-page {
+    box-shadow: 0 2px 8px #06111d40
+}
+:root[data-theme="dark"] .pdf-selection-delete {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #ec9089;
+    box-shadow: 0 2px 6px #06111d33
+}
+:root[data-theme="dark"] .pdf-line-bar {
+    border: 1px solid #36516f;
+    background: #162b43;
+    box-shadow: 0 6px 18px #06111d33
+}
+:root[data-theme="dark"] .pdf-ocr-banner {
+    border: 1px solid #36516f;
+    background: #3c3420;
+    color: #eccc89;
+    box-shadow: 0 4px 14px #06111d2e
+}
+:root[data-theme="dark"] .pdf-signature-hint {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .pdf-signature-tools > span {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .pdf-ink:not([aria-pressed="true"]) {
+    border-color: #36516f;
+    color: #b1c2d3
+}
+:root[data-theme="dark"] .pdf-ink[aria-pressed="true"] {
+    border-color: #4778ae;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .pdf-signature-canvas {
+    border: 1px dashed #36516f
+}
+:root[data-theme="dark"] .pdf-redact-panel {
+    border: 1px solid #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .pdf-mark-list h3 {
+    color: #b4c2d0
+}
+:root[data-theme="dark"] .pdf-mark-list h3 span {
+    background: #203c59
+}
+:root[data-theme="dark"] .admin-tools-main label.pdf-metadata {
+    border-top: 1px solid #36516f
+}
+:root[data-theme="dark"] .pdf-permissions small {
+    color: #b7c2cc
+}
+:root[data-theme="dark"] .pdf-choice input {
+    accent-color: #80b7f0
+}
+:root[data-theme="dark"] .pdf-choice span {
+    color: #b4c2d0
+}
+:root[data-theme="dark"] .pdf-choice:not(.pdf-choice--on) {
+    border-color: #36516f
+}
+:root[data-theme="dark"] .pdf-choice.pdf-choice--on {
+    border-color: #4778ae;
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-position-grid button:not([aria-pressed="true"]) {
+    border-color: #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .pdf-position-grid button[aria-pressed="true"] {
+    border-color: #4778ae;
+    background: #203c59;
+    box-shadow: 0 0 0 1px #06111d
+}
+:root[data-theme="dark"] .pdf-position-dot {
+    background: #184c85
+}
+:root[data-theme="dark"] .pdf-segmented button:not([aria-pressed="true"]) {
+    border-color: #36516f;
+    background: #162b43;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .pdf-segmented button[aria-pressed="true"] {
+    border-color: #4778ae;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .admin-tools-main .pdf-stamp-options input[type="range"] {
+    accent-color: #80b7f0
+}
+:root[data-theme="dark"] .pdf-stamp-preview {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-stamp-preview figcaption {
+    color: #b4c2d0
+}
+:root[data-theme="dark"] .pdf-stamp-page {
+    box-shadow: 0 2px 8px #06111d40
+}
+:root[data-theme="dark"] .pdf-progress::before {
+    background: #203c59
+}
+:root[data-theme="dark"] .pdf-progress > span {
+    background: #184c85
+}
+:root[data-theme="dark"] .pdf-progress small {
+    color: #b4c2d0
+}
 :root[data-theme="dark"] {
     color: #c1cfde;
     background: #162b43

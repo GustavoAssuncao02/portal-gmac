@@ -12,7 +12,7 @@ const errors = []
 const contrasts = []
 page.on('pageerror', (error) => errors.push(error.message))
 await mkdir('test-results/theme', { recursive: true })
-const screens = ['Início', 'Máquinas', 'Estoque', 'Calculadora de pesos e medidas', 'Fornecedores', 'Administradores', 'Funcionários', 'Clientes', 'Serviços em andamento', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Pedidos de material', 'Contas a Pagar', 'Contas a Receber', 'Conciliação bancária', 'Business Intelligence', 'Classificações', 'Relatórios', 'Configurações']
+const screens = ['Início', 'Máquinas', 'Estoque', 'Calculadora de pesos e medidas', 'Fornecedores', 'Administradores', 'Funcionários', 'Clientes', 'Serviços em andamento', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Pedidos de material', 'Contas a Pagar', 'Contas a Receber', 'Conciliação bancária', 'Business Intelligence', 'Classificações', 'Relatórios', 'Ferramentas PDF', 'Configurações']
 const slug = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
 async function login(cpf = '12345678901') {
   await page.getByLabel('CPF', { exact: true }).fill(cpf)
@@ -24,6 +24,8 @@ async function navigate(name) {
   const button = page.locator('.sidebar').getByRole('button', { name, exact: true })
   if (!(await button.isVisible())) await page.locator('.sidebar').getByRole('button', { name: sidebarGroupOf(name), exact: true }).click()
   await button.click()
+  // Ferramentas PDF loads when opened: the tools, not "Abrindo as ferramentas...".
+  if (name === 'Ferramentas PDF') await page.locator('.pdf-tool-card').first().waitFor()
   await page.waitForTimeout(100)
 }
 // Configurações (2026-11-24): one section at a time, chosen in the menu of the screen.

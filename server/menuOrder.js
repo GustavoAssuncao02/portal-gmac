@@ -10,7 +10,7 @@ export const MENU_GROUPS = {
 // A group is `group:<key>` in the order of the menu; a screen is its name.
 export const groupKey = (key) => `group:${key}`
 export const groupOf = (item) => String(item).startsWith('group:') ? String(item).slice(6) : null
-export const MENU_TOP = [groupKey('operational'), 'Estoque Administrativo', 'Calculadora de pesos e medidas', groupKey('cadastros'), groupKey('operation'), groupKey('finance'), 'Relatórios', 'Ticket', 'Configurações', 'Anotações e Tarefas', 'Desenvolvedor']
+export const MENU_TOP = [groupKey('operational'), 'Estoque Administrativo', 'Calculadora de pesos e medidas', groupKey('cadastros'), groupKey('operation'), groupKey('finance'), 'Relatórios', 'Ticket', 'Configurações', 'Ferramentas PDF', 'Anotações e Tarefas', 'Desenvolvedor']
 // The name shown for a screen.
 export const pageLabel = (name) => ({ Dashboard: 'Início', Pedidos: 'Pedidos de material' }[name] || name)
 export const menuItemLabel = (item) => groupOf(item) ? MENU_GROUPS[groupOf(item)]?.label || item : pageLabel(item)

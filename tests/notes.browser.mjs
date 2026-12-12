@@ -74,9 +74,9 @@ try {
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'hidden' })
 
-  // The full screen, in the menu below Configurações; the round button hides there.
+  // The full screen, in the menu below Configurações and Ferramentas PDF; the round button hides there.
   const labels = await page.locator('.sidebar').getByRole('button').allInnerTexts()
-  assert.equal(labels.map((text) => text.trim()).indexOf('Anotações e Tarefas'), labels.map((text) => text.trim()).indexOf('Configurações') + 1, 'right below Configurações')
+  assert.equal(labels.map((text) => text.trim()).indexOf('Anotações e Tarefas'), labels.map((text) => text.trim()).indexOf('Configurações') + 2, 'right below Configurações and Ferramentas PDF')
   await openSidebarItem(page, 'Anotações e Tarefas')
   await page.getByRole('heading', { name: 'Anotações e Tarefas', level: 1 }).waitFor()
   await fab.waitFor({ state: 'detached' })
