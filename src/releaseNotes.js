@@ -4,6 +4,13 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.44',
+    date: '2026-12-12',
+    notes: [
+      'Ferramentas PDF: ao separar um PDF ou converter em imagens, os arquivos baixam direto, sem .zip (que continua como opção)',
+    ],
+  },
+  {
     version: '1.0.43',
     date: '2026-12-12',
     notes: [
