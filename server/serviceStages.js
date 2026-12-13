@@ -37,7 +37,9 @@ export function setStageCatalog({ stages = [], groups = [] } = {}) {
 export const onStageCatalogChange = (listener) => { listeners.add(listener); return () => listeners.delete(listener) }
 setStageCatalog(seedStageCatalog())
 
-const sameText = (left, right) => String(left ?? '').trim().localeCompare(String(right ?? '').trim(), 'pt-BR', { sensitivity: 'base' }) === 0
+// Accents and capitals ignored. One comparer for every call: localeCompare with options creates another one each time.
+const ignoringAccents = new Intl.Collator('pt-BR', { sensitivity: 'base' })
+const sameText = (left, right) => ignoringAccents.compare(String(left ?? '').trim(), String(right ?? '').trim()) === 0
 
 // Etapa repetida (2026-12-07): the piece goes back to a stage later in the order ("Corte e dobra · 2ª vez"). Each passage
 // is a stage of its own in the offer and in the OS, with its own time, machine or service, pieces and planning: its code is

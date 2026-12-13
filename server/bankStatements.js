@@ -7,6 +7,8 @@ import { readStore, mutateStore } from './offers.js'
 import { parseOfx, normalizeText, operationLabels, INTERNAL_OPERATIONS } from './ofx.js'
 import { DAY, settlementMethods, settlementMethodFor, payableStatus, todayBahia } from './payableRules.js'
 import { settlementBank } from './banks.js'
+import { byId, once } from './byId.js'
+import { ensureLists } from './store.js'
 
 const directory = path.join(dataDirectory, 'bank-statements')
 // The portal serves a single company; the scope keeps FITID keys from colliding if more companies are added.
@@ -14,13 +16,15 @@ export const companyScope = () => process.env.COMPANY_SCOPE || 'gmac'
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }) }
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ')
 const dateLabel = (value) => value ? value.split('-').reverse().join('/') : ''
-const init = (store) => { store.bankAccounts ||= []; store.bankImports ||= []; store.bankTransactions ||= []; store.bankBalances ||= []; store.bankConflicts ||= []; store.bankEvents ||= []; store.bankClosings ||= []; store.bankSettings ||= { dateToleranceDays: 3 }; store.payables ||= []; store.receivables ||= [] }
+const init = (store) => { ensureLists(store, ['bankAccounts', 'bankImports', 'bankTransactions', 'bankBalances', 'bankConflicts', 'bankEvents', 'bankClosings', 'payables', 'receivables']); store.bankSettings ||= { dateToleranceDays: 3 } }
 const transactionKey = (account, fitId) => [account.companyScope, account.bankId, account.accountId, fitId].join('|')
 const daysBetween = (a, b) => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / DAY)
 
 export function reconciledTransaction(store, kind, recordId) {
   return (store.bankTransactions || []).find((row) => row.reconciliation?.kind === kind && row.reconciliation.recordId === recordId) || null
 }
+// The ids of the accounts (payable or receivable) tied to a bank movement, for a list that asks it of each account.
+export const reconciledRecords = (store, kind) => new Set((store.bankTransactions || []).filter((row) => row.reconciliation?.kind === kind).map((row) => row.reconciliation.recordId))
 export function assertNotReconciled(store, kind, recordId, action = 'alterar') {
   const row = reconciledTransaction(store, kind, recordId)
   if (row) fail(`Este registro está conciliado com a movimentação bancária de ${dateLabel(row.bankDate)} (${money(Math.abs(row.amountCents))}). Desfaça a conciliação antes de ${action}.`, 409)
@@ -39,9 +43,17 @@ function financialRecords(store, kind) {
   // Both the settlement date (when there is one) and the due date are compared with the bank date.
   const dates = (settledOn, settledKind, dueDate) => [...(settledOn ? [{ date: settledOn, kind: settledKind }] : []), { date: dueDate, kind: 'vencimento' }]
   // `settledBy`: the bank movement whose reconciliation closing made the settlement, if it was made that way.
-  if (kind === 'payable') return store.payables.filter((row) => !row.inactive).map((row) => ({ kind, id: row.id, name: row.supplierName, document: (store.suppliers || []).find((item) => String(item.id) === String(row.supplierId))?.document || null, valueCents: row.payment ? row.payment.finalCents : row.valueCents, date: row.payment?.date || row.dueDate, dateKind: row.payment ? 'pagamento' : 'vencimento', dates: dates(row.payment?.date, 'pagamento', row.dueDate), description: row.description, settled: Boolean(row.payment), settledBy: row.payment?.reconciliation?.transactionId || null, bankId: row.payment?.bankId || null }))
+  const suppliers = kind === 'payable' ? byId(store.suppliers, (item) => String(item.id)) : null
+  if (kind === 'payable') return store.payables.filter((row) => !row.inactive).map((row) => ({ kind, id: row.id, name: row.supplierName, document: suppliers.get(String(row.supplierId))?.document || null, valueCents: row.payment ? row.payment.finalCents : row.valueCents, date: row.payment?.date || row.dueDate, dateKind: row.payment ? 'pagamento' : 'vencimento', dates: dates(row.payment?.date, 'pagamento', row.dueDate), description: row.description, settled: Boolean(row.payment), settledBy: row.payment?.reconciliation?.transactionId || null, bankId: row.payment?.bankId || null }))
   // An open receivable arrives in the bank net of the ISS the customer withholds, so that is the value compared.
   return store.receivables.filter((row) => !row.inactive).map((row) => ({ kind, id: row.id, name: row.customerName, document: row.customerDocument || null, valueCents: row.receipt ? row.receipt.finalCents : row.valueCents - (row.issCents || 0), date: row.receipt?.date || row.dueDate, dateKind: row.receipt ? 'recebimento' : 'vencimento', dates: dates(row.receipt?.date, 'recebimento', row.dueDate), description: row.description, settled: Boolean(row.receipt), settledBy: row.receipt?.reconciliation?.transactionId || null, bankId: row.receipt?.bankId || null }))
+}
+
+// The accounts of each kind by id, for the links of many movements: the list of accounts is put together once, not at each
+// movement (2026-12-13: Conciliação bancária took more than 4 s doing it at each one).
+function recordLookup(store) {
+  const records = { payable: once(() => byId(financialRecords(store, 'payable'))), receivable: once(() => byId(financialRecords(store, 'receivable'))) }
+  return (kind, id) => (kind === 'payable' ? records.payable : records.receivable)().get(id) || null
 }
 
 // Closing a reconciliation settles the accounts it linked that were still open: date and value of the bank movement, the
@@ -103,7 +115,8 @@ export function registeredBankFor(store, account) {
 // Evidence ladder: value is always exact; document, name and date only add confidence. Nothing is chosen automatically.
 // Same CPF/CNPJ with a date outside the tolerance (up to 90 days) is still offered, as the weakest level, for the user to check.
 const OUTSIDE_TOLERANCE_DAYS = 90
-export function reconciliationCandidates(store, transaction, toleranceDays = store.bankSettings?.dateToleranceDays ?? 3) {
+// `records`: the accounts of the kind, when whoever calls already has them (many movements in a row).
+export function reconciliationCandidates(store, transaction, toleranceDays = store.bankSettings?.dateToleranceDays ?? 3, records = null) {
   const kind = transaction.direction === 'out' ? 'payable' : transaction.direction === 'in' ? 'receivable' : null
   if (!kind) return { kind, candidates: [], ambiguous: false, toleranceDays }
   const amount = Math.abs(transaction.amountCents)
@@ -112,7 +125,7 @@ export function reconciliationCandidates(store, transaction, toleranceDays = sto
   const bank = matchBank ? registeredBankFor(store, store.bankAccounts.find((row) => row.id === transaction.bankAccountId)) : null
   const taken = new Set(store.bankTransactions.filter((row) => row.reconciliation && row.id !== transaction.id).map((row) => `${row.reconciliation.kind}:${row.reconciliation.recordId}`))
   const candidates = []
-  for (const record of financialRecords(store, kind)) {
+  for (const record of records || financialRecords(store, kind)) {
     if (record.valueCents !== amount || taken.has(`${kind}:${record.id}`)) continue
     if (bank && record.bankId && record.bankId !== bank.id) continue
     const nearest = record.dates.map((item) => ({ ...item, days: daysBetween(item.date, transaction.bankDate) })).sort((a, b) => a.days - b.days)[0]
@@ -204,8 +217,8 @@ export function applyImport(store, parsed, file, actor) {
   return record
 }
 
-function transactionView(store, row) {
-  const reconciliation = row.reconciliation && { ...row.reconciliation, record: financialRecords(store, row.reconciliation.kind).find((item) => item.id === row.reconciliation.recordId) || null }
+function transactionView(store, row, recordOf = recordLookup(store)) {
+  const reconciliation = row.reconciliation && { ...row.reconciliation, record: recordOf(row.reconciliation.kind, row.reconciliation.recordId) }
   return { ...row, operationLabel: operationLabels[row.operationType] || row.operationType, reconciliation }
 }
 
@@ -220,8 +233,9 @@ export function assertMonthOpen(store, transaction) {
 }
 export function closingSnapshot(store, bankAccountId, month) {
   const rows = store.bankTransactions.filter((row) => row.bankAccountId === bankAccountId && monthOf(row.bankDate) === month).sort((a, b) => a.bankDate.localeCompare(b.bankDate) || (a.position ?? 0) - (b.position ?? 0))
+  const recordOf = recordLookup(store)
   const items = rows.map((row) => {
-    const view = transactionView(store, row)
+    const view = transactionView(store, row, recordOf)
     return { transactionId: row.id, fitId: row.fitId, bankDate: row.bankDate, amountCents: row.amountCents, direction: row.direction, memo: row.memo, counterpartyName: row.counterpartyName, operationType: row.operationType, operationLabel: view.operationLabel, reconciliation: row.reconciliation ? { kind: row.reconciliation.kind, recordId: row.reconciliation.recordId, recordName: view.reconciliation.record?.name || null, automatic: Boolean(row.reconciliation.automatic) } : null }
   })
   const open = items.filter((row) => !row.reconciliation && row.direction !== 'zero')
@@ -243,7 +257,8 @@ export default function createBankStatementsRouter(accounts, requireAdmin) {
   const handle = (fn) => async (req, res, next) => { try { await fn(req, res) } catch (error) { next(error) } }
   router.get('/bank-statements', handle(async (_req, res) => {
     const store = await readStore(); init(store)
-    res.json({ accounts: store.bankAccounts.map((row) => ({ ...row, registeredBank: registeredBankFor(store, row) })), banks: store.banks || [], imports: [...store.bankImports].reverse().map(({ header, ...row }) => ({ ...row, warnings: visibleWarnings(row) })), transactions: store.bankTransactions.map((row) => transactionView(store, row)), balances: store.bankBalances, conflicts: store.bankConflicts, closings: [...store.bankClosings].sort((a, b) => b.month.localeCompare(a.month) || a.id.localeCompare(b.id)).map((row) => closingView(store, row)), settings: store.bankSettings, operationLabels })
+    const recordOf = recordLookup(store)
+    res.json({ accounts: store.bankAccounts.map((row) => ({ ...row, registeredBank: registeredBankFor(store, row) })), banks: store.banks || [], imports: [...store.bankImports].reverse().map(({ header, ...row }) => ({ ...row, warnings: visibleWarnings(row) })), transactions: store.bankTransactions.map((row) => transactionView(store, row, recordOf)), balances: store.bankBalances, conflicts: store.bankConflicts, closings: [...store.bankClosings].sort((a, b) => b.month.localeCompare(a.month) || a.id.localeCompare(b.id)).map((row) => closingView(store, row)), settings: store.bankSettings, operationLabels })
   }))
   router.post('/bank-statements/import', express.raw({ type: 'application/octet-stream', limit: '10mb' }), handle(async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) fail('Selecione um arquivo OFX com até 10 MB.')
@@ -322,19 +337,19 @@ export default function createBankStatementsRouter(accounts, requireAdmin) {
       init(store)
       const at = new Date().toISOString(), items = []
       const taken = new Set(store.bankTransactions.filter((row) => row.reconciliation).map((row) => `${row.reconciliation.kind}:${row.reconciliation.recordId}`))
-      const records = { payable: financialRecords(store, 'payable'), receivable: financialRecords(store, 'receivable') }
+      const records = { payable: financialRecords(store, 'payable'), receivable: financialRecords(store, 'receivable') }, recordOf = recordLookup(store)
       const locked = (row) => closingFor(store, row.bankAccountId, monthOf(row.bankDate))?.status === 'closed'
       const open = store.bankTransactions.filter((row) => !row.reconciliation && ['in', 'out'].includes(row.direction) && !INTERNAL_OPERATIONS.has(row.operationType) && !locked(row)).sort((a, b) => a.bankDate.localeCompare(b.bankDate) || (a.position ?? 0) - (b.position ?? 0))
       for (const row of open) {
         const kind = row.direction === 'out' ? 'payable' : 'receivable', amount = Math.abs(row.amountCents)
-        const evidence = reconciliationCandidates(store, row).candidates.find((entry) => !taken.has(`${kind}:${entry.id}`))
+        const evidence = reconciliationCandidates(store, row, undefined, records[kind]).candidates.find((entry) => !taken.has(`${kind}:${entry.id}`))
         const nearest = (record) => Math.min(...record.dates.map((item) => daysBetween(item.date, row.bankDate)))
         const record = evidence ? records[kind].find((entry) => entry.id === evidence.id) : records[kind].filter((entry) => entry.valueCents === amount && !taken.has(`${kind}:${entry.id}`)).sort((a, b) => nearest(a) - nearest(b) || a.id.localeCompare(b.id))[0]
         if (!record) continue
         taken.add(`${kind}:${record.id}`)
         row.reconciliation = { kind, recordId: record.id, level: evidence?.level ?? null, reasons: evidence?.reasons || [`Valor exato: ${money(amount)}`, 'Conciliado por "Conciliar tudo" pelo valor'], at, userId: req.actor.id, userName: req.actor.name, automatic: true }
         event(store, req.actor, 'reconciled', { transactionId: row.id, fitId: row.fitId, details: { kind, recordId: record.id, bulk: true } })
-        items.push(transactionView(store, row))
+        items.push(transactionView(store, row, recordOf))
       }
       return items
     })

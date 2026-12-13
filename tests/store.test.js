@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { configureStore, copyData, importJsonStore, mutateStore, readStore } from '../server/store.js'
+import { configureStore, copyData, derive, ensureLists, importJsonStore, mutateStore, readStore } from '../server/store.js'
+import { employeesWithActivity } from '../server/employeeAccess.js'
 import { createTestDatabase } from './workflowFixture.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -79,6 +80,45 @@ test('each part is copied when it is used: the rest stays as it was, whoever rea
   assert.deepEqual({ ...whole }.machines, [{ id: 'm1', name: 'Torno' }])
   assert.equal(JSON.parse(JSON.stringify(await readStore())).sequence.offers, 4)
   assert.ok('machines' in whole && Object.keys(whole).includes('receivables'))
+})
+
+// 2026-12-13: what a screen does not use is not copied, and what is only counted is counted on the data themselves.
+test('lists are created when missing without copying the others; what is worked out from a part is kept until it changes', async () => {
+  await mutateStore((store) => { store.payableEvents = [{ id: 'e1' }]; store.machines = [{ id: 'm1', name: 'Torno' }] })
+  const store = await readStore(), copied = (name) => !Object.getOwnPropertyDescriptor(store, name).get
+  ensureLists(store, ['payableEvents', 'listaNova'])
+  assert.deepEqual([copied('payableEvents'), store.listaNova], [false, []])
+  assert.deepEqual(store.payableEvents, [{ id: 'e1' }])
+  const plain = { a: null, b: [1] }
+  ensureLists(plain, ['a', 'b', 'c'])
+  assert.deepEqual(plain, { a: [], b: [1], c: [] })
+
+  let times = 0
+  const count = (rows) => { times++; return (rows || []).length }
+  const machines = async () => derive(await readStore(), 'machines', count)
+  assert.deepEqual([await machines(), await machines(), times], [1, 1, 1])
+  // Another part changes, or this one is used without changing: the value is still good.
+  await mutateStore((draft) => { draft.payableEvents.push({ id: 'e2' }); return draft.machines.length })
+  assert.deepEqual([await machines(), times], [1, 1])
+  // Inside a change, and after it, the number is the one of the moment.
+  await mutateStore((draft) => { assert.equal(derive(draft, 'machines', count), 1); draft.machines.push({ id: 'm2', name: 'Freza' }); assert.equal(derive(draft, 'machines', count), 2) })
+  assert.equal(await machines(), 2)
+  assert.equal(derive(await readStore(), 'naoExiste', count), 0)
+  assert.equal(derive({ machines: [1, 2, 3] }, 'machines', count), 3)
+  // Who reads and changes its own copy does not change the count of the others.
+  const own = await readStore()
+  own.machines.length = 0
+  assert.deepEqual([derive(own, 'machines', count), await machines()], [0, 2])
+})
+
+test('employees that already left a mark are found in any part of the data, as soon as it is written', async () => {
+  const marked = async () => [...await employeesWithActivity(null)].sort()
+  await mutateStore((store) => { store.payableEvents = [{ id: 'e1', userId: 'employee-7' }]; store.adminHomeLayouts = [{ userId: 'employee-8' }]; store.orders = [{ code: 'OS-1', operationEvents: [{ employeeId: 3 }] }] })
+  assert.deepEqual(await marked(), ['3', '7'], 'a preference (the home screen of 8) is not work')
+  await mutateStore((store) => { store.anyObject = { nested: { by: 'employee-9' } } })
+  assert.deepEqual(await marked(), ['3', '7', '9'])
+  await mutateStore((store) => { store.payableEvents = []; delete store.anyObject; store.orders = [] })
+  assert.deepEqual(await marked(), [])
 })
 
 test('many changes in a row: what is read is always what is in the database', async () => {

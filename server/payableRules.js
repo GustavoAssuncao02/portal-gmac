@@ -5,7 +5,10 @@ export function invoiceNumber(value) {
   const text = String(value ?? '').trim()
   return /\d/.test(text) ? text.replace(/\D/g, '').replace(/^0+/, '') : text
 }
-export const todayBahia = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+// One formatter for every call: creating it costs a hundred times more than using it, and a list of accounts asks for the
+// day once or twice per account (2026-12-13: 90% of the time of Contas a Pagar went into creating it).
+const bahiaDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' })
+export const todayBahia = (now = new Date()) => bahiaDay.format(now)
 export function validDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value
 }

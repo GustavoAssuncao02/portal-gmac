@@ -3,7 +3,8 @@ import { materialRequestSources, sourceOrder } from './materialRequestSources.js
 // Every material request gets a permanent code (PM-YYYY-NNNN). Manual requests keep the code saved
 // with them; requests that come from an offer or OS are registered in `store.materialRequestCodes`.
 
-const requestYear = (value) => new Intl.DateTimeFormat('en', { timeZone: 'America/Bahia', year: 'numeric' }).format(Number.isFinite(Date.parse(value)) ? new Date(value) : new Date())
+const bahiaYear = new Intl.DateTimeFormat('en', { timeZone: 'America/Bahia', year: 'numeric' })
+const requestYear = (value) => bahiaYear.format(Number.isFinite(Date.parse(value)) ? new Date(value) : new Date())
 
 export function nextMaterialRequestCode(store, at = new Date().toISOString()) {
   const prefix = `PM-${requestYear(at)}-`

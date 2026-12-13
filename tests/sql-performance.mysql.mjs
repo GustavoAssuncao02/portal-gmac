@@ -84,6 +84,11 @@ try {
     assert.ok((await optimizeSqlIndexes(connection, { apply: true })).every((item) => item.status === 'already-present'))
   } finally { connection.release() }
   assert.deepEqual(await ordersWithOperations(orders, pool), baseline)
+  // Machines and planning leave out only the edits of the OS (order_edited); an event without a type, if there is one, stays.
+  for (const event of [{ type: 'order_edited', changes: { before: 'x' } }, { note: 'sem tipo' }, { type: null }]) await pool.execute('INSERT INTO order_operation_events (id, order_code, data, occurred_at) VALUES (?, ?, ?, ?)', [event.id = randomUUID(), 'OS-9', JSON.stringify(event), new Date()])
+  const whole = await ordersWithOperations(orders, pool)
+  assert.equal(whole[1].operationEvents.length, baseline[1].operationEvents.length + 3)
+  assert.deepEqual(await ordersWithOperations(orders, pool, { workOnly: true }), whole.map((order) => ({ ...order, operationEvents: order.operationEvents.filter((event) => event.type !== 'order_edited') })))
   let cases = 0
   for (const id of ['7', 'legacy-employee', 'unknown', '0', 'null']) for (const period of [range, null]) {
     const previous = oldHistory(id, period), next = employeeActivityQuery(id, period)

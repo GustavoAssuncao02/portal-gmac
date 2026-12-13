@@ -14,7 +14,8 @@ export const clockTime = (ms) => new Date(Number(ms) - 3 * 3600000).toISOString(
 export const blockStart = (block) => Date.parse(block.start)
 export const blockEnd = (block) => blockStart(block) + Number(block.minutes) * 60000
 export const resourceKey = (type, id) => `${type}:${id}`
-const sameName = (left, right) => String(left).localeCompare(String(right), 'pt-BR', { sensitivity: 'base' }) === 0
+const ignoringAccents = new Intl.Collator('pt-BR', { sensitivity: 'base' })
+const sameName = (left, right) => ignoringAccents.compare(String(left), String(right)) === 0
 
 // The stages of an OS in the order of the offer: the code, the name the production shows, the key of the stage in the
 // production (pieces done there), the planned time for the whole OS and the machine or service planned for it.

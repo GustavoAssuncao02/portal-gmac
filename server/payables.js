@@ -12,6 +12,8 @@ import { orderValue } from './receivables.js'
 import { settlementBank, bankFilterNote } from './banks.js'
 import { classificationList, entryClassification } from './accountPlan.js'
 import { sortedByName } from './byName.js'
+import { byId, once } from './byId.js'
+import { ensureLists } from './store.js'
 import { materialCostDeltaCents } from './orderMaterials.js'
 import { cfopCode, cfopList, ensureCfops } from './cfops.js'
 import { bulkActions, bulkIds, planBulk, previewOf, assertSamePreview, countsLine, dateRangeLine } from './bulkAccounts.js'
@@ -27,7 +29,7 @@ const money = (value) => (value / 100).toLocaleString('pt-BR', { style: 'currenc
 const statusLabel = { pending: 'Pendente', overdue: 'Vencido', paid: 'Pago' }
 const paymentLabel = settlementMethods
 const billMethods = ['pix', 'boleto', 'card']
-const init = (store) => { store.payables ||= []; store.payableEvents ||= []; store.classifications ||= []; store.payableNotifications ||= [] }
+const init = (store) => ensureLists(store, ['payables', 'payableEvents', 'classifications', 'payableNotifications'])
 function event(store, actor, type, accountId, details = {}) {
   store.payableEvents.push({ id: randomUUID(), at: new Date().toISOString(), type, accountId, userId: actor?.id ?? null, userName: actor?.name || 'Sistema', ...details })
 }
@@ -130,22 +132,31 @@ function payment(body, valueCents, bulk = false, methods = billMethods, store = 
 }
 // Payment of a Tesouraria entry: the full value, on the informed date, with any way of paying.
 const treasuryPayment = (body, valueCents, store) => payment({ date: body.date, method: body.method, note: body.note, bankId: body.bankId }, valueCents, false, Object.keys(settlementMethods), store)
+// What the view of an account looks up (its supplier, its classifications, the stock entry it pays) and today: worked out
+// once for all the accounts of an answer.
+const viewLookups = (store) => ({
+  today: todayBahia(),
+  suppliers: once(() => byId(store.suppliers, (item) => String(item.id))),
+  classifications: once(() => byId(store.classifications)),
+  stockEntries: once(() => byId(store.stockEntries)),
+})
 // Names follow a classification renamed later.
-function classificationView(row, store) {
-  const nameOf = (part) => store.classifications.find((item) => item.id === part.classificationId)?.name || part.classificationName
+function classificationView(row, found) {
+  const nameOf = (part) => found.classifications().get(part.classificationId)?.name || part.classificationName
   if (!row.classificationSplit?.length) return { classificationName: nameOf(row) }
   const classificationSplit = row.classificationSplit.map((part) => ({ ...part, classificationName: nameOf(part) }))
   return { classificationSplit, classificationName: classificationSplit.map((part) => part.classificationName).join(' + ') }
 }
 // The CFOP of the account and, when it pays a stock entry, the other ones of its products.
-function cfopText(row, store) {
-  const entry = row.stockEntryId ? (store.stockEntries || []).find((item) => item.id === row.stockEntryId) : null
+function cfopText(row, found) {
+  const entry = row.stockEntryId ? found.stockEntries().get(row.stockEntryId) : null
   return [...new Set([row.cfop, ...(entry?.lines || []).map((line) => line.cfop)].filter(Boolean))].join(', ')
 }
-function view(row, store) {
-  const supplier = (store.suppliers || []).find((item) => String(item.id) === String(row.supplierId))
-  return { ...row, supplierDocument: supplier?.document || null, supplierName: supplier?.name || row.supplierName, ...classificationView(row, store), cfopText: cfopText(row, store), status: payableStatus(row), daysUntil: daysUntil(row.dueDate), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents } : {}) }
+function view(row, store, found = viewLookups(store)) {
+  const supplier = found.suppliers().get(String(row.supplierId))
+  return { ...row, supplierDocument: supplier?.document || null, supplierName: supplier?.name || row.supplierName, ...classificationView(row, found), cfopText: cfopText(row, found), status: payableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents } : {}) }
 }
+const views = (rows, store, found = viewLookups(store)) => rows.map((row) => view(row, store, found))
 // Real cost of an OS against its price. The materials and labor planned in the proposal are already part of it;
 // every payable linked to the OS (archived ones were still paid) is an additional cost that came up later.
 
@@ -205,7 +216,7 @@ function renumberPayables(store, row) {
 // and what was bought for it at the price paid (the Valor da OS and the proposal stay as they were). The purchase of a
 // material request of the OS is listed with its costs but is already in that material cost, so it is not counted again.
 // The extra costs typed in Ver OS (`order.extraCosts`) count too: they have no account payable, so nothing of them is pending.
-export function orderCosts(store, order) {
+export function orderCosts(store, order, found = viewLookups(store)) {
   const value = orderValue(order), proposal = order.proposal || {}
   const linked = (store.payables || []).filter((row) => row.orderCode === order.code)
   const extras = linked.filter((row) => !row.materialRequestId)
@@ -217,18 +228,20 @@ export function orderCosts(store, order) {
   const costCents = materialCostCents + laborCents + extraCostCents
   const receivables = (store.receivables || []).filter((row) => row.orderCode === order.code && !row.inactive)
   const marginCents = value.valueCents - costCents
-  return { code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting', labelQuotePending: Boolean(order.labelQuote?.pending), ...value, estimatedCostCents, materialEstimatedCents, materialCostCents, laborCents, expectedMarginPercent: Number(proposal.margin || 0), extraCostCents, costCents, paidCostCents, pendingCostCents: accountsCents - paidCostCents, marginCents, marginPercent: costCents ? Math.round(marginCents / costCents * 1000) / 10 : null, receivableCents: receivables.reduce((sum, row) => sum + row.valueCents, 0), receivedCents: receivables.reduce((sum, row) => sum + (row.receipt?.finalCents || 0), 0), extraCount: extras.length + manual.length, extraCosts: manual, payables: linked.map((row) => ({ ...view(row, store), materialPurchase: Boolean(row.materialRequestId) })) }
+  return { code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting', labelQuotePending: Boolean(order.labelQuote?.pending), ...value, estimatedCostCents, materialEstimatedCents, materialCostCents, laborCents, expectedMarginPercent: Number(proposal.margin || 0), extraCostCents, costCents, paidCostCents, pendingCostCents: accountsCents - paidCostCents, marginCents, marginPercent: costCents ? Math.round(marginCents / costCents * 1000) / 10 : null, receivableCents: receivables.reduce((sum, row) => sum + row.valueCents, 0), receivedCents: receivables.reduce((sum, row) => sum + (row.receipt?.finalCents || 0), 0), extraCount: extras.length + manual.length, extraCosts: manual, payables: views(linked, store, found).map((row) => ({ ...row, materialPurchase: Boolean(row.materialRequestId) })) }
 }
 export function activeNotifications(store, userId) {
   const { payableReminderDays } = notificationSettings(store, userId)
   if (payableReminderDays === 'never') return []
+  const accounts = byId(store.payables)
   return (store.payableNotifications || []).filter((notice) => {
-    const row = (store.payables || []).find((item) => item.id === notice.accountId)
+    const row = accounts.get(notice.accountId)
     return row && !row.payment && !row.inactive && notice.dueDate === row.dueDate && [0, payableReminderDays].includes(notice.days)
   })
 }
 export function notificationItems(store, userId) {
-  return activeNotifications(store, userId).map(({ readBy, ...notice }) => ({ ...notice, readAt: readBy?.find((entry) => String(entry.userId) === String(userId))?.at || null, account: view(find(store, notice.accountId), store) })).reverse()
+  const notices = activeNotifications(store, userId), accounts = byId(store.payables), found = viewLookups(store)
+  return notices.map(({ readBy, ...notice }) => ({ ...notice, readAt: readBy?.find((entry) => String(entry.userId) === String(userId))?.at || null, account: view(accounts.get(notice.accountId), store, found) })).reverse()
 }
 const brDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : value || ''
 // Excel "Resumo": the main columns and a TOTAL line. Juros/Desconto comes from the payment (+ interest − discount); the
@@ -241,11 +254,11 @@ function payablesSummary(rows) {
 }
 function report(rows, store, individual = false, filters = {}, variant = 'full') {
   const columns = ['ID', 'Fornecedor', 'Descrição', 'Classificação', 'Documento', 'CFOP', 'Emissão', 'Valor (R$)', 'Vencimento', 'Status', 'Parcela', 'Pagamento', 'Forma', 'Banco', 'Juros (R$)', 'Desconto (R$)', 'Pago (R$)', 'Observação da baixa', 'Compra original (R$)', 'Origem recorrente']
-  const sections = [{ name: 'Contas a pagar', columns, rows: rows.map((raw) => { const r = view(raw, store), p = r.payment; return [r.id, r.supplierName, `${r.description}${r.inactive ? ' (D)' : ''}`, r.classificationSplit ? r.classificationSplit.map((part) => `${part.classificationName} (${money(part.valueCents)})`).join(' + ') : r.classificationName, r.documentNumber, r.cfopText, r.issueDate, r.valueCents / 100, r.dueDate, `${statusLabel[r.status]}${r.inactive ? ' (D)' : ''}`, r.groupId ? `${r.installmentNumber} de ${r.installmentCount}` : '', p?.date, paymentLabel[p?.method] || p?.method, p?.bankName || '', (p?.interestCents || 0) / 100, (p?.discountCents || 0) / 100, p ? p.finalCents / 100 : '', p?.note, (r.originalTotalCents || r.valueCents) / 100, r.previousId] }) }]
+  const sections = [{ name: 'Contas a pagar', columns, rows: views(rows, store).map((r) => { const p = r.payment; return [r.id, r.supplierName, `${r.description}${r.inactive ? ' (D)' : ''}`, r.classificationSplit ? r.classificationSplit.map((part) => `${part.classificationName} (${money(part.valueCents)})`).join(' + ') : r.classificationName, r.documentNumber, r.cfopText, r.issueDate, r.valueCents / 100, r.dueDate, `${statusLabel[r.status]}${r.inactive ? ' (D)' : ''}`, r.groupId ? `${r.installmentNumber} de ${r.installmentCount}` : '', p?.date, paymentLabel[p?.method] || p?.method, p?.bankName || '', (p?.interestCents || 0) / 100, (p?.discountCents || 0) / 100, p ? p.finalCents / 100 : '', p?.note, (r.originalTotalCents || r.valueCents) / 100, r.previousId] }) }]
   // The individual PDF is the account itself: header, summary and the account row (no history or file list).
   const notes = individual ? [] : [`Situação: ${{ all: 'Todas', inactive: 'Desativadas', ...statusLabel }[filters.status] || (filters.bankId ? 'Pagas' : 'Pendentes e vencidas')}`, ...bankFilterNote(store, filters.bankId), ...(filters.search ? [`Busca: ${filters.search}`] : []), ...(filters.supplierId ? [`Fornecedor: ${store.suppliers?.find((row) => row.id === filters.supplierId)?.name || filters.supplierId}`] : []), ...(filters.classificationId ? [`Classificação: ${store.classifications.find((row) => row.id === filters.classificationId)?.name || filters.classificationId}`] : []), ...(payableKindLabels[filters.kind] ? [`Tipo da conta: ${payableKindLabels[filters.kind]}`] : [])]
   const full = { title: individual ? `Conta ${rows[0]?.id || ''}` : 'Contas a pagar', eyebrow: 'Financeiro', generatedAt: new Date().toISOString(), start: filters.start, end: filters.end, summary: [['Contas', rows.length], ['Valor original', money(rows.reduce((sum, r) => sum + r.valueCents, 0))]], notes, sections }
-  return variant === 'summary' ? { ...full, title: 'Contas a pagar · Resumo', sections: [payablesSummary(rows.map((raw) => view(raw, store)))] } : full
+  return variant === 'summary' ? { ...full, title: 'Contas a pagar · Resumo', sections: [payablesSummary(views(rows, store))] } : full
 }
 
 // Estorno of a payment (individual or in bulk, `mark` tags the history of a bulk action). A partial payment: its value goes
@@ -299,7 +312,7 @@ function payableBulkPlan(store, body) {
     },
   }
   const plan = planBulk(rows, blocks[body.action])
-  const nameOf = (row) => view(row, store).supplierName
+  const found = viewLookups(store), nameOf = (row) => view(row, store, found).supplierName
   const facts = {
     delete: (rows) => {
       const kept = new Set(rows.map((row) => row.id))
@@ -307,7 +320,7 @@ function payableBulkPlan(store, body) {
       return [dateRangeLine('Vencimentos', rows.map((row) => row.dueDate)), countsLine('Fornecedor', rows.map(nameOf)), countsLine('Tipo', rows.map((row) => payableKindLabels[row.kind || 'normal'])), series.length ? `${series.length} ${series.length === 1 ? 'recorrência fica' : 'recorrências ficam'} sem lançamentos em aberto` : null]
     },
     reverse: (rows) => [dateRangeLine('Baixas', rows.map((row) => row.payment?.date)), countsLine('Banco', rows.map((row) => row.payment?.bankName || 'Sem banco')), countsLine('Fornecedor', rows.map(nameOf))],
-    classify: (rows) => [`Nova classificação: ${target.name}`, countsLine('Classificação atual', rows.map((row) => classificationView(row, store).classificationName)), countsLine('Fornecedor', rows.map(nameOf))],
+    classify: (rows) => [`Nova classificação: ${target.name}`, countsLine('Classificação atual', rows.map((row) => classificationView(row, found).classificationName)), countsLine('Fornecedor', rows.map(nameOf))],
   }
   const preview = previewOf(body.action, plan, { name: nameOf, amounts: (rows) => ({ totalCents: rows.reduce((sum, row) => sum + row.valueCents, 0) }), facts: facts[body.action], signature: (row) => [row.id, row.valueCents, row.dueDate, row.payment?.date ?? null, row.payment?.finalCents ?? null, row.inactive ?? false, row.partialPaidCents ?? 0, row.classificationId ?? null] })
   return { plan, preview, target }
@@ -324,8 +337,9 @@ function applyPayableBulk(store, actor, body, { plan, target }) {
   }
   // A final payment goes back before the partial ones of the same account.
   if (body.action === 'reverse') for (const row of [...rows].sort((left, right) => Number(Boolean(left.partialOf)) - Number(Boolean(right.partialOf)))) reversePayable(store, actor, row, clean(body.reason), { bulk: true, text: 'Baixa desfeita em massa' })
+  const found = viewLookups(store)
   if (body.action === 'classify') for (const row of rows) {
-    const before = { ...row }, from = classificationView(row, store).classificationName
+    const before = { ...row }, from = classificationView(row, found).classificationName
     Object.assign(row, { classificationId: target.id, classificationName: target.name })
     event(store, actor, 'edited', row.id, { changes: { before, after: { ...row } }, details: { bulk: true, text: `Classificação alterada em massa: ${from} → ${target.name}` } })
   }
@@ -378,33 +392,40 @@ export default function createPayablesRouter(accounts, requireAdmin) {
   async function sweep(userId) {
     const today = todayBahia()
     const snapshot = await readStore(); init(snapshot)
-    const reminderDay = (store, row) => {
-      const { payableReminderDays } = notificationSettings(store, userId)
-      const days = daysUntil(row.dueDate, today)
-      return payableReminderDays !== 'never' && days >= 0 && days <= payableReminderDays ? days === 0 ? 0 : payableReminderDays : null
+    // The reminder of the account of whoever asks and the notices already made: read once, not at each account payable.
+    const checks = (store) => {
+      const { payableReminderDays } = notificationSettings(store, userId), known = new Set(store.payableNotifications.map((notice) => notice.id))
+      return { known, reminderDay: (row) => {
+        const days = daysUntil(row.dueDate, today)
+        return payableReminderDays !== 'never' && days >= 0 && days <= payableReminderDays ? days === 0 ? 0 : payableReminderDays : null
+      } }
     }
+    const current = checks(snapshot)
     const needsWrite = snapshot.payables.some((row) => {
-      const days = reminderDay(snapshot, row)
-      return row.lastStatus !== payableStatus(row, today) || !row.payment && !row.inactive && days !== null && !snapshot.payableNotifications.some((n) => n.id === `${row.id}:${row.dueDate}:${days}`)
+      if (row.lastStatus !== payableStatus(row, today)) return true
+      if (row.payment || row.inactive) return false
+      const days = current.reminderDay(row)
+      return days !== null && !current.known.has(`${row.id}:${row.dueDate}:${days}`)
     })
     if (!needsWrite) return snapshot
     return mutateStore((store) => {
       init(store)
+      const { known, reminderDay } = checks(store)
       for (const row of store.payables) {
         const status = payableStatus(row, today)
         if (row.lastStatus !== status) { event(store, null, 'status_changed', row.id, { details: { before: row.lastStatus || 'pending', after: status } }); row.lastStatus = status }
-        const days = reminderDay(store, row)
+        const days = reminderDay(row)
         if (!row.payment && !row.inactive && days !== null) {
           const id = `${row.id}:${row.dueDate}:${days}`
-          if (!store.payableNotifications.some((n) => n.id === id)) store.payableNotifications.push({ id, accountId: row.id, dueDate: row.dueDate, days, at: new Date().toISOString() })
+          if (!known.has(id)) { known.add(id); store.payableNotifications.push({ id, accountId: row.id, dueDate: row.dueDate, days, at: new Date().toISOString() }) }
         }
       }
       return store
     })
   }
-  router.get('/payables', handle(async (req, res) => { await ensureCfops(); const store = await sweep(); res.json({ items: req.actor.role === 'staff' ? [] : store.payables.map((r) => view(r, store)), classifications: classificationList(store), cfops: cfopList(store), suppliers: sortedByName(store.suppliers), orders: (store.orders || []).map((order) => ({ code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting' })) }) }))
+  router.get('/payables', handle(async (req, res) => { await ensureCfops(); const store = await sweep(); res.json({ items: req.actor.role === 'staff' ? [] : views(store.payables, store), classifications: classificationList(store), cfops: cfopList(store), suppliers: sortedByName(store.suppliers), orders: (store.orders || []).map((order) => ({ code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting' })) }) }))
   router.get('/payables/history', handle(async (_req, res) => { const store = await sweep(); res.json({ items: [...store.payableEvents].reverse() }) }))
-  router.get('/payables/order-costs', handle(async (_req, res) => { const store = await sweep(); res.json({ items: (store.orders || []).map((order) => { const { payables, extraCosts, extraCount, ...summary } = orderCosts(store, order); return { ...summary, payableCount: extraCount } }) }) }))
+  router.get('/payables/order-costs', handle(async (_req, res) => { const store = await sweep(), found = viewLookups(store); res.json({ items: (store.orders || []).map((order) => { const { payables, extraCosts, extraCount, ...summary } = orderCosts(store, order, found); return { ...summary, payableCount: extraCount } }) }) }))
   router.get('/payables/order-costs/:code', handle(async (req, res) => { const store = await sweep(); const order = (store.orders || []).find((item) => item.code === req.params.code); if (!order) fail('OS não encontrada.', 404); res.json({ item: orderCosts(store, order) }) }))
   router.get('/payables/notifications', handle(async (req, res) => { const store = await sweep(req.actor.id); res.set('Cache-Control', 'no-store').json({ items: notificationItems(store, req.actor.id) }) }))
   router.post('/payables/notifications/read-all', handle(async (req, res) => {
@@ -452,7 +473,7 @@ export default function createPayablesRouter(accounts, requireAdmin) {
       return rows
     }); res.json({ items: result })
   }))
-  router.get('/payables/:id', handle(async (req, res) => { const store = await sweep(), row = find(store, req.params.id); const siblings = row.groupId ? store.payables.filter((r) => r.groupId === row.groupId).sort((a, b) => a.installmentNumber - b.installmentNumber) : []; res.json({ item: view(row, store), siblings: siblings.map((r) => view(r, store)), structureLocked: siblings.some((r) => r.payment || r.partialPaidCents), partials: (row.partialIds || []).map((id) => store.payables.find((item) => item.id === id)).filter(Boolean).map((item) => view(item, store)), canDelete: !payableDeleteBlock(store, row), deleteBlock: payableDeleteBlock(store, row), deleteOthers: deletablePayables(store, row).filter((r) => r.id !== row.id).length, history: store.payableEvents.filter((e) => e.accountId === row.id).reverse() }) }))
+  router.get('/payables/:id', handle(async (req, res) => { const store = await sweep(), row = find(store, req.params.id); const siblings = row.groupId ? store.payables.filter((r) => r.groupId === row.groupId).sort((a, b) => a.installmentNumber - b.installmentNumber) : []; res.json({ item: view(row, store), siblings: views(siblings, store), structureLocked: siblings.some((r) => r.payment || r.partialPaidCents), partials: (row.partialIds || []).map((id) => store.payables.find((item) => item.id === id)).filter(Boolean).map((item) => view(item, store)), canDelete: !payableDeleteBlock(store, row), deleteBlock: payableDeleteBlock(store, row), deleteOthers: deletablePayables(store, row).filter((r) => r.id !== row.id).length, history: store.payableEvents.filter((e) => e.accountId === row.id).reverse() }) }))
   router.post('/payables', handle(async (req, res) => {
     const result = await mutateStore((store) => postPayables(store, req.actor, req.body))
     res.status(201).json({ items: result })
@@ -608,7 +629,7 @@ export default function createPayablesRouter(accounts, requireAdmin) {
   }))
   router.get('/payables/:id/files/:fileId', handle(async (req, res) => { const store = await readStore(); init(store); const row = find(store, req.params.id); const file = [...row.attachments, ...(row.payment?.receipts || [])].find((f) => f.id === req.params.fileId); if (!file) fail('Arquivo não encontrado.', 404); res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`); await sendStoredFile(res, path.join(directory, file.id)) }))
   router.delete('/payables/:id/files/:fileId', handle(async (req, res) => { await mutateStore((store) => { init(store); const row = find(store, req.params.id); attachable(row); const file = row.attachments.find((f) => f.id === req.params.fileId); if (!file) fail('Arquivo não encontrado.', 404); row.attachments = row.attachments.filter((f) => f.id !== file.id); event(store, req.actor, 'attachment_removed', row.id, { details: { name: file.name } }) }); res.json({ ok: true }) }))
-  router.post('/payables/export', handle(async (req, res) => { const store = await sweep(); if (req.body.ids !== undefined && !Array.isArray(req.body.ids)) fail('Seleção inválida.'); const rows = req.body.id ? [find(store, req.body.id)] : filterPayables(store.payables.map((r) => view(r, store)), req.body.filters).filter((r) => !req.body.ids || req.body.ids.includes(r.id)); if (!['pdf', 'xlsx'].includes(req.body.format)) fail('Formato inválido.'); const variant = req.body.variant === 'summary' && req.body.format === 'xlsx' && !req.body.id ? 'summary' : 'full'; const data = report(rows, store, Boolean(req.body.id), req.body.filters, variant); const output = req.body.format === 'pdf' ? await exportPdf(data) : await exportWorkbook(data); res.setHeader('Content-Type', req.body.format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); res.setHeader('Content-Disposition', `attachment; filename="gmac-contas-a-pagar${variant === 'summary' ? '-resumo' : ''}.${req.body.format}"`); res.send(Buffer.from(output)) }))
+  router.post('/payables/export', handle(async (req, res) => { const store = await sweep(); if (req.body.ids !== undefined && !Array.isArray(req.body.ids)) fail('Seleção inválida.'); const rows = req.body.id ? [find(store, req.body.id)] : filterPayables(views(store.payables, store), req.body.filters).filter((r) => !req.body.ids || req.body.ids.includes(r.id)); if (!['pdf', 'xlsx'].includes(req.body.format)) fail('Formato inválido.'); const variant = req.body.variant === 'summary' && req.body.format === 'xlsx' && !req.body.id ? 'summary' : 'full'; const data = report(rows, store, Boolean(req.body.id), req.body.filters, variant); const output = req.body.format === 'pdf' ? await exportPdf(data) : await exportWorkbook(data); res.setHeader('Content-Type', req.body.format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); res.setHeader('Content-Disposition', `attachment; filename="gmac-contas-a-pagar${variant === 'summary' ? '-resumo' : ''}.${req.body.format}"`); res.send(Buffer.from(output)) }))
   router.get('/suppliers', handle(async (_req, res) => { res.json({ items: sortedByName((await readStore()).suppliers) }) }))
   for (const method of ['post', 'put']) router[method](method === 'post' ? '/suppliers' : '/suppliers/:id', handle(async (req, res) => { const item = await mutateStore((store) => {
     init(store); store.suppliers ||= []

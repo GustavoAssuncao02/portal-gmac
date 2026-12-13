@@ -7,7 +7,7 @@ import { isDeveloper } from './developers.js'
 import { cut, deviceOf, errorDetails, logLevels, logSources } from './systemLog.js'
 import { missingStoredFiles, storedFileInventory } from './storedFiles.js'
 import { editReleaseNotes, listReleaseNotes } from './releaseNoteEdits.js'
-import { mutateStore } from './store.js'
+import { derive, mutateStore } from './store.js'
 import { operatorConfigured } from './operatorAuth.js'
 import { developerUsers } from './developerUsers.js'
 import { sharedOperatorKey, sharedOperatorLogName } from './developerActivities.js'
@@ -43,6 +43,15 @@ const orderFields = ['code', 'offerId', 'createdAt', 'registeredAt', 'deadline',
 // `live`: the live updates (who holds a connection); `readStore`: the portal data; `config()`: the settings in force,
 // without the value of any secret; `version`: the newest entry of the release notes.
 // `interfaceDirectory`: the built interface (dist/), whose version.json says the version the server publishes now.
+const itemCount = (value) => Array.isArray(value) ? value.length : null
+const openTicketCount = (tickets) => (tickets || []).filter((ticket) => ticket.status !== 'closed').length
+// The bytes of JSON.stringify(store), part by part: `"name":` and the part, with commas between them, inside braces.
+const jsonBytes = (value) => { const text = JSON.stringify(value); return text === undefined ? null : Buffer.byteLength(text) }
+const storeBytes = (store) => {
+  const parts = Object.keys(store).map((name) => ({ name, bytes: derive(store, name, jsonBytes) })).filter(({ bytes }) => bytes !== null)
+  return parts.reduce((total, { name, bytes }) => total + Buffer.byteLength(JSON.stringify(name)) + 1 + bytes, 2 + Math.max(0, parts.length - 1))
+}
+
 export default function createDeveloperRouter({ accounts, requireAdmin, requireSession, systemLog, live, pool, readStore, dataDirectory, interfaceDirectory = null, config = () => ({}), version = null, updates = null, now = Date.now, changeStore = mutateStore, userActivity = null }) {
   const router = express.Router()
   // The build of the interface published now (the same one "Nova versão" compares), read again once a minute.
@@ -162,12 +171,13 @@ export default function createDeveloperRouter({ accounts, requireAdmin, requireS
   }
 
   // The size of each part of the portal data (many items, or a heavy one, explain a slow screen). The total size is
-  // measured once a minute.
+  // measured once a minute. Counted on the data themselves (derive): this screen asks every 15 seconds, and a copy of
+  // everything just to count it would slow down everybody else.
   let sizeCache = null
   function storeInfo(store) {
-    if (!sizeCache || now() - sizeCache.at >= MINUTE) { try { sizeCache = { at: now(), bytes: Buffer.byteLength(JSON.stringify(store)) } } catch { sizeCache = { at: now(), bytes: null } } }
-    const collections = Object.entries(store).filter(([, value]) => Array.isArray(value)).map(([name, value]) => ({ name, items: value.length })).sort((a, b) => b.items - a.items)
-    return { collections, bytes: sizeCache.bytes, openTickets: (store.supportTickets || []).filter((ticket) => ticket.status !== 'closed').length }
+    if (!sizeCache || now() - sizeCache.at >= MINUTE) { try { sizeCache = { at: now(), bytes: storeBytes(store) } } catch { sizeCache = { at: now(), bytes: null } } }
+    const collections = Object.keys(store).map((name) => ({ name, items: derive(store, name, itemCount) })).filter(({ items }) => items !== null).sort((a, b) => b.items - a.items)
+    return { collections, bytes: sizeCache.bytes, openTickets: derive(store, 'supportTickets', openTicketCount) }
   }
 
   async function overview({ fresh = false, includeUsers = false, includeMetricWindow = false } = {}) {

@@ -5,6 +5,9 @@ export const duration = (ms) => {
   return [Math.floor(seconds / 3600), Math.floor(seconds % 3600 / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':')
 }
 export const localDate = (timestamp) => new Date(Number(timestamp) - 3 * 3600000).toISOString().slice(0, 10)
+// `history`: the events of the orders. 'work': without the edits of the OS made by the office (order_edited), which have no
+// session, machine or service and keep the whole "before and after" of the OS: most of the size of the table.
+const workEvents = "AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(data, '$.type')), '') <> 'order_edited' "
 async function orderRows(orders, pool, history = false) {
   const codes = [...new Set(orders.map((order) => order.code).filter((code) => typeof code === 'string'))]
   const rows = []
@@ -13,7 +16,7 @@ async function orderRows(orders, pool, history = false) {
     const batch = codes.slice(offset, offset + 500)
     const placeholders = batch.map(() => '?').join(', ')
     const sql = history
-      ? `SELECT order_code, data FROM order_operation_events WHERE order_code IN (${placeholders}) ORDER BY seq`
+      ? `SELECT order_code, data FROM order_operation_events WHERE order_code IN (${placeholders}) ${history === 'work' ? workEvents : ''}ORDER BY seq`
       : `SELECT order_code, data FROM order_operations WHERE order_code IN (${placeholders})`
     const [result] = await pool.execute(sql, batch)
     // SQL collations may match another spelling; retain the original JS key semantics.
@@ -25,10 +28,11 @@ async function orderRows(orders, pool, history = false) {
 
 export const operationStates = (orders, pool) => orderRows(orders, pool)
 
-export async function ordersWithOperations(orders, pool) {
+// `workOnly`: for the machines, the labor services and the planning, which only read the work done (not the edits of the OS).
+export async function ordersWithOperations(orders, pool, { workOnly = false } = {}) {
   if (!pool) return orders
   const states = await operationStates(orders, pool)
-  const events = await orderRows(orders, pool, true)
+  const events = await orderRows(orders, pool, workOnly ? 'work' : true)
   const parse = (value) => typeof value === 'string' ? JSON.parse(value) : value
   const operations = new Map(states.map((row) => [row.order_code, parse(row.data)]))
   const history = new Map()

@@ -2,12 +2,13 @@ import express from 'express'
 import { randomUUID } from 'node:crypto'
 import { readStore, mutateStore } from './offers.js'
 import { classificationParts, shiftMonth } from './payableRules.js'
+import { derive, ensureLists } from './store.js'
 import { dreLines, behaviors, automaticSettings, fitsUse, natureOf, groupCodePattern, classificationCodePattern, compareCodes } from './accountPlanRules.js'
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }) }
 const clean = (value, limit = 1000) => String(value ?? '').trim().slice(0, limit)
 const plain = (value) => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
-const init = (store) => { store.accountGroups ||= []; store.classifications ||= []; store.payableEvents ||= []; store.dreSettings ||= {} }
+const init = (store) => { ensureLists(store, ['accountGroups', 'classifications', 'payableEvents']); store.dreSettings ||= {} }
 
 // GMAC's plan (PLANO CLASSIFICACOES - GMAC.xlsx), the same for Usinagem and Metalúrgica: [code, group, default line of
 // the DRE, classifications as [code, name, fixed/variable, line when it differs from the group's]]. 4.06, 4.07, 6.11,
@@ -130,8 +131,18 @@ export function entryClassification(store, id, use, kept = []) {
   const group = (store.accountGroups || []).find((row) => row.id === item.groupId)
   return !item.inactive && !group?.inactive && fitsUse(item, use) ? item : null
 }
+// How many records use each classification, counted in one pass and kept until the records change (an account divided among
+// classifications counts once in each).
+const usesOf = (rows, idsOf) => {
+  const counts = new Map()
+  for (const row of rows || []) for (const id of new Set(idsOf(row))) counts.set(id, (counts.get(id) || 0) + 1)
+  return counts
+}
+const usesOfPayables = (rows) => usesOf(rows, (row) => classificationParts(row).map((part) => part.classificationId))
+const usesOfRows = (rows) => usesOf(rows, (row) => [row.classificationId])
 export function classificationUsage(store, id) {
-  return { payables: (store.payables || []).filter((row) => classificationParts(row).some((part) => part.classificationId === id)).length, receivables: (store.receivables || []).filter((row) => row.classificationId === id).length, adjustments: (store.dreAdjustments || []).filter((row) => row.classificationId === id).length }
+  const count = (counts) => counts.get(id) || 0
+  return { payables: count(derive(store, 'payables', usesOfPayables)), receivables: count(derive(store, 'receivables', usesOfRows)), adjustments: count(derive(store, 'dreAdjustments', usesOfRows)) }
 }
 export const dreSettings = (store) => Object.fromEntries(automaticSettings.map(([key]) => [key, store.dreSettings?.[key] || '']))
 

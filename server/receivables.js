@@ -9,7 +9,9 @@ import { readStore, mutateStore } from './offers.js'
 import { exportPdf, exportWorkbook } from './reports.js'
 import { planNumbering, planNumbers, currentNumbering, cents, invoiceNumber, validDate, todayBahia, daysUntil, makeInstallments, shiftMonth, matchesSearch, treasuryEntry, duplicateError, duplicateAccepted, MAX_SERIES, receivableDetailMatch, receivableKindLabels, receivableKindOf } from './payableRules.js'
 import { notificationSettings } from './accounts.js'
-import { assertNotReconciled, reconciledTransaction } from './bankStatements.js'
+import { assertNotReconciled, reconciledRecords, reconciledTransaction } from './bankStatements.js'
+import { byId, once } from './byId.js'
+import { ensureLists } from './store.js'
 import { normalizeText } from './ofx.js'
 import { osValueOf } from './proposalMath.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
@@ -28,13 +30,17 @@ const money = (value) => (value / 100).toLocaleString('pt-BR', { style: 'currenc
 export const receiptMethods = { pix: 'Pix', boleto: 'Boleto', transfer: 'Transferência', card: 'Cartão', cash: 'Dinheiro' }
 const statusLabel = { pending: 'Pendente', overdue: 'Vencido', received: 'Recebido' }
 const directory = path.join(dataDirectory, 'receivable-files')
-const init = (store) => { store.receivables ||= []; store.receivableEvents ||= []; store.orders ||= []; store.receivableNotifications ||= []; store.receivableUploads ||= [] }
+const init = (store) => ensureLists(store, ['receivables', 'receivableEvents', 'orders', 'receivableNotifications', 'receivableUploads'])
 export const receivableStatus = (row, today = todayBahia()) => row.receipt ? 'received' : row.dueDate < today ? 'overdue' : 'pending'
 function event(store, actor, type, accountId, details = {}) { store.receivableEvents.push({ id: randomUUID(), at: new Date().toISOString(), type, accountId, userId: actor?.id ?? null, userName: actor?.name || 'Sistema', ...details }) }
 function find(store, id) { const row = store.receivables.find((item) => item.id === id); if (!row) fail('Conta a receber não encontrada.', 404); return row }
 // The name follows a classification renamed later.
 const classificationNameOf = (store, row) => (store.classifications || []).find((item) => item.id === row.classificationId)?.name || row.classificationName || ''
-const view = (row, store) => ({ ...row, classificationName: classificationNameOf(store, row), attachments: row.attachments || [], status: receivableStatus(row), daysUntil: daysUntil(row.dueDate), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents, fullIssCents: (row.issCents || 0) + (row.partialIssCents || 0) } : {}), reconciled: Boolean(reconciledTransaction(store, 'receivable', row.id)) })
+// What the view of an account looks up (its classification, whether a bank movement is tied to it) and today: worked out
+// once for all the accounts of an answer.
+const viewLookups = (store) => ({ today: todayBahia(), classifications: once(() => byId(store.classifications)), reconciled: once(() => reconciledRecords(store, 'receivable')) })
+const view = (row, store, found = viewLookups(store)) => ({ ...row, classificationName: found.classifications().get(row.classificationId)?.name || row.classificationName || '', attachments: row.attachments || [], status: receivableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents, fullIssCents: (row.issCents || 0) + (row.partialIssCents || 0) } : {}), reconciled: found.reconciled().has(row.id) })
+const views = (rows, store, found = viewLookups(store)) => rows.map((row) => view(row, store, found))
 // Same search as payables: text, value as typed in Brazil and the payer CPF/CNPJ.
 export const matchesReceivable = (row, search) => matchesSearch({ id: row.id, supplierName: row.customerName, supplierDocument: row.customerDocument, description: row.description, documentNumber: row.documentNumber, orderCode: row.orderCode, valueCents: row.valueCents }, search)
 function claimFiles(store, ids, actor) {
@@ -219,13 +225,15 @@ function treasuryReceipt(body, valueCents, store) {
 export function activeReceivableNotices(store, userId) {
   const { receivableReminderDays } = notificationSettings(store, userId)
   if (receivableReminderDays === 'never') return []
+  const accounts = byId(store.receivables)
   return (store.receivableNotifications || []).filter((notice) => {
-    const row = (store.receivables || []).find((item) => item.id === notice.accountId)
+    const row = accounts.get(notice.accountId)
     return row && !row.receipt && !row.inactive && notice.dueDate === row.dueDate && [0, receivableReminderDays, 'overdue'].includes(notice.days)
   })
 }
 export function receivableNotificationItems(store, userId) {
-  return activeReceivableNotices(store, userId).map(({ readBy, ...notice }) => ({ ...notice, readAt: readBy?.find((entry) => String(entry.userId) === String(userId))?.at || null, account: view(store.receivables.find((row) => row.id === notice.accountId), store) })).reverse()
+  const notices = activeReceivableNotices(store, userId), accounts = byId(store.receivables), found = viewLookups(store)
+  return notices.map(({ readBy, ...notice }) => ({ ...notice, readAt: readBy?.find((entry) => String(entry.userId) === String(userId))?.at || null, account: view(accounts.get(notice.accountId), store, found) })).reverse()
 }
 // The ISS of an open account is the one expected; of a received one, the one actually withheld. Net = value − ISS.
 const issOf = (row) => row.receipt ? row.receipt.issCents || 0 : row.issCents || 0
@@ -465,13 +473,17 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
   }
   async function sweep(userId) {
     const today = todayBahia(), snapshot = await readStore(); init(snapshot)
-    const noticeDay = (store, row) => {
-      const { receivableReminderDays } = notificationSettings(store, userId), days = daysUntil(row.dueDate, today)
-      if (days < 0) return 'overdue'
-      return receivableReminderDays !== 'never' && days <= receivableReminderDays ? days === 0 ? 0 : receivableReminderDays : null
+    // The reminder of the account of whoever asks and the notices already made: read once, not at each account receivable.
+    const checks = (store) => {
+      const { receivableReminderDays } = notificationSettings(store, userId), known = new Set(store.receivableNotifications.map((notice) => notice.id))
+      return { known, noticeDay: (row) => {
+        const days = daysUntil(row.dueDate, today)
+        if (days < 0) return 'overdue'
+        return receivableReminderDays !== 'never' && days <= receivableReminderDays ? days === 0 ? 0 : receivableReminderDays : null
+      } }
     }
     const pending = (store) => store.receivables.filter((row) => !row.receipt && !row.inactive)
-    const missing = (store) => pending(store).some((row) => { const days = noticeDay(store, row); return days !== null && !store.receivableNotifications.some((n) => n.id === `${row.id}:${row.dueDate}:${days}`) })
+    const missing = (store) => { const { known, noticeDay } = checks(store); return pending(store).some((row) => { const days = noticeDay(row); return days !== null && !known.has(`${row.id}:${row.dueDate}:${days}`) }) }
     const statusChanged = (store) => store.receivables.some((row) => row.lastStatus !== receivableStatus(row, today))
     if (!missing(snapshot) && !statusChanged(snapshot)) return snapshot
     return mutateStore((store) => {
@@ -480,9 +492,10 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
         const status = receivableStatus(row, today)
         if (row.lastStatus !== status) { event(store, null, 'status_changed', row.id, { details: { before: row.lastStatus || 'pending', after: status } }); row.lastStatus = status }
       }
+      const { known, noticeDay } = checks(store)
       for (const row of pending(store)) {
-        const days = noticeDay(store, row), id = `${row.id}:${row.dueDate}:${days}`
-        if (days !== null && !store.receivableNotifications.some((n) => n.id === id)) store.receivableNotifications.push({ id, accountId: row.id, dueDate: row.dueDate, days, at: new Date().toISOString() })
+        const days = noticeDay(row), id = `${row.id}:${row.dueDate}:${days}`
+        if (days !== null && !known.has(id)) { known.add(id); store.receivableNotifications.push({ id, accountId: row.id, dueDate: row.dueDate, days, at: new Date().toISOString() }) }
       }
       return store
     })
@@ -492,7 +505,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
     const store = await sweep(req.actor.id); init(store)
     let clients = []
     try { clients = await accounts.clients() } catch { /* The list still works when the client registry is unavailable. */ }
-    res.json({ items: store.receivables.map((row) => view(row, store)), clients: clients.map((row) => ({ id: String(row.id), name: row.name, document: row.document, city: row.city || '' })), classifications: classificationList(store) })
+    res.json({ items: views(store.receivables, store), clients: clients.map((row) => ({ id: String(row.id), name: row.name, document: row.document, city: row.city || '' })), classifications: classificationList(store) })
   }))
   router.get('/receivables/history', handle(async (_req, res) => { const store = await readStore(); init(store); res.json({ items: [...store.receivableEvents].reverse() }) }))
   router.get('/receivables/order/:code', handle(async (req, res) => {
@@ -502,12 +515,12 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
     const existing = linkedReceivables(store, order.code).filter((row) => !row.partialOf).sort((a, b) => (a.installmentNumber || 1) - (b.installmentNumber || 1))
     // `deleteBlock` tells why the accounts cannot be removed (when reopening the OS, for instance).
     const deleteBlock = existing.map((row) => deletionBlock(store, row)).find(Boolean)?.message || null
-    res.json({ order: { code: order.code, company: order.company, cnpj: String(order.cnpj || '').replace(/\D/g, ''), service: order.service, completed: await operationStatus(order) === 'completed', labelQuotePending: Boolean(order.labelQuote?.pending), ...orderValue(order) }, item: existing.length ? view(existing[0], store) : null, items: existing.map((row) => view(row, store)), deleteBlock, classifications: classificationList(store).filter((item) => !item.inactive && !item.groupInactive && item.nature !== 'expense') })
+    res.json({ order: { code: order.code, company: order.company, cnpj: String(order.cnpj || '').replace(/\D/g, ''), service: order.service, completed: await operationStatus(order) === 'completed', labelQuotePending: Boolean(order.labelQuote?.pending), ...orderValue(order) }, item: existing.length ? view(existing[0], store) : null, items: views(existing, store), deleteBlock, classifications: classificationList(store).filter((item) => !item.inactive && !item.groupInactive && item.nature !== 'expense') })
   }))
   router.get('/receivables/:id', handle(async (req, res) => {
     const store = await readStore(); init(store); const row = find(store, req.params.id), group = groupOf(store, row)
     const linkedOrder = row.orderCode ? (store.orders || []).find((order) => order.code === row.orderCode) : null
-    res.json({ item: view(row, store), purchaseOrderNumber: linkedOrder?.purchaseOrderNumber || null, entryInvoiceNumber: linkedOrder?.entryInvoiceNumber || null, siblings: row.groupId ? group.map((item) => view(item, store)) : [], structureLocked: group.some((item) => item.receipt || item.partialPaidCents), partials: (row.partialIds || []).map((id) => store.receivables.find((item) => item.id === id)).filter(Boolean).map((item) => view(item, store)), canDelete: !deletionBlock(store, row, group), deleteBlock: deletionBlock(store, row, group)?.message || null, deleteOthers: deletionBlock(store, row, group) ? 0 : deletableOthers(store, row).length - 1, history: store.receivableEvents.filter((e) => e.accountId === row.id).reverse() })
+    res.json({ item: view(row, store), purchaseOrderNumber: linkedOrder?.purchaseOrderNumber || null, entryInvoiceNumber: linkedOrder?.entryInvoiceNumber || null, siblings: row.groupId ? views(group, store) : [], structureLocked: group.some((item) => item.receipt || item.partialPaidCents), partials: (row.partialIds || []).map((id) => store.receivables.find((item) => item.id === id)).filter(Boolean).map((item) => view(item, store)), canDelete: !deletionBlock(store, row, group), deleteBlock: deletionBlock(store, row, group)?.message || null, deleteOthers: deletionBlock(store, row, group) ? 0 : deletableOthers(store, row).length - 1, history: store.receivableEvents.filter((e) => e.accountId === row.id).reverse() })
   }))
   router.post('/receivables', handle(async (req, res) => {
     const treasury = req.body.treasury === true
@@ -551,7 +564,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
         if (treasury) event(store, req.actor, 'received', row.id, { details: { ...row.receipt, treasury: true } })
         for (const file of row.attachments) event(store, req.actor, 'attachment_added', row.id, { details: { name: file.name } })
       }
-      return rows.map((row) => view(row, store))
+      return views(rows, store)
     })
     res.status(201).json({ item: item[0], items: item })
   }))
@@ -614,7 +627,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
       }
       for (const item of removed) event(store, req.actor, 'deleted', item.id, { details: { account: item, text: 'Parcela removida ao editar o parcelamento' } })
       store.receivables = store.receivables.filter((item) => !removed.includes(item))
-      return result.map((item) => view(item, store))
+      return views(result, store)
     })
     res.json({ item: item.find((row) => row.id === req.params.id) || item[0], items: item })
   }))
@@ -677,7 +690,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
       if (rows.some((row) => row.receipt || row.inactive)) fail('Selecione apenas contas ainda não recebidas.', 409)
       const data = rows.map((row) => receipt(req.body, row.valueCents, true, row.issCents || 0, store))
       rows.forEach((row, index) => { row.receipt = data[index]; row.lastStatus = 'received'; event(store, req.actor, 'received', row.id, { details: { ...data[index], bulk: true } }) })
-      return rows.map((row) => view(row, store))
+      return views(rows, store)
     })
     res.json({ items })
   }))

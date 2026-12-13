@@ -40,7 +40,7 @@ export default function createLaborServicesRouter(requireAdmin, pool) {
   router.get('/labor-services', requireAdminOrOperator, async (_request, response, next) => {
     try {
       const store = await readStore()
-      const intervals = workIntervals(await ordersWithOperations(store.orders, pool))
+      const intervals = workIntervals(await ordersWithOperations(store.orders, pool, { workOnly: true }))
       const totals = hourReport(intervals, store.laborServices || [], 'laborServiceId', { start: 0, end: Date.now() }, [], { parallelField: 'employeeId' }).totals
       response.set('Cache-Control', 'no-store').json({ items: sortedByName(store.laborServices).map((row) => ({ ...row, usage: duration(totals.find((item) => item.id === String(row.id))?.ms || 0) })) })
     } catch (error) { next(error) }
@@ -50,7 +50,7 @@ export default function createLaborServicesRouter(requireAdmin, pool) {
       const range = activityDateRange(request.query.period ?? 'all', request.query.date)
       const store = await readStore()
       if (!(store.laborServices || []).some((row) => String(row.id) === request.params.id)) return response.status(404).json({ message: 'Serviço não encontrado.' })
-      response.set('Cache-Control', 'no-store').json({ items: laborServiceHistory(request.params.id, await ordersWithOperations(store.orders, pool), range) })
+      response.set('Cache-Control', 'no-store').json({ items: laborServiceHistory(request.params.id, await ordersWithOperations(store.orders, pool, { workOnly: true }), range) })
     } catch (error) { if (error instanceof RangeError) return response.status(400).json({ message: error.message }); next(error) }
   })
   for (const method of ['post', 'put']) router[method](method === 'post' ? '/labor-services' : '/labor-services/:id', requireAdmin, async (request, response, next) => {
@@ -77,7 +77,7 @@ export default function createLaborServicesRouter(requireAdmin, pool) {
       const result = await mutateStore(async (store) => {
         const index = (store.laborServices || []).findIndex((row) => String(row.id) === request.params.id)
         if (index < 0) return 'missing'
-        const orders = await ordersWithOperations(store.orders, pool)
+        const orders = await ordersWithOperations(store.orders, pool, { workOnly: true })
         if (orders.some((order) => activeSessions(order.operation).some((session) => String(session.laborServiceId) === request.params.id))) return 'active'
         store.laborServices.splice(index, 1)
         return 'removed'

@@ -122,11 +122,34 @@ function copyOnUse(source) {
     })
   }
   for (const [name, value] of Object.entries(DEFAULTS)) if (!(name in data)) data[name] = structuredClone(value)
+  sources.set(data, source)
   return data
 }
 const settle = (data, name, value) => Object.defineProperty(data, name, { value, enumerable: true, configurable: true, writable: true })
 // Never used by who received the data, so it is still exactly as in the source.
 const unused = (data, name) => Boolean(Object.getOwnPropertyDescriptor(data, name)?.get)
+
+// The lists a module works with, created when missing. One that exists is not touched: `store.x ||= []` would copy it,
+// even for a screen that does not use it (the history of the accounts, for instance, has thousands of events).
+export function ensureLists(store, names) {
+  for (const name of names) if (!unused(store, name)) store[name] ||= []
+}
+
+// Something worked out from one part of the data (how many items, its size, the ids it mentions), kept until that part
+// changes. `compute` reads the data themselves, not a copy: it must not change them nor return a piece of them, and it has
+// to be always the same function (it is the name under which the value is kept).
+const sources = new WeakMap()
+const derived = new WeakMap()
+export function derive(store, name, compute) {
+  const source = sources.get(store)
+  if (!source || !unused(store, name)) return compute(store[name])
+  const value = source[name]
+  if (value === null || typeof value !== 'object') return compute(value)
+  if (!derived.has(value)) derived.set(value, new Map())
+  const known = derived.get(value)
+  if (!known.has(compute)) known.set(compute, compute(value))
+  return known.get(compute)
+}
 
 async function loadFrom(connection) {
   const [[state]] = await connection.query('SELECT revision FROM portal_store WHERE id = 1')
@@ -291,9 +314,10 @@ async function apply(connection, { steps }) {
   for (const group of batches(steps.values, (row) => row[1].length)) await connection.query('INSERT INTO portal_values (name, data) VALUES ? ON DUPLICATE KEY UPDATE data = VALUES(data)', [group])
 }
 
-// Only what the change used; and the data after it, where what was not used is the same as before.
+// Only what the change used; and the data after it, where what was not used, or was used without changing (the rows are the
+// same as before), stays as it was.
 const used = (draft) => Object.fromEntries(Object.keys(draft).filter((name) => !unused(draft, name)).map((name) => [name, draft[name]]))
-const saved = (draft, before) => Object.fromEntries(Object.keys(draft).map((name) => [name, unused(draft, name) ? before[name] : copyData(draft[name])]))
+const saved = (draft, before, touched) => Object.fromEntries(Object.keys(draft).map((name) => [name, unused(draft, name) || name in before && !touched.has(name) ? before[name] : copyData(draft[name])]))
 
 // Changes are applied one at a time. `commit` and `rollback` belong to another SQL transaction opened by the change
 // (stock movements): it is committed right before the store, and a failure undoes both.
@@ -319,7 +343,7 @@ export function mutateStore(change, { commit, rollback } = {}) {
       await commit?.()
       await connection.query('COMMIT')
       open = false
-      cache = writes.changed ? { revision: base.revision + 1, data: saved(draft, base.data), collections: writes.collections, values: writes.values } : base
+      cache = writes.changed ? { revision: base.revision + 1, data: saved(draft, base.data, writes.touched), collections: writes.collections, values: writes.values } : base
       if (writes.changed) announce([...writes.touched])
       return result
     } catch (error) {

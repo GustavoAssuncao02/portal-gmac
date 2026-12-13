@@ -14,7 +14,8 @@ import { contractModels, contractStageCode, contractStageSuffix, contractTitles 
 // { stages: [{ code, name, sectorId, active, resources: [{ type, id }], aliases }], groupOrder: [sectorId] }.
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
 const clean = (value, limit = 80) => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, limit)
-const sameText = (left, right) => String(left ?? '').trim().localeCompare(String(right ?? '').trim(), 'pt-BR', { sensitivity: 'base' }) === 0
+const ignoringAccents = new Intl.Collator('pt-BR', { sensitivity: 'base' })
+const sameText = (left, right) => ignoringAccents.compare(String(left ?? '').trim(), String(right ?? '').trim()) === 0
 const MAX_RESOURCES = 30
 
 // The first catalog: the stages the system always had, in their sectors (registered when missing).

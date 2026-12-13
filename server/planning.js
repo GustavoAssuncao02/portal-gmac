@@ -123,7 +123,7 @@ export default function createPlanningRouter(requireAdmin, pool, { adjustOnChang
   }
   const load = async () => {
     const store = await readStore()
-    return { store, orders: await ordersWithOperations(store.orders || [], pool), resources: planningResources(store) }
+    return { store, orders: await ordersWithOperations(store.orders || [], pool, { workOnly: true }), resources: planningResources(store) }
   }
 
   // The plan of a period (a day, a week or a month, up to 62 days), the real work in it and what is left to plan.
@@ -331,7 +331,7 @@ export default function createPlanningRouter(requireAdmin, pool, { adjustOnChang
     const snapshot = await readStore()
     if (!(snapshot.planningBlocks || []).some((block) => blockEnd(block) > now)) return []
     const recent = new Set(snapshot.planningBlocks.filter((block) => blockEnd(block) > now - STALE_MS - DAY_MS).map((block) => block.orderCode))
-    const orders = await ordersWithOperations((snapshot.orders || []).filter((order) => recent.has(order.code)), pool)
+    const orders = await ordersWithOperations((snapshot.orders || []).filter((order) => recent.has(order.code)), pool, { workOnly: true })
     const run = (store) => adjustPlan({ blocks: store.planningBlocks || [], orders, now, hours: hoursWithHolidays(store, now, { unanswered: true }) })
     const orderOf = new Map(orders.map((order) => [order.code, order]))
     // When the plan of each OS that was moved ends, and whether that is past its delivery day.

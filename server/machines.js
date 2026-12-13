@@ -72,7 +72,7 @@ export default function createMachinesRouter(requireAdmin, pool) {
   router.get('/machines', requireAdminOrOperator, async (_request, response, next) => {
     try {
       const store = await readStore()
-      const orders = await ordersWithOperations(store.orders, pool)
+      const orders = await ordersWithOperations(store.orders, pool, { workOnly: true })
       response.set('Cache-Control', 'no-store').json({ items: machineAvailability(sortedByName(store.machines), orders) })
     } catch (error) { next(error) }
   })
@@ -83,7 +83,7 @@ export default function createMachinesRouter(requireAdmin, pool) {
     if (range.end - range.start > 366 * 86400000) return response.status(400).json({ message: 'Escolha um período de até 366 dias.' })
     try {
       const store = await readStore()
-      const orders = await ordersWithOperations(store.orders, pool)
+      const orders = await ordersWithOperations(store.orders, pool, { workOnly: true })
       response.set('Cache-Control', 'no-store').json(machineUsageReport(store.machines || [], orders, range))
     } catch (error) { next(error) }
   })
@@ -94,7 +94,7 @@ export default function createMachinesRouter(requireAdmin, pool) {
       const store = await readStore()
       const machine = (store.machines || []).find((item) => String(item.id) === request.params.id)
       if (!machine) return response.status(404).json({ message: 'Máquina não encontrada.' })
-      const orders = await ordersWithOperations(store.orders, pool)
+      const orders = await ordersWithOperations(store.orders, pool, { workOnly: true })
       response.set('Cache-Control', 'no-store').json(machineDay(machine, orders, request.query.date))
     } catch (error) { next(error) }
   })
@@ -104,7 +104,7 @@ export default function createMachinesRouter(requireAdmin, pool) {
       const store = await readStore()
       const machine = (store.machines || []).find((item) => String(item.id) === request.params.id)
       if (!machine) return response.status(404).json({ message: 'Máquina não encontrada.' })
-      const orders = await ordersWithOperations(store.orders, pool)
+      const orders = await ordersWithOperations(store.orders, pool, { workOnly: true })
       response.set('Cache-Control', 'no-store').json({ items: machineUsageHistory(machine.id, orders, range) })
     } catch (error) {
       if (error instanceof RangeError) return response.status(400).json({ message: error.message })
@@ -152,7 +152,7 @@ export default function createMachinesRouter(requireAdmin, pool) {
       const machine = (store.machines || []).find((item) => String(item.id) === request.params.id)
       if (!machine) return response.status(404).json({ message: 'Máquina não encontrada.' })
       if (active) {
-        const orders = await ordersWithOperations(store.orders, pool)
+        const orders = await ordersWithOperations(store.orders, pool, { workOnly: true })
         const session = orders.flatMap((order) => activeSessions(order.operation).map((item) => ({ ...item, orderCode: order.code }))).find((item) => String(item.machineId) === request.params.id)
         if (session) return response.status(409).json({ message: `A máquina está sendo usada por ${session.employeeName || 'um operador'} na ${session.orderCode}. Pause o trabalho antes de colocar em manutenção.` })
       }

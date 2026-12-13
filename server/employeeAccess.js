@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs'
 import { randomInt } from 'node:crypto'
 import { mutateStore, readStore } from './offers.js'
 import { allowedResources } from './operatorResources.js'
+import { derive } from './store.js'
 
 // `both`: the same person works at the machines (4-digit code) and in the office (CPF and password).
 export const employeeTypes = ['operator', 'administrative', 'both']
@@ -26,18 +27,22 @@ export async function employeeRecords(pool) {
 
 // Preferences and read marks are not work: they do not stop an employee from being deleted.
 const notActivity = new Set(['employees', 'adminAppearancePreferences', 'adminHomeLayouts', 'adminNotificationPreferences', 'operationalNotifications', 'payableNotifications', 'receivableNotifications'])
+const staffMarks = (text) => [...text.matchAll(/"employee-([^"]+)"/g)].map((match) => match[1])
+// The employees one part of the data mentions: searched again only when that part changes (the whole text has megabytes).
+const staffMentioned = (value) => new Set(staffMarks(JSON.stringify(value) ?? ''))
 // Ids of the employees that already left a mark: work recorded in an OS, or, for administrative employees, their account
 // (employee-<id>) as the author of any record (bills, receivables, material requests, OS changes).
 export async function employeesWithActivity(pool) {
   const ids = new Set()
   const store = await readStore()
-  const marks = (text) => { for (const match of text.matchAll(/"employee-([^"]+)"/g)) ids.add(match[1]) }
-  marks(JSON.stringify(Object.fromEntries(Object.entries(store).filter(([key]) => !notActivity.has(key)))))
+  for (const name of Object.keys(store)) if (!notActivity.has(name)) for (const id of derive(store, name, staffMentioned)) ids.add(id)
   if (pool) {
-    const [rows] = await pool.query("SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(data, '$.employeeId')) AS id FROM order_operation_events")
+    const [[rows], [authored]] = await Promise.all([
+      pool.query("SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(data, '$.employeeId')) AS id FROM order_operation_events"),
+      pool.query(`SELECT data FROM order_operation_events WHERE data LIKE '%"employee-%'`),
+    ])
     for (const row of rows) if (row.id && row.id !== 'null') ids.add(String(row.id))
-    const [authored] = await pool.query(`SELECT data FROM order_operation_events WHERE data LIKE '%"employee-%'`)
-    for (const row of authored) marks(typeof row.data === 'string' ? row.data : JSON.stringify(row.data))
+    for (const row of authored) for (const id of staffMarks(typeof row.data === 'string' ? row.data : JSON.stringify(row.data))) ids.add(id)
   } else for (const order of store.orders || []) for (const event of order.operationEvents || []) if (event.employeeId != null) ids.add(String(event.employeeId))
   return ids
 }

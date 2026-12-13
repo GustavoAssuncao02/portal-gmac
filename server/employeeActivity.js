@@ -15,9 +15,10 @@ export function employeeActivityQuery(employeeId, range) {
   return { sql, params: range ? [employeeId, employeeId, new Date(range.start), new Date(range.end)] : [employeeId, employeeId] }
 }
 
+const bahiaDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' })
 export function activityDateRange(period = 'today', date, now = Date.now()) {
   if (period === 'all') return null
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(now))
+  const parts = bahiaDay.formatToParts(new Date(now))
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
   const today = Date.parse(`${values.year}-${values.month}-${values.day}T00:00:00-03:00`)
   if (period === 'date') {

@@ -20,7 +20,8 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 // Names of solicitantes and compradores in capitals (2026-12-04), as the store keeps them (server/workText.js): an offer
 // edited with the same name in another letter case does not count as a change.
 const cleanName = (value) => upperText(clean(value))
-const sameText = (left, right) => left.localeCompare(right, 'pt-BR', { sensitivity: 'base' }) === 0
+const ignoringAccents = new Intl.Collator('pt-BR', { sensitivity: 'base' })
+const sameText = (left, right) => ignoringAccents.compare(left, right) === 0
 const capitalized = (text) => text[0].toUpperCase() + text.slice(1)
 // What the history shows of a requester or buyer: the client by its name, not its id.
 const contactView = (row, clients) => row && { name: row.name, client: clients.find((client) => String(client.id) === String(row.clientId))?.name || '', cpf: row.cpf || '', email: row.email || '', phone: row.phone || '' }

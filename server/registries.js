@@ -17,7 +17,8 @@ export const SWITCH_PAUSE_REASON = 'Troca de serviço'
 
 const clean = (value, limit = 120) => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, limit)
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
-const sameName = (left, right) => left.localeCompare(right, 'pt-BR', { sensitivity: 'base' }) === 0
+const ignoringAccents = new Intl.Collator('pt-BR', { sensitivity: 'base' })
+const sameName = (left, right) => ignoringAccents.compare(left, right) === 0
 const byName = (left, right) => left.name.localeCompare(right.name, 'pt-BR')
 
 export async function ensurePauseReasons() {

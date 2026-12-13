@@ -4,6 +4,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.46',
+    date: '2026-12-13',
+    notes: [
+      'Conciliação bancária, Contas a Pagar e Contas a Receber: as listas abrem muito mais rápido',
+      'Melhorias gerais: avisos, máquinas, planejamento, classificações e funcionários respondem mais rápido',
+    ],
+  },
+  {
     version: '1.0.45',
     date: '2026-12-12',
     notes: [
