@@ -4,15 +4,18 @@ import { sameWorkText, sentenceLines, sentenceText, upperText } from './workText
 import { contractModelFor } from './contractTables.js'
 
 // Vários itens numa cotação (2026-12-05, caso 1 da proposta "Uma oferta, várias OS e faturamento em partes"). A oferta de
-// sempre é o item 1: peça/serviço, quantidade, medida, descrição, recursos (materiais, etapas, tempos) e a OS dele
+// sempre é o item 1: peça/serviço, quantidade, medida, recursos (materiais, etapas, tempos) e a OS dele
 // (`orderCode`) continuam nos campos da própria oferta, então uma oferta de um item só (todas as de antes) fica igual. Os
 // outros itens ficam em `extraItems`, cada um com os mesmos campos e a sua OS. Cliente, solicitantes, comprador, datas,
 // prazos, anexos e a proposta são da oferta inteira. No aceite, cada item aprovado vira uma OS própria; o que ficou de fora
-// fica "Não aprovado" e pode ser aceito depois. Nestlé e Etiqueta continuam com um item por oferta. Compartilhado pelo
+// fica "Não aprovado" e pode ser aceito depois.
+// Descrições (2026-12-14): `description` da oferta vale para ela inteira ("Descrição da oferta"; na OS, "Descrição da OS") e
+// cada item pode ter a sua ("Descrição do item", opcional): `itemDescription` na oferta, para o item 1, e `description` no
+// item, para os outros. Nestlé e Etiqueta continuam com um item por oferta. Compartilhado pelo
 // servidor e pelas telas.
 export const MAIN_ITEM = 'main'
 export const MAX_OFFER_ITEMS = 30
-export const itemFieldKeys = ['service', 'quantity', 'quantityUnit', 'description', 'resources']
+export const itemFieldKeys = ['service', 'quantity', 'quantityUnit', 'itemDescription', 'resources']
 
 // Nestlé and etiqueta keep one item per offer (decision 1 of the proposal of 2026-12-04): their sheet and their number are
 // of one piece. '' when the offer may have several items.
@@ -42,10 +45,10 @@ export function quantityTotalText(items) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}` : parts[0] || ''
 }
 
-// Every item of the offer in its order; the first one is the offer itself.
+// Every item of the offer in its order; the first one is the offer itself. `description` is the item's own here.
 export function offerItemList(offer) {
   if (!offer) return []
-  const main = { id: MAIN_ITEM, service: offer.service, quantity: offer.quantity, quantityUnit: offer.quantityUnit, ...(offer.quantityPending ? { quantityPending: true } : {}), description: offer.description, resources: offer.resources, orderCode: offer.orderCode || null }
+  const main = { id: MAIN_ITEM, service: offer.service, quantity: offer.quantity, quantityUnit: offer.quantityUnit, ...(offer.quantityPending ? { quantityPending: true } : {}), description: offer.itemDescription || '', resources: offer.resources, orderCode: offer.orderCode || null }
   return [main, ...extraItems(offer)]
 }
 
@@ -57,24 +60,31 @@ export function findOfferItem(offer, id) {
 }
 
 // The offer as one of its items: what the screens and the routes of a single-item offer already read (service,
-// quantity, description, resources, orderCode), with the item's values. The id stays the offer's.
+// quantity, resources, orderCode), with the item's values. The id stays the offer's and `description` the one of the whole
+// offer; the item's own is `itemDescription`.
 export function itemView(offer, id) {
   const found = findOfferItem(offer, id) || findOfferItem(offer, MAIN_ITEM)
   if (!found) return offer
   const { item, index } = found
   const { quantityPending: _pending, ...rest } = offer
-  return { ...rest, ...(item.quantityPending ? { quantityPending: true } : {}), service: item.service, quantity: item.quantity, quantityUnit: item.quantityUnit, description: item.description, resources: item.resources, orderCode: item.orderCode || null, itemId: item.id, itemIndex: index, itemCount: itemCount(offer) }
+  return { ...rest, ...(item.quantityPending ? { quantityPending: true } : {}), service: item.service, quantity: item.quantity, quantityUnit: item.quantityUnit, itemDescription: item.description || '', resources: item.resources, orderCode: item.orderCode || null, itemId: item.id, itemIndex: index, itemCount: itemCount(offer) }
 }
 
-// Saves the item fields (service, quantity, quantityUnit, description, resources, orderCode) on the item: the first one on
-// the offer itself, the others in extraItems.
-export function writeOfferItem(offer, id, fields) {
+// Saves the item fields (service, quantity, quantityUnit, itemDescription, resources, orderCode) on the item: the first one
+// on the offer itself, the others in extraItems.
+export function writeOfferItem(offer, id, { itemDescription, ...fields }) {
   const wanted = itemIdOf(id)
-  if (wanted === MAIN_ITEM) { Object.assign(offer, fields); return offer }
-  const item = extraItems(offer).find((entry) => entry.id === wanted)
+  const item = wanted === MAIN_ITEM ? offer : extraItems(offer).find((entry) => entry.id === wanted)
   if (!item) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
   Object.assign(item, fields)
+  if (itemDescription !== undefined) writeItemDescription(offer, item, itemDescription)
   return item
+}
+// `item`: the offer itself for the first one. Left empty, an offer stays without the field, as the ones from before it.
+export function writeItemDescription(offer, item, text) {
+  if (item !== offer) item.description = text || ''
+  else if (text) offer.itemDescription = text
+  else delete offer.itemDescription
 }
 
 // An accepted offer is closed for editing, also when its first item was not approved (it has no OS of its own).
@@ -96,8 +106,9 @@ export const titleScope = (offer) => isMultiItem(offer)
 export const documentScope = (document) => Array.isArray(document?.scope) ? document.scope.join('\n') : String(document?.description || '')
 // Until 2026-12-10 the form came filled with the descrição. Tells the documents generated that way, which still print it;
 // the ones generated since then are marked (`descriptionInternal`): whatever they print was the title or was typed there.
+// The first item had the descrição of the offer as its own at that time.
 const describedScope = (offer) => isMultiItem(offer)
-  ? offerItemList(offer).map((item, index) => `${index + 1}. ${sentenceText(item.service)}${item.description ? `: ${sentenceLines(item.description).join(' ')}` : ''}`.slice(0, 600)).join('\n')
+  ? offerItemList(offer).map((item, index) => { const described = item.id === MAIN_ITEM ? offer.itemDescription ?? offer.description : item.description; return `${index + 1}. ${sentenceText(item.service)}${described ? `: ${sentenceLines(described).join(' ')}` : ''}`.slice(0, 600) }).join('\n')
   : String(offer?.description || '')
 export function printsDescription(offer, document = offer?.proposal?.document) {
   if (!document || document.descriptionInternal) return false
@@ -118,11 +129,11 @@ export function combinedResources(offer) {
 }
 
 // The fields of a new item typed in the form (Inserir oferta) or in the details (+ Adicionar item). "Sem quantidade
-// definida" keeps 1 only as a placeholder, as the first item does.
+// definida" keeps 1 only as a placeholder, as the first item does. The Descrição do item is optional.
 export function itemInput(body) {
   const pending = body?.quantityPending === true
   const service = upperText(String(body?.service ?? '').trim().slice(0, 160)), description = upperText(String(body?.description ?? '').trim().slice(0, 5000)), quantity = pending ? 1 : Number(body?.quantity)
-  if (!service || !description || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000000000) return { error: 'Preencha peça/serviço, quantidade e descrição de cada item.' }
+  if (!service || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000000000) return { error: 'Preencha peça/serviço e quantidade de cada item.' }
   if (!validQuantityUnit(body?.quantityUnit)) return { error: quantityUnitMessage }
   return { item: { service, quantity, ...(pending ? { quantityPending: true } : {}), quantityUnit: quantityUnitOf(body?.quantityUnit), description } }
 }

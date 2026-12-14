@@ -34,7 +34,7 @@ test('the service description is a single text: the details of the offer edit th
   // Erasing it is refused and nothing of that save is kept.
   const blank = await fixture.adminRequest(`${route}/resources`, 'PUT', { ...resources, stages: ['turning'], description: '   ' })
   assert.equal(blank.status, 400)
-  assert.equal(blank.data.message, 'Preencha a descrição do serviço.')
+  assert.equal(blank.data.message, 'Preencha a descrição da oferta.')
   assert.equal((await stored()).description, 'BOLINHO DE BANANA COM CANELA')
   assert.deepEqual((await stored()).resources.stages, ['painting'])
   assert.equal((await fixture.adminRequest(`${route}/resources`, 'PUT', { ...resources, description: 42 })).status, 400)

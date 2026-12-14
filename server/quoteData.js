@@ -4,7 +4,7 @@ import { contractModelFor } from './contractTables.js'
 import { documentDigits, maskClientDocument } from './clientDocument.js'
 import { offerRequesters, requesterSeparator } from './offerRequesters.js'
 import { stageLabel } from './serviceStages.js'
-import { MAIN_ITEM, extraItems, isMultiItem, offerItemList, offerLocked } from './offerItems.js'
+import { MAIN_ITEM, extraItems, isMultiItem, offerItemList, offerLocked, writeItemDescription } from './offerItems.js'
 import { quotedChanges, systemOnlyLabels } from './systemOnlyChange.js'
 import { upperText } from './workText.js'
 
@@ -138,6 +138,9 @@ export function takeQuoteData(offer, quote, rows, { people, resize, refresh } = 
   const { basis } = quote
   const fixed = []
   if (rows.some((row) => row.field === 'items')) {
+    // The first item had been removed and the second one took its place: the Descrição do item goes back with each of them.
+    const main = basis.items.find((old) => old.id === MAIN_ITEM), promoted = basis.items.some((old) => old.id !== MAIN_ITEM && old.service === offer.service && !extraItems(offer).some((entry) => entry.id === old.id))
+    if (promoted && main && main.service !== offer.service) writeItemDescription(offer, offer, main.description)
     const extras = basis.items.filter((old) => old.id !== MAIN_ITEM).map((old) => {
       const item = extraItems(offer).find((entry) => entry.id === old.id)
       if (item) return item

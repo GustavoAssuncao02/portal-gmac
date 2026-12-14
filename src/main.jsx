@@ -15,7 +15,7 @@ import { CreatingOfferBadge, TakeOverOfferModal, DiscardOfferModal, isCreating, 
 import { useOfferPresence } from './offerPresence.js'
 import OfferQuantityModal, { QuantityUnitSelect, quantityPending, quantityText } from './OfferQuantityModal.jsx'
 import DeclineProposalModal, { UndoDeclineModal, UndoRejectModal, AcceptOfferModal, UndoAcceptModal } from './DeclineProposalModal.jsx'
-import { AddOfferItemModal, ExtraItemsFields, ItemValuesTable, OfferItemLines, OfferItemsStrip, ItemsQuantity, OfferOrdersModal, RemoveOfferItemModal, acceptedItemsText, itemFilled, moreItemsText } from './OfferItems.jsx'
+import { AddOfferItemModal, ItemDescriptions, ItemValuesTable, ItemsFields, OfferItemLines, OfferItemsStrip, ItemsQuantity, OfferOrdersModal, RemoveOfferItemModal, acceptedItemsText, itemFilled, moreItemsText } from './OfferItems.jsx'
 import { MAIN_ITEM, combinedResources, hasPendingQuantity, isMultiItem, itemIdOf, itemOrderCodes, itemView, offerItemList, offerLocked, pendingOfferItems, singleItemReason } from '../server/offerItems.js'
 import RejectMaterialRequestModal from './RejectMaterialRequestModal.jsx'
 import { MaterialRequestModal, MaterialRequestHistoryModal } from './MaterialRequestModals.jsx'
@@ -1487,8 +1487,8 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
   useMobileModal(manualOpen, '.offer-manual-modal', () => setManualOpen(false))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  // `items`: the other items of the quotation (the first is the peça/serviço of the form), server/offerItems.js.
-  const emptyForm = { cnpj: '', company: '', requesters: [''], buyer: '', requestedAt: '', deadline: '', proposalDeadline: '', service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', labelNumber: '', labelWithoutNumber: false, attachments: [], open: false, items: [] }
+  // `items`: the other items of the quotation (the first is the peça/serviço of the form, with `itemDescription`), server/offerItems.js.
+  const emptyForm = { cnpj: '', company: '', requesters: [''], buyer: '', requestedAt: '', deadline: '', proposalDeadline: '', service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', itemDescription: '', labelNumber: '', labelWithoutNumber: false, attachments: [], open: false, items: [] }
   const [manualForm, setManualForm] = useState(emptyForm)
   // "Deixar oferta em aberto e notificar" comes checked for some accounts (OPEN_OFFER_DEFAULT_CPFS on the server).
   const [openDefault, setOpenDefault] = useState(false)
@@ -1677,18 +1677,9 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
             <label>Empresa *<ClientNameInput label="Empresa *" value={manualForm.company} documentValue={manualForm.cnpj} clients={clients} onChange={(value) => updateManualForm('company', value)} onSelect={(client) => setManualForm((current) => ({ ...current, company: client.name, cnpj: maskClientDocument(client.document) }))} required /></label>
             <RequesterListInput values={manualForm.requesters} client={manualClient} requesters={requesters} onChange={(value) => updateManualForm('requesters', value)} />
             <label>Comprador<RequesterNameInput label="Comprador" kind={contactKinds.buyers} who="quem compra o serviço" value={manualForm.buyer} client={manualClient} requesters={buyers} onChange={(value) => updateManualForm('buyer', value)} /></label>
-            <label className="offer-form-field--full">Peça/Serviço *<PieceNameInput label="Peça/Serviço *" value={manualForm.service} onChange={(value) => updateManualForm('service', value)} pieces={pieces} required upperCase /></label>
             {/* Today by default; an earlier day is a retroactive entry. The deadline cannot come before it. */}
             <label>Data da solicitação *<input type="date" value={manualForm.requestedAt} max={todayBahia()} onChange={(event) => updateManualForm('requestedAt', event.target.value)} required /></label>
             <label>Prazo solicitado<input type="date" value={manualForm.deadline} min={manualForm.requestedAt || undefined} onChange={(event) => updateManualForm('deadline', event.target.value)} /></label>
-            {/* "Sem quantidade definida": somebody goes to the client to count the pieces; it is asked before the proposal. */}
-            <div className="offer-quantity-cell">
-              <div className="offer-quantity-row">
-                <label>{manualForm.quantityPending ? 'Quantidade' : 'Quantidade *'}<input type="number" min="1" step="1" value={manualForm.quantityPending ? '' : manualForm.quantity} onChange={(event) => updateManualForm('quantity', event.target.value)} disabled={manualForm.quantityPending} placeholder={manualForm.quantityPending ? 'A definir' : undefined} required={!manualForm.quantityPending} /></label>
-                <label>Medida<QuantityUnitSelect value={manualForm.quantityUnit} onChange={(value) => updateManualForm('quantityUnit', value)} /></label>
-              </div>
-              <label className="offer-quantity-pending"><input type="checkbox" checked={manualForm.quantityPending} onChange={(event) => updateManualForm('quantityPending', event.target.checked)} />Sem quantidade definida</label>
-            </div>
             {/* "Tratar como OS de etiqueta" (2026-12-05): a client without a label number, same flow as an etiqueta. A number
                 already makes it one, so the box is checked and locked while there is a number. */}
             <div className="offer-label-cell">
@@ -1696,9 +1687,10 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
               <label className="offer-label-check"><input type="checkbox" checked={Boolean(manualForm.labelNumber.trim()) || manualForm.labelWithoutNumber} disabled={Boolean(manualForm.labelNumber.trim())} onChange={(event) => updateManualForm('labelWithoutNumber', event.target.checked)} /><span><strong>Tratar como OS de etiqueta</strong><small>{manualForm.labelNumber.trim() ? 'Com o número da etiqueta preenchido, a OS já é de etiqueta.' : 'Para o cliente sem número de etiqueta: a oferta não tem proposta, a OS abre direto e o orçamento é gerado no fim, com as horas e o material utilizados.'}</small></span></label>
             </div>
             <ProposalDeadlineField value={manualForm.proposalDeadline} requestedDay={manualForm.requestedAt || todayBahia()} onChange={(value) => updateManualForm('proposalDeadline', value)} />
-            <label className="offer-form-field--full">Descrição do serviço *<textarea className="upper-input" value={manualForm.description} onChange={(event) => updateManualForm('description', event.target.value)} rows="4" required /></label>
-            {/* Vários itens numa cotação (2026-12-05): the other items, each one a line of the proposal and its own OS. */}
-            <ExtraItemsFields items={manualForm.items} onChange={(items) => updateManualForm('items', items)} pieces={pieces} blocked={singleItemReason({ cnpj: manualForm.cnpj, labelNumber: manualForm.labelNumber, labelWithoutNumber: manualForm.labelWithoutNumber })} />
+            <label className="offer-form-field--full">Descrição da oferta *<textarea className="upper-input" value={manualForm.description} onChange={(event) => updateManualForm('description', event.target.value)} rows="4" maxLength={5000} required /></label>
+            {/* Vários itens numa cotação (2026-12-05): the first item is the peça/serviço and the quantity of the offer itself, the
+                others are each one a line of the proposal with its own OS (server/offerItems.js). */}
+            <ItemsFields first={{ service: manualForm.service, quantity: manualForm.quantity, quantityUnit: manualForm.quantityUnit, quantityPending: manualForm.quantityPending, description: manualForm.itemDescription }} onFirst={(field, value) => updateManualForm(field === 'description' ? 'itemDescription' : field, value)} items={manualForm.items} onChange={(items) => updateManualForm('items', items)} pieces={pieces} blocked={singleItemReason({ cnpj: manualForm.cnpj, labelNumber: manualForm.labelNumber, labelWithoutNumber: manualForm.labelWithoutNumber })} />
             <div className="offer-form-field--full offer-attachment-field">
               <label>Anexos<span className="offer-file-picker"><input type="file" multiple onChange={(event) => { addManualFiles(event.target.files); event.target.value = '' }} /><span>Escolher arquivos</span><strong>{manualForm.attachments.length ? `${manualForm.attachments.length} ${manualForm.attachments.length === 1 ? 'arquivo selecionado' : 'arquivos selecionados'}` : 'Nenhum arquivo selecionado'}</strong></span></label>
               {manualForm.attachments.length > 0 && <ul className="offer-file-list" aria-label="Anexos selecionados">{manualForm.attachments.map((file, index) => <li key={`${file.name}-${file.size}`}><span>{file.name}</span><button type="button" title="Tirar este anexo" aria-label={`Tirar o anexo ${file.name}`} onClick={() => updateManualForm('attachments', manualForm.attachments.filter((_, position) => position !== index))}><X size={14} aria-hidden="true" /></button></li>)}</ul>}
@@ -1726,8 +1718,9 @@ function PieceLeadTime({ offer }) {
   return <div className="offer-lead-time"><Clock3 size={18} aria-hidden="true" /><div><small>Tempo para ficar pronta</small><strong>Em média {daysText(item.averageDays)}</strong><span>{item.count === 1 ? `Feita 1 vez · ${item.lastCode}` : `Média de ${item.count} vezes · última: ${daysText(item.lastDays)} (${item.lastCode})`}</span></div></div>
 }
 
-// Process settings of the offer and its service description, the same text typed when the offer was created.
-const offerDetails = (resources, description) => ({ ...serviceDetails(resources), description: serviceDescriptionText(description, resources?.serviceDescription) })
+// Process settings of the offer and its two texts: the Descrição da oferta, the same typed when it was created, and the
+// Descrição do item, only of the item being edited.
+const offerDetails = (resources, texts) => ({ ...serviceDetails(resources), description: serviceDescriptionText(texts?.description, resources?.serviceDescription), itemDescription: texts?.itemDescription || '' })
 
 // Vários itens numa cotação (2026-12-05, server/offerItems.js): the details show one item at a time, chosen in "Itens da
 // oferta"; each item has its own stages, materials and labor. An offer of one item shows as before (with "+ Adicionar item").
@@ -1777,7 +1770,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
   const sheet = contractOf(offer)
   const [stageLayout, setStageLayout] = useState(() => readStageLayout({ ...offer?.resources, stages: offer?.resources?.stages ?? offer?.proposal?.stages ?? [] }, contractOf(offer)))
   const [kind, setKind] = useState(offer?.resources?.kind ?? offer?.proposal?.kind ?? 'service')
-  const [details, setDetails] = useState(() => offerDetails(offer?.resources, offer?.description))
+  const [details, setDetails] = useState(() => offerDetails(offer?.resources, offer))
   const [stageTimes, setStageTimes] = useState(offer?.resources?.stageTimes || {})
   const [entryMode, setEntryMode] = useState(() => currentEntryMode(offer?.resources))
   const [stageTimesPerPiece, setStageTimesPerPiece] = useState(offer?.resources?.stageTimesPerPiece || {})
@@ -1814,7 +1807,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     setStages(offer?.resources?.stages ?? offer?.proposal?.stages ?? [])
     setStageLayout(readStageLayout({ ...offer?.resources, stages: offer?.resources?.stages ?? offer?.proposal?.stages ?? [] }, contractOf(offer)))
     setKind(offer?.resources?.kind ?? offer?.proposal?.kind ?? 'service')
-    setDetails(offerDetails(offer?.resources, offer?.description))
+    setDetails(offerDetails(offer?.resources, offer))
     setStageTimes(offer?.resources?.stageTimes || {})
     setEntryMode(currentEntryMode(offer?.resources))
     setStageTimesPerPiece(offer?.resources?.stageTimesPerPiece || {})
@@ -1825,7 +1818,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
       stages: offer?.resources?.stages ?? offer?.proposal?.stages ?? [],
       stageLayout: readStageLayout({ ...offer?.resources, stages: offer?.resources?.stages ?? offer?.proposal?.stages ?? [] }, contractOf(offer)),
       kind: offer?.resources?.kind ?? offer?.proposal?.kind ?? 'service',
-      ...offerDetails(offer?.resources, offer?.description),
+      ...offerDetails(offer?.resources, offer),
       stageTimes: offer?.resources?.stageTimes || {},
       stageResources: offer?.resources?.stageResources || {},
       entryMode: currentEntryMode(offer?.resources),
@@ -1836,6 +1829,14 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     setEditingMaterialId(null)
     setMaterialFormOpen(false)
   }, [offer?.id, resourcesVersion, sheet])
+  // Changed in another item of the offer, the Descrição da oferta follows here, unless it is being typed.
+  useEffect(() => {
+    const description = offerDetails(offer?.resources, offer).description, before = persistedResources.current.description
+    if (pendingSaves.current || description === before || resourceDraft.current.description !== before) return
+    persistedResources.current = { ...persistedResources.current, description }
+    resourceDraft.current = { ...resourceDraft.current, description }
+    setDetails((current) => ({ ...current, description }))
+  }, [offer?.description])
 
   const [sheetTable, setSheetTable] = useState(null)
   useEffect(() => {
@@ -1900,8 +1901,11 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     // Serialize snapshots so rapid stage/type changes cannot overwrite newer choices.
     const task = saveQueue.current.then(async () => {
       try {
-        const { item } = await guarded((choice) => apiRequest(withQuoteChoice(`/api/offers/${offerId}/resources${itemQuery}`, choice), jsonOptions('PUT', draft)))
-        const saved = { ...item.resources, description: item.description }
+        // The Descrição da oferta is the same in every item: it is sent only when changed here, so an older copy of it never
+        // goes back over what was typed in another item.
+        const { description, ...rest } = draft
+        const { item } = await guarded((choice) => apiRequest(withQuoteChoice(`/api/offers/${offerId}/resources${itemQuery}`, choice), jsonOptions('PUT', description === persistedResources.current.description ? rest : draft)))
+        const saved = { ...item.resources, description: item.description, itemDescription: item.itemDescription || '' }
         if (activeOfferId.current === offerId) persistedResources.current = saved
         if (activeOfferId.current === offerId && resourceDraft.current === draft) {
           setAttachmentError('')
@@ -1911,7 +1915,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
           setStages(item.resources.stages)
           setStageLayout(readStageLayout(item.resources, contractOf(item)))
           setKind(item.resources.kind)
-          setDetails(offerDetails(item.resources, item.description))
+          setDetails(offerDetails(item.resources, item))
           setStageTimes(item.resources.stageTimes || {})
           setEntryMode(currentEntryMode(item.resources))
           setStageTimesPerPiece(item.resources.stageTimesPerPiece || {})
@@ -1927,7 +1931,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
           setStages(persistedResources.current.stages)
           setStageLayout(readStageLayout(persistedResources.current, contractOf(offer)))
           setKind(persistedResources.current.kind)
-          setDetails(offerDetails(persistedResources.current, persistedResources.current.description))
+          setDetails(offerDetails(persistedResources.current, persistedResources.current))
           setStageTimes(persistedResources.current.stageTimes || {})
           setEntryMode(currentEntryMode(persistedResources.current))
           setStageTimesPerPiece(persistedResources.current.stageTimesPerPiece || {})
@@ -2187,7 +2191,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
         <QuoteStatusNote offer={fullOffer} onChanged={quoteChanged} onAgain={quoteAgain} />
         {itemsStrip}
         <div className="offer-details-grid">
-          <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{locked ? <small>{offer.orderCode ? `Oferta aceita: corrija pela ${offer.orderCode}` : 'Item não aprovado: aceite pela lista de ofertas'}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div><h2>{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</h2><p className="offer-details-description">{upper(offer.description)}</p><div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>Prazo solicitado pelo cliente</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
+          <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{locked ? <small>{offer.orderCode ? `Oferta aceita: corrija pela ${offer.orderCode}` : 'Item não aprovado: aceite pela lista de ofertas'}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div><h2>{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</h2><p className="offer-details-description">{upper(offer.description)}</p>{offer.itemDescription && <div className="offer-detail-text offer-detail-item"><h3>{several ? `Descrição do item ${offer.itemIndex + 1}` : 'Descrição do item'}</h3><p className="offer-detail-notes">{upper(offer.itemDescription)}</p></div>}<div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>Prazo solicitado pelo cliente</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
           <section className="offer-materials-card offer-resources-card">
             <fieldset className="offer-resource-fields" disabled={locked}>
             <EntryModeChoice value={entryMode} onChange={changeEntryMode} />
@@ -2217,7 +2221,8 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
               <fieldset><legend>Tipo de proposta</legend><div className="offer-kind-options">{[['normal', 'Normal'], ['emergency', 'Emergencial']].map(([key, label]) => <label key={key}><input type="radio" name="offer-urgency" checked={details.urgency === key} onChange={() => updateDetails('urgency', key)} />{label}</label>)}</div></fieldset>
               <fieldset><legend>Tipo de serviço</legend><div className="offer-kind-options">{[['internal', 'Interno'], ['external', 'Externo']].map(([key, label]) => <label key={key}><input type="radio" name="offer-service-location" checked={details.serviceLocation === key} onChange={() => updateDetails('serviceLocation', key)} />{label}</label>)}</div></fieldset>
               {stages.includes('painting') && <label className="offer-service-field">Cor/Tipo<input className="upper-input" value={details.paintColor} maxLength={160} onChange={(event) => updateDetails('paintColor', event.target.value, false)} onBlur={() => saveResources()} /></label>}
-              <label className="offer-service-field">Descrição do serviço<textarea className="upper-input" aria-label="Descrição do serviço" value={details.description} maxLength={5000} rows={4} required onChange={(event) => updateDetails('description', event.target.value, false)} onBlur={() => saveResources()} /></label>
+              <label className="offer-service-field">Descrição da oferta{several && <small>Vale para todos os itens</small>}<textarea className="upper-input" aria-label="Descrição da oferta" value={details.description} maxLength={5000} rows={4} required onChange={(event) => updateDetails('description', event.target.value, false)} onBlur={() => saveResources()} /></label>
+              <label className="offer-service-field">{several ? `Descrição do item ${offer.itemIndex + 1}` : 'Descrição do item'}<textarea className="upper-input" aria-label="Descrição do item" value={details.itemDescription} maxLength={5000} rows={2} placeholder="Opcional: só o que é deste item" onChange={(event) => updateDetails('itemDescription', event.target.value, false)} onBlur={() => saveResources()} /></label>
               <div className="offer-kind-options offer-strict-process"><label><input type="checkbox" checked={details.strictProcess} onChange={(event) => updateDetails('strictProcess', event.target.checked)} />Processo Injessado</label></div>
             </div>
             {sheet && sheetTable && <p className="offer-stage-hint offer-sheet-total" role="status">Pela planilha {contractTitles[sheet]} (hora normal): <strong>{formatMoney(sheetTotal)}</strong>. É o que o PDF cobra com as horas previstas{sheet === 'etiqueta' ? '; na etiqueta, o orçamento final usa as horas trabalhadas na OS' : ''}.</p>}
@@ -2477,7 +2482,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
         <div className="proposal-header"><div><button className="proposal-back-button" type="button" onClick={() => onNavigate('Detalhes da oferta')} aria-label="Voltar para detalhes"><ArrowLeft size={24} aria-hidden="true" /></button><div><h1>Fazer proposta</h1><p>Escolha uma das quatro opções e ajuste os valores para esta solicitação.</p></div></div><OfferHistoryButton onClick={openHistory} /></div>
         <QuoteStatusNote offer={offer} onChanged={quoteChanged} onAgain={makeAgain} again={again} />
         {again && <QuoteAgainNote offer={offer} number={again} onStop={() => { setAgain(null); setProposals(optionCards(offer)); setGenerated(true) }} />}
-        <section className="proposal-service-summary"><div className="proposal-service-image">▰</div><div className="proposal-service-client"><h2>{upper(offer.service)}{several && <span className="proposal-more-items">{moreItemsText(offer)}: {offerItemList(offer).slice(1).map((item) => upper(item.service)).join(', ')}</span>}</h2><span>Cliente solicitante</span><strong>{offer.company}</strong>{cityOf(offer.cnpj) && <small>{upper(cityOf(offer.cnpj))}</small>}<small>{documentKind(offer.cnpj)}: {offer.cnpj}</small>{offer.requester && <small>{requestersLabel(offerRequesterNames(offer).length)}: {offer.requester}</small>}<small>Etiqueta: {offer.labelNumber || 'não informada'}</small></div><div className="proposal-service-fact"><span>▣</span><div><small>Prazo solicitado</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div><span>◇</span><div><small>Quantidade</small><strong>{several ? <ItemsQuantity offer={offer} /> : quantityText(offer)}</strong></div></div><div className="proposal-service-summary-copy"><strong>Resumo do serviço</strong><p>{upper(offer.description)}</p></div><div className="proposal-material-summary"><span>Materiais informados</span><strong>{formatMoney(materialCost)}</strong><button type="button" onClick={() => onNavigate('Detalhes da oferta')}>Ver detalhamento <span>›</span></button></div></section>
+        <section className="proposal-service-summary"><div className="proposal-service-image">▰</div><div className="proposal-service-client"><h2>{upper(offer.service)}{several && <span className="proposal-more-items">{moreItemsText(offer)}: {offerItemList(offer).slice(1).map((item) => upper(item.service)).join(', ')}</span>}</h2><span>Cliente solicitante</span><strong>{offer.company}</strong>{cityOf(offer.cnpj) && <small>{upper(cityOf(offer.cnpj))}</small>}<small>{documentKind(offer.cnpj)}: {offer.cnpj}</small>{offer.requester && <small>{requestersLabel(offerRequesterNames(offer).length)}: {offer.requester}</small>}<small>Etiqueta: {offer.labelNumber || 'não informada'}</small></div><div className="proposal-service-fact"><span>▣</span><div><small>Prazo solicitado</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div><span>◇</span><div><small>Quantidade</small><strong>{several ? <ItemsQuantity offer={offer} /> : quantityText(offer)}</strong></div></div><div className="proposal-service-summary-copy"><strong>Resumo do serviço</strong><p>{upper(offer.description)}</p><ItemDescriptions offer={offer} /></div><div className="proposal-material-summary"><span>Materiais informados</span><strong>{formatMoney(materialCost)}</strong><button type="button" onClick={() => onNavigate('Detalhes da oferta')}>Ver detalhamento <span>›</span></button></div></section>
         {several && <ItemValuesTable offer={offer} option={selectedProposal} printedShares={asPrinted(selectedProposal) ? offer.proposal.items : null} />}
         {error && <p ref={errorRef} className="workflow-error" role="alert">{error}</p>}
         <h2 className="proposal-section-heading">Escolha uma das propostas abaixo ou personalize os valores</h2>

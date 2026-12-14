@@ -32,7 +32,7 @@ try {
   await form.getByLabel('Empresa *', { exact: true }).fill('Cliente teste')
   await form.getByLabel('Peça/Serviço *', { exact: true }).fill(service)
   await form.getByLabel('Quantidade *', { exact: true }).fill('2')
-  await form.getByLabel('Descrição do serviço *', { exact: true }).fill('Cadastrada por um auxiliar')
+  await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Cadastrada por um auxiliar')
   // "Tratar como OS de etiqueta" (2026-12-05): under Número da etiqueta; a number checks and locks it.
   const labelBox = form.getByRole('checkbox', { name: /Tratar como OS de etiqueta/ }), labelNumber = form.getByLabel('Número da etiqueta', { exact: true })
   assert.deepEqual([await labelBox.isChecked(), await labelBox.isDisabled()], [false, false])

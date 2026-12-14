@@ -190,7 +190,7 @@ export function systemUsage(offer) {
 }
 
 function suggestedActivity(offer, catalog, cnpj) {
-  const words = plain(`${offer?.service || ''} ${offer?.description || ''}`)
+  const words = plain([offer?.service, offer?.description, ...offerItemList(offer).map((item) => item.description)].filter(Boolean).join(' '))
   const code = /estrutura|cobertura|galpao|mezanino/.test(words) ? '2511-0/00' : /esquadria|portao|janela|porta/.test(words) ? '2512-8/00' : /serralheria|grade|corrimao|guarda.corpo/.test(words) ? '2542-0/00' : /instala|montagem de maquina/.test(words) ? '3321-0/00' : /calibra|instrumento|medicao/.test(words) ? '3312-1/02' : '2539-0/01'
   const activity = catalog.companies?.[String(cnpj).replace(/\D/g, '')]?.activities?.find((row) => row.code === code)
   return { code, description: activity?.description || knownActivities[code], registered: true }

@@ -16,14 +16,14 @@ function canonical(value) {
   }
   return result
 }
-const comparable = (key, value) => key === 'cnpj' ? String(value ?? '').replace(/\D/g, '') : key === 'quantityUnit' ? quantityUnitOf(value) : key === 'resources' ? canonical({ ...value, ...serviceDetails(value || {}) }) : key === 'proposal' ? canonical({ ...value, profit: undefined }) : canonical(value)
+const comparable = (key, value) => key === 'itemDescription' ? String(value ?? '') : key === 'cnpj' ? String(value ?? '').replace(/\D/g, '') : key === 'quantityUnit' ? quantityUnitOf(value) : key === 'resources' ? canonical({ ...value, ...serviceDetails(value || {}) }) : key === 'proposal' ? canonical({ ...value, profit: undefined }) : canonical(value)
 export const sameOrderField = (key, left, right) => JSON.stringify(comparable(key, left)) === JSON.stringify(comparable(key, right))
 export const realChangedFields = (changes) => (changes?.changed || []).filter((key) => !sameOrderField(key, changes.before?.[key], changes.after?.[key]))
 
 // Everything done with an OS, in one list: production (operation events), administrative actions recorded on the
 // order itself, and the accounts payable/receivable linked to it. Only administrators receive the last two groups.
 
-const fieldLabels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
+const fieldLabels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição da OS', itemDescription: 'Descrição do item', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
 const resourceLabels = { kind: 'Tipo', manufacturedFrom: 'Fabricado a partir de', tempering: 'Têmpera', urgency: 'Tipo de proposta', serviceLocation: 'Tipo de serviço', paintColor: 'Cor/Tipo', serviceDescription: 'Descrição do serviço', strictProcess: 'Processo Injessado' }
 const valueLabels = { service: 'Serviço', product: 'Produto', sample: 'Amostra', drawing: 'Desenho', normal: 'Normal', emergency: 'Emergencial', internal: 'Interno', external: 'Externo' }
 const proposalLabels = { value: 'Valor', deadline: 'Prazo de entrega', margin: 'Margem (%)', discount: 'Desconto (%)', materials: 'Custo de materiais', labor: 'Custo de mão de obra', machine: 'Tempo de máquina', serviceTime: 'Tempo de serviço' }

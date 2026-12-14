@@ -50,7 +50,7 @@ try {
   await information.waitFor()
   assert.equal(await page.getByRole('dialog').count(), 0)
   const text = await information.innerText()
-  for (const expected of ['Dados do projeto', 'Descri\u00e7\u00e3o do servi\u00e7o', 'Materiais necess\u00e1rios', 'M\u00e1quinas e servi\u00e7os previstos', 'Andamento e etapas', 'Arquivos da OS', 'Hist\u00f3rico de atividades', offerDraft.company, offerDraft.cnpj, 'CHAPA 10 MM', '12,5 kg', '4,5 kg', 'Hora homem', 'CORTE E DOBRA', '2,5 horas', '3,5 horas', 'Etapas configuradas', 'Produto']) assert.ok(text.includes(expected), expected)
+  for (const expected of ['Dados do projeto', 'Descri\u00e7\u00e3o da OS', 'Materiais necess\u00e1rios', 'M\u00e1quinas e servi\u00e7os previstos', 'Andamento e etapas', 'Arquivos da OS', 'Hist\u00f3rico de atividades', offerDraft.company, offerDraft.cnpj, 'CHAPA 10 MM', '12,5 kg', '4,5 kg', 'Hora homem', 'CORTE E DOBRA', '2,5 horas', '3,5 horas', 'Etapas configuradas', 'Produto']) assert.ok(text.includes(expected), expected)
   assert.doesNotMatch(text, /R\$|98765|999|777|12487|or\u00e7amento|lucro|desconto|valor unit\u00e1rio|valor da hora|proposta/i)
   assert.equal(await information.getByText(/proposta/i).count(), 0, 'the operator never sees the proposal')
   const downloadPromise = page.waitForEvent('download')

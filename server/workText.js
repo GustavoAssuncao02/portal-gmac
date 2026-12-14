@@ -21,7 +21,7 @@ const upperField = (record, key) => {
 export function upperWork(record) {
   if (!record || typeof record !== 'object') return false
   let changed = false
-  for (const key of ['service', 'description', 'requester', 'buyer']) if (upperField(record, key)) changed = true
+  for (const key of ['service', 'description', 'itemDescription', 'requester', 'buyer']) if (upperField(record, key)) changed = true
   if (Array.isArray(record.requesters)) for (const person of record.requesters) if (upperField(person, 'name')) changed = true
   const details = record.resources?.serviceDescription
   if (typeof details === 'string' && details !== upperText(details)) { record.resources.serviceDescription = upperText(details); changed = true }

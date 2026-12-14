@@ -5224,6 +5224,12 @@
 :root[data-theme="dark"][data-tone="black"] .stock-category-hint {
     color: #bec1c5
 }
+:root[data-theme="dark"][data-tone="black"] .offer-items-fields {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .offer-items-fields-head h3 {
+    color: #ebebec
+}
 :root[data-theme="dark"][data-tone="black"] .offer-items-shared {
     color: #bec1c5
 }
@@ -5320,6 +5326,12 @@
 :root[data-theme="dark"][data-tone="black"] .offer-item-badge {
     background: #232425;
     color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .offer-service-field > small {
+    color: #bec1c5
+}
+:root[data-theme="dark"][data-tone="black"] .offer-detail-item p {
+    color: #bec1c5
 }
 :root[data-theme="dark"][data-tone="black"] .proposal-more-items {
     color: #bec1c5

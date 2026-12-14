@@ -257,7 +257,7 @@ try {
   await form.getByLabel('Empresa *', { exact: true }).fill('Teste de fluxo')
   await form.getByLabel('Peça/Serviço *', { exact: true }).fill('Polia')
   await form.getByLabel('Quantidade *', { exact: true }).fill('5')
-  await form.getByLabel('Descrição do serviço *', { exact: true }).fill('Polia em V')
+  await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Polia em V')
   await form.getByRole('button', { name: /Adicionar outro item/ }).click()
   await form.getByLabel('Peça/Serviço do item 2', { exact: true }).fill('Correia')
   await form.getByLabel('Peça/Serviço do item 2', { exact: true }).press('Tab')

@@ -141,7 +141,7 @@ try {
   await page.getByRole('radio', { name: 'Sim', exact: true }).check()
   await page.getByLabel('Cor/Tipo', { exact: true }).fill('Azul epoxi')
   // The service description is the one typed when the offer was created: the details screen opens with it and edits it.
-  const serviceDescription = page.getByLabel('Descrição do serviço', { exact: true })
+  const serviceDescription = page.getByLabel('Descrição da oferta', { exact: true })
   // The description is stored in capital letters (2026-11-30).
   assert.equal(await serviceDescription.inputValue(), offerDraft.description.toUpperCase())
   await serviceDescription.fill('Acabamento conforme desenho. Sem rebarbas.')

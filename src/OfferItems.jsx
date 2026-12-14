@@ -38,28 +38,44 @@ export function acceptedItemsText(offer) {
 // The items that became OS, in the order of the items: what "Ver OS (N)" and "Desfazer aceite" list.
 export const acceptedItemOrders = (offer) => offerItemList(offer).flatMap((item, index) => item.orderCode ? [{ ...item, index, code: item.orderCode }] : [])
 
-// The other items typed in "Inserir oferta"; the first item is the peça/serviço, quantidade and descrição of the form.
-export function ExtraItemsFields({ items, onChange, pieces, blocked = '' }) {
+// One item of "Inserir oferta". `first`: the item 1, whose values are the ones of the form itself.
+function ItemCard({ index, item, onChange, onRemove, pieces }) {
+  const first = index === 0, named = (text) => `${text} do item ${index + 1}`
+  return <fieldset className="offer-item-card">
+    <legend>Item {index + 1}</legend>
+    {onRemove && <button className="offer-item-remove" type="button" onClick={onRemove}>Remover item</button>}
+    <div className="offer-item-card-row">
+      <label>Peça/Serviço *<PieceNameInput label={first ? 'Peça/Serviço *' : named('Peça/Serviço')} value={item.service} onChange={(value) => onChange('service', value)} pieces={pieces} required upperCase /></label>
+      <label>{item.quantityPending ? 'Quantidade' : 'Quantidade *'}<input type="number" min="1" step="1" aria-label={first ? undefined : named('Quantidade')} value={item.quantityPending ? '' : item.quantity} onChange={(event) => onChange('quantity', event.target.value)} disabled={item.quantityPending} placeholder={item.quantityPending ? 'A definir' : undefined} required={!item.quantityPending} /></label>
+      <label>Medida<QuantityUnitSelect aria-label={first ? undefined : named('Medida')} value={item.quantityUnit} onChange={(value) => onChange('quantityUnit', value)} /></label>
+    </div>
+    {/* "Sem quantidade definida": somebody goes to the client to count the pieces; it is asked before the proposal. */}
+    <label className="offer-quantity-pending"><input type="checkbox" aria-label={first ? undefined : `Item ${index + 1} sem quantidade definida`} checked={Boolean(item.quantityPending)} onChange={(event) => onChange('quantityPending', event.target.checked)} />Sem quantidade definida</label>
+    <label>Descrição do item<textarea className="upper-input" aria-label={named('Descrição')} rows="2" maxLength={5000} placeholder="Opcional: só o que é deste item" value={item.description} onChange={(event) => onChange('description', event.target.value)} /></label>
+  </fieldset>
+}
+
+// "Itens da oferta" of "Inserir oferta": the item 1 always open and the others below it. What is of the whole offer (client,
+// people, dates, Descrição da oferta) is above them, in the form.
+export function ItemsFields({ first, onFirst, items, onChange, pieces, blocked = '' }) {
   const change = (index, field, value) => onChange(items.map((item, position) => position === index ? { ...item, [field]: value } : item))
-  const count = 1 + items.length
-  return <div className="offer-form-field--full offer-items-fields">
-    {items.length > 0 && <p className="offer-items-shared"><strong>Itens da oferta:</strong> o item 1 é a peça/serviço acima. Igual para todos os itens: cliente, solicitante, comprador, datas, prazos e anexos. Cada item vira uma linha da proposta e, se o cliente aprovar, uma OS própria.</p>}
-    {items.map((item, index) => <fieldset className="offer-item-card" key={index}>
-      <legend>Item {index + 2}</legend>
-      <button className="offer-item-remove" type="button" onClick={() => onChange(items.filter((_, position) => position !== index))}>Remover item</button>
-      <div className="offer-item-card-row">
-        <label>Peça/Serviço *<PieceNameInput label={`Peça/Serviço do item ${index + 2}`} value={item.service} onChange={(value) => change(index, 'service', value)} pieces={pieces} required upperCase /></label>
-        <label>{item.quantityPending ? 'Quantidade' : 'Quantidade *'}<input type="number" min="1" step="1" aria-label={`Quantidade do item ${index + 2}`} value={item.quantityPending ? '' : item.quantity} onChange={(event) => change(index, 'quantity', event.target.value)} disabled={item.quantityPending} placeholder={item.quantityPending ? 'A definir' : undefined} required={!item.quantityPending} /></label>
-        <label>Medida<QuantityUnitSelect aria-label={`Medida do item ${index + 2}`} value={item.quantityUnit} onChange={(value) => change(index, 'quantityUnit', value)} /></label>
-      </div>
-      <label className="offer-quantity-pending"><input type="checkbox" aria-label={`Item ${index + 2} sem quantidade definida`} checked={Boolean(item.quantityPending)} onChange={(event) => change(index, 'quantityPending', event.target.checked)} />Sem quantidade definida</label>
-      <label>Descrição do serviço *<textarea className="upper-input" aria-label={`Descrição do item ${index + 2}`} rows="2" value={item.description} onChange={(event) => change(index, 'description', event.target.value)} required /></label>
-    </fieldset>)}
+  const count = 1 + items.length, total = quantityTotalText([first, ...items])
+  return <section className="offer-form-field--full offer-items-fields" aria-label="Itens da oferta">
+    <div className="offer-items-fields-head"><h3>Itens da oferta</h3>{items.length > 0 && <strong className="offer-items-strip-total">{count} itens{total ? ` · ${total}` : ''}</strong>}</div>
+    {items.length > 0 && <p className="offer-items-shared">O que está acima vale para todos os itens. Cada item vira uma linha da proposta e, se o cliente aprovar, uma OS própria.</p>}
+    <ItemCard index={0} item={first} onChange={onFirst} pieces={pieces} />
+    {items.map((item, index) => <ItemCard key={index} index={index + 1} item={item} onChange={(field, value) => change(index, field, value)} onRemove={() => onChange(items.filter((_, position) => position !== index))} pieces={pieces} />)}
     <div className="offer-items-add">
       <button type="button" className="offer-items-add-button" disabled={Boolean(blocked) || count >= MAX_OFFER_ITEMS} onClick={() => onChange([...items, emptyItem()])}><Plus size={15} aria-hidden="true" />Adicionar outro item <small>({count}/{MAX_OFFER_ITEMS})</small></button>
       {blocked && <small className="offer-items-blocked">{blocked}</small>}
     </div>
-  </div>
+  </section>
+}
+
+// The Descrição do item of the items that have one, below the Descrição da oferta (Fazer proposta).
+export function ItemDescriptions({ offer }) {
+  const list = offerItemList(offer), several = list.length > 1
+  return list.map((item, index) => item.description ? <p className="offer-item-description" key={item.id}><b>{several ? `Item ${index + 1}` : 'Descrição do item'}:</b> {upper(item.description)}</p> : null)
 }
 
 // The fields of one item, for "+ Adicionar item" in the details.
@@ -72,7 +88,7 @@ function ItemFields({ value, onChange, pieces }) {
       <label>Medida<QuantityUnitSelect value={value.quantityUnit} onChange={(next) => set('quantityUnit', next)} /></label>
     </div>
     <label className="offer-quantity-pending"><input type="checkbox" checked={Boolean(value.quantityPending)} onChange={(event) => set('quantityPending', event.target.checked)} />Sem quantidade definida</label>
-    <label>Descrição do serviço *<textarea className="upper-input" rows="3" value={value.description} onChange={(event) => set('description', event.target.value)} required /></label>
+    <label>Descrição do item<textarea className="upper-input" rows="3" maxLength={5000} placeholder="Opcional: só o que é deste item" value={value.description} onChange={(event) => set('description', event.target.value)} /></label>
   </>
 }
 
@@ -85,7 +101,7 @@ export function AddOfferItemModal({ offer, pieces = [], onConfirm, onClose }) {
   }
   return <PayableModal title={`Adicionar item · ${offer.code}`} busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy}>{busy ? 'Adicionando...' : 'Adicionar item'}</button></>}>
     <form id={formId} className="payable-form offer-item-modal" onSubmit={submit}><fieldset disabled={busy}>
-      <p className="payable-hint">O item {itemCount(offer) + 1} tem as suas etapas, materiais e mão de obra. Cliente, solicitantes, comprador, datas, prazos e anexos são os da oferta.{offer.proposal ? ' A proposta gerada é descartada: gere de novo com o novo item.' : ''}</p>
+      <p className="payable-hint">O item {itemCount(offer) + 1} tem as suas etapas, materiais e mão de obra. Cliente, solicitantes, comprador, datas, prazos, descrição da oferta e anexos são os mesmos para todos.{offer.proposal ? ' A proposta gerada é descartada: gere de novo com o novo item.' : ''}</p>
       <ItemFields value={value} onChange={setValue} pieces={pieces} />
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
     </fieldset></form>

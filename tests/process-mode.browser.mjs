@@ -27,7 +27,7 @@ try {
   await admin.locator('.offer-review-button').click()
   const checkbox = admin.getByRole('checkbox', { name: 'Processo Injessado', exact: true })
   assert.equal(await checkbox.isChecked(), true)
-  const description = admin.getByLabel('Descri\u00e7\u00e3o do servi\u00e7o', { exact: true })
+  const description = admin.getByLabel('Descri\u00e7\u00e3o da oferta', { exact: true })
   await checkbox.scrollIntoViewIfNeeded()
   assert.ok((await description.boundingBox()).y + (await description.boundingBox()).height <= (await checkbox.boundingBox()).y)
   await checkbox.uncheck()

@@ -124,7 +124,7 @@ test('an offer from before the history shows what its fields tell and goes on fr
 
 test('an offer with several items says which one changed; removing the first one is not a change of the second', () => {
   const item = (id, service, fields = {}) => ({ id, service, description: service, quantity: '1 unidade', materials: [], labor: [], stages: [], times: {}, machines: {}, details: {}, ...fields })
-  const picture = (items) => ({ company: 'X', items, attachments: [], options: null, quote: null })
+  const picture = (items) => ({ company: 'X', description: 'PARADA DE JULHO', items, attachments: [], options: null, quote: null })
   const main = item('main', 'EIXO'), ring = item('r', 'ANEL'), hub = item('h', 'CUBO')
   assert.deepEqual(pictureChanges(picture([main, ring]), picture([main, { ...ring, quantity: '3 unidades' }, hub])).map(text), ['Item 2 (ANEL) Quantidade: 1 unidade → 3 unidades', 'Item incluído: CUBO · 1 unidade'])
   assert.deepEqual(pictureChanges(picture([main, ring, hub]), picture([{ ...ring, id: 'main' }, hub])).map(text), ['Item removido: EIXO · 1 unidade'])

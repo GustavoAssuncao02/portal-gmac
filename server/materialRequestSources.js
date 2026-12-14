@@ -7,7 +7,7 @@ import { extraItems } from './offerItems.js'
 export function materialRequestSources(offers = [], orders = []) {
   return [
     ...offers.filter((offer) => offer.status !== 'rejected' && offer.orderCode),
-    ...offers.filter((offer) => offer.status !== 'rejected').flatMap((offer) => extraItems(offer).filter((item) => item.orderCode).map((item) => ({ ...offer, service: item.service, quantity: item.quantity, quantityUnit: item.quantityUnit, description: item.description, resources: item.resources, orderCode: item.orderCode, itemId: item.id }))),
+    ...offers.filter((offer) => offer.status !== 'rejected').flatMap((offer) => extraItems(offer).filter((item) => item.orderCode).map((item) => ({ ...offer, service: item.service, quantity: item.quantity, quantityUnit: item.quantityUnit, itemDescription: item.description, resources: item.resources, orderCode: item.orderCode, itemId: item.id }))),
     ...orders.filter((order) => !offers.some((offer) => offer.id === order.offerId)).map((order) => ({ ...order, id: order.offerId, orderCode: order.code })),
   ]
 }

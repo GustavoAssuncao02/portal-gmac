@@ -45,11 +45,13 @@ try {
 
     // "Sem quantidade definida": the quantity field shows "A definir" and is no longer required.
     await form.getByLabel('Peça/Serviço *', { exact: true }).fill(service)
+    // Out of the field, the list of pieces closes (it covers what is below it).
+    await form.getByLabel('Peça/Serviço *', { exact: true }).press('Tab')
     const quantity = form.getByLabel('Quantidade', { exact: true })
     await form.getByRole('checkbox', { name: 'Sem quantidade definida', exact: true }).check()
     assert.equal(await quantity.isDisabled(), true)
     assert.equal(await quantity.getAttribute('placeholder'), 'A definir')
-    await form.getByLabel('Descrição do serviço *', { exact: true }).fill('Confeccionar tubos injetores para o rolo prensa')
+    await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Confeccionar tubos injetores para o rolo prensa')
     await page.screenshot({ path: `test-results/offer-requesters-quantity-form-${viewport.width}.png` })
     await form.getByRole('button', { name: 'Adicionar solicitação', exact: true }).click()
     await form.waitFor({ state: 'detached' })

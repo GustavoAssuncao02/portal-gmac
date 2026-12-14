@@ -79,7 +79,7 @@ function OfferItemDetails({ item, index, several }) {
   const name = several ? ` · item ${index + 1}` : ''
   return <>
     {several && <h3 className="offer-overview-item">Item {index + 1}: {upper(item.service)} <small>{quantityText(item)}{item.orderCode ? ` · ${item.orderCode}` : ''}</small></h3>}
-    <section className="os-section"><div className="os-section-heading"><h3>Descrição do serviço{name}</h3></div><p className="os-description">{upper(item.description) || 'Nenhuma descrição informada.'}</p></section>
+    {item.description && <section className="os-section"><div className="os-section-heading"><h3>Descrição do item{several ? ` ${index + 1}` : ''}</h3></div><p className="os-description">{upper(item.description)}</p></section>}
     <section className="os-section"><div className="os-section-heading"><h3>Materiais{name}</h3><span>{materials.length} {materials.length === 1 ? 'material' : 'materiais'}</span></div>
       {materials.length ? <div className="os-resource-table-wrap"><table className="os-resource-table"><thead><tr><th>Material / Especificação</th><th>Quantidade</th><th>Valor unitário</th><th>Valor total</th></tr></thead><tbody>{materials.map((row) => <tr key={row.id}>
         <td><strong>{upper(row.name)}</strong>{row.detail && <small>{upper(row.detail)}</small>}{row.requestedAt && row.requestedByName && <small>Incluído por {upper(row.requestedByName)} em {dayOf(row.requestedAt)}</small>}</td>
@@ -138,6 +138,7 @@ export default function OfferOverview({ offer, orders = [], showHistory = false,
             : <><p className="os-empty offer-overview-noquote">{pendingQuote ? 'O orçamento da etiqueta é gerado no fim do serviço, com as horas e o material usados.' : lastQuote(offer) ? 'Nenhuma cotação vale hoje. As anteriores estão no “i” do Nº da cotação e no histórico ao lado.' : 'A proposta ainda não foi gerada.'}</p>
               <Facts className="os-proposal-values offer-overview-values" items={[['Materiais', currency(costs.materials)], ['Mão de obra', currency(costs.labor)], ['Total previsto', currency(cost)]]} /></>}
         </section>
+        <section className="os-section"><div className="os-section-heading"><h3>Descrição da oferta</h3></div><p className="os-description">{upper(offer.description) || 'Nenhuma descrição informada.'}</p></section>
         {offerItemList(offer).map((item, index) => <OfferItemDetails key={item.id} item={item} index={index} several={several} />)}
         {offer.notes && <section className="os-section"><div className="os-section-heading"><h3>Observação</h3></div><p className="os-description">{upper(offer.notes)}</p></section>}
         <section className="os-section os-attachments"><div className="os-section-heading"><h3>Anexos</h3><span>{(offer.attachments || []).length} {(offer.attachments || []).length === 1 ? 'arquivo' : 'arquivos'}</span></div>

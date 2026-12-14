@@ -49,7 +49,7 @@ try {
   assert.match(await note.innerText(), sentText)
 
   // The descrição is corrected: the quote stays.
-  const description = page.getByLabel('Descrição do serviço', { exact: true })
+  const description = page.getByLabel('Descrição da oferta', { exact: true })
   await description.fill('Fabricação de tampa de nylon')
   let [answer] = await Promise.all([saved(), description.blur()])
   assert.equal(answer.status(), 200)
@@ -82,7 +82,7 @@ try {
   // Editar: the label of the field printed on the quote asks too, over the form, which stays open with what was typed.
   await page.locator('.offer-information-edit').click()
   const form = page.getByRole('dialog', { name: 'Editar informações do serviço', exact: true })
-  await form.getByRole('textbox', { name: /Descrição do serviço/ }).fill('Tampa de nylon conforme amostra')
+  await form.getByRole('textbox', { name: /Descrição da oferta/ }).fill('Tampa de nylon conforme amostra')
   assert.equal(await form.locator('.offer-info-edit-notes').count(), 0, 'the descrição does not touch the quote')
   await form.getByLabel('Quantidade *', { exact: true }).fill('2')
   assert.match(await form.locator('.offer-info-edit-notes').innerText(), /A cotação nº 13483, já enviada, deixa de valer com esta mudança\./)

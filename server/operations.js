@@ -158,7 +158,7 @@ function publicOperation(order, stored) {
 
 function operatorOrder(order, operation) {
   return {
-    code: order.code, offerId: order.offerId, service: order.service, description: order.description,
+    code: order.code, offerId: order.offerId, service: order.service, description: order.description, itemDescription: order.itemDescription || '',
     company: order.company, cnpj: order.cnpj, labelNumber: order.labelNumber,
     // The numbers below the code, also on the tablet and TV (2026-12-03). The proposal and its values stay out.
     quoteNumber: quoteNumberOf(order), purchaseOrderNumber: order.purchaseOrderNumber, entryInvoiceNumber: order.entryInvoiceNumber, quantity: order.quantity, quantityUnit: order.quantityUnit,
@@ -648,15 +648,15 @@ export default function createOperationsRouter(pool) {
         for (const material of order.resources.materials) if (!previousMaterialIds.has(material.id)) Object.assign(material, { requestedBy: request.adminId, requestedByName: request.adminName || null, requestedAt: new Date().toISOString(), requestedQuantity: material.purchaseQuantity ?? material.quantity })
         const offer = store.offers.find((item) => item.id === order.offerId)
         if (!offer) throw new OperationError(409, 'A oferta vinculada à OS não foi encontrada.')
-        // The OS of one item of an offer with several (server/offerItems.js): peça/serviço, descrição, quantidade, medida and
-        // materiais/processo are of the item; its proposal is its part of the offer's, which stays as it was.
+        // The OS of one item of an offer with several (server/offerItems.js): peça/serviço, descrição do item, quantidade, medida
+        // and materiais/processo are of the item; its proposal is its part of the offer's, which stays as it was.
         const keys = Object.keys(changes.after).filter((key) => !['stages', 'stageCounts'].includes(key))
         if (order.offerItem && findOfferItem(offer, order.offerItem.id)?.item.orderCode === order.code) {
           writeOfferItem(offer, order.offerItem.id, Object.fromEntries(keys.filter((key) => itemFieldKeys.includes(key)).map((key) => [key, structuredClone(order[key])])))
           for (const key of keys.filter((key) => !itemFieldKeys.includes(key) && key !== 'proposal')) offer[key] = structuredClone(order[key])
         } else for (const key of keys) offer[key] = key === 'proposal' ? withQuoteMeta(structuredClone(order.proposal), offer) : structuredClone(order[key])
         offer.updatedAt = order.updatedAt
-        const labels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
+        const labels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição da OS', itemDescription: 'Descrição do item', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
         const editor = request.adminName || 'Administrador'
         const why = ({ session, outcome }) => outcome === 'stage-removed' ? `a etapa ${session.stageName} saiu da OS` : `a etapa ${session.stageName} ficou com todas as peças`
         const live = [continued.length ? `${namesList(continued.map((session) => session.employeeName || 'Funcionário'))} ${continued.length > 1 ? 'continuaram' : 'continuou'} trabalhando` : '', ...paused.map((item) => `o trabalho de ${item.session.employeeName || 'um funcionário'} foi pausado (${why(item)})`)].filter(Boolean)

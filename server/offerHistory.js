@@ -34,12 +34,14 @@ const quoteNumber = (document) => String((document?.model === 'nestle' ? documen
 function picture(offer) {
   const quote = offer.proposal
   return {
+    // The Descrição da oferta, with the separate details an older offer still has; each item has its own below.
+    description: [offer.description, offer.resources?.serviceDescription].filter(Boolean).join('\n'),
     company: offer.company || '', cnpj: offer.cnpj || '', requester: offer.requester || '', buyer: offer.buyer || '', labelNumber: String(offer.labelNumber ?? ''),
     requestedAt: requestDay(offer.requestedAt), deadline: String(offer.deadline || ''), proposalDeadline: offer.proposalDeadline || '', notes: offer.notes || '', purchaseOrderNumber: offer.purchaseOrderNumber || '',
     items: offerItemList(offer).map((item) => {
       const resources = item.resources || {}, details = serviceDetails(resources)
       return {
-        id: item.id, service: item.service || '', description: [item.description, resources.serviceDescription].filter(Boolean).join('\n'), quantity: quantityOf(item),
+        id: item.id, service: item.service || '', description: item.description || '', quantity: quantityOf(item),
         materials: (resources.materials || []).map((row) => ({ id: row.id, text: materialText(row) })),
         labor: (resources.laborEntries || []).filter((row) => !row.stageCode).map((row) => ({ id: row.id, text: `${upperText(row.resource || row.type)} · ${Number(row.hours || 0).toLocaleString('pt-BR')} h` })),
         stages: resources.stages || [],
@@ -96,7 +98,7 @@ function itemLines(before, after) {
   const lines = []
   if (before.service !== after.service) lines.push({ area: 'info', label: 'Peça/serviço', from: upperText(before.service), to: upperText(after.service) })
   if (before.quantity !== after.quantity) lines.push({ area: 'info', label: 'Quantidade', from: before.quantity, to: after.quantity })
-  if (upperText(before.description).trim() !== upperText(after.description).trim()) lines.push({ area: 'info', label: 'Descrição do serviço', from: excerpt(upperText(before.description)) || 'vazio', to: excerpt(upperText(after.description)) || 'vazio' })
+  if (upperText(before.description).trim() !== upperText(after.description).trim()) lines.push({ area: 'info', label: 'Descrição do item', from: excerpt(upperText(before.description)) || 'vazio', to: excerpt(upperText(after.description)) || 'vazio' })
   lines.push(...rowLines(['Material', 'incluído', 'removido', 'alterado'], before.materials, after.materials, 'materials'), ...stageLines(before, after), ...rowLines(['Mão de obra', 'incluída', 'removida', 'alterada'], before.labor, after.labor, 'stages'))
   for (const key of Object.keys(after.details)) if (before.details[key] !== after.details[key]) lines.push({ area: 'service', label: key, from: upperText(before.details[key]) || 'não informado', to: upperText(after.details[key]) || 'não informado' })
   return lines
@@ -110,9 +112,13 @@ function pairItems(before, after) {
   return { pairs: after.map((item) => ({ after: item, before: sourceOf(item) })), removed: before.filter((item) => !after.some((entry) => sourceOf(entry) === item)) }
 }
 
+// Until 1.0.46 the picture kept the descrição of the offer in its first item: the last event of an offer may still have it so.
+const readPicture = (picture) => picture.description !== undefined ? picture : { ...picture, description: picture.items.find((item) => item.id === MAIN_ITEM)?.description || '', items: picture.items.map((item) => item.id === MAIN_ITEM ? { ...item, description: '' } : item) }
+
 // The lines of a change between two pictures: { area, label, from, to }.
-export function pictureChanges(before, after) {
-  const lines = []
+export function pictureChanges(older, newer) {
+  const lines = [], before = readPicture(older), after = readPicture(newer)
+  if (upperText(before.description).trim() !== upperText(after.description).trim()) lines.push({ area: 'info', label: 'Descrição da oferta', from: excerpt(upperText(before.description)) || 'vazio', to: excerpt(upperText(after.description)) || 'vazio' })
   for (const [key, label] of Object.entries(offerFields)) if (before[key] !== after[key] && fieldText(key, before[key]) !== fieldText(key, after[key])) lines.push({ area: 'info', label, from: fieldText(key, before[key]) || 'vazio', to: fieldText(key, after[key]) || 'vazio' })
   const { pairs, removed } = pairItems(before.items, after.items)
   const several = before.items.length > 1 || after.items.length > 1

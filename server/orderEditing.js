@@ -78,6 +78,9 @@ export function editOrder(order, state, body, catalog = {}) {
   // Peça/serviço and descrição are kept in capitals (server/workText.js): the history only lists real changes.
   fields.service = upperText(fields.service)
   fields.description = upperText(fields.description)
+  // Descrição do item (2026-12-14), optional: a screen of the previous version does not send it and keeps it.
+  const itemDescription = source.itemDescription === undefined ? order.itemDescription || '' : upperText(text(source.itemDescription, 5000))
+  if (itemDescription || order.itemDescription) fields.itemDescription = itemDescription
   fields.cnpj = text(source.cnpj, 18).replace(/\D/g, '')
   if (!isClientDocument(fields.cnpj)) fail(400, 'Informe o CNPJ (14 dígitos) ou o CPF (11 dígitos) do cliente.')
   // The same document keeps the way it was written.

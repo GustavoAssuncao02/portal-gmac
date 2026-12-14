@@ -117,7 +117,7 @@ try {
   await form.getByLabel('Empresa *', { exact: true }).fill('Cliente fictício')
   await form.getByLabel('Peça/Serviço *', { exact: true }).fill('Eixo prazo novo')
   await form.getByLabel('Quantidade *', { exact: true }).fill('4')
-  await form.getByLabel('Descrição do serviço *', { exact: true }).fill('Usinar eixo de teste')
+  await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Usinar eixo de teste')
   const field = form.getByLabel('Prazo para enviar a proposta', { exact: true })
   const hint = form.locator('.offer-response-field small')
   assert.match(await hint.innerText(), /Em branco, sem prazo e sem avisos/)

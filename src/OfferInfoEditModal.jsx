@@ -23,10 +23,10 @@ import { useQuoteDiscard, withQuoteChoice } from './QuoteStatus.jsx'
 // touches a generated one: the screen says so and, when saving, asks if the change stays only in the system or if another
 // quote is made (src/QuoteStatus.jsx). The description is internal and never does.
 const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'labelNumber', 'deadline', 'quantity', 'quantityUnit']
-// The description (2026-11-30) is the same text of Etapas do serviço › Descrição do serviço, in the details screen.
-const formOf = (offer) => ({ proposalDeadline: offer.proposalDeadline || '', cnpj: maskClientDocument(offer.cnpj || ''), company: offer.company || '', requesters: offerRequesterNames(offer).length ? offerRequesterNames(offer) : [''], buyer: offer.buyer || '', service: offer.service || '', description: serviceDescriptionText(offer.description, offer.resources?.serviceDescription), requestedAt: requestDay(offer.requestedAt), deadline: offer.deadline || '', quantity: offer.quantityPending ? '' : String(offer.quantity ?? ''), quantityPending: Boolean(offer.quantityPending), quantityUnit: quantityUnitOf(offer.quantityUnit), labelNumber: offer.labelNumber || '', notes: offer.notes || '' })
+// The Descrição da oferta and the Descrição do item are the same texts of Etapas do serviço, in the details screen.
+const formOf = (offer) => ({ proposalDeadline: offer.proposalDeadline || '', cnpj: maskClientDocument(offer.cnpj || ''), company: offer.company || '', requesters: offerRequesterNames(offer).length ? offerRequesterNames(offer) : [''], buyer: offer.buyer || '', service: offer.service || '', description: serviceDescriptionText(offer.description, offer.resources?.serviceDescription), itemDescription: offer.itemDescription || '', requestedAt: requestDay(offer.requestedAt), deadline: offer.deadline || '', quantity: offer.quantityPending ? '' : String(offer.quantity ?? ''), quantityPending: Boolean(offer.quantityPending), quantityUnit: quantityUnitOf(offer.quantityUnit), labelNumber: offer.labelNumber || '', notes: offer.notes || '' })
 
-// `itemId`: with several items (server/offerItems.js), whose peça/serviço, quantidade, medida and descrição these are; the
+// `itemId`: with several items (server/offerItems.js), whose peça/serviço, quantidade, medida and descrição do item these are; the
 // `offer` is then that item seen as the offer (itemView). The rest is of the whole offer.
 export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSaved }) {
   const several = isMultiItem(offer)
@@ -53,7 +53,7 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
   const changesProposal = Boolean(offer.proposal) && changedFields.length > 0
   const quote = changesProposal ? currentQuote(offer) : null
   const [guarded, quoteDialog] = useQuoteDiscard()
-  const described = !sameWorkText(form.description, original.description)
+  const described = !sameWorkText(form.description, original.description) || !sameWorkText(form.itemDescription, original.itemDescription)
   // Nestlé and etiquetas of the Belgo (server/contractTables.js): another sheet (or none) clears the stages and materials
   // chosen for the previous one. Offers from before the sheets keep the normal flow.
   const nextSheet = contractModelFor({ cnpj: form.cnpj, labelNumber: form.labelNumber, labelWithoutNumber: offer.labelWithoutNumber })
@@ -75,7 +75,7 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
   }
   return <div className="modal-backdrop offer-modal-layer" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <section className="offer-manual-modal" role="dialog" aria-modal="true" aria-labelledby="offer-info-edit-title" onMouseDown={(event) => event.stopPropagation()}>
-      <div className="offer-modal-header"><div><span className="offers-kicker">{offer.code}</span><h2 id="offer-info-edit-title">Editar informações do serviço</h2><p>{several ? `Peça/serviço, quantidade e descrição são do item ${offer.itemIndex + 1} de ${offer.itemCount}; os outros dados valem para a oferta inteira.` : 'Corrija os dados da solicitação sem criar a oferta de novo.'}</p></div><button className="offer-modal-close" type="button" disabled={busy} onClick={onClose} aria-label="Fechar formulário">×</button></div>
+      <div className="offer-modal-header"><div><span className="offers-kicker">{offer.code}</span><h2 id="offer-info-edit-title">Editar informações do serviço</h2><p>{several ? `Peça/serviço, quantidade e descrição do item são do item ${offer.itemIndex + 1} de ${offer.itemCount}; os outros dados valem para a oferta inteira.` : 'Corrija os dados da solicitação sem criar a oferta de novo.'}</p></div><button className="offer-modal-close" type="button" disabled={busy} onClick={onClose} aria-label="Fechar formulário">×</button></div>
       <form onSubmit={save}><fieldset className="offer-info-edit-fields" disabled={busy}><div className="offer-form-grid">
         <label>CNPJ/CPF *<input value={form.cnpj} onChange={(event) => changeDocument(event.target.value)} inputMode="numeric" placeholder="CNPJ ou CPF do cliente" required /></label>
         <label>Empresa *<ClientNameInput label="Empresa *" value={form.company} documentValue={form.cnpj} clients={clients} onChange={(value) => update('company', value)} onSelect={(chosen) => setForm((current) => ({ ...current, company: chosen.name, cnpj: maskClientDocument(chosen.document) }))} required /></label>
@@ -84,7 +84,8 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
         <label>Peça/Serviço *<PieceNameInput label="Peça/Serviço *" value={form.service} onChange={(value) => update('service', value)} pieces={pieces} historyHint={false} required upperCase /></label>
         <label>Data da solicitação *<input type="date" value={form.requestedAt} onChange={(event) => update('requestedAt', event.target.value)} required /></label>
         {/* An offer that came without a description (older site offers) still saves the other fields without one. */}
-        <label className="offer-form-field--full">{original.description ? 'Descrição do serviço *' : 'Descrição do serviço'}<textarea className="upper-input" rows={4} maxLength={5000} value={form.description} onChange={(event) => update('description', event.target.value)} required={Boolean(original.description)} /></label>
+        <label className="offer-form-field--full">{original.description ? 'Descrição da oferta *' : 'Descrição da oferta'}<textarea className="upper-input" rows={4} maxLength={5000} value={form.description} onChange={(event) => update('description', event.target.value)} required={Boolean(original.description)} /></label>
+        <label className="offer-form-field--full">{several ? `Descrição do item ${offer.itemIndex + 1}` : 'Descrição do item'}<textarea className="upper-input" rows={2} maxLength={5000} placeholder="Opcional: só o que é deste item" value={form.itemDescription} onChange={(event) => update('itemDescription', event.target.value)} /></label>
         {/* Optional until the proposal PDF, which asks for it; after the PDF it can be changed but not left empty. */}
         <label>{offer.proposal ? 'Prazo solicitado *' : 'Prazo solicitado'}<input type="date" value={form.deadline} onChange={(event) => update('deadline', event.target.value)} required={Boolean(offer.proposal)} /></label>
         <div className="offer-quantity-cell">

@@ -33,7 +33,7 @@ try {
     await form.getByLabel('Pe\u00e7a/Servi\u00e7o *', { exact: true }).fill(service)
     await form.getByLabel('Quantidade *', { exact: true }).fill('10')
     await form.getByLabel('N\u00famero da etiqueta', { exact: true }).fill('TESTE')
-    await form.getByLabel('Descri\u00e7\u00e3o do servi\u00e7o *', { exact: true }).fill('Teste de recusa')
+    await form.getByLabel('Descri\u00e7\u00e3o da oferta *', { exact: true }).fill('Teste de recusa')
     await form.getByRole('button', { name: 'Adicionar solicita\u00e7\u00e3o', exact: true }).click()
     await form.waitFor({ state: 'detached' })
     // The new offer opens in its details while it is being created; on the list it only shows who is creating it.

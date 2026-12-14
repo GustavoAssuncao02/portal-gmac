@@ -31,7 +31,7 @@ try {
     await form.getByLabel('Empresa *', { exact: true }).fill('Cliente teste')
     await form.getByLabel('Peça/Serviço *', { exact: true }).fill(service)
     await form.getByLabel('Quantidade *', { exact: true }).fill('2')
-    await form.getByLabel('Descrição do serviço *', { exact: true }).fill('Teste dos anexos')
+    await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Teste dos anexos')
 
     // Two files at once, then one more and a repeated one in a second pick.
     const picker = form.locator('.offer-attachment-field input[type="file"]')

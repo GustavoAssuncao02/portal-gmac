@@ -997,6 +997,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .stock-category-current { font-size: inherit; font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .stock-category-options button, :root:is([data-font-size="small"], [data-font-size="large"]) .stock-category-new { font-size: inherit; font-size: calc(13.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .stock-category-hint { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-fields-head h3 { font-size: calc(15px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-shared { font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-item-card legend { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-item-card label { font-size: calc(13px * var(--account-font-scale)); }
@@ -1014,6 +1015,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-progress { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-progress strong { font-size: calc(13.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-item-badge { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-service-field > small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-detail-item p { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-more-items { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-item-values h2 { font-size: calc(16px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-item-values-table > div { font-size: calc(13.5px * var(--account-font-scale)); }

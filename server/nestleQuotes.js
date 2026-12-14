@@ -33,7 +33,7 @@ export function nestleQuoteRow(store, offer) {
   return {
     offerId: offer.id, offerCode: offer.code, orderCode: order?.code || null, status: offer.status, declined: Boolean(offer.proposalDecline),
     company: offer.company || '', requestedDay: requestDay(offer.requestedAt), requesters: offerRequesterNames(offer), buyer: offer.buyer || '',
-    service: upperText(offer.service), description: upperText(offer.description), files: (offer.attachments || []).map((file) => file.name),
+    service: upperText(offer.service), description: upperText([offer.description, offer.itemDescription].filter(Boolean).join('\n')), files: (offer.attachments || []).map((file) => file.name),
     purchaseOrderNumber: String((order || offer).purchaseOrderNumber || ''), mark: offer.nestleMark || null,
     quotes: quotes.map(({ id, number, model, total, generatedAt, generatedByName, current, sentAt, sentByName, file }) => {
       const document = documents.get(id)
