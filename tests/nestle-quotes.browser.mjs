@@ -118,6 +118,8 @@ try {
     await row(offer).getByRole('button', { name: /^Informar PDC/ }).click()
     await page.keyboard.type(number)
     await page.keyboard.press('Enter')
+    // Without an OS yet, the acceptance opens with it (tests/main-quote.browser.mjs): here only the number is saved.
+    if (offer === offers[0]) await page.getByRole('button', { name: 'Só salvar o PDC', exact: true }).click()
     await page.locator('.app-toast').filter({ hasText: message }).waitFor()
     assert.equal(await row(offer).locator('.nestle-pdc').innerText(), number)
     assert.equal(await row(offer).locator('.nestle-pdc span').evaluate((item) => Math.round(item.getBoundingClientRect().height / parseFloat(getComputedStyle(item).lineHeight))), 1, 'the ten digits in one line')

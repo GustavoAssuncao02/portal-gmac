@@ -56,7 +56,7 @@ try {
   await page.screenshot({ path: `${folder}/order-1440.png` })
   await info.click()
   const modal = page.getByRole('dialog', { name: `Cotações · ${changed.order.code}`, exact: true })
-  await modal.getByText('Cotação atual', { exact: true }).waitFor()
+  await modal.getByText('Cotação principal', { exact: true }).waitFor()
   const rows = async () => (await modal.locator('.quote-row').allInnerTexts()).map((text) => text.replace(/\s+/g, ' '))
   const listed = await rows()
   assert.equal(listed.length, 4)

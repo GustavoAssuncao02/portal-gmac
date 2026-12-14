@@ -31,6 +31,7 @@ import { formatQuantity } from './materialUnits.js'
 import { recordPasswordChange } from './passwordReset.js'
 import { quoteNumberOf } from './workNumbers.js'
 import { findOfferItem, itemFieldKeys, writeOfferItem } from './offerItems.js'
+import { withQuoteMeta } from './quoteChoice.js'
 import { billedPieces } from './partialBilling.js'
 
 // The reasons to pause come from the registry (Cadastros > Razões de pausas). SWITCH_PAUSE_REASON is not chosen by the
@@ -653,7 +654,7 @@ export default function createOperationsRouter(pool) {
         if (order.offerItem && findOfferItem(offer, order.offerItem.id)?.item.orderCode === order.code) {
           writeOfferItem(offer, order.offerItem.id, Object.fromEntries(keys.filter((key) => itemFieldKeys.includes(key)).map((key) => [key, structuredClone(order[key])])))
           for (const key of keys.filter((key) => !itemFieldKeys.includes(key) && key !== 'proposal')) offer[key] = structuredClone(order[key])
-        } else for (const key of keys) offer[key] = structuredClone(order[key])
+        } else for (const key of keys) offer[key] = key === 'proposal' ? withQuoteMeta(structuredClone(order.proposal), offer) : structuredClone(order[key])
         offer.updatedAt = order.updatedAt
         const labels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
         const editor = request.adminName || 'Administrador'

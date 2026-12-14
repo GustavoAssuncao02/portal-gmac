@@ -284,7 +284,9 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
 // Generates the proposal of an offer in one of the commercial team's models. With `orderCode` it is the quote of an
 // etiqueta OS (server/labelQuotes.js): the form comes with the hours really worked and the material used in the OS, and
 // `initialModel` opens a model right away (the Etiqueta sheet; "Trocar modelo" goes to the others).
-export default function ProposalDocumentModal({ offer, option, onClose, onSaved, orderCode = null, initialModel = null, models = null }) {
+// `number`: another quote made with the data of the system (2026-12-14) keeps the number of the one before ("keep") or takes a
+// new one ("new"); without it, the usual rule of each model.
+export default function ProposalDocumentModal({ offer, option, onClose, onSaved, orderCode = null, initialModel = null, models = null, number = null }) {
   const saved = offer.proposal?.document
   const [model, setModel] = useState(null), [draft, setDraft] = useState(null), [settings, setSettings] = useState(null), [catalog, setCatalog] = useState(null), [paymentClient, setPaymentClient] = useState(null)
   const [labelCalc, setLabelCalc] = useState(null), [assignments, setAssignments] = useState({}), [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(false), [settingsOpen, setSettingsOpen] = useState(false)
@@ -295,12 +297,12 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
   async function load(key, fresh = false) {
     setLoading(true); setError(''); setAssignments({})
     try {
-      const query = orderCode ? `/orders/${encodeURIComponent(orderCode)}/label-quote-draft?model=${key}${fresh ? '&fresh=1' : ''}` : `/offers/${offer.id}/proposal-draft?model=${key}&value=${value.toFixed(2)}&deadline=${encodeURIComponent(option?.deadline || offer.deadline || '')}${fresh ? '&fresh=1' : ''}`
+      const query = orderCode ? `/orders/${encodeURIComponent(orderCode)}/label-quote-draft?model=${key}${fresh ? '&fresh=1' : ''}` : `/offers/${offer.id}/proposal-draft?model=${key}&value=${value.toFixed(2)}&deadline=${encodeURIComponent(option?.deadline || offer.deadline || '')}${fresh ? '&fresh=1' : ''}${number ? `&number=${number}` : ''}`
       const [data, status] = await Promise.all([payableRequest(query), payableRequest('/fiscal/status').catch(() => null)])
       const next = data.draft
       // Units are limited to unit, kg and metre; older proposals with other units reopen as unit.
       if (next.items) next.items = next.items.map((item) => ({ ...item, unit: proposalUnit(item.unit), unitPrice: apiMoney(item.unitPrice) }))
-      setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setUsedNumbers(data.usedNumbers || {}); setKeptNumber(data.keptNumber ? { number: data.keptNumber, next: data.nextNumber } : null); setLabelCalc(data.labelCalc || null); setModel(key)
+      setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setUsedNumbers(data.usedNumbers || {}); setKeptNumber(data.keptNumber ? { number: data.keptNumber, next: data.nextNumber } : null); setOwnNumber(data.ownNumber || null); setLabelCalc(data.labelCalc || null); setModel(key)
     } catch (caught) { setError(caught.message) } finally { setLoading(false) }
   }
 
@@ -318,7 +320,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
     try {
       const result = orderCode
         ? await payableRequest(`/orders/${encodeURIComponent(orderCode)}/label-quote-document`, 'POST', { model, document, assignments: learned, ...repeated })
-        : await payableRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model, document, option, assignments: learned, ...repeated })
+        : await payableRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model, document, option, assignments: learned, ...repeated, ...(ownNumber && ownNumber === numberOf(document) ? { keepNumber: true } : {}) })
       await onSaved(orderCode ? result : result.item, model)
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
@@ -327,6 +329,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
   const [usedNumbers, setUsedNumbers] = useState({})
   // Made again, a Nestlé quote never sent by the portal keeps its number; the next one is a click away.
   const [keptNumber, setKeptNumber] = useState(null)
+  const [ownNumber, setOwnNumber] = useState(null)
   const repeatedOn = model === 'nestle' ? usedNumbers[String(draft?.number ?? '').trim()] : null
   useEffect(() => { if (initialModel) load(initialModel) }, [])
   // Letter models charge what is typed in their items. A price list (Nestlé) charges the contract prices: its total is
@@ -335,6 +338,8 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
   const documentTotal = draft?.items ? draft.items.reduce((total, item) => total + itemTotal({ quantity: item.quantity, unitPrice: Number(item.unitPrice) || 0 }), 0)
     : draft && settings && PRICE_LIST_MODELS.includes(model) && !orderCode ? tableTotals(tableDocument(model, draft, settings)).total : null
   const current = proposalModels.find((item) => item.key === model)
+  const numberOf = (document) => String((document?.items ? document.quoteNumber : document?.number) ?? '').trim()
+  const numberNote = number && ownNumber && ownNumber === numberOf(draft) ? `Esta cotação fica com o mesmo número da anterior: ${ownNumber}. A anterior continua guardada em “Ver cotações”.` : number === 'keep' && draft && !ownNumber ? 'Este modelo usa outra numeração, por isso a cotação sai com um número novo.' : ''
   const differs = documentTotal != null && value > 0 && Math.abs(documentTotal - value) > 0.005
   const footer = model ? <>{differs && <p className="payable-hint proposal-total-differs" role="status">{PRICE_LIST_MODELS.includes(model) && !orderCode ? <>Esta planilha usa os preços do contrato: o total ({money(documentTotal)}) passa a ser o Valor da OS desta opção, no lugar de {money(value)}. Os custos da GMAC continuam os da oferta.</> : <>O total deste documento ({money(documentTotal)}) é diferente do Valor da OS desta opção ({money(value)}). Use «Recomeçar com dados do sistema» para voltar ao valor calculado; o recebimento da OS segue o total do documento.</>}</p>}<button className="admin-tool-button" type="button" disabled={busy} onClick={() => { setModel(null); setDraft(null) }}><ArrowLeft size={16} />Trocar modelo</button><button className="admin-tool-button" type="button" disabled={busy} onClick={() => load(model, true)}>Recomeçar com dados do sistema</button><button className="admin-tool-button admin-tool-button--primary" form={formId} type="submit" disabled={busy}><FileText size={16} />{busy ? 'Gerando...' : 'Gerar PDF'}</button></> : <button className="admin-tool-button" type="button" onClick={onClose}>Cancelar</button>
   // Rendered at the document root so the screen that opens it cannot restyle the form.
@@ -348,6 +353,7 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
         {loading && <p className="payable-hint" role="status">Carregando dados do sistema...</p>}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </div> : <form id={formId} onSubmit={submit}><fieldset disabled={busy}>
+        {numberNote && <p className="proposal-own-number" role="status">{numberNote}</p>}
         {draft.items ? <LetterForm model={model} draft={draft} setDraft={setDraft} settings={settings} catalog={catalog} paymentClient={paymentClient} labelCalc={orderCode ? labelCalc : null} /> : <TableForm model={model} draft={draft} setDraft={setDraft} settings={settings} labelWithoutNumber={offer.labelWithoutNumber === true} assignments={assignments} setAssignments={setAssignments} repeatedOn={repeatedOn} keptNumber={keptNumber} {...(orderCode ? { usageTitle: 'Registrado na OS (horas reais e material consumido)' } : {})} />}
         {error && <p className="admin-tool-error" role="alert">{error}</p>}
       </fieldset></form>}

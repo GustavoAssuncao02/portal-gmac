@@ -5,6 +5,8 @@ import QuoteHistoryModal, { QuoteHistoryButton } from './QuoteHistoryModal.jsx'
 import { SortHeader, useTableSort } from './RegistryList.jsx'
 import { payableRequest } from './payablesApi.js'
 import ExportMenu from './ExportMenu.jsx'
+import { PayableModal } from './PayableModal.jsx'
+import { AcceptOfferModal } from './DeclineProposalModal.jsx'
 import { exportNestleSheet } from './nestleExport.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { useSavedState } from './savedListState.js'
@@ -50,13 +52,13 @@ const columns = [
   { key: 'status', label: 'Status', value: (row) => ({ pa: 'A', done: 'B' })[row.mark?.value] || null },
 ]
 
-export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationProps, orders = [], onSelectOrder, onSelectOffer, onViewOffer }) {
-  const [items, setItems] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [history, setHistory] = useState(null), [exporting, setExporting] = useState('')
+export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationProps, offers = [], orders = [], onRefresh, onSelectOrder, onSelectOffer, onViewOffer }) {
+  const [items, setItems] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [history, setHistory] = useState(null), [pdc, setPdc] = useState(null), [exporting, setExporting] = useState('')
   const [query, setQuery] = useSavedState(SCREEN, 'search', ''), [filter, setFilter] = useSavedState(SCREEN, 'filter', 'all')
   const [mark, setMark] = useSavedState(SCREEN, 'mark', '')
   const [read] = useState(() => latestOnly(() => payableRequest('/nestle-quotes')))
+  const load = () => read((result) => { setItems(result.items); setError('') }).catch((caught) => setError(caught.message))
   useEffect(() => {
-    const load = () => read((result) => { setItems(result.items); setError('') }).catch((caught) => setError(caught.message))
     load()
     return pollWhileVisible(load, 30000)
   }, [])
@@ -87,7 +89,20 @@ export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationP
       return true
     } catch (caught) { setError(caught.message); return false }
   }
-  const savePdc = (row, value) => save(row, { purchaseOrderNumber: value }, (item) => !value ? 'PDC removido.' : item.orderCode ? `PDC salvo também na ${item.orderCode}.` : 'PDC salvo. No aceite da oferta ele já vem preenchido.')
+  // The first PDC of an offer still without OS is the client's approval (2026-12-14): it is saved, and the acceptance opens
+  // with it. Without a valid quote, the screen says so first. A correction, or an offer already with its OS, only saves.
+  const asksAcceptance = (row, value) => Boolean(value) && !row.purchaseOrderNumber && !row.orderCode && ['proposed', 'review'].includes(row.status)
+  async function savePdc(row, value) {
+    const asks = asksAcceptance(row, value)
+    const saved = await save(row, { purchaseOrderNumber: value }, asks ? null : (item) => !value ? 'PDC removido.' : item.orderCode ? `PDC salvo também na ${item.orderCode}.` : 'PDC salvo. No aceite da oferta ele já vem preenchido.')
+    if (!saved || !asks) return saved
+    await onRefresh?.().catch(() => {})
+    setPdc({ offerId: row.offerId, offerCode: row.offerCode, number: value, step: row.status === 'review' ? 'no-quote' : 'accept' })
+    return true
+  }
+  const closePdc = () => { setNotice('PDC salvo. No aceite da oferta ele já vem preenchido.'); setPdc(null) }
+  const reload = async () => { await onRefresh?.(); await load() }
+  const pdcOffer = pdc && offers.find((offer) => offer.id === pdc.offerId)
   const saveMark = (row, value) => save(row, { mark: row.mark?.value === value ? null : value })
   const filtersText = [chosen.key === 'all' ? '' : chosen.label, chosenMark?.label, query.trim() && `busca "${query.trim()}"`].filter(Boolean).join(' · ')
   async function exportSheet(kind) {
@@ -123,7 +138,17 @@ export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationP
       {items && all.length > 0 && <p className="nestle-count" role="status">{list.rows.length === all.length ? `${all.length} ${all.length === 1 ? 'orçamento' : 'orçamentos'}` : `${list.rows.length} de ${all.length} orçamentos`}</p>}
     </div>
     {notice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{notice}</p>}
-    {history && <QuoteHistoryModal offerId={history.offerId} orderCode={history.offerCode} onClose={() => setHistory(null)} />}
+    {history && <QuoteHistoryModal offerId={history.offerId} orderCode={history.offerCode} onClose={() => setHistory(null)} onChanged={reload} />}
+    {pdc?.step === 'no-quote' && <PayableModal title="Esta oferta não tem cotação válida" onClose={closePdc} footer={<>
+      <button className="admin-tool-button" type="button" onClick={closePdc}>Fechar</button>
+      <button className="admin-tool-button" type="button" onClick={() => { setPdc(null); onSelectOffer(pdc.offerId) }}>Abrir a oferta</button>
+      <button className="admin-tool-button admin-tool-button--primary" type="button" onClick={() => setPdc({ ...pdc, step: 'choose' })}>Escolher uma cotação antiga</button>
+    </>}>
+      <p>O PDC <strong>{pdc.number}</strong> foi salvo na {pdc.offerCode}.</p>
+      <p>A cotação desta oferta deixou de valer porque os dados dela mudaram depois. Para aceitar a oferta e gerar a OS, escolha uma das cotações que ela já teve ou abra a oferta para gerar outra.</p>
+    </PayableModal>}
+    {pdc?.step === 'choose' && <QuoteHistoryModal offerId={pdc.offerId} orderCode={pdc.offerCode} onClose={closePdc} onChanged={async () => { await reload(); setPdc({ ...pdc, step: 'accept' }) }} />}
+    {pdc?.step === 'accept' && pdcOffer?.proposal && <AcceptOfferModal offer={{ ...pdcOffer, purchaseOrderNumber: pdc.number }} onConfirm={(body) => payableRequest(`/offers/${encodeURIComponent(pdc.offerId)}/accept`, 'POST', body)} onAccepted={async (order) => { await reload(); setNotice(`PDC salvo e ${order.code} gerada.`) }} onOnlySave={closePdc} onClose={() => setPdc(null)} />}
   </AdminWorkspace>
 }
 

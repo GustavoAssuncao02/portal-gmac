@@ -44,7 +44,9 @@ import { useClientCity } from './clientCity.js'
 import RequesterNameInput, { RequesterListInput } from './RequesterNameInput.jsx'
 import { offerRequesterNames, requestersLabel } from '../server/offerRequesters.js'
 import ProposalEmailModal, { ProposalEmailHistory } from './ProposalEmailModal.jsx'
-import { LostQuoteLine, QuoteStatusNote, useQuoteDiscard, withQuoteChoice } from './QuoteStatus.jsx'
+import { LostQuoteLine, QuoteAgainNote, QuoteNumberModal, QuoteStatusNote, quoteChangesOf, useQuoteDiscard, withQuoteChoice } from './QuoteStatus.jsx'
+import { clearQuoteIntent, quoteIntentOf, setQuoteIntent } from './quoteIntent.js'
+import { changesPrice } from '../server/quoteData.js'
 import { currentQuote } from '../server/quoteStatus.js'
 import StagesScreen from './StagesScreen.jsx'
 import { documentDigits, documentKind, maskClientDocument } from '../server/clientDocument.js'
@@ -2156,6 +2158,16 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     onNavigate('Fazer proposta')
   }
 
+  // Another quote was chosen, or the system took the data of the quote: the form shows what the offer has now.
+  async function quoteChanged() {
+    await onRefresh()
+    setResourcesVersion((value) => value + 1)
+  }
+  async function quoteAgain(number) {
+    setQuoteIntent(offer.id, number)
+    await goToProposal()
+  }
+
   async function discardOffer() {
     await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}`, { method: 'DELETE' })
     await onRefresh().catch(() => {})
@@ -2172,7 +2184,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
         <div className="offer-details-header"><button className="offer-back-button" type="button" onClick={() => onNavigate('Ofertas e serviços')} aria-label="Voltar para ofertas"><ArrowLeft size={24} aria-hidden="true" /></button><h1>Detalhes da oferta {offer.code}</h1>{isCreating(offer) && (offer.openForTeam && !offer.editingBy
           ? <span className="offer-details-creating" title="Oferta em aberto: quem abrir primeiro pela lista assume a oferta"><Icon name="edit" />Em aberto · Aguardando responsável</span>
           : <span className="offer-details-creating" title="Só depois de clicar em Fazer proposta a oferta fica disponível na lista para todos"><Icon name="edit" />Criando oferta{offer.editingBy?.name ? ` · ${offer.editingBy.name}` : ''}</span>)}<OfferHistoryButton onClick={onViewHistory} /></div>
-        <QuoteStatusNote offer={fullOffer} />
+        <QuoteStatusNote offer={fullOffer} onChanged={quoteChanged} onAgain={quoteAgain} />
         {itemsStrip}
         <div className="offer-details-grid">
           <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{locked ? <small>{offer.orderCode ? `Oferta aceita: corrija pela ${offer.orderCode}` : 'Item não aprovado: aceite pela lista de ofertas'}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div><h2>{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</h2><p className="offer-details-description">{upper(offer.description)}</p><div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>Prazo solicitado pelo cliente</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
@@ -2237,7 +2249,15 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   const accepted = Boolean(offer && (several ? offerLocked(offer) : offer.orderCode))
   // The screen reopens as it was saved; a proposal generated after that save wins for its own option and the choice.
   const draft = offer?.proposalDraft
-  const generatedLater = Boolean(offer?.proposal) && (!draft || String(offer.proposal.generatedAt || '') >= draft.savedAt)
+  const laterThanDraft = (current) => Boolean(current?.proposal) && (!current.proposalDraft || String(current.proposal.chosenAt || current.proposal.generatedAt || '') >= current.proposalDraft.savedAt)
+  const generatedLater = laterThanDraft(offer)
+  // "Gerar nova cotação com os dados do sistema": "keep" or "new" (the number), from here or from the details. Where the
+  // materials, the hours or the quantity are no longer the ones of the quote, the options charge the costs of today.
+  const changes = quoteChangesOf(offer)
+  const [again, setAgain] = useState(() => offer?.proposal && changes.length ? quoteIntentOf(offer.id) : null)
+  const [numberAsked, setNumberAsked] = useState(false)
+  useEffect(clearQuoteIntent, [])
+  const repriced = Boolean(again) && changesPrice(changes)
   const [selectedKey, setSelectedKey] = useState((generatedLater ? offer.proposal.key : draft?.selectedKey) || 'A')
   const [layoutOpen, setLayoutOpen] = useState(false)
   const [deadlineAsked, setDeadlineAsked] = useState(false)
@@ -2270,16 +2290,20 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   const costs = proposalCosts(resourceData)
   const materialCost = costs.materials
   const defaultProposal = { deadline: offer?.deadline || '', margin: 0, discount: 0, kind: resourceData.kind ?? offer?.proposal?.kind ?? 'service', stages: resourceData.stages ?? offer?.proposal?.stages ?? [] }
-  const [proposals, setProposals] = useState(() => [
+  const optionCards = (current, withSystem = false) => [
     { ...defaultProposal, key: 'A', margin: 15, tone: 'green', icon: '♢', title: 'Opção A', tag: 'Personalizável', description: 'Defina os valores e o prazo desta opção.' },
     { ...defaultProposal, key: 'B', margin: 20, tone: 'blue', icon: '◎', title: 'Opção B', tag: 'Personalizável', description: 'Defina os valores e o prazo desta opção.' },
     { ...defaultProposal, key: 'C', margin: 25, tone: 'purple', icon: '✧', title: 'Opção C', tag: 'Personalizável', description: 'Defina os valores e o prazo desta opção.' },
     { ...defaultProposal, key: 'D', margin: 30, tone: 'red', icon: 'ϟ', title: 'Opção D', tag: 'Personalizável', description: 'Defina os valores e o prazo desta opção.' },
   ].map((proposal) => {
-    const saved = draft?.options?.find((option) => option.key === proposal.key)
+    const saved = current?.proposalDraft?.options?.find((option) => option.key === proposal.key), quote = current?.proposal
     const restored = saved ? { ...proposal, margin: saved.margin, discount: saved.discount, deadline: saved.deadline } : proposal
-    return generatedLater && offer.proposal.key === proposal.key ? { ...restored, ...offer.proposal, kind: defaultProposal.kind, stages: defaultProposal.stages } : restored
-  }))
+    if (!laterThanDraft(current) || quote.key !== proposal.key) return restored
+    const resources = combinedResources(current), quoted = { ...restored, ...quote, kind: resources.kind ?? quote.kind ?? 'service', stages: resources.stages ?? quote.stages ?? [] }
+    // The % the quote was made with, not the one its value has over the costs of today.
+    return withSystem ? { ...quoted, margin: quote.option?.margin ?? (saved ? saved.margin : quote.margin), discount: quote.option?.discount ?? (saved ? saved.discount : quote.discount) } : quoted
+  })
+  const [proposals, setProposals] = useState(() => optionCards(offer, repriced))
   // Each option starts from the average of the proposals accepted with it; an option already saved in the offer keeps its
   // value and the others give way so the order A < B < C < D, with the minimum gap, holds. Saved options keep their values.
   const [marginStats, setMarginStats] = useState(null)
@@ -2319,7 +2343,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   // The option of the generated PDF charges the PDF total, which a price list (Nestlé) or a price edited in the letter
   // sets by itself: the card shows that total and the gross profit over it, while its % and discount stay as saved.
   // Costs stay the GMAC ones. Changing the % or the discount goes back to the computed value, for a new PDF.
-  const printed = offer?.proposal?.document ? offer.proposal : null
+  const printed = offer?.proposal?.document && !repriced ? offer.proposal : null
   const asPrinted = (proposal) => printed && proposal.key === printed.key && Number(proposal.margin) === Number(printed.margin) && Number(proposal.discount || 0) === Number(printed.discount || 0)
   const visibleProposals = proposals.map((proposal) => {
     const pricing = proposalPricing({ materials: costs.materials, labor: costs.labor, margin: proposal.margin, discount: proposal.discount })
@@ -2372,6 +2396,24 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
     finally { setDraftSaving(false) }
   }
 
+  // Another quote was chosen, or the system took the data of the quote: the options are the ones of the quote again.
+  async function quoteChanged(item) {
+    await onRefresh()
+    setAgain(null)
+    setProposals(optionCards(item))
+    if (item.proposal) setSelectedKey(item.proposal.key)
+    setGenerated(Boolean(item.proposal))
+    changedHere.current = false
+  }
+  function makeAgain(number) {
+    setAgain(number)
+    if (changesPrice(changes)) {
+      setProposals(optionCards(offer, true))
+      setSelectedKey(offer.proposal.key)
+    }
+    setGenerated(false)
+  }
+
   // The commercial models (A, B, Nestlé and Etiqueta) are chosen and filled in the next window.
   function openModels(confirmed = false) {
     if (!offer) return
@@ -2386,8 +2428,9 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       return
     }
     setError('')
-    if (offer.proposal && !confirmed) {
-      setAgainAsked(true)
+    if (offer.proposal && !confirmed && !again) {
+      if (changes.length) setNumberAsked(true)
+      else setAgainAsked(true)
       return
     }
     // Without the requested deadline the PDF is not generated: it is asked first, then the models open as usual.
@@ -2411,6 +2454,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
     const saved = item?.proposal
     if (saved) setProposals((current) => current.map((proposal) => proposal.key === saved.key ? { ...proposal, margin: saved.margin, discount: saved.discount, deadline: saved.deadline } : proposal))
     setGenerated(true)
+    setAgain(null)
     setLayoutOpen(false)
     // The PDF needs the session, so it is fetched and saved instead of opened by a plain link.
     downloadFile(`/api/offers/${offer.id}/proposal.pdf`, `proposta-${offer.code}.pdf`).catch((caught) => setError(caught.message))
@@ -2431,7 +2475,8 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       <main className="proposal-main">
         <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
         <div className="proposal-header"><div><button className="proposal-back-button" type="button" onClick={() => onNavigate('Detalhes da oferta')} aria-label="Voltar para detalhes"><ArrowLeft size={24} aria-hidden="true" /></button><div><h1>Fazer proposta</h1><p>Escolha uma das quatro opções e ajuste os valores para esta solicitação.</p></div></div><OfferHistoryButton onClick={openHistory} /></div>
-        <QuoteStatusNote offer={offer} />
+        <QuoteStatusNote offer={offer} onChanged={quoteChanged} onAgain={makeAgain} again={again} />
+        {again && <QuoteAgainNote offer={offer} number={again} onStop={() => { setAgain(null); setProposals(optionCards(offer)); setGenerated(true) }} />}
         <section className="proposal-service-summary"><div className="proposal-service-image">▰</div><div className="proposal-service-client"><h2>{upper(offer.service)}{several && <span className="proposal-more-items">{moreItemsText(offer)}: {offerItemList(offer).slice(1).map((item) => upper(item.service)).join(', ')}</span>}</h2><span>Cliente solicitante</span><strong>{offer.company}</strong>{cityOf(offer.cnpj) && <small>{upper(cityOf(offer.cnpj))}</small>}<small>{documentKind(offer.cnpj)}: {offer.cnpj}</small>{offer.requester && <small>{requestersLabel(offerRequesterNames(offer).length)}: {offer.requester}</small>}<small>Etiqueta: {offer.labelNumber || 'não informada'}</small></div><div className="proposal-service-fact"><span>▣</span><div><small>Prazo solicitado</small><strong>{offer.deadline ? displayDate(offer.deadline) : 'Não informado'}</strong></div><span>◇</span><div><small>Quantidade</small><strong>{several ? <ItemsQuantity offer={offer} /> : quantityText(offer)}</strong></div></div><div className="proposal-service-summary-copy"><strong>Resumo do serviço</strong><p>{upper(offer.description)}</p></div><div className="proposal-material-summary"><span>Materiais informados</span><strong>{formatMoney(materialCost)}</strong><button type="button" onClick={() => onNavigate('Detalhes da oferta')}>Ver detalhamento <span>›</span></button></div></section>
         {several && <ItemValuesTable offer={offer} option={selectedProposal} printedShares={asPrinted(selectedProposal) ? offer.proposal.items : null} />}
         {error && <p ref={errorRef} className="workflow-error" role="alert">{error}</p>}
@@ -2449,7 +2494,8 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       {deadlineAsked && <RequestedDeadlineModal offer={offer} onConfirm={saveRequestedDeadline} onClose={() => setDeadlineAsked(false)} />}
       {/* Reached by another way (a tab, the list) with the quantity still "A definir": asked here too; cancelling goes back. */}
       {hasPendingQuantity(offer) && <OfferQuantityModal offer={offer} onConfirm={async (body) => { await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/quantity`, jsonOptions('PUT', body)); await onRefresh() }} onClose={() => onNavigate('Detalhes da oferta')} />}
-      {layoutOpen && <ProposalDocumentModal offer={offer} option={selectedProposal} initialModel={contractOf(offer) === 'nestle' ? 'nestle' : several ? 'model-b' : null} onClose={() => setLayoutOpen(false)} onSaved={proposalSaved} />}
+      {layoutOpen && <ProposalDocumentModal offer={offer} option={selectedProposal} initialModel={contractOf(offer) === 'nestle' ? 'nestle' : several ? 'model-b' : null} number={again} onClose={() => setLayoutOpen(false)} onSaved={proposalSaved} />}
+      {numberAsked && <QuoteNumberModal quote={currentQuote(offer)} changes={changes} onClose={() => setNumberAsked(false)} onConfirm={(number) => { setNumberAsked(false); makeAgain(number); openModels(true) }} />}
       {emailOpen && <ProposalEmailModal offer={offer} onClose={() => setEmailOpen(false)} onSent={proposalEmailSent} />}
       {againAsked && <ProposalAgainConfirm proposal={offer.proposal} emails={offer.proposalEmails || []} onCancel={() => setAgainAsked(false)} onConfirm={() => { setAgainAsked(false); openModels(true) }} />}
       {emailAgainAsked && <EmailAgainConfirm emails={offer.proposalEmails || []} onCancel={() => setEmailAgainAsked(false)} onConfirm={() => { setEmailAgainAsked(false); setEmailOpen(true) }} />}
@@ -2628,12 +2674,12 @@ function OrderPanel({ code: selectedOrderCode, order: selectedOrder, offer, orde
 
 // The OS has its own screen, opened from the service panels, offers and material requests.
 // "Ver oferta" (OfferOverview.jsx): only to read, opened from the list, the details or Fazer proposta.
-function OfferOverviewScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, orders, showHistory, onSelectOrder, onBack, loading }) {
+function OfferOverviewScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, orders, showHistory, onSelectOrder, onRefresh, onBack, loading }) {
   return <div className="dashboard-shell orders-shell orders-shell--detail">
     <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
     <main className="orders-main"><WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
       <div className="orders-header"><h1>Oferta</h1></div>
-      {offer ? <OfferOverview key={offer.id} offer={offer} orders={orders} showHistory={showHistory} onSelectOrder={onSelectOrder} onBack={onBack} BackIcon={<Icon name="collapse" />} />
+      {offer ? <OfferOverview key={offer.id} offer={offer} orders={orders} showHistory={showHistory} onSelectOrder={onSelectOrder} onRefresh={onRefresh} onBack={onBack} BackIcon={<Icon name="collapse" />} />
         : <div className="os-missing"><p role={loading ? 'status' : 'alert'}>{loading ? 'Carregando oferta...' : 'Esta oferta não está mais na lista.'}</p>{!loading && <button className="os-button" type="button" onClick={onBack}>Voltar</button>}</div>}
     </main>
   </div>
@@ -2784,7 +2830,7 @@ function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavig
   if (activeNav === 'Serviços') return <LaborServicesScreen {...toolProps} />
   if (activeNav === 'Etapas') return <StagesScreen {...toolProps} />
   if (activeNav === 'Planejamento') return <PlanningScreen {...toolProps} orders={orders} ordersLoading={workflowLoading} renderOrder={(code, back) => <OrderPanel code={code} order={orders.find((order) => order.code === code)} offer={linkedOffer(offers, orders, code)} orders={orders} loading={workflowLoading} onRefresh={onRefresh} onBack={back} onReopened={() => {}} />} />
-  if (activeNav === 'Orçamentos Nestlé') return <NestleQuotesScreen {...toolProps} orders={orders} onSelectOrder={onSelectOrder} onSelectOffer={onSelectOffer} onViewOffer={onViewOffer} />
+  if (activeNav === 'Orçamentos Nestlé') return <NestleQuotesScreen {...toolProps} offers={offers} orders={orders} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onSelectOffer={onSelectOffer} onViewOffer={onViewOffer} />
   if (activeNav === 'Setores') return <SimpleRegistryScreen key="sectors" {...toolProps} title="Setores" singular="setor" endpoint="/sectors" nameLabel="Nome do setor" countLabel="Em uso por" count={(item) => [[item.employees, 'funcionário', 'funcionários'], [item.machines, 'máquina', 'máquinas'], [item.laborServices, 'serviço', 'serviços']].filter(([total]) => total).map(([total, one, many]) => `${total} ${total === 1 ? one : many}`).join(' · ') || '—'} />
   if (activeNav === 'Solicitantes') return <RequestersScreen key="requesters" {...toolProps} />
   if (activeNav === 'Compradores') return <RequestersScreen key="buyers" {...toolProps} kind={contactKinds.buyers} />
@@ -2802,7 +2848,7 @@ function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavig
   if (activeNav === 'Administradores') return <RegistrationScreen key="admin" kind="admin" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
   if (activeNav === 'Clientes') return <RegistrationScreen key="client" kind="client" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
   if (activeNav === 'Ofertas e serviços') return <Offers orders={orders} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offers={offers} onRefresh={onRefresh} onSelectOffer={onSelectOffer} onViewOffer={onViewOffer} onSelectOrder={onSelectOrder} workflowError={workflowError} user={user} />
-  if (activeNav === 'Oferta') return <OfferOverviewScreen collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === offerView.id)} orders={orders} showHistory={offerView.showHistory} loading={workflowLoading} onSelectOrder={onSelectOrder} onBack={onCloseOffer} />
+  if (activeNav === 'Oferta') return <OfferOverviewScreen collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === offerView.id)} orders={orders} showHistory={offerView.showHistory} loading={workflowLoading} onSelectOrder={onSelectOrder} onRefresh={onRefresh} onBack={onCloseOffer} />
   if (activeNav === 'Detalhes da oferta') return <OfferDetailsV2 collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === selectedOfferId)} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onViewHistory={() => onViewOffer(selectedOfferId, { showHistory: true })} />
   if (activeNav === 'Fazer proposta') return <ProposalBuilder collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === selectedOfferId)} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onViewHistory={() => onViewOffer(selectedOfferId, { showHistory: true })} />
   if (activeNav === 'Pedidos') return <OrdersScreen collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offers={offers} orders={orders} onSelectOffer={onSelectOffer} onSelectOrder={onSelectOrder} onRefresh={onRefresh} materialRequestTarget={materialRequestTarget} onRequestLocated={onRequestLocated} />

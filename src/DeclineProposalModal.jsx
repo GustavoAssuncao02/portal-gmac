@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { PayableModal } from './PayableModal.jsx'
 import { declineReasons, osValueOf } from '../server/proposalMath.js'
 import { formatQuantity } from '../server/materialUnits.js'
@@ -8,7 +8,10 @@ import { quantityLabel } from '../server/quantityUnits.js'
 import { retroactiveOrderDay } from '../server/retroactiveEntry.js'
 import { uploadPurchaseOrders } from './purchaseOrders.js'
 import { REJECTION_TEXT_MAX } from '../server/offerRejection.js'
-import { isMultiItem, itemCount, offerItemList, pendingOfferItems } from '../server/offerItems.js'
+import { isMultiItem, itemCount, offerItemList, offerLocked, pendingOfferItems } from '../server/offerItems.js'
+import { changesItems } from '../server/quoteData.js'
+import { payableRequest } from './payablesApi.js'
+import { ChoiceList, DataChoice, QuoteDifferences, labelsOf, moment } from './quoteParts.jsx'
 import { ApprovedItemsPicker, acceptedItemOrders } from './OfferItems.jsx'
 import { quantityText } from './OfferQuantityModal.jsx'
 
@@ -71,20 +74,38 @@ const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'curr
 // when an offer with several items generates several OS); onAccepted(order) refreshes and opens the first one.
 // An offer with several items (server/offerItems.js) asks which items the client approved: each one becomes its own OS, with
 // the same purchase order, nota de entrada and files; the others stay "Não aprovado" and can be accepted later here.
-export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose }) {
+// With more than one quote that may be valid (2026-12-14, server/quoteChoice.js), it asks which one the client approved: the
+// main one comes chosen; another one becomes the main one together with the acceptance.
+// `onOnlySave`: opened by the PDC typed in Orçamentos Nestlé, which is already saved: "Só salvar o PDC" closes it.
+export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnlySave = null }) {
   const formId = useId(), [busy, setBusy] = useState(false), [error, setError] = useState('')
   // The PDC already typed in Orçamentos Nestlé comes filled in.
   const [purchaseOrder, setPurchaseOrder] = useState(offer.purchaseOrderNumber || ''), [entryInvoice, setEntryInvoice] = useState(''), [files, setFiles] = useState([]), [opened, setOpened] = useState(null)
   const several = isMultiItem(offer)
   const [approved, setApproved] = useState(() => pendingOfferItems(offer).map((item) => item.id))
   const chosen = several ? offerItemList(offer).filter((item) => !item.orderCode && approved.includes(item.id)) : []
+  const asksQuote = !labelQuoteOffer(offer) && !offerLocked(offer) && offer.quoteHistory?.length > 0
+  const [quotes, setQuotes] = useState(asksQuote ? null : []), [quoteId, setQuoteId] = useState('current'), [takeData, setTakeData] = useState(null)
+  useEffect(() => {
+    if (!asksQuote) return undefined
+    let active = true
+    payableRequest(`/offers/${encodeURIComponent(offer.id)}/quotes`).then(({ items }) => { if (active) setQuotes(items.filter((quote) => quote.current || quote.choosable)) })
+      .catch((caught) => { if (active) { setQuotes([]); setError(`Não foi possível conferir as outras cotações desta oferta (${caught.message}). Se aceitar agora, vale a principal.`) } })
+    return () => { active = false }
+  }, [])
+  const quote = quotes?.find((item) => item.id === quoteId), another = quote && !quote.current ? quote : null, differences = quote?.differences || []
+  // A quote with other items is exchanged before: the acceptance asks item by item.
+  const otherItems = another && changesItems(differences), dataAsked = another && !otherItems && differences.length > 0
+  const quantityRow = differences.find((row) => row.field === 'quantity')
+  const pickQuote = (id) => { setQuoteId(id); setTakeData(null); setError('') }
   const materials = (several ? chosen.flatMap((item) => item.resources?.materials || []) : offer.resources?.materials || []).filter((material) => Number(material.quantity) > 0)
   const retroDay = retroactiveOrderDay(offer)
   async function accept() {
     if (several && !chosen.length) { setError('Marque pelo menos um item aprovado pelo cliente.'); return }
+    if (dataAsked && takeData === null) { setError(`Escolha com quais dados o sistema fica: os da cotação nº ${another.number} ou os de hoje.`); return }
     setBusy(true); setError('')
     try {
-      const created = await onConfirm({ purchaseOrderNumber: purchaseOrder.trim(), entryInvoiceNumber: entryInvoice.trim(), ...(several ? { items: chosen.map((item) => item.id) } : {}) })
+      const created = await onConfirm({ purchaseOrderNumber: purchaseOrder.trim(), entryInvoiceNumber: entryInvoice.trim(), ...(several ? { items: chosen.map((item) => item.id) } : {}), ...(another ? { quote: { id: another.id, takeData: dataAsked ? takeData : false } } : {}) })
       const orders = Array.isArray(created?.items) ? created.items : [created?.item ?? created]
       const order = orders[0]
       if (files.length) {
@@ -103,11 +124,21 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose }) {
   const label = labelQuoteOffer(offer)
   const pendingLabel = label ? 'Abrir OS com informações pendentes' : 'Gerar OS com informações pendentes'
   const footer = opened ? <button className="admin-tool-button admin-tool-button--primary" type="button" onClick={finish}>Fechar</button>
-    : <><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button" type="button" disabled={busy} title="Gera a OS com o que foi preenchido. O que faltar pode ser informado depois em Ver OS." onClick={accept}>{pendingLabel}</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy || (several && !chosen.length)}>{busy ? (label ? 'Abrindo...' : 'Aceitando...') : label ? 'Sim, abrir a OS' : several ? `Sim, aceitar e gerar ${chosen.length} OS` : 'Sim, aceitar e gerar a OS'}</button></>
+    : <><button className="admin-tool-button" type="button" disabled={busy} onClick={onOnlySave || onClose}>{onOnlySave ? 'Só salvar o PDC' : 'Cancelar'}</button><button className="admin-tool-button" type="button" disabled={busy || !quotes} title="Gera a OS com o que foi preenchido. O que faltar pode ser informado depois em Ver OS." onClick={accept}>{pendingLabel}</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy || !quotes || (several && !chosen.length)}>{busy ? (label ? 'Abrindo...' : 'Aceitando...') : label ? 'Sim, abrir a OS' : several ? `Sim, aceitar e gerar ${chosen.length} OS` : 'Sim, aceitar e gerar a OS'}</button></>
   return <PayableModal title={label ? 'Abrir a OS da etiqueta?' : 'Tem certeza que deseja aceitar a oferta?'} busy={busy} onClose={opened ? finish : onClose} footer={footer}>
     <p><strong>{several ? `${offer.code} · ${itemCount(offer)} itens · ${upper(offer.company)}` : `${offer.code} · ${upper(offer.service)}`}</strong></p>
-    {several ? <ApprovedItemsPicker offer={offer} checked={approved} onChange={setApproved} /> : label ? <dl className="offer-decision-facts"><div><dt>Etiqueta</dt><dd>{offer.labelNumber || 'Sem número'}</dd></div><div><dt>Valor da OS</dt><dd>Orçamento pendente</dd></div><div><dt>Quantidade</dt><dd>{quantityLabel(offer.quantity, offer.quantityUnit, { short: true })}</dd></div></dl>
-      : <dl className="offer-decision-facts"><div><dt>Opção</dt><dd>Proposta {offer.proposal?.key}</dd></div><div><dt>Valor da OS</dt><dd>{brl(osValueOf(offer.proposal))}</dd></div><div><dt>Quantidade</dt><dd>{quantityLabel(offer.quantity, offer.quantityUnit, { short: true })}</dd></div></dl>}
+    {onOnlySave && <p className="offer-accept-saved" role="status">O PDC <strong>{offer.purchaseOrderNumber}</strong> já está salvo. Aproveite para aceitar a oferta e gerar a OS.</p>}
+    {quotes?.length > 1 && <ChoiceList legend="Qual cotação o cliente aprovou?" name={`${formId}-quote`} value={quoteId} onChange={pickQuote} disabled={busy || Boolean(opened)} options={quotes.map((item) => ({ value: item.id, label: `${item.number ? `Nº ${item.number}` : 'Sem número'} · ${brl(item.total)}${item.current ? ' · principal' : ''}`, detail: [item.generatedAt && `Gerada em ${moment(item.generatedAt)}`, item.sentAt && `enviada em ${moment(item.sentAt)}`].filter(Boolean).join(' · ') }))} />}
+    {!quotes && <p role="status">Conferindo as cotações desta oferta...</p>}
+    {another && differences.length > 0 && <div className="offer-accept-differences">
+      <p>O sistema está diferente desta cotação:</p>
+      <QuoteDifferences changes={differences} />
+      {dataAsked && <DataChoice name={`${formId}-data`} value={takeData} onChange={(value) => { setTakeData(value); setError('') }} disabled={busy || Boolean(opened)} />}
+      {otherItems && <p>Os itens desta cotação são outros. Se aceitar agora, a OS é aberta com os itens do sistema. Para usar os da cotação, troque antes em “Ver cotações”, nos detalhes da oferta.</p>}
+    </div>}
+    {!another && differences.length > 0 && <p className="offer-accept-date-note offer-accept-note-above">A OS vai ser aberta com os dados do sistema, que estão diferentes da cotação: {labelsOf(differences)}.</p>}
+    {several ? <ApprovedItemsPicker offer={offer} shares={another?.shares} checked={approved} onChange={setApproved} /> : label ? <dl className="offer-decision-facts"><div><dt>Etiqueta</dt><dd>{offer.labelNumber || 'Sem número'}</dd></div><div><dt>Valor da OS</dt><dd>Orçamento pendente</dd></div><div><dt>Quantidade</dt><dd>{quantityLabel(offer.quantity, offer.quantityUnit, { short: true })}</dd></div></dl>
+      : <dl className="offer-decision-facts"><div><dt>{another ? 'Cotação' : 'Opção'}</dt><dd>{another ? `Nº ${another.number}` : `Proposta ${offer.proposal?.key}`}</dd></div><div><dt>Valor da OS</dt><dd>{brl(another ? another.total : osValueOf(offer.proposal))}</dd></div><div><dt>Quantidade</dt><dd>{takeData && quantityRow ? quantityRow.quoted : quantityLabel(offer.quantity, offer.quantityUnit, { short: true })}</dd></div></dl>}
     <form id={formId} className="payable-form offer-accept-po" onSubmit={submit}><fieldset disabled={busy || Boolean(opened)}>
       <div className="offer-accept-po-row">
         <label>Nº do pedido de compra<input value={purchaseOrder} maxLength={80} onChange={(event) => setPurchaseOrder(event.target.value)} placeholder="Número enviado pelo cliente" required /></label>
@@ -119,8 +150,8 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose }) {
     {several && <p className="offer-accept-items-note">{chosen.length ? <>Serão geradas <strong>{chosen.length} OS</strong> agora, uma para cada item aprovado, com o mesmo pedido de compra.</> : 'Marque pelo menos um item aprovado pelo cliente.'}{chosen.length < pendingOfferItems(offer).length ? ` ${pendingOfferItems(offer).length - chosen.length === 1 ? 'O item não marcado fica' : 'Os itens não marcados ficam'} como “Não aprovado” e ${pendingOfferItems(offer).length - chosen.length === 1 ? 'pode' : 'podem'} ser aceito${pendingOfferItems(offer).length - chosen.length === 1 ? '' : 's'} depois.` : ''}</p>}
     {retroDay && <p className="offer-accept-date-note">Lançamento retroativo: a OS fica com a data da solicitação, {retroDay.split('-').reverse().join('/')}.</p>}
     {label && <p>A OS da etiqueta abre sem proposta, com a estimativa de material e horas. Quando os operadores concluírem todas as peças, o orçamento é gerado com as horas trabalhadas e o material realmente usado, no botão <strong>Não faturado</strong>.</p>}
-    <p>A OS será gerada agora e aparecerá para os operadores.{materials.length ? ' O material disponível sai do estoque neste momento:' : ''}</p>
-    {materials.length > 0 && <ul className="offer-decision-list">{materials.map((material) => <li key={material.id}>{material.name}{material.detail ? ` (${material.detail})` : ''}: {formatQuantity(material.quantity, material.unit)}</li>)}</ul>}
+    <p>A OS será gerada agora e aparecerá para os operadores.{takeData ? ' O material previsto nesta cotação sai do estoque neste momento.' : materials.length ? ' O material disponível sai do estoque neste momento:' : ''}</p>
+    {!takeData && materials.length > 0 && <ul className="offer-decision-list">{materials.map((material) => <li key={material.id}>{material.name}{material.detail ? ` (${material.detail})` : ''}: {formatQuantity(material.quantity, material.unit)}</li>)}</ul>}
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>
 }

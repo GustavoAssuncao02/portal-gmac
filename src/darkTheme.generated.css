@@ -3465,6 +3465,11 @@
 :root[data-theme="dark"] .proposal-number-kept button {
     color: #e1ebf6
 }
+:root[data-theme="dark"] .proposal-own-number {
+    border: 1px solid #36516f;
+    background: #203c59;
+    color: #e1ebf6
+}
 :root[data-theme="dark"] .proposal-model-saved {
     border: 1px solid #36516f;
     background: #203c59
@@ -6481,6 +6486,29 @@
 :root[data-theme="dark"] .quote-row--nofile .quote-row-open {
     color: #b5c2ce
 }
+:root[data-theme="dark"] .quote-entry {
+    border: 1px solid #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .quote-entry-choice {
+    border-top: 1px solid #36516f;
+    background: #203c59;
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .quote-entry-choice button {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-entry-choice button:hover {
+    border-color: #4778ae;
+    background: #203c59
+}
+:root[data-theme="dark"] .quote-history-notice {
+    border: 1px solid #36516f;
+    background: #203c2a;
+    color: #98ddbd
+}
 :root[data-theme="dark"] .quote-history-empty {
     color: #b5c2ce
 }
@@ -6532,6 +6560,63 @@
     border-left: 4px solid #ae9247;
     background: #3c3520;
     color: #ecd089
+}
+:root[data-theme="dark"] .quote-system-actions button {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #ecd089
+}
+:root[data-theme="dark"] .quote-system-actions button:hover {
+    border-color: #ae9147;
+    background: #3c3520
+}
+:root[data-theme="dark"] .quote-status--again {
+    border-color: #36516f;
+    border-left-color: #4778ae;
+    background: #203c59
+}
+:root[data-theme="dark"] .quote-choose-modal p {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-choose-modal .payable-hint {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .payable-modal fieldset.quote-choices legend {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .payable-modal fieldset.quote-choices label {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .payable-modal fieldset.quote-choices label:hover {
+    border-color: #36516f
+}
+:root[data-theme="dark"] .payable-modal fieldset.quote-choices label.quote-choice--on {
+    border-color: #4778ae;
+    background: #203c59
+}
+:root[data-theme="dark"] .payable-modal fieldset.quote-choices input[type=radio] {
+    accent-color: #80b7f0
+}
+:root[data-theme="dark"] .quote-choices small {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .offer-accept-differences {
+    border: 1px solid #36516f;
+    background: #3c3520
+}
+:root[data-theme="dark"] .offer-accept-differences p {
+    color: #ecd089
+}
+:root[data-theme="dark"] .offer-accept-saved {
+    color: #98ddbd
+}
+:root[data-theme="dark"] .quote-choose-order {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-choose-billed {
+    color: #ecbc89
 }
 :root[data-theme="dark"] .quote-differences li {
     border: 1px solid #36516f;

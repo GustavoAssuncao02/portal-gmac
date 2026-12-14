@@ -5,7 +5,6 @@ import { adminIdentity } from './accounts.js'
 import { readFiscalCatalog, plain } from './fiscalCatalog.js'
 import { defaultIssuers, nestleLabor, nestleMaterials, etiquetaLabor, etiquetaMaterials } from './proposalDefaults.js'
 import { renderProposalDocument, tableTotals, letterTotal, round2 } from './proposalPdf.js'
-import { proposalCosts, proposalPricing, hoursText } from './proposalMath.js'
 import { todayBahia } from './payableRules.js'
 import { materialUnit } from './materialUnits.js'
 import { quantityUnitPdf } from './quantityUnits.js'
@@ -15,11 +14,15 @@ import { documentDigits } from './clientDocument.js'
 import { actorOf } from './registryHistory.js'
 import { legacyPaymentDays, paymentDaysValue } from './clientPaymentTerm.js'
 import { sameWorkText, sentenceText, upperText } from './workText.js'
-import { MAIN_ITEM, combinedResources, documentScope, hasPendingQuantity, isMultiItem, itemView, offerItemList, offerLocked, printsDescription, proposalItemShares, proposalTitle, titleScope } from './offerItems.js'
+import { MAIN_ITEM, documentScope, hasPendingQuantity, isMultiItem, itemView, offerItemList, offerLocked, printsDescription, proposalItemShares, proposalTitle, titleScope } from './offerItems.js'
 import { CHARGE_SITUATIONS, chargeSituationNames, SURCHARGE_MAX, surchargesOf } from './labelQuoteRules.js'
-import { quoteFileName, quotesOf, replaceProposal } from './quoteHistory.js'
+import { quoteFileName, replaceProposal } from './quoteHistory.js'
 import { currentQuote, lastQuote, sentQuoteOf } from './quoteStatus.js'
 import { withSystemOnly } from './systemOnlyChange.js'
+import { changesPrice, quoteBasis, quoteDifferences } from './quoteData.js'
+import { documentProposal, quoteChoices, quoteStages, withItemShares } from './quoteChoice.js'
+
+export { documentProposal, withItemShares }
 
 export const documentModels = ['model-a', 'model-b', 'nestle', 'etiqueta']
 const tableModels = ['nestle', 'etiqueta']
@@ -243,6 +246,16 @@ export function claimNestleNumber(store, document, offerId, repeated = null) {
   if (nestleNumbers(store, offerId).includes(Number(document.number))) document.number = nextNestleNumber(store)
 }
 
+// "Gerar nova cotação com os dados do sistema" (2026-12-14): whoever makes it chooses between a new number and the one of the
+// quote before, the client's reference. Both quotes stay in the history, each one with its own PDF. The number of the last
+// quote of the offer, when it is of the sequence of this model (the letters share one, the Nestlé sheet has its own).
+const sequenceOf = (model) => ({ nestle: 'nestle', etiqueta: 'etiqueta' }[model] || 'letter')
+export function ownQuoteNumber(offer, model) {
+  const quote = currentQuote(offer) || lastQuote(offer)
+  return quote?.model && quote.number && sequenceOf(quote.model) === sequenceOf(model) && model !== 'etiqueta' ? String(quote.number) : null
+}
+const numberOf = (document) => String((document.model === 'nestle' ? document.number : document.quoteNumber) ?? '').trim()
+
 // `client`: the registered client of the offer (Cadastros › Clientes); its payment term fills the letter models.
 // Peça/serviço and descrição are kept in capitals; the form opens with them as the client will read them, first letter in
 // capital and the rest in small letters (server/workText.js), and the PDF prints what the form has.
@@ -434,30 +447,6 @@ export function remember(store, model, document, assignments) {
   }
 }
 
-// The proposal saved with a generated document. Costs and hours come from the planned resources of the offer, not from the
-// form: they cannot be edited in the proposal. The OS value is the total of the generated document, which is what the
-// customer receives.
-export function documentProposal({ item, option = {}, document, model, stages, generatedBy = null }) {
-  const key = ['A', 'B', 'C', 'D'].includes(option.key) ? option.key : 'A'
-  // An offer with several items sums all of them (server/offerItems.js); one item, its own resources as before.
-  const costs = proposalCosts(combinedResources(item)), margin = Math.min(1000, Math.max(0, Number(option.margin) || 0)), discount = Math.min(100, Math.max(0, Number(option.discount) || 0))
-  const pricing = proposalPricing({ ...costs, margin, discount })
-  // The margin and discount chosen in the card describe the document only while it charges the OS value they produce;
-  // a price list (Nestlé, Etiqueta) or an edited price states its own, so the real margin on the cost is kept instead.
-  const pieces = offerItemList(item).reduce((total, entry) => total + (Number(entry.quantity) || 1), 0) || 1
-  const asChosen = Math.abs(document.total - pricing.osValue) <= Math.max(0.05, pieces * 0.005)
-  const realMargin = pricing.serviceValue > 0 ? Math.round((document.total - pricing.serviceValue) / pricing.serviceValue * 1000) / 10 : margin
-  return {
-    key, title: text(option.title, 80, 'o título') || `Opção ${key}`, deadline: text(option.deadline, 80, 'o prazo'),
-    serviceValue: pricing.serviceValue, osValue: document.total, discount: asChosen ? discount : 0, margin: asChosen ? margin : realMargin, profit: round2(document.total - pricing.serviceValue),
-    machine: hoursText(costs.machineHours), serviceTime: hoursText(costs.serviceHours), totalTime: hoursText(costs.totalHours), materials: costs.materials, labor: costs.labor,
-    stages, kind: item.resources?.kind ?? 'service', layout: model, document, generatedAt: new Date().toISOString(), generatedBy,
-  }
-}
-// The proposal of an offer with several items keeps the value of each item (the OS of each one charges its part).
-export function withItemShares(offer, proposal) {
-  return isMultiItem(offer) ? { ...proposal, items: proposalItemShares(offer, proposal) } : proposal
-}
 // What was corrected in the proposal becomes the offer's own text (2026-11-30): the Objeto is its peça/serviço (in the
 // sheets, the Nome do componente of the Etiqueta and the Descrição do serviço of the Nestlé, which prints only the title).
 // Saved in capitals like every peça/serviço, so the screens, the OS and a proposal made again come corrected. Only a
@@ -500,6 +489,13 @@ export async function rememberClientPaymentDays({ accounts, offer, document, act
   }
 }
 
+// The valid quote was made with another quantity, other materials or hours (an old quote chosen again, server/quoteChoice.js):
+// made again, the form comes with what the system has in everything that makes or names the service. What was typed besides it
+// (validity, technician, CNAE, observation...) is kept.
+const systemPart = ({ customer, customerDocument, requester, attention, subject, scope, items, deliveryTerm, componentName, labelNumber, description, quantity, quantityUnit, labor, materials, model }) => ['nestle', 'etiqueta'].includes(model)
+  ? { componentName, labelNumber, description, quantity, quantityUnit, requester, labor, materials }
+  : { customer, customerDocument, requester, attention, subject, scope, items, deliveryTerm }
+
 export default function createProposalDocumentsRouter(requireAdmin, accounts = null) {
   const router = express.Router()
   router.use((request, _response, next) => { const actor = adminIdentity(request); if (actor) { request.adminId = actor.id; request.adminName = actor.name } next() })
@@ -527,7 +523,7 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
   router.get('/offers/:id/quotes', requireAdmin, handle(async (request, response) => {
     const store = await readStore()
     const offer = store.offers.find((item) => item.id === request.params.id) || fail('Oferta não encontrada.', 404)
-    response.set('Cache-Control', 'no-store').json(quotesOf(store, offer))
+    response.set('Cache-Control', 'no-store').json(quoteChoices(store, offer))
   }))
   router.get('/offers/:id/quotes/:quoteId/pdf', requireAdmin, handle(async (request, response) => {
     const offer = (await readStore()).offers.find((item) => item.id === request.params.id)
@@ -545,15 +541,19 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     // Reopening the saved document keeps what was typed, but a new PDF takes the next quote number and today's date
     // (2026-12-04: a proposal made again days later still printed the date of the first one), and what was corrected only in
     // the system comes corrected (server/systemOnlyChange.js).
+    // `number`: "keep" or "new", chosen when another quote is made with the data of the system; without it, as always.
     const usedNumbers = model === 'nestle' ? usedNestleNumbers(store, offer.id) : null, nextNumber = fresh.number
-    const unsent = usedNumbers && unsentNestleNumber(offer), kept = unsent && !usedNumbers[unsent] ? unsent : null
-    if (kept) fresh.number = kept
-    const draft = offer.proposal?.document?.model === model && !request.query.fresh ? { ...withSystemOnly({ ...fromSaved(offer.proposal.document, proposalSettings(store)), ...savedTitle(offer.proposal.document, offer) }, offer, fresh), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
-    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(usedNumbers ? { usedNumbers, ...(kept && kept !== nextNumber ? { keptNumber: kept, nextNumber } : {}) } : {}) })
+    const unsent = usedNumbers && unsentNestleNumber(offer), own = request.query.number === 'keep' ? ownQuoteNumber(offer, model) : null
+    const kept = own || (request.query.number !== 'new' && unsent && !usedNumbers[unsent] ? unsent : null)
+    if (kept) Object.assign(fresh, model === 'nestle' ? { number: kept } : { quoteNumber: kept })
+    const reopened = offer.proposal?.document?.model === model && !request.query.fresh
+    const saved = reopened && withSystemOnly({ ...fromSaved(offer.proposal.document, proposalSettings(store)), ...savedTitle(offer.proposal.document, offer) }, offer, fresh)
+    const draft = reopened ? { ...saved, ...(changesPrice(quoteDifferences(offer)) ? systemPart(fresh) : {}), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
+    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(own ? { ownNumber: own } : {}), ...(usedNumbers ? { usedNumbers, ...(kept && !own && kept !== nextNumber ? { keptNumber: kept, nextNumber } : {}) } : {}) })
   }))
 
   router.post('/offers/:id/proposal-document', requireAdmin, handle(async (request, response) => {
-    const { model, document: input, option = {}, assignments, repeatNumber } = request.body || {}
+    const { model, document: input, option = {}, assignments, repeatNumber, keepNumber } = request.body || {}
     const before = await readStore()
     const offer = before.offers.find((item) => item.id === request.params.id)
     if (!offer || offerLocked(offer) || offer.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
@@ -569,7 +569,7 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       const problem = stagePlanProblem(itemStages, view.resources)
       if (problem) fail(`${label}${problem} ${stagePlanPlace}`)
     }
-    const stages = isMultiItem(offer) ? combinedResources(offer).stages : offer.resources?.stages ?? offer.proposal?.stages ?? []
+    const stages = quoteStages(offer)
     const document = await normalizeDocument(model, input, before)
     await renderProposalDocument(document)
     const updated = await changeOffer(request, (store) => {
@@ -577,8 +577,10 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       if (!item || offerLocked(item) || item.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
       if (item.status === 'creating') fail(stillCreating, 409)
       if (!isDay(item.deadline)) fail(deadlineRequired)
-      claimQuoteNumber(store, document)
-      claimNestleNumber(store, document, item.id, repeatNumber)
+      if (keepNumber !== true || numberOf(document) !== ownQuoteNumber(item, model)) {
+        claimQuoteNumber(store, document)
+        claimNestleNumber(store, document, item.id, repeatNumber)
+      }
       // An option with no delivery term takes the requested deadline: it is the "Prazo acordado" of the OS.
       const chosen = option && typeof option === 'object' ? option : {}
       const agreed = chosen.deadline == null || String(chosen.deadline).trim() === '' ? { ...chosen, deadline: item.deadline } : chosen
@@ -587,6 +589,8 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       // Generated together with the proposal, the correction does not discard it (as a change in Informações would). With
       // several items the Objeto and the Escopo name all of them: they are not the text of the first item.
       if (!isMultiItem(item)) { Object.assign(item, proposalTextCorrections(item, document)); rememberScope(item, document) }
+      // What the system has now, for this quote to be compared and chosen again later (server/quoteData.js).
+      item.proposal.basis = quoteBasis(item)
       remember(store, model, document, assignments)
       return item
     })

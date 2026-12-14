@@ -160,9 +160,10 @@ export function OfferItemLines({ offer }) {
 }
 
 // "Quais itens o cliente aprovou?" in the acceptance: the items still without OS, all checked at first.
-export function ApprovedItemsPicker({ offer, checked, onChange }) {
+// `shares`: the value of each item in another quote, chosen in the acceptance.
+export function ApprovedItemsPicker({ offer, checked, onChange, shares: chosenShares = null }) {
   const list = offerItemList(offer), pending = list.filter((item) => !item.orderCode)
-  const shares = Array.isArray(offer.proposal?.items) ? offer.proposal.items : []
+  const shares = chosenShares || (Array.isArray(offer.proposal?.items) ? offer.proposal.items : [])
   const valueOf = (item) => shares.find((share) => share.id === item.id)?.osValue ?? 0
   const approved = pending.filter((item) => checked.includes(item.id))
   const done = list.filter((item) => item.orderCode)

@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { serviceDetails, stageLabel } from './serviceStages.js'
 import { serviceLocationLabel } from './serviceLocation.js'
-import { formatQuantity, materialUnit } from './materialUnits.js'
 import { quantityLabel, quantityUnitOf } from './quantityUnits.js'
 import { upperText } from './workText.js'
 import { requestDay } from './retroactiveEntry.js'
 import { MAIN_ITEM, isMultiItem, itemOrderCodes, offerItemList, offerLocked } from './offerItems.js'
 import { osValueOf } from './proposalMath.js'
 import { quotesOf } from './quoteHistory.js'
+import { materialText, minutesText } from './quoteData.js'
 
 // Histórico da oferta (2026-12-12, "Ver oferta"): what happened to an offer until it became an OS: created, filled in,
 // changed, quoted, sent by e-mail, accepted, refused. Every route that changes an offer goes through changeOffer
@@ -24,11 +24,9 @@ const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'cu
 const percent = (value) => `${Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 const day = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value).split('-').reverse().join('/') : String(value || '')
 const excerpt = (value) => { const text = String(value ?? '').trim(); return text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX - 1).trimEnd()}…` : text }
-const minutesText = (minutes) => minutes ? `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h` : ''}${minutes % 60 ? ` ${minutes % 60}min` : ''}`.trim() : ''
 const modelNames = { 'model-a': 'Modelo A', 'model-b': 'Modelo B', nestle: 'Nestlé FS-3055', etiqueta: 'Etiqueta' }
 
 const quantityOf = (item) => item.quantityPending ? 'A definir' : quantityLabel(item.quantity, item.quantityUnit)
-const materialText = (row) => [`${upperText(row.name)}${row.detail ? ` (${upperText(row.detail)})` : ''}`, formatQuantity(row.quantity, row.unit), Number(row.unitPrice) > 0 ? `${money(row.unitPrice)}/${materialUnit(row.unit)}` : ''].filter(Boolean).join(' · ')
 const quoteNumber = (document) => String((document?.model === 'nestle' ? document.number : document?.model === 'etiqueta' ? document.labelNumber : document?.quoteNumber) ?? '').trim()
 
 // What the history compares, in a short and regular form: defaults filled in, so a field saved for the first time with its
@@ -57,7 +55,7 @@ function picture(offer) {
     }),
     attachments: (offer.attachments || []).map(({ id, name }) => ({ id, name })),
     options: offer.proposalDraft?.options ? { selectedKey: offer.proposalDraft.selectedKey, options: offer.proposalDraft.options.map(({ key, margin, discount, deadline }) => ({ key, margin: Number(margin) || 0, discount: Number(discount) || 0, deadline: deadline || '' })) } : null,
-    quote: quote ? { number: quoteNumber(quote.document), generatedAt: quote.generatedAt || null, keptAt: quote.systemOnly?.map((entry) => entry.at).sort().at(-1) || null } : null,
+    quote: quote ? { number: quoteNumber(quote.document), generatedAt: quote.generatedAt || null, keptAt: quote.systemOnly?.map((entry) => entry.at).sort().at(-1) || null, takenAt: quote.dataTakenAt || null } : null,
   }
 }
 
@@ -143,6 +141,8 @@ export function pictureChanges(before, after) {
   if (lines.length && before.quote && !after.quote) lines.push({ area: 'quote', label: 'Cotação descartada', to: `${before.quote.number ? `Nº ${before.quote.number}` : 'A proposta gerada'}, que deixou de valer com esta mudança` })
   // "Mudar só no sistema" (server/systemOnlyChange.js): the same quote, still valid.
   if (lines.length && after.quote?.keptAt && after.quote.generatedAt === before.quote?.generatedAt && after.quote.keptAt !== (before.quote.keptAt || null)) lines.push({ area: 'quote', label: 'Cotação mantida', to: `${after.quote.number ? `Nº ${after.quote.number}` : 'A proposta gerada'} continua valendo: a mudança foi feita só no sistema` })
+  // "Usar os dados da cotação no sistema" (server/quoteChoice.js).
+  if (lines.length && after.quote?.takenAt && after.quote.takenAt !== (before.quote?.takenAt || null)) lines.push({ area: 'quote', label: 'Dados da cotação', to: `O sistema ficou com os dados da ${after.quote.number ? `cotação nº ${after.quote.number}` : 'proposta gerada'}` })
   return lines
 }
 
@@ -169,6 +169,12 @@ const quoteEvent = (proposal, at, name, previous) => {
     quoteAt: proposal.generatedAt || at,
   })
 }
+// Another quote of the offer became the main one (server/quoteChoice.js).
+const dataChoices = { same: 'Iguais aos da cotação', quote: 'Trocados pelos da cotação', part: 'Título e pessoas trocados pelos da cotação; o resto continua como está na OS', system: 'Mantidos, diferentes dos da cotação' }
+const chosenEvent = (proposal, at, name, previous) => event('quote-chosen', at, name, previous ? 'Cotação principal trocada' : 'Cotação anterior voltou a valer', {
+  lines: [{ label: 'Cotação principal', from: previous ? `${quoteNumber(previous.document) ? `Nº ${quoteNumber(previous.document)}` : 'Sem número'} · ${money(osValueOf(previous))}` : 'nenhuma', to: `${quoteNumber(proposal.document) ? `Nº ${quoteNumber(proposal.document)}` : 'Sem número'} · ${money(osValueOf(proposal))}` }, { label: 'Dados do sistema', to: dataChoices[proposal.dataChoice] || dataChoices.same }],
+  quoteAt: proposal.generatedAt || at,
+})
 const emailEvent = (email) => event('email', email.sentAt, email.sentByName, 'Proposta enviada por e-mail', {
   lines: [{ label: 'Para', to: (email.to || []).join(', ') }, ...(email.cc?.length ? [{ label: 'Cópia', to: email.cc.join(', ') }] : []), { label: 'Assunto', to: excerpt(email.subject) }, ...(email.attachments?.length ? [{ label: 'Anexos', to: email.attachments.map((file) => file.name).join(', ') }] : [])],
 })
@@ -187,7 +193,8 @@ function steps(store, before, after, at, name) {
   const events = []
   if (before.status === 'creating' && after.status !== 'creating' && after.creationFinishedAt && after.creationFinishedAt !== before.creationFinishedAt) events.push(event('finished', at, name, 'Cadastro da oferta concluído', { lines: [{ label: 'Situação', from: 'Criando oferta', to: 'Em análise' }] }))
   if (before.status === 'creating' && after.status === 'creating' && after.editingBy && String(after.editingBy.id ?? '') !== String(before.editingBy?.id ?? '')) events.push(event('taken', at, name, 'Oferta assumida', { lines: before.editingBy?.name ? [{ label: 'Antes com', to: upperText(before.editingBy.name) }] : [] }))
-  if (after.proposal && after.proposal.generatedAt !== before.proposal?.generatedAt) events.push(quoteEvent(after.proposal, at, name, quoteNumber(before.proposal?.document)))
+  if (after.proposal?.chosenAt && after.proposal.chosenAt !== before.proposal?.chosenAt) events.push(chosenEvent(after.proposal, at, name, before.proposal))
+  else if (after.proposal && after.proposal.generatedAt !== before.proposal?.generatedAt) events.push(quoteEvent(after.proposal, at, name, quoteNumber(before.proposal?.document)))
   if (before.proposal && !after.proposal && offerLocked(before)) events.push(event('quote-discarded', at, name, 'Orçamento da etiqueta descartado', { lines: [{ label: 'Por quê', to: 'O material ou as horas a cobrar foram alterados em Não faturado' }] }))
   const sent = (after.proposalEmails || []).filter((email) => !(before.proposalEmails || []).some((item) => item.id === email.id))
   events.push(...sent.map(emailEvent))

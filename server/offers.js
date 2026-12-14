@@ -20,6 +20,7 @@ import { proposalMargins, PROPOSAL_MARGIN_GAP, declineReasons } from './proposal
 import { requireAdminOrOperator } from './access.js'
 import { documentDigits, documentKind, isClientDocument } from './clientDocument.js'
 import { materialsStock } from './materialStock.js'
+import { maxOfferRequesters } from './offerRequesters.js'
 import { clientRequesters, offerRequesterInput, registerOfferContact, registerOfferRequesters } from './requesters.js'
 import { actorOf, recordRegistryChange } from './registryHistory.js'
 import { isPreRegisteredClient } from './sitePreRegistration.js'
@@ -38,6 +39,8 @@ import { sameWorkText, upperText, upperWorkTexts } from './workText.js'
 import { discardProposal, quoteFileName, quotesOf, replaceProposal, withoutQuoteDocuments } from './quoteHistory.js'
 import { currentQuote } from './quoteStatus.js'
 import { keepQuoteAsIs, systemOnlyChoice } from './systemOnlyChange.js'
+import { changesItems, quoteDifferences, quoteInputs, rememberBasis } from './quoteData.js'
+import { chooseQuote, orderProposal, takeMainQuoteData } from './quoteChoice.js'
 import { offerHistory, recordOfferHistory, withoutHistory } from './offerHistory.js'
 import { MAX_OFFER_ITEMS, MAIN_ITEM, extraItems, findOfferItem, isMultiItem, itemCount, itemIdOf, itemInput, itemOrderCodes, itemProposal, itemView, offerItemList, offerLocked, pendingOfferItems, hasPendingQuantity, singleItemReason, writeOfferItem } from './offerItems.js'
 
@@ -53,19 +56,6 @@ function clearForContract(item) {
   const resources = item.resources || {}
   const { stageLayout, ...rest } = resources
   item.resources = { ...rest, materials: [], laborEntries: (resources.laborEntries || []).filter((entry) => !entry.stageCode), stages: [], stageTimes: {}, stageResources: {}, ...(resources.stageTimesPerPiece ? { stageTimesPerPiece: {} } : {}) }
-}
-
-// What makes the price of a quote, in a regular form to compare before and after a save: the materials (what, how much and at
-// which price), the stages with their time and machine or service and the labor still typed by hand. Nothing else counts
-// (2026-12-12): the comparison used to take in the stock balance of each material, the list of registered stages, the hourly
-// rate registered today, têmpera... so opening an offer and clicking "Fazer proposta" could erase a quote already sent
-// without anybody changing anything.
-function quoteInputs(resources = {}, stages = []) {
-  return JSON.stringify({
-    materials: (resources?.materials || []).map((row) => [upperText(row.name).trim(), upperText(row.detail).trim(), materialUnit(row.unit), Number(row.quantity) || 0, Number(row.unitPrice) || 0, row.contractRow ?? null]),
-    stages: [...stages].sort().map((code) => [code, Number(resources?.stageTimes?.[code]) || 0, resources?.stageResources?.[code] ? `${resources.stageResources[code].type}:${resources.stageResources[code].id}` : null]),
-    labor: (resources?.laborEntries || []).filter((row) => !row.stageCode).map((row) => [row.type || null, upperText(row.resource).trim(), Number(row.hours) || 0, Number(row.hourlyRate) || 0]),
-  })
 }
 
 const filesDirectory = path.join(dataDirectory, 'files')
@@ -89,6 +79,7 @@ export function mutateStore(change, options) {
 export function changeOffer(request, change, options, offerId = request.params.id) {
   return mutateStore(async (store) => {
     const found = store.offers.find((entry) => entry.id === offerId)
+    if (found) rememberBasis(found)
     const before = found ? structuredClone(found) : null, startedAt = new Date().toISOString()
     const result = await change(store)
     const after = before && store.offers.find((entry) => entry.id === offerId)
@@ -1161,7 +1152,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       const created = []
       for (const entry of approved) {
         const view = itemView(item, entry.id)
-        const order = { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, offerItem: { id: entry.id, index: view.itemIndex, count, offerCode: item.code, batch, acceptedAt }, createdAt: retroactive ? dayMoment(orderDay, now) : acceptedAt, ...(retroactive ? { registeredAt: acceptedAt } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, service: view.service, description: view.description, labelNumber: item.labelNumber, quantity: view.quantity, quantityUnit: quantityUnitOf(view.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: view.resources, proposal: itemProposal(item, item.proposal, entry.id) }
+        const order = { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, offerItem: { id: entry.id, index: view.itemIndex, count, offerCode: item.code, batch, acceptedAt }, createdAt: retroactive ? dayMoment(orderDay, now) : acceptedAt, ...(retroactive ? { registeredAt: acceptedAt } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, service: view.service, description: view.description, labelNumber: item.labelNumber, quantity: view.quantity, quantityUnit: quantityUnitOf(view.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: view.resources, proposal: itemProposal(item, orderProposal(item.proposal), entry.id) }
         const materials = order.resources?.materials || []
         let consumption = []
         if (materials.length && pool) {
@@ -1184,9 +1175,18 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       return created
     }
     try {
+      // "Qual cotação o cliente aprovou?": another one than the main becomes the main one in the same step.
+      const approved = request.body?.quote?.id && request.body.quote.id !== 'current' ? request.body.quote : null
+      const helpers = approved ? await quoteHelpers(request) : null
       const order = await changeOffer(request, async (store) => {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (item?.status === 'rejected') throw Object.assign(new Error('Esta oferta foi recusada e não pode gerar uma OS.'), { status: 409 })
+        if (item && approved) {
+          if (offerLocked(item)) throw Object.assign(new Error('Esta oferta já tem OS: troque a cotação em Ver cotações.'), { status: 409 })
+          const quote = (item.quoteHistory || []).find((entry) => entry.id === approved.id)
+          if (approved.takeData && quote?.document && changesItems(quoteDifferences(item, quote, true))) throw Object.assign(new Error('Esta cotação tem outros itens: troque a cotação em Ver cotações, nos detalhes da oferta, e depois aceite.'), { status: 409 })
+          chooseQuote(store, item, approved.id, { takeData: approved.takeData, byName: request.adminName || null, helpers: helpers(store, item) })
+        }
         // An offer with several items (server/offerItems.js): each item approved by the client becomes its own OS, with the
         // normal numbering; the others stay "Não aprovado" and are accepted later through this same route. One item, as before.
         if (item && isMultiItem(item)) return acceptItems(store, item)
@@ -1207,7 +1207,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         // Lançamento retroativo: an offer entered with an earlier "Data da solicitação" opens its OS on that same day, with
         // nothing asked again on the acceptance; the real moment of the entry is kept in registeredAt.
         const now = new Date(), orderDay = retroactiveOrderDay(item), retroactive = Boolean(orderDay)
-        const created = existing || { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, createdAt: retroactive ? dayMoment(orderDay, now) : now.toISOString(), ...(retroactive ? { registeredAt: now.toISOString() } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, ...(contractOf(item) ? { contract: contractOf(item) } : {}), service: item.service, description: item.description, labelNumber: item.labelNumber, ...(item.labelWithoutNumber ? { labelWithoutNumber: true } : {}), quantity: item.quantity, quantityUnit: quantityUnitOf(item.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: item.resources, proposal: label ? labelPlaceholderProposal(item) : item.proposal, ...(label ? { labelQuote: { pending: true, openedAt: new Date().toISOString(), openedByName: request.adminName || 'Administrador', estimate: labelEstimate(item.resources) } } : {}) }
+        const created = existing || { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, createdAt: retroactive ? dayMoment(orderDay, now) : now.toISOString(), ...(retroactive ? { registeredAt: now.toISOString() } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, ...(contractOf(item) ? { contract: contractOf(item) } : {}), service: item.service, description: item.description, labelNumber: item.labelNumber, ...(item.labelWithoutNumber ? { labelWithoutNumber: true } : {}), quantity: item.quantity, quantityUnit: quantityUnitOf(item.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: item.resources, proposal: label ? labelPlaceholderProposal(item) : orderProposal(item.proposal), ...(label ? { labelQuote: { pending: true, openedAt: new Date().toISOString(), openedByName: request.adminName || 'Administrador', estimate: labelEstimate(item.resources) } } : {}) }
         const materials = created.resources?.materials || []
         let consumption = []
         if (materials.length && pool) {
@@ -1237,6 +1237,43 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       response.status(201).json(Array.isArray(order) ? { item: order[0], items: order } : { item: order })
     } catch (error) { handleError(response, error) }
     finally { connection?.release() }
+  })
+  // Cotação principal (server/quoteChoice.js). What comes from outside the offer: the registered client, for the names read in a
+  // PDF, and the stock, for the materials the system takes back from a quote.
+  const quoteHelpers = async (request) => {
+    const clients = accounts ? await accounts.clients() : [], inventory = pool ? (await pool.query('SELECT id, name, unit, quantity_kg AS quantity FROM inventory_materials'))[0] : null
+    return (store, offer) => {
+      const client = () => documentDigits(offer.cnpj) ? clients.find((item) => documentDigits(item.document) === documentDigits(offer.cnpj)) || null : null
+      return {
+        people: { requesters: (names) => registerOfferRequesters(store, client(), names.slice(0, maxOfferRequesters), actorOf(request)).fields, buyer: (name) => registerOfferContact(store, 'buyers', client(), name, actorOf(request)) },
+        resize: (target, quantity) => resizePerPiece(store, target, quantity, inventory),
+        refresh: inventory ? (materials) => materialsStock(materials, inventory) : null,
+      }
+    }
+  }
+  const offerOf = (store, id) => store.offers.find((entry) => entry.id === id) || (() => { throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 }) })()
+  // Any quote of the offer becomes the main one, at any time. `takeData`: the system takes the data of the quote or stays as it is.
+  configured.post('/offers/:id/quotes/:quoteId/main', requireAdmin, async (request, response) => {
+    try {
+      const helpers = await quoteHelpers(request)
+      const offer = await changeOffer(request, (store) => {
+        const item = offerOf(store, request.params.id)
+        return chooseQuote(store, item, request.params.quoteId, { takeData: request.body?.takeData, byName: request.adminName || null, helpers: helpers(store, item) })
+      })
+      response.json({ item: withoutHistory(withoutQuoteDocuments(offer)) })
+    } catch (error) { handleError(response, error) }
+  })
+  // The main quote stays the same and the system takes its data.
+  configured.post('/offers/:id/quote-data', requireAdmin, async (request, response) => {
+    try {
+      const helpers = await quoteHelpers(request)
+      const offer = await changeOffer(request, (store) => {
+        const item = offerOf(store, request.params.id), quote = currentQuote(item)
+        if (String(request.body?.quote || '') !== String(quote?.key || '')) throw Object.assign(new Error('A cotação desta oferta mudou. Atualize a página e confira de novo.'), { status: 409 })
+        return takeMainQuoteData(store, item, { byName: request.adminName || null, helpers: helpers(store, item) })
+      })
+      response.json({ item: withoutHistory(withoutQuoteDocuments(offer)) })
+    } catch (error) { handleError(response, error) }
   })
   // An offer accepted by mistake: while nothing happened in the OS, the acceptance is undone. The material that left the
   // stock comes back (an entry "Estorno da OS"), the offer returns to "Proposta gerada" and the OS is not erased: it is kept

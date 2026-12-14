@@ -16,6 +16,15 @@ button.quote-row:hover { border-color:#0c4c91; background:#f4f8fc; }
 .quote-row-total { font-size:14px; white-space:nowrap; }
 .quote-row-open { display:inline-flex; grid-column:4; justify-self:end; align-items:center; gap:2px; color:#0c4c91; font-size:12px; font-weight:600; white-space:nowrap; }
 .quote-row--nofile .quote-row-open { color:#5b7389; font-weight:400; }
+/* Another quote that may be the main one again: its card, with the choice under it. */
+.quote-entry { border:1px solid #d5e1ec; border-radius:7px; background:#fff; overflow:hidden; }
+.quote-entry .quote-row { border:0; border-radius:0; }
+.quote-entry + .quote-entry, .quote-entry + .quote-row, .quote-row + .quote-entry { margin-top:8px; }
+.quote-entry-choice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; padding:8px 14px; border-top:1px solid #e3ebf3; background:#f7fafd; color:#5b7389; font-size:12px; line-height:1.4; }
+.quote-entry-choice span { flex:1 1 220px; min-width:0; overflow-wrap:anywhere; }
+.quote-entry-choice button { flex:none; padding:7px 12px; border:1px solid #b8cde0; border-radius:6px; background:#fff; color:#0c4c91; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.quote-entry-choice button:hover { border-color:#0c4c91; background:#eef5fb; }
+.quote-history-notice { display:flex; align-items:center; gap:8px; margin:0 0 16px; padding:10px 14px; border:1px solid #bfe0cd; border-radius:7px; background:#f2faf5; color:#1b5138; font-size:13px; }
 .quote-history-empty { margin:0; color:#5b7389; font-size:13px; }
 .quote-history .payable-hint { margin:12px 0 0; }
 @media (max-width:640px) {

@@ -1,5 +1,5 @@
 import { documentDigits, maskClientDocument } from './clientDocument.js'
-import { MAIN_ITEM, findOfferItem, isMultiItem, itemIdOf } from './offerItems.js'
+import { MAIN_ITEM, findOfferItem, isMultiItem, itemIdOf, offerItemList } from './offerItems.js'
 import { sameWorkText, sentenceText, upperText } from './workText.js'
 
 // "Mudar só no sistema" (2026-12-14, OF-2026-0169): a letter wrong in the title of an offer already quoted could only be
@@ -20,8 +20,8 @@ const valueOf = (offer, { field, itemId }) => field === 'service' ? findOfferIte
 
 // One changed field beside the quote: { label, quoted, now }. `quoted` is what the PDF says (null: this model does not print
 // it). With several items, the PDF joins the titles of all of them, so the title before the change stands for it.
-function besideQuote(offer, entry) {
-  const { field, itemId, was } = entry, document = offer.proposal?.document, key = documentKey(document, field)
+function besideQuote(offer, entry, document = offer.proposal?.document) {
+  const { field, itemId, was } = entry, key = documentKey(document, field)
   const several = field === 'service' && isMultiItem(offer)
   return {
     field, label: several ? `${systemOnlyLabels.service} do item ${(findOfferItem(offer, itemId)?.index ?? 0) + 1}` : systemOnlyLabels[field],
@@ -63,13 +63,43 @@ export function keepQuoteAsIs(offer, { fields, before, itemId, byName = null }) 
   }
 }
 
-// What the system has today that the valid quote says in another way. Put back as the quote says, it is no longer listed.
-const different = (offer, entry) => {
-  const { quoted } = besideQuote(offer, entry), value = valueOf(offer, entry)
+// What the system has today that the quote says in another way. Put back as the quote says, it is no longer listed.
+const different = (offer, entry, document) => {
+  const { quoted } = besideQuote(offer, entry, document), value = valueOf(offer, entry)
   return quoted !== null && !sameValue(entry.field, quoted, entry.field === 'deadline' ? shown('deadline', value) : value)
 }
-const currentEntries = (offer) => (offer?.proposal?.systemOnly || []).filter((entry) => different(offer, entry))
-export const systemOnlyChanges = (offer) => currentEntries(offer).map((entry) => ({ ...besideQuote(offer, entry), at: entry.at, byName: entry.byName }))
+// The fields to compare with a quote, with what the system had when it was made: `basis` (server/quoteData.js), kept with
+// every quote since 1.0.47. One from before it has only its PDF: the valid quote is compared by the corrections recorded
+// (`systemOnly`); one chosen again among the old ones (`byDocument`), by what its PDF prints. Who corrected goes along.
+const documentDay = (text) => { const [, day, month, year] = String(text ?? '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/) || []; return year ? `${year}-${month}-${day}` : '' }
+function documentEntries(offer, document) {
+  return Object.keys(systemOnlyLabels).flatMap((field) => {
+    const key = documentKey(document, field), text = String(document?.[key] ?? '').trim()
+    if (!key) return []
+    if (field === 'deadline') return documentDay(text) ? [{ field, itemId: MAIN_ITEM, was: documentDay(text) }] : []
+    // With several items the PDF joins the titles; a longer one was typed only in the form; and the Nestlé sheets from before
+    // 2026-12-11 print the descrição there.
+    if (field === 'service' && (!text || isMultiItem(offer) || text.length > 160 || (document.model === 'nestle' && !document.descriptionInternal))) return []
+    return [{ field, itemId: MAIN_ITEM, was: text }]
+  })
+}
+function basisEntries(offer, basis) {
+  const titles = offerItemList(offer).flatMap((item) => { const old = basis.items.find((row) => row.id === item.id); return old ? [{ field: 'service', itemId: item.id, was: old.service }] : [] })
+  return [...titles, ...Object.keys(systemOnlyLabels).filter((field) => field !== 'service').map((field) => ({ field, itemId: MAIN_ITEM, was: basis[field] ?? '' }))]
+    .filter((entry) => !sameValue(entry.field, entry.was, valueOf(offer, entry)))
+}
+export function quotedEntries(offer, quote = offer?.proposal, byDocument = Boolean(quote?.chosenAt)) {
+  if (!quote) return []
+  const marks = quote.systemOnly || []
+  const entries = quote.basis ? basisEntries(offer, quote.basis) : byDocument ? documentEntries(offer, quote.document) : marks
+  return entries.filter((entry) => different(offer, entry, quote.document)).map((entry) => {
+    const mark = marks.find((item) => item.field === entry.field && item.itemId === entry.itemId)
+    return { ...entry, at: mark?.at, byName: mark?.byName }
+  })
+}
+const currentEntries = (offer) => quotedEntries(offer)
+export const quotedChanges = (offer, quote, byDocument) => quotedEntries(offer, quote, byDocument).map((entry) => ({ ...besideQuote(offer, entry, quote?.document), itemId: entry.itemId, was: entry.was, at: entry.at, byName: entry.byName }))
+export const systemOnlyChanges = (offer) => quotedChanges(offer, offer?.proposal).map(({ itemId: _item, was: _was, ...row }) => row)
 
 // The form of a proposal made again opens with the last document; what was corrected only in the system comes corrected (the
 // old title would go back to the offer with the new PDF). `fresh`: the form made from the offer as it is now. What was typed

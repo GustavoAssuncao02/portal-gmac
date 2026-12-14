@@ -2909,6 +2909,11 @@
 :root[data-theme="dark"][data-tone="black"] .proposal-number-kept button {
     color: #ebebec
 }
+:root[data-theme="dark"][data-tone="black"] .proposal-own-number {
+    border: 1px solid #303133;
+    background: #232425;
+    color: #ebebec
+}
 :root[data-theme="dark"][data-tone="black"] .proposal-model-saved {
     border: 1px solid #303133;
     background: #232425
@@ -5487,6 +5492,28 @@
 :root[data-theme="dark"][data-tone="black"] .quote-row--nofile .quote-row-open {
     color: #bec2c5
 }
+:root[data-theme="dark"][data-tone="black"] .quote-entry {
+    border: 1px solid #303133;
+    background: #1a1b1c
+}
+:root[data-theme="dark"][data-tone="black"] .quote-entry-choice {
+    border-top: 1px solid #303133;
+    background: #232425;
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .quote-entry-choice button {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .quote-entry-choice button:hover {
+    border-color: #47494c;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .quote-history-notice {
+    border: 1px solid #303133;
+    background: #1a3022
+}
 :root[data-theme="dark"][data-tone="black"] .quote-history-empty {
     color: #bec2c5
 }
@@ -5532,6 +5559,49 @@
 :root[data-theme="dark"][data-tone="black"] .quote-system-only {
     border: 1px solid #303133;
     background: #302a1a
+}
+:root[data-theme="dark"][data-tone="black"] .quote-system-actions button {
+    border: 1px solid #303133;
+    background: #1a1b1c
+}
+:root[data-theme="dark"][data-tone="black"] .quote-system-actions button:hover {
+    background: #302a1a
+}
+:root[data-theme="dark"][data-tone="black"] .quote-status--again {
+    border-color: #303133;
+    border-left-color: #47494c;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .quote-choose-modal p {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .quote-choose-modal .payable-hint {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal fieldset.quote-choices legend {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal fieldset.quote-choices label {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal fieldset.quote-choices label:hover {
+    border-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal fieldset.quote-choices label.quote-choice--on {
+    border-color: #47494c;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .quote-choices small {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .offer-accept-differences {
+    border: 1px solid #303133;
+    background: #302a1a
+}
+:root[data-theme="dark"][data-tone="black"] .quote-choose-order {
+    color: #ebebec
 }
 :root[data-theme="dark"][data-tone="black"] .quote-differences li {
     border: 1px solid #303133;

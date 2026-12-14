@@ -15,9 +15,12 @@ export function sentQuoteOf(attachment) {
 // The last e-mail that took this quote. The number of a Nestlé form or of an etiqueta may be of several quotes of the offer:
 // an e-mail is of the quote that was valid when it left. One without the PDF of the portal (the file was attached by hand,
 // with another name) goes by the moment alone.
+// `spans`: a quote that stopped being valid and was chosen again (server/quoteChoice.js) was valid more than once.
+export const quoteSpans = ({ generatedAt, replacedAt, spans }) => spans?.length ? spans : [{ from: generatedAt || null, to: replacedAt || null }]
+export const validWhen = (quote, at) => quoteSpans(quote).some(({ from, to }) => (!from || at >= from) && (!to || at <= to))
 const took = (email, number) => { const quotes = (email.attachments || []).map(sentQuoteOf).filter(Boolean); return !quotes.length || quotes.some((quote) => quote.number === number) }
-export function sentEmail(offer, { number, generatedAt, replacedAt }) {
-  return (offer.proposalEmails || []).filter((email) => took(email, number) && (!generatedAt || email.sentAt >= generatedAt) && (!replacedAt || email.sentAt <= replacedAt))
+export function sentEmail(offer, { number, generatedAt, replacedAt, spans }) {
+  return (offer.proposalEmails || []).filter((email) => took(email, number) && validWhen({ generatedAt, replacedAt, spans }, email.sentAt))
     .sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)))[0] || null
 }
 const withEmail = (offer, quote) => {
@@ -32,7 +35,7 @@ export const quoteKey = (proposal) => String(proposal?.generatedAt || 'sem-data'
 export function currentQuote(offer) {
   const proposal = offer?.proposal
   if (!proposal || proposal.labelQuotePending) return null
-  return withEmail(offer, { key: quoteKey(proposal), number: documentNumber(proposal.document), model: proposal.document?.model || null, total: osValueOf(proposal), generatedAt: proposal.generatedAt || null, generatedByName: proposal.generatedBy || null })
+  return withEmail(offer, { key: quoteKey(proposal), number: documentNumber(proposal.document), model: proposal.document?.model || null, total: osValueOf(proposal), generatedAt: proposal.generatedAt || null, generatedByName: proposal.generatedBy || null, ...(proposal.spans ? { spans: proposal.spans } : {}), ...(proposal.chosenAt ? { chosenAt: proposal.chosenAt, chosenByName: proposal.chosenByName || null } : {}) })
 }
 
 // Without a valid quote, the last one the offer had: from the history or, when it was lost before the history existed, from
@@ -40,7 +43,7 @@ export function currentQuote(offer) {
 export function lastQuote(offer) {
   if (!offer || offer.proposal) return null
   const [quote] = offer.quoteHistory || []
-  if (quote) return withEmail(offer, { number: quote.number ?? documentNumber(quote.document), model: quote.model ?? quote.document?.model ?? null, total: quote.total ?? null, generatedAt: quote.generatedAt || null, generatedByName: quote.generatedByName || null, replacedAt: quote.replacedAt || null, replacedByName: quote.replacedByName || null })
+  if (quote) return withEmail(offer, { number: quote.number ?? documentNumber(quote.document), model: quote.model ?? quote.document?.model ?? null, total: quote.total ?? null, generatedAt: quote.generatedAt || null, generatedByName: quote.generatedByName || null, replacedAt: quote.replacedAt || null, replacedByName: quote.replacedByName || null, ...(quote.spans ? { spans: quote.spans } : {}) })
   const email = [...(offer.proposalEmails || [])].filter((item) => (item.attachments || []).some(sentQuoteOf)).sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)))[0]
   if (!email) return null
   return { ...sentQuoteOf(email.attachments.find(sentQuoteOf)), total: null, generatedAt: null, generatedByName: null, replacedAt: null, replacedByName: null, sentAt: email.sentAt, sentByName: email.sentByName || null, sentTo: email.to || [] }

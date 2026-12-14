@@ -45,7 +45,7 @@ try {
   assert.match(await row.locator('.offer-sent-since').innerText(), /^Enviada há/)
   await row.getByRole('button', { name: 'Ver proposta', exact: true }).click()
   await note.waitFor()
-  const sentText = /Cotação nº 13483 · gerada em 04\/12\/2026 às 07:59 por CARLOS MODELO · enviada em 04\/12\/2026 às 08:01 por CARLOS MODELO/
+  const sentText = /Cotação nº 13483 · R\$.1\.684,32 · gerada em 04\/12\/2026 às 07:59 por CARLOS MODELO · enviada em 04\/12\/2026 às 08:01 por CARLOS MODELO/
   assert.match(await note.innerText(), sentText)
 
   // The descrição is corrected: the quote stays.
@@ -163,7 +163,7 @@ try {
   ;[answer] = await Promise.all([saved(), dialog.getByRole('button', { name: 'Mudar e gerar outra cotação', exact: true }).click()])
   assert.equal(answer.status(), 200)
   await page.locator('.quote-status--lost').waitFor()
-  assert.match(await note.innerText(), /Cotação nº 13483 não vale mais desde \d\d\/\d\d\/\d{4} às \d\d:\d\d \(LOLA MARILIA mudou a oferta\)\. Ela foi enviada em 04\/12\/2026 às 08:01 por CARLOS MODELO\. Gere outra para aceitar a oferta\./)
+  assert.match(await note.innerText(), /Cotação nº 13483 não vale mais desde \d\d\/\d\d\/\d{4} às \d\d:\d\d \(LOLA MARILIA mudou a oferta\)\. Ela foi enviada em 04\/12\/2026 às 08:01 por CARLOS MODELO\. Gere outra ou escolha uma em “Ver cotações” para aceitar a oferta\./)
   await page.screenshot({ path: `${folder}/details-lost.png` })
   await note.getByRole('button', { name: 'Ver cotações', exact: true }).click()
   const quotes = page.getByRole('dialog', { name: `Cotações · ${offer.code}`, exact: true })

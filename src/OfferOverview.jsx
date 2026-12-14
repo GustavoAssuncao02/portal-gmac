@@ -90,7 +90,7 @@ function OfferItemDetails({ item, index, several }) {
   </>
 }
 
-export default function OfferOverview({ offer, orders = [], showHistory = false, onSelectOrder, onBack, BackIcon }) {
+export default function OfferOverview({ offer, orders = [], showHistory = false, onSelectOrder, onBack, onRefresh, BackIcon }) {
   const cityOf = useClientCity()
   const [history, setHistory] = useState(null), [error, setError] = useState(''), [attempt, setAttempt] = useState(0)
   const [quotesOpen, setQuotesOpen] = useState(false), [file, setFile] = useState(null)
@@ -152,7 +152,7 @@ export default function OfferOverview({ offer, orders = [], showHistory = false,
         </section>
       </div>
     </div>
-    {quotesOpen && <QuoteHistoryModal offerId={offer.id} orderCode={offer.code} onClose={() => setQuotesOpen(false)} />}
+    {quotesOpen && <QuoteHistoryModal offerId={offer.id} orderCode={offer.code} onClose={() => setQuotesOpen(false)} onChanged={onRefresh && (async () => { await onRefresh(); setAttempt((value) => value + 1) })} />}
     {file && <FilePreview url={file.url} file={{ name: file.name, contentType: 'application/pdf' }} onClose={() => setFile(null)} />}
   </article>
 }

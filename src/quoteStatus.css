@@ -16,6 +16,28 @@
 .quote-system-only p { margin:0 0 8px; }
 .quote-differences { display:grid; gap:8px; margin:0 0 14px; padding:0; list-style:none; }
 .quote-system-only .quote-differences { margin:0; }
+.quote-system-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 2px; }
+.quote-system-actions button { padding:8px 12px; border:1px solid #d9b95c; border-radius:6px; background:#fff; color:#664c08; font:inherit; font-weight:600; cursor:pointer; }
+.quote-system-actions button:hover { border-color:#a97c0a; background:#fff6dc; }
+.quote-status--again { margin-top:-4px; border-color:#b9d0ea; border-left-color:#0c4c91; background:#edf5fd; }
+/* The windows that choose a quote, its data or its number. */
+.quote-choose-modal p { margin:0 0 10px; color:#244d7d; line-height:1.45; }
+.quote-choose-modal .payable-hint { margin:12px 0 0; color:#5b7389; }
+.payable-modal fieldset.quote-choices { display:grid; gap:8px; min-width:0; margin:0 0 12px; padding:0; border:0; }
+.payable-modal fieldset.quote-choices legend { margin:0 0 8px; padding:0; color:#203e58; font-size:14px; font-weight:600; }
+.payable-modal fieldset.quote-choices label { display:grid; grid-template-columns:18px minmax(0,1fr); gap:10px; align-items:start; padding:11px 12px; border:1px solid #d5e1ec; border-radius:7px; background:#fff; color:#203e58; font-size:14px; cursor:pointer; }
+.payable-modal fieldset.quote-choices label:hover { border-color:#8fb2d3; }
+.payable-modal fieldset.quote-choices label.quote-choice--on { border-color:#0c4c91; background:#f1f7fd; }
+.payable-modal fieldset.quote-choices input[type=radio] { width:16px; height:16px; min-height:0; margin:2px 0 0; padding:0; accent-color:#0c4c91; }
+.quote-choices strong { display:block; font-weight:600; }
+.quote-choices small { display:block; margin-top:2px; color:#5b7389; font-size:12px; line-height:1.4; }
+.offer-accept-differences { margin:0 0 14px; padding:12px 14px; border:1px solid #ecd9a6; border-radius:7px; background:#fffbef; }
+.offer-accept-differences p { margin:0 0 10px; color:#664c08; font-size:13px; line-height:1.45; }
+.offer-accept-differences > :last-child { margin-bottom:0; }
+.offer-accept-note-above { margin-bottom:12px; }
+.offer-accept-saved { margin:0 0 12px; color:#1b5138; font-size:13px; }
+.quote-choose-order { display:grid; gap:6px; margin:14px 0 0; padding:0 0 0 18px; color:#244d7d; font-size:13px; line-height:1.45; }
+.quote-choose-billed { color:#8a4b08; }
 .quote-differences li { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr); gap:6px 14px; padding:9px 12px; border:1px solid #d5e1ec; border-radius:7px; background:#fff; color:#203e58; font-size:13px; line-height:1.4; }
 .quote-differences li > * { min-width:0; overflow-wrap:anywhere; }
 .quote-differences small { display:block; color:#5b7389; font-size:12px; font-weight:400; }
@@ -24,7 +46,7 @@
 @media (max-width:640px) {
   .quote-status { flex-wrap:wrap; }
   .quote-status p { flex-basis:calc(100% - 30px); }
-  .quote-status button { width:100%; }
+  .quote-status button, .quote-system-actions button { width:100%; }
   .quote-differences li { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .quote-differences li > strong { grid-column:1 / -1; }
 }
