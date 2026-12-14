@@ -39,7 +39,7 @@ const filters = [
 // The Status marked by hand. It adds to the filter above: "Com PDC" and "P/A" together show who has both.
 const markFilters = [{ key: 'pa', label: 'P/A', name: 'Marcados com P/A' }, { key: 'done', label: '✓', name: 'Marcados com ✓' }]
 const hasMark = (key) => (row) => row.mark?.value === key
-const exports = [{ key: 'excel', label: 'Excel', detail: 'Planilha, para editar' }, { key: 'pdf', label: 'PDF', detail: 'Para imprimir ou enviar' }, { key: 'png', label: 'Imagem (PNG)', detail: 'Em 4K, para mandar em conversa' }]
+const exports = [{ key: 'excel', label: 'Excel' }, { key: 'pdf', label: 'PDF' }, { key: 'png', label: 'Imagem (PNG)' }]
 const columns = [
   { key: 'day', label: 'Data', value: (row) => Date.parse(row.quotes[0].day) || null, numeric: true },
   { key: 'requester', label: 'Solicitante', value: (row) => row.requesters.join(', ') },
