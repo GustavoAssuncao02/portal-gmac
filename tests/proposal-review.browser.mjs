@@ -146,7 +146,7 @@ try {
   await Promise.all([saved(), page.locator('input[name="tempering"]').last().check()])
   assert.equal((await offerOf(outra.id)).status, 'proposed')
   await page.getByRole('checkbox', { name: 'PINTURA', exact: true }).check()
-  await page.getByRole('dialog', { name: 'Esta oferta já tem uma cotação gerada', exact: true }).getByRole('button', { name: 'Mudar mesmo assim', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Esta oferta já tem uma cotação gerada', exact: true }).getByRole('button', { name: 'Mudar e gerar outra cotação', exact: true }).click()
   for (let attempt = 0; attempt < 40 && (await offerOf(outra.id)).proposal; attempt++) await page.waitForTimeout(250)
   assert.equal((await offerOf(outra.id)).proposal, null, 'the change discarded the proposal')
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()

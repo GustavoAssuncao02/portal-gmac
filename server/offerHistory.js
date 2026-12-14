@@ -57,7 +57,7 @@ function picture(offer) {
     }),
     attachments: (offer.attachments || []).map(({ id, name }) => ({ id, name })),
     options: offer.proposalDraft?.options ? { selectedKey: offer.proposalDraft.selectedKey, options: offer.proposalDraft.options.map(({ key, margin, discount, deadline }) => ({ key, margin: Number(margin) || 0, discount: Number(discount) || 0, deadline: deadline || '' })) } : null,
-    quote: quote ? { number: quoteNumber(quote.document), generatedAt: quote.generatedAt || null } : null,
+    quote: quote ? { number: quoteNumber(quote.document), generatedAt: quote.generatedAt || null, keptAt: quote.systemOnly?.map((entry) => entry.at).sort().at(-1) || null } : null,
   }
 }
 
@@ -133,12 +133,16 @@ export function pictureChanges(before, after) {
         const old = before.options.options.find((item) => item.key === option.key) || option
         if (old.margin !== option.margin) lines.push({ area: 'options', label: `Opção ${option.key} · lucro bruto`, from: percent(old.margin), to: percent(option.margin) })
         if (old.discount !== option.discount) lines.push({ area: 'options', label: `Opção ${option.key} · desconto`, from: percent(old.discount), to: percent(option.discount) })
-        // An option without its deadline takes the requested one by itself: only a date changed by hand is a change.
-        if (old.deadline && old.deadline !== option.deadline) lines.push({ area: 'options', label: `Opção ${option.key} · prazo`, from: day(old.deadline), to: day(option.deadline) || 'vazio' })
+        // An option without its deadline takes the requested one by itself, and one with the requested date follows it: only a
+        // date changed by hand is a change.
+        const followed = old.deadline === before.deadline && option.deadline === after.deadline
+        if (old.deadline && old.deadline !== option.deadline && !followed) lines.push({ area: 'options', label: `Opção ${option.key} · prazo`, from: day(old.deadline), to: day(option.deadline) || 'vazio' })
       }
     }
   }
   if (lines.length && before.quote && !after.quote) lines.push({ area: 'quote', label: 'Cotação descartada', to: `${before.quote.number ? `Nº ${before.quote.number}` : 'A proposta gerada'}, que deixou de valer com esta mudança` })
+  // "Mudar só no sistema" (server/systemOnlyChange.js): the same quote, still valid.
+  if (lines.length && after.quote?.keptAt && after.quote.generatedAt === before.quote?.generatedAt && after.quote.keptAt !== (before.quote.keptAt || null)) lines.push({ area: 'quote', label: 'Cotação mantida', to: `${after.quote.number ? `Nº ${after.quote.number}` : 'A proposta gerada'} continua valendo: a mudança foi feita só no sistema` })
   return lines
 }
 

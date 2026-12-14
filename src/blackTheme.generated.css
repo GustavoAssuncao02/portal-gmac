@@ -5520,6 +5520,21 @@
 :root[data-theme="dark"][data-tone="black"] .quote-discard-modal p {
     color: #ebebec
 }
+:root[data-theme="dark"][data-tone="black"] .quote-system-only {
+    border: 1px solid #303133;
+    background: #302a1a
+}
+:root[data-theme="dark"][data-tone="black"] .quote-differences li {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .quote-differences small {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .quote-differences em {
+    color: #bec2c5
+}
 :root[data-theme="dark"][data-tone="black"] .offer-overview .os-detail-title h2 small {
     color: #bec2c5
 }

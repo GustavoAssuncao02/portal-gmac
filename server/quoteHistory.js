@@ -18,13 +18,14 @@ export function replaceProposal(offer, proposal, byName = null) {
 // A change that makes the quote no longer valid (2026-12-12): correcting a letter of the description of OF-2026-0117 erased a
 // quote the client already had, and nobody noticed. The change is only made when the person confirmed it for this quote
 // (`confirmed`, its quoteKey); otherwise it is refused and the screen asks. Confirmed, the quote goes to the history.
-export function discardProposal(offer, { confirmed, byName } = {}) {
+// `systemOnly`: for a change that may stay only in the system, what the window shows (server/systemOnlyChange.js).
+export function discardProposal(offer, { confirmed, byName, systemOnly = null } = {}) {
   if (!offer.proposal) return false
   const quote = currentQuote(offer)
   if (quote && String(confirmed || '') !== quote.key) {
     const day = (at) => new Date(at).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' })
     const what = `${quote.number ? `A cotação nº ${quote.number}` : 'A proposta'}${quote.sentAt ? `, enviada em ${day(quote.sentAt)}` : quote.generatedAt ? `, gerada em ${day(quote.generatedAt)}` : ''}`
-    throw Object.assign(new Error(`Nada foi salvo. ${what}, deixaria de valer com esta mudança. Atualize a página (F5) e faça a mudança de novo para confirmar.`), { status: 409, extra: { code: 'QUOTE_DISCARD', quote } })
+    throw Object.assign(new Error(`Nada foi salvo. ${what}, deixaria de valer com esta mudança. Atualize a página (F5) e faça a mudança de novo para confirmar.`), { status: 409, extra: { code: 'QUOTE_DISCARD', quote, ...(systemOnly ? { systemOnly } : {}) } })
   }
   replaceProposal(offer, null, byName)
   offer.status = 'review'

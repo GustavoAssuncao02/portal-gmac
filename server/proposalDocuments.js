@@ -19,6 +19,7 @@ import { MAIN_ITEM, combinedResources, documentScope, hasPendingQuantity, isMult
 import { CHARGE_SITUATIONS, chargeSituationNames, SURCHARGE_MAX, surchargesOf } from './labelQuoteRules.js'
 import { quoteFileName, quotesOf, replaceProposal } from './quoteHistory.js'
 import { currentQuote, lastQuote, sentQuoteOf } from './quoteStatus.js'
+import { withSystemOnly } from './systemOnlyChange.js'
 
 export const documentModels = ['model-a', 'model-b', 'nestle', 'etiqueta']
 const tableModels = ['nestle', 'etiqueta']
@@ -542,11 +543,12 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     // "Recomeçar com dados do sistema" starts again from the title, without the Escopo typed before.
     const fresh = await buildDraft({ model, store, offer: request.query.fresh ? { ...offer, proposalScope: '' } : offer, value: request.query.value, deadline: request.query.deadline, client })
     // Reopening the saved document keeps what was typed, but a new PDF takes the next quote number and today's date
-    // (2026-12-04: a proposal made again days later still printed the date of the first one).
+    // (2026-12-04: a proposal made again days later still printed the date of the first one), and what was corrected only in
+    // the system comes corrected (server/systemOnlyChange.js).
     const usedNumbers = model === 'nestle' ? usedNestleNumbers(store, offer.id) : null, nextNumber = fresh.number
     const unsent = usedNumbers && unsentNestleNumber(offer), kept = unsent && !usedNumbers[unsent] ? unsent : null
     if (kept) fresh.number = kept
-    const draft = offer.proposal?.document?.model === model && !request.query.fresh ? { ...fromSaved(offer.proposal.document, proposalSettings(store)), ...savedTitle(offer.proposal.document, offer), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
+    const draft = offer.proposal?.document?.model === model && !request.query.fresh ? { ...withSystemOnly({ ...fromSaved(offer.proposal.document, proposalSettings(store)), ...savedTitle(offer.proposal.document, offer) }, offer, fresh), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
     response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(usedNumbers ? { usedNumbers, ...(kept && kept !== nextNumber ? { keptNumber: kept, nextNumber } : {}) } : {}) })
   }))
 

@@ -4,6 +4,15 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.47',
+    date: '2026-12-14',
+    notes: [
+      'Ofertas: corrigir o título, o solicitante, o comprador, a empresa ou o prazo de uma oferta já cotada agora tem a opção "Mudar só no sistema": a cotação continua valendo, com o mesmo número, valor e PDF',
+      'Ofertas: quando o sistema fica diferente da cotação, a tela da oferta mostra o que está em cada um, e o histórico registra quem mudou',
+      'Ofertas: ao mudar algo que forma o preço (quantidade, materiais, horas, etapas ou itens), os botões agora são "Cancelar" e "Mudar e gerar outra cotação"',
+    ],
+  },
+  {
     version: '1.0.46',
     date: '2026-12-13',
     notes: [

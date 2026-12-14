@@ -15,12 +15,13 @@ import { serviceDescriptionText } from '../server/serviceStages.js'
 import { sameWorkText } from '../server/workText.js'
 import { MAIN_ITEM, isMultiItem } from '../server/offerItems.js'
 import { currentQuote } from '../server/quoteStatus.js'
-import { useQuoteDiscard, withQuoteKey } from './QuoteStatus.jsx'
+import { systemOnlyLabels } from '../server/systemOnlyChange.js'
+import { useQuoteDiscard, withQuoteChoice } from './QuoteStatus.jsx'
 
 // Informações do serviço of an offer not yet accepted: corrects the client, requester, buyer, piece, description, request date, requested
 // deadline, quantity and label without creating the offer again (PUT /api/offers/:id). What goes printed on the proposal
-// makes a generated one no longer valid: the screen says so and, when saving, asks (src/QuoteStatus.jsx). The description is
-// internal and never does.
+// touches a generated one: the screen says so and, when saving, asks if the change stays only in the system or if another
+// quote is made (src/QuoteStatus.jsx). The description is internal and never does.
 const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'labelNumber', 'deadline', 'quantity', 'quantityUnit']
 // The description (2026-11-30) is the same text of Etapas do serviço › Descrição do serviço, in the details screen.
 const formOf = (offer) => ({ proposalDeadline: offer.proposalDeadline || '', cnpj: maskClientDocument(offer.cnpj || ''), company: offer.company || '', requesters: offerRequesterNames(offer).length ? offerRequesterNames(offer) : [''], buyer: offer.buyer || '', service: offer.service || '', description: serviceDescriptionText(offer.description, offer.resources?.serviceDescription), requestedAt: requestDay(offer.requestedAt), deadline: offer.deadline || '', quantity: offer.quantityPending ? '' : String(offer.quantity ?? ''), quantityPending: Boolean(offer.quantityPending), quantityUnit: quantityUnitOf(offer.quantityUnit), labelNumber: offer.labelNumber || '', notes: offer.notes || '' })
@@ -48,7 +49,8 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
   // Several requesters go printed joined by ", ", as the server saves them.
   const printedValue = (values, key) => (key === 'requester' ? values.requesters.map((name) => name.trim()).filter(Boolean).join(requesterSeparator) : String(values[key]).trim())
   // Another letter case or spacing is the same text.
-  const changesProposal = Boolean(offer.proposal) && printed.some((key) => (key === 'cnpj' ? documentDigits(form.cnpj) !== documentDigits(original.cnpj) : !sameWorkText(printedValue(form, key), printedValue(original, key))))
+  const changedFields = printed.filter((key) => (key === 'cnpj' ? documentDigits(form.cnpj) !== documentDigits(original.cnpj) : !sameWorkText(printedValue(form, key), printedValue(original, key))))
+  const changesProposal = Boolean(offer.proposal) && changedFields.length > 0
   const quote = changesProposal ? currentQuote(offer) : null
   const [guarded, quoteDialog] = useQuoteDiscard()
   const described = !sameWorkText(form.description, original.description)
@@ -56,6 +58,8 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
   // chosen for the previous one. Offers from before the sheets keep the normal flow.
   const nextSheet = contractModelFor({ cnpj: form.cnpj, labelNumber: form.labelNumber, labelWithoutNumber: offer.labelWithoutNumber })
   const sheetChange = offer.contract !== undefined && nextSheet !== contractOf(offer)
+  // Without touching the price, the change may stay only in the system (server/systemOnlyChange.js).
+  const mayKeepQuote = changesProposal && Boolean(offer.proposal.document) && !sheetChange && changedFields.every((key) => systemOnlyLabels[key])
   const sheetClears = sheetChange && Boolean(offer.resources?.stages?.length || offer.resources?.materials?.length)
   const resized = !form.quantityPending && offer.resources?.entryMode === 'piece' && Number(form.quantity) > 0 && Number(form.quantity) !== Number(offer.quantity)
   // "Sem quantidade definida" can be chosen (or kept) only while the offer has no proposal yet. With several items, it is the
@@ -65,7 +69,7 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
     event.preventDefault()
     setBusy(true); setError('')
     try {
-      const result = await guarded((key) => payableRequest(withQuoteKey(`/offers/${offer.id}${itemId && itemId !== MAIN_ITEM ? `?item=${encodeURIComponent(itemId)}` : ''}`, key), 'PUT', { ...form, quantity: form.quantityPending ? null : Number(form.quantity) }))
+      const result = await guarded((choice) => payableRequest(withQuoteChoice(`/offers/${offer.id}${itemId && itemId !== MAIN_ITEM ? `?item=${encodeURIComponent(itemId)}` : ''}`, choice), 'PUT', { ...form, quantity: form.quantityPending ? null : Number(form.quantity) }))
       await onSaved(result, { resized, described })
     } catch (caught) { setError(caught.message); setBusy(false) }
   }
@@ -99,7 +103,8 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
       </div></fieldset>
       {(changesProposal || resized || sheetChange) && <div className="offer-info-edit-notes" role="note">
         {sheetChange && <p><strong>{nextSheet ? `A oferta passa a usar a planilha ${contractTitles[nextSheet]}.` : 'A oferta deixa de usar a planilha do cliente e segue o fluxo normal.'}</strong>{sheetClears ? ' Ao salvar, as etapas e os materiais já escolhidos serão limpos para serem escolhidos de novo.' : ''}</p>}
-        {changesProposal && <p><strong>{quote?.number ? `A cotação nº ${quote.number}` : 'A proposta já gerada'}{quote?.sentAt ? ', já enviada,' : ''} deixa de valer com esta mudança.</strong> Estes dados vão impressos nela: ao salvar, o portal pede a confirmação. Ela fica guardada com o PDF, e as opções de preço salvas continuam.</p>}
+        {mayKeepQuote && <p><strong>{quote?.number ? `A cotação nº ${quote.number}` : 'A proposta já gerada'}{quote?.sentAt ? ', já enviada,' : ''} foi feita com os dados anteriores.</strong> Ao salvar, você escolhe: mudar só no sistema, e ela continua valendo, ou gerar outra cotação.</p>}
+        {changesProposal && !mayKeepQuote && <p><strong>{quote?.number ? `A cotação nº ${quote.number}` : 'A proposta já gerada'}{quote?.sentAt ? ', já enviada,' : ''} deixa de valer com esta mudança.</strong> Estes dados vão impressos nela: ao salvar, o portal pede a confirmação. Ela fica guardada com o PDF, e as opções de preço salvas continuam.</p>}
         {resized && <p>Os materiais e tempos lançados por peça serão recalculados para {Number(form.quantity)} {Number(form.quantity) === 1 ? 'peça' : 'peças'}.</p>}
       </div>}
       {error && <p className="workflow-error" role="alert">{error}</p>}

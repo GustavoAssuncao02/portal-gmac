@@ -36,6 +36,8 @@ import { contractModelFor, contractOf, contractTitles } from './contractTables.j
 import { etiquetaMaterials, nestleMaterials } from './proposalDefaults.js'
 import { sameWorkText, upperText, upperWorkTexts } from './workText.js'
 import { discardProposal, quoteFileName, quotesOf, replaceProposal, withoutQuoteDocuments } from './quoteHistory.js'
+import { currentQuote } from './quoteStatus.js'
+import { keepQuoteAsIs, systemOnlyChoice } from './systemOnlyChange.js'
 import { offerHistory, recordOfferHistory, withoutHistory } from './offerHistory.js'
 import { MAX_OFFER_ITEMS, MAIN_ITEM, extraItems, findOfferItem, isMultiItem, itemCount, itemIdOf, itemInput, itemOrderCodes, itemProposal, itemView, offerItemList, offerLocked, pendingOfferItems, hasPendingQuantity, singleItemReason, writeOfferItem } from './offerItems.js'
 
@@ -513,8 +515,10 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   // Informações do serviço of an offer not yet accepted: client (CPF/CNPJ and name), requester, buyer, piece, request date,
   // requested deadline, quantity and label. Everything but the request date and the descrição goes printed on the proposal, so changing it
   // discards a generated proposal, as a change of resources does; the saved options (proposalDraft) stay and the proposal
-  // is generated again with the right data. Launched per piece, materials and stage times follow the new quantity. An
-  // accepted offer is corrected in its OS (Editar OS), which keeps the history of the order.
+  // is generated again with the right data. Since 2026-12-14 a correction that does not touch the price may stay only in the
+  // system (`?keepQuote=`, "Mudar só no sistema"): the quote goes on valid as the client has it (server/systemOnlyChange.js).
+  // Launched per piece, materials and stage times follow the new quantity. An accepted offer is corrected in its OS (Editar
+  // OS), which keeps the history of the order.
   configured.put('/offers/:id', requireAdmin, async (request, response) => {
     const body = request.body ?? {}
     // An offer with several items (server/offerItems.js): `?item=` says whose peça/serviço, quantity, measure and description
@@ -545,7 +549,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       const current = stored && findOfferItem(stored, itemId) ? itemView(stored, itemId) : stored
       if (quantityPending) fields.quantity = Number(current?.quantity) || 1
       const inventory = current && Number(current.quantity) !== fields.quantity ? await stockOf(current) : null
-      let proposalDiscarded = false, contractCleared = false
+      let proposalDiscarded = false, contractCleared = false, quoteKept = null
       const offer = await changeOffer(request, (store) => {
         const item = store.offers.find((entry) => entry.id === request.params.id)
         if (!item) throw Object.assign(new Error('Oferta não encontrada.'), { status: 404 })
@@ -585,7 +589,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         const currentDescription = serviceDescriptionText(view.description, view.resources?.serviceDescription)
         if (description === '' && currentDescription) throw Object.assign(new Error('Preencha a descrição do serviço.'), { status: 400 })
         const describedAgain = description !== undefined && !sameWorkText(description, currentDescription)
-        const changed = printed.some((key) => !sameWorkText(String(view[key] ?? ''), String(next[key] ?? ''))) || quantityUnitOf(view.quantityUnit) !== next.quantityUnit
+        const changedFields = [...printed.filter((key) => !sameWorkText(String(view[key] ?? ''), String(next[key] ?? ''))), ...(quantityUnitOf(view.quantityUnit) !== next.quantityUnit ? ['quantityUnit'] : [])]
         const quantityChanged = Number(view.quantity) !== fields.quantity
         // Another price sheet (or none): the stages and materials chosen for the previous one are cleared. An offer from
         // before the sheets (without the field) keeps the normal flow and what it has.
@@ -620,11 +624,16 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         }
         for (const key of ['responseDays', 'responseDeadline', 'responseSetAt']) delete item[key]
         if (quantityChanged) resizePerPiece(store, target, fields.quantity, inventory)
-        if (changed) proposalDiscarded = discardProposal(item, { confirmed: request.query.discardQuote, byName: request.adminName })
+        if (changedFields.length) {
+          const change = { fields: changedFields, before: view, itemId, contractChanged, byName: request.adminName }
+          const systemOnly = systemOnlyChoice(item, change), quote = currentQuote(item)
+          if (quote && systemOnly?.changes && request.query.keepQuote === quote.key) { keepQuoteAsIs(item, change); quoteKept = { number: quote.number } }
+          else proposalDiscarded = discardProposal(item, { confirmed: request.query.discardQuote, byName: request.adminName, systemOnly })
+        }
         item.updatedAt = new Date().toISOString()
         return item
       })
-      response.json({ item: offer, proposalDiscarded, contractCleared })
+      response.json({ item: offer, proposalDiscarded, quoteKept, contractCleared })
     } catch (error) { handleError(response, error) }
   })
   // "Sem quantidade definida": the quantity counted at the client, asked before the proposal options (or the OS of an

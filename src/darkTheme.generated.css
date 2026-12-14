@@ -6518,6 +6518,23 @@
 :root[data-theme="dark"] .quote-discard-modal p {
     color: #e1ebf6
 }
+:root[data-theme="dark"] .quote-system-only {
+    border: 1px solid #36516f;
+    border-left: 4px solid #ae9247;
+    background: #3c3520;
+    color: #ecd089
+}
+:root[data-theme="dark"] .quote-differences li {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .quote-differences small {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .quote-differences em {
+    color: #b5c2ce
+}
 :root[data-theme="dark"] .offer-overview .os-detail-title h2 small {
     color: #b1c3d2
 }

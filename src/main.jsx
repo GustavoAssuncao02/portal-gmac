@@ -44,7 +44,7 @@ import { useClientCity } from './clientCity.js'
 import RequesterNameInput, { RequesterListInput } from './RequesterNameInput.jsx'
 import { offerRequesterNames, requestersLabel } from '../server/offerRequesters.js'
 import ProposalEmailModal, { ProposalEmailHistory } from './ProposalEmailModal.jsx'
-import { LostQuoteLine, QuoteStatusNote, useQuoteDiscard, withQuoteKey } from './QuoteStatus.jsx'
+import { LostQuoteLine, QuoteStatusNote, useQuoteDiscard, withQuoteChoice } from './QuoteStatus.jsx'
 import { currentQuote } from '../server/quoteStatus.js'
 import StagesScreen from './StagesScreen.jsx'
 import { documentDigits, documentKind, maskClientDocument } from '../server/clientDocument.js'
@@ -1740,14 +1740,14 @@ function OfferDetailsV2(props) {
   const offer = fullOffer && isMultiItem(fullOffer) ? itemView(fullOffer, itemId) : fullOffer
   useEffect(() => { if (adding) apiRequest('/api/pieces').then((data) => setPieces(data.items || [])).catch(() => setPieces([])) }, [adding])
   async function addItem(item) {
-    const { item: saved } = await guarded((key) => apiRequest(withQuoteKey(`/api/offers/${encodeURIComponent(fullOffer.id)}/items`, key), jsonOptions('POST', item)))
+    const { item: saved } = await guarded((choice) => apiRequest(withQuoteChoice(`/api/offers/${encodeURIComponent(fullOffer.id)}/items`, choice), jsonOptions('POST', item)))
     const added = saved.extraItems?.at(-1)
     if (added) await applyPieceSuggestion({ ...added, id: saved.id }, added.id).catch(() => {})
     await onRefresh()
     if (added) setChoice({ offerId: fullOffer.id, itemId: added.id })
   }
   async function removeItem() {
-    await guarded((key) => apiRequest(withQuoteKey(`/api/offers/${encodeURIComponent(fullOffer.id)}/items/${encodeURIComponent(removing.item.id)}`, key), { method: 'DELETE' }))
+    await guarded((choice) => apiRequest(withQuoteChoice(`/api/offers/${encodeURIComponent(fullOffer.id)}/items/${encodeURIComponent(removing.item.id)}`, choice), { method: 'DELETE' }))
     setChoice(null)
     await onRefresh()
   }
@@ -1898,7 +1898,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     // Serialize snapshots so rapid stage/type changes cannot overwrite newer choices.
     const task = saveQueue.current.then(async () => {
       try {
-        const { item } = await guarded((key) => apiRequest(withQuoteKey(`/api/offers/${offerId}/resources${itemQuery}`, key), jsonOptions('PUT', draft)))
+        const { item } = await guarded((choice) => apiRequest(withQuoteChoice(`/api/offers/${offerId}/resources${itemQuery}`, choice), jsonOptions('PUT', draft)))
         const saved = { ...item.resources, description: item.description }
         if (activeOfferId.current === offerId) persistedResources.current = saved
         if (activeOfferId.current === offerId && resourceDraft.current === draft) {
@@ -2215,7 +2215,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
         </div>
         <div className="offer-details-footer"><div className="offer-details-tip"><span>♡</span><p>Os anexos ficam vinculados à solicitação e à OS gerada.</p></div><div className="offer-details-actions"><label className="offer-attachment-button">📎 <strong>Anexo</strong><input className="visually-hidden-file" type="file" onChange={addAttachment} /></label>{rejectable(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setRejecting(true)}><X size={16} aria-hidden="true" />Recusar oferta</button>}{isCreating(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setDiscarding(true)}><Trash2 size={16} aria-hidden="true" />Descartar oferta</button>}{offer.orderCode ? <button className="offer-proposal-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS {offer.orderCode}</button> : locked ? null : <button className="offer-proposal-button" type="button" onClick={goToProposal} disabled={saving}><Icon name="edit" /><strong>{saving ? 'Salvando...' : labelOffer ? 'Abrir OS da etiqueta' : 'Fazer proposta'}</strong></button>}</div></div>{openingLabel && <AcceptOfferModal offer={offer} onConfirm={async (body) => (await apiRequest(`/api/offers/${offer.id}/accept`, jsonOptions('POST', body))).item} onAccepted={async (item) => { await onRefresh(); onSelectOrder(item.code) }} onClose={() => setOpeningLabel(false)} />}{attachmentError && <p className="workflow-error" role="alert">{attachmentError}</p>}
       </main>
-      {editingInfo && <OfferInfoEditModal offer={offer} itemId={itemId} onClose={() => setEditingInfo(false)} onSaved={async (result, { resized, described }) => { await onRefresh(); if (resized || described || result.contractCleared) setResourcesVersion((value) => value + 1); setEditingInfo(false); setInfoNotice([result.proposalDiscarded ? 'Informações atualizadas. A cotação anterior não vale mais e ficou guardada em “Ver cotações”: gere outra com os dados novos.' : 'Informações atualizadas.', result.contractCleared ? 'A planilha da oferta mudou: escolha de novo as etapas e os materiais.' : ''].filter(Boolean).join(' ')) }} />}
+      {editingInfo && <OfferInfoEditModal offer={offer} itemId={itemId} onClose={() => setEditingInfo(false)} onSaved={async (result, { resized, described }) => { await onRefresh(); if (resized || described || result.contractCleared) setResourcesVersion((value) => value + 1); setEditingInfo(false); setInfoNotice([result.proposalDiscarded ? 'Informações atualizadas. A cotação anterior não vale mais e ficou guardada em “Ver cotações”: gere outra com os dados novos.' : result.quoteKept ? `Informações atualizadas só no sistema. ${result.quoteKept.number ? `A cotação nº ${result.quoteKept.number}` : 'A cotação'} continua valendo.` : 'Informações atualizadas.', result.contractCleared ? 'A planilha da oferta mudou: escolha de novo as etapas e os materiais.' : ''].filter(Boolean).join(' ')) }} />}
       {infoNotice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{infoNotice}</p>}
       {quoteDialog}
       {discarding && <DiscardOfferModal offer={offer} onConfirm={discardOffer} onClose={() => setDiscarding(false)} />}

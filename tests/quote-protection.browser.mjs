@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
 // 2026-12-12 (OF-2026-0117): a quote already sent was erased by a correction in the descrição and the screens said nothing.
-// The descrição, an attachment and "Fazer proposta" keep it; a change of price asks first, and "Manter a cotação" puts the
+// The descrição, an attachment and "Fazer proposta" keep it; a change of price asks first, and "Cancelar" puts the
 // screen back as it was; confirmed, the quote stays in sight as no longer valid, with its PDF.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Lola Marilia' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
@@ -56,7 +56,7 @@ try {
   assert.deepEqual([(await stored()).status, (await stored()).description], ['proposed', 'FABRICAÇÃO DE TAMPA DE NYLON'])
   await page.screenshot({ path: `${folder}/details-sent.png` })
 
-  // A change of price asks first; "Manter a cotação" puts the material back.
+  // A change of price asks first; "Cancelar" puts the material back.
   const dialog = page.getByRole('dialog', { name: 'Esta oferta já tem uma cotação enviada', exact: true })
   const material = page.locator('.offer-materials-list').first().locator('.offer-material-row').filter({ hasText: 'NYLON' })
   await material.getByRole('button', { name: /excluir|remover/i }).click()
@@ -64,9 +64,9 @@ try {
   const asked = (await dialog.innerText()).replace(/\s+/g, ' ')
   assert.match(asked, /Nº 13483 · R\$ 1\.684,32 Gerada 04\/12\/2026 às 07:59 por CARLOS MODELO Enviada 04\/12\/2026 às 08:01 por CARLOS MODELO para comprador@example\.invalid/)
   assert.match(asked, /ela deixa de valer/)
-  assert.equal(await dialog.getByRole('button', { name: 'Manter a cotação', exact: true }).evaluate((button) => button === document.activeElement), true, 'Enter keeps the quote')
+  assert.equal(await dialog.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((button) => button === document.activeElement), true, 'Enter changes nothing')
   await page.screenshot({ path: `${folder}/ask-1440.png` })
-  await dialog.getByRole('button', { name: 'Manter a cotação', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   await page.getByText('Nada foi mudado: a cotação nº 13483 continua valendo.', { exact: true }).waitFor()
   await material.waitFor()
@@ -89,10 +89,48 @@ try {
   await form.getByRole('button', { name: 'Salvar alterações', exact: true }).click()
   await dialog.waitFor()
   await page.screenshot({ path: `${folder}/ask-over-form-1440.png` })
-  await dialog.getByRole('button', { name: 'Manter a cotação', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
   await form.getByText('Nada foi mudado: a cotação nº 13483 continua valendo.', { exact: true }).waitFor()
   assert.equal(await form.getByLabel('Quantidade *', { exact: true }).inputValue(), '2')
   await form.getByRole('button', { name: 'Cancelar', exact: true }).click()
+
+  // "Mudar só no sistema" (2026-12-14): the title corrected in the portal, with the quote as the client has it.
+  const keptFirst = (await stored()).proposal
+  await page.locator('.offer-information-edit').click()
+  await form.getByLabel('Peça/Serviço *', { exact: true }).fill('Tampa do recipiente maior')
+  assert.match(await form.locator('.offer-info-edit-notes').innerText(), /foi feita com os dados anteriores\. Ao salvar, você escolhe/)
+  await form.getByRole('button', { name: 'Salvar alterações', exact: true }).click()
+  await dialog.waitFor()
+  const choice = (await dialog.innerText()).replace(/\s+/g, ' ')
+  assert.match(choice, /Peça\/serviço Na cotação Tampa do recipiente No sistema TAMPA DO RECIPIENTE MAIOR/)
+  assert.match(choice, /Mudar só no sistema: a cotação nº 13483 continua valendo, com o mesmo número, valor e PDF\./)
+  assert.deepEqual(await dialog.locator('footer button').allInnerTexts(), ['Cancelar', 'Mudar e gerar outra cotação', 'Mudar só no sistema'])
+  assert.equal(await dialog.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((button) => button === document.activeElement), true)
+  await page.screenshot({ path: `${folder}/choose-1440.png` })
+  await dialog.getByRole('button', { name: 'Mudar só no sistema', exact: true }).click()
+  await page.getByText('Informações atualizadas só no sistema. A cotação nº 13483 continua valendo.', { exact: true }).waitFor()
+  const different = page.locator('.quote-system-only')
+  assert.match((await different.innerText()).replace(/\s+/g, ' '), /O sistema está diferente desta cotação\..*Peça\/serviço mudado em .* por LOLA MARILIA Na cotação Tampa do recipiente No sistema TAMPA DO RECIPIENTE MAIOR/)
+  assert.match(await note.innerText(), sentText)
+  await page.screenshot({ path: `${folder}/details-system-only.png` })
+  const keptNow = await stored()
+  assert.deepEqual([keptNow.status, keptNow.service, keptNow.proposal.generatedAt, keptNow.proposal.document], ['proposed', 'TAMPA DO RECIPIENTE MAIOR', keptFirst.generatedAt, keptFirst.document])
+  for (const [theme, width] of [['light', 390], ['dark', 390], ['dark', 1440]]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme)
+    await different.scrollIntoViewIfNeeded()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'nothing overflows')
+    await page.screenshot({ path: `${folder}/details-system-only-${width}-${theme}.png` })
+    await page.locator('.offer-information-edit').click()
+    await form.getByLabel('Peça/Serviço *', { exact: true }).fill('Tampa do recipiente menor')
+    await form.getByRole('button', { name: 'Salvar alterações', exact: true }).click()
+    await dialog.waitFor()
+    assert.ok(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), 'the window fits')
+    await page.screenshot({ path: `${folder}/choose-${width}-${theme}.png` })
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await form.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  }
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
 
   // "Fazer proposta" saves the details and goes on without asking anything: nobody changed the offer.
   await page.locator('.offer-details-footer .offer-proposal-button').click()
@@ -111,7 +149,7 @@ try {
   if (await text.count()) await text.first().fill('Anel')
   await adding.getByRole('button', { name: /^Adicionar/ }).last().click()
   await dialog.waitFor()
-  await dialog.getByRole('button', { name: 'Manter a cotação', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   await page.keyboard.press('Escape')
   assert.equal((await stored()).extraItems, undefined)
@@ -122,7 +160,7 @@ try {
   await row.getByRole('button', { name: 'Ver proposta', exact: true }).click()
   await material.getByRole('button', { name: /excluir|remover/i }).click()
   await dialog.waitFor()
-  ;[answer] = await Promise.all([saved(), dialog.getByRole('button', { name: 'Mudar mesmo assim', exact: true }).click()])
+  ;[answer] = await Promise.all([saved(), dialog.getByRole('button', { name: 'Mudar e gerar outra cotação', exact: true }).click()])
   assert.equal(answer.status(), 200)
   await page.locator('.quote-status--lost').waitFor()
   assert.match(await note.innerText(), /Cotação nº 13483 não vale mais desde \d\d\/\d\d\/\d{4} às \d\d:\d\d \(LOLA MARILIA mudou a oferta\)\. Ela foi enviada em 04\/12\/2026 às 08:01 por CARLOS MODELO\. Gere outra para aceitar a oferta\./)
@@ -157,7 +195,7 @@ try {
     await material.getByRole('button', { name: /excluir|remover/i }).click()
     await dialog.waitFor()
     await page.screenshot({ path: `${folder}/ask-390-${theme}.png` })
-    await dialog.getByRole('button', { name: 'Manter a cotação', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
     await dialog.waitFor({ state: 'detached' })
   }
   assert.deepEqual(errors, [])
