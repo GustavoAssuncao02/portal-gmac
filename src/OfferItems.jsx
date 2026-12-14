@@ -6,7 +6,7 @@ import { PayableModal } from './PayableModal.jsx'
 import { upper } from './displayCase.js'
 import { stagePlanProblem } from '../server/serviceStages.js'
 import { proposalCosts } from '../server/proposalMath.js'
-import { MAX_OFFER_ITEMS, isMultiItem, itemCount, itemOrderCodes, offerItemList, offerLocked, proposalItemShares } from '../server/offerItems.js'
+import { MAX_OFFER_ITEMS, isMultiItem, itemCount, itemOrderCodes, offerItemList, offerLocked, proposalItemShares, quantityTotalText } from '../server/offerItems.js'
 import './offerItems.css'
 
 // Vários itens numa cotação (2026-12-05, server/offerItems.js): as partes das telas de ofertas que mostram e editam os itens.
@@ -19,6 +19,8 @@ export const emptyItem = () => ({ service: '', quantity: '', quantityUnit: 'un',
 export const moreItemsText = (offer) => isMultiItem(offer) ? `e mais ${itemCount(offer) - 1} ${itemCount(offer) - 1 === 1 ? 'item' : 'itens'}` : ''
 // The quantity of an offer with several items, on the list and on the proposal: "3 itens".
 export const itemsCountText = (offer) => `${itemCount(offer)} itens`
+// ... with the whole quantity below it: "5 peças e 1 conjunto".
+export const ItemsQuantity = ({ offer }) => <>{itemsCountText(offer)}<small className="offer-items-total">{quantityTotalText(offerItemList(offer))}</small></>
 
 // Stages, their times and their machines or services: the same rule of "Fazer proposta", item by item.
 export function itemFilled(item) {
@@ -112,7 +114,7 @@ export function OfferItemsStrip({ offer, selectedId, onSelect, onAdd, onRemove, 
   if (list.length === 1) return canAdd ? <div className="offer-items-single"><button type="button" className="offer-items-add-card" onClick={onAdd}><Plus size={15} aria-hidden="true" />Adicionar item</button><small>Outra peça na mesma cotação: cada item vira uma linha da proposta e, aprovado, uma OS própria.</small></div> : null
   const filled = list.filter(itemFilled).length
   return <section className="offer-items-strip" aria-label="Itens da oferta">
-    <div className="offer-items-strip-head"><span className="offer-details-section-title">Itens da oferta</span><small>Cada item tem as suas etapas, materiais e mão de obra. Clique no item para preencher.</small></div>
+    <div className="offer-items-strip-head"><span className="offer-details-section-title">Itens da oferta</span><strong className="offer-items-strip-total">{list.length} itens · {quantityTotalText(list)}</strong><small>Cada item tem as suas etapas, materiais e mão de obra. Clique no item para preencher.</small></div>
     <div className="offer-items-strip-row">
       {list.map((item, index) => {
         const selected = item.id === selectedId
@@ -146,7 +148,7 @@ export function ItemValuesTable({ offer, option, printedShares = null }) {
         const costs = proposalCosts(item.resources || {}), value = shares[index]?.osValue || 0
         return <div role="row" key={item.id}><strong role="cell">{index + 1} · {upper(item.service)}</strong><span role="cell">{quantityText(item, { short: true })}</span><span role="cell">{brl(costs.materials + costs.labor)}</span><b role="cell">{brl(value)}</b><span role="cell">{brl(value / (Number(item.quantity) || 1))}</span></div>
       })}
-      <div role="row" className="proposal-item-values-total"><strong role="cell">Total da proposta</strong><strong role="cell">{list.length} itens</strong><strong role="cell">{brl(totalCost)}</strong><strong role="cell">{brl(totalValue)}</strong><span role="cell" /></div>
+      <div role="row" className="proposal-item-values-total"><strong role="cell">Total da proposta</strong><strong role="cell">{quantityTotalText(list)}</strong><strong role="cell">{brl(totalCost)}</strong><strong role="cell">{brl(totalValue)}</strong><span role="cell" /></div>
     </div>
     <p>As opções A, B, C e D somam os itens. A margem e o desconto da opção escolhida valem para todos os itens; o PDF (modelo B) sai com uma linha por item.</p>
   </section>
@@ -173,7 +175,7 @@ export function ApprovedItemsPicker({ offer, checked, onChange }) {
         const index = list.indexOf(item), on = checked.includes(item.id)
         return <label role="row" key={item.id} className={on ? undefined : 'offer-approved-off'}><span role="cell"><input type="checkbox" checked={on} aria-label={`Item ${index + 1} aprovado`} onChange={(event) => onChange(event.target.checked ? [...checked, item.id] : checked.filter((id) => id !== item.id))} /></span><strong role="cell">{index + 1} · {upper(item.service)}</strong><span role="cell">{quantityText(item, { short: true })}</span><span role="cell">{brl(valueOf(item))}</span><span role="cell"><em className={`offer-item-chip${on ? ' offer-item-chip--os' : ''}`}>{on ? 'Gera OS' : 'Fica “Não aprovado”'}</em></span></label>
       })}
-      <div role="row" className="offer-approved-total"><span role="cell" /><strong role="cell">Aprovado: {approved.length} de {pending.length} {pending.length === 1 ? 'item' : 'itens'}</strong><span role="cell" /><strong role="cell">{brl(approved.reduce((total, item) => total + valueOf(item), 0))}</strong><span role="cell" /></div>
+      <div role="row" className="offer-approved-total"><span role="cell" /><strong role="cell">Aprovado: {approved.length} de {pending.length} {pending.length === 1 ? 'item' : 'itens'}{approved.length > 0 && <small>{quantityTotalText(approved)}</small>}</strong><span role="cell" /><strong role="cell">{brl(approved.reduce((total, item) => total + valueOf(item), 0))}</strong><span role="cell" /></div>
     </div>
   </div>
 }

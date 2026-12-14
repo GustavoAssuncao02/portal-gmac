@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
-import { hasPendingQuantity, itemView, offerItemText, offerLocked, pendingOfferItems, pendingQuantityItems, printsDescription, proposalItemShares, proposalTitle, splitTotal, titleScope } from '../server/offerItems.js'
+import { hasPendingQuantity, itemView, offerItemText, offerLocked, pendingOfferItems, pendingQuantityItems, printsDescription, proposalItemShares, proposalTitle, quantityTotalText, splitTotal, titleScope } from '../server/offerItems.js'
 import { osValueOf } from '../server/proposalMath.js'
 import { materialRequestSources, sourceOrder } from '../server/materialRequestSources.js'
 import { invoiceNumbers, workNumbers } from '../server/workNumbers.js'
@@ -43,6 +43,19 @@ test('the value of each item: shares that add up to the total, the line of each 
   assert.equal(osValueOf({ offerItemShare: true, osValue: 125, document: { total: 500 } }), 125, 'the OS of an item charges its part')
   assert.equal(osValueOf({ osValue: 125, document: { total: 500 } }), 500, 'a proposal of one item is read as before')
   assert.equal(itemView({ id: 'o', service: 'A' }, 'main').service, 'A')
+})
+
+// 2026-12-14: "5 peças e 1 conjunto" beside "Itens da oferta".
+test('the whole quantity of the items, each measure on its own', () => {
+  const item = (quantity, quantityUnit, more) => ({ quantity, quantityUnit, ...more })
+  for (const [items, text] of [
+    [[item(3, 'un'), item(2, 'un'), item(1, 'cj')], '5 peças e 1 conjunto'],
+    [[item(1, 'cj'), item(2, 'par'), item(3, 'un'), item('2')], '5 peças, 2 pares e 1 conjunto'],
+    [[item(1), item(1, 'par')], '1 peça e 1 par'],
+    [[item(4, 'cj'), item(1, 'un', { quantityPending: true })], '4 conjuntos e 1 item a definir'],
+    [[item(1, 'un', { quantityPending: true }), item(1, 'cj', { quantityPending: true })], '2 itens a definir'],
+    [[], ''],
+  ]) assert.equal(quantityTotalText(items), text)
 })
 
 // 2026-12-11 (OF-2026-0139): the client reads only the titles; the descrição of each item is internal.

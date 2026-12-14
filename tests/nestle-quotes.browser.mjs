@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import ExcelJS from 'exceljs'
 import { chromium } from 'playwright'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
@@ -154,12 +154,38 @@ try {
   await filter(/^Com PDC/).click()
   assert.deepEqual((await codes()).sort(), [offers[0].code, accepted.code].sort())
   // The Excel has what is on the screen.
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel' }).click()])
+  const exported = async (kind) => {
+    await page.getByRole('button', { name: 'Exportar' }).click()
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: kind }).click()])
+    await page.getByRole('button', { name: 'Exportar' }).waitFor()
+    return download
+  }
+  const download = await exported(/^Excel/)
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.readFile(await download.path())
   assert.deepEqual([4, 5].map((number) => workbook.worksheets[0].getRow(number).getCell(8).text).sort(), ['4500000001', '4500000002'])
   assert.equal(workbook.worksheets[0].rowCount, 5)
+  // The Status adds to the filter above (2026-12-14); the PDF and the PNG have the same rows.
+  await filter('Marcados com ✓: 1').click()
+  assert.deepEqual(await codes(), [offers[0].code])
+  assert.deepEqual([await filter(/^Com PDC/).getAttribute('aria-pressed'), await filter('Marcados com ✓: 1').getAttribute('aria-pressed')], ['true', 'true'])
+  await page.getByRole('button', { name: 'Exportar' }).click()
+  await page.screenshot({ path: `${folder}/filtros-e-exportar.png` })
+  await page.keyboard.press('Escape')
+  const sheetPdf = await exported(/^PDF/)
+  assert.equal(sheetPdf.suggestedFilename(), 'Pedidos de orçamento - Nestlé.pdf')
+  await sheetPdf.saveAs(`${folder}/planilha.pdf`)
+  const started = Date.now(), picture = await exported(/^Imagem/)
+  console.log(`PNG em 4K: ${Date.now() - started} ms`)
+  assert.equal(picture.suggestedFilename(), 'Pedidos de orçamento - Nestlé.png')
+  await picture.saveAs(`${folder}/planilha.png`)
+  const png = await readFile(`${folder}/planilha.png`)
+  assert.equal(png.readUInt32BE(16), 3840, 'the picture is 4K wide')
+  await filter('Marcados com P/A: 0').click()
+  assert.deepEqual(await codes(), [], 'one mark or the other')
+  assert.equal(await page.getByRole('button', { name: 'Exportar' }).isDisabled(), true)
   await filter(/^Todas/).click()
+  assert.equal((await codes()).length, services.length, 'Todas clears the Status too')
 
   // The "i": each quote with its own PDF, to see and to download.
   await row(twice).getByRole('button', { name: 'Ver as cotações anteriores' }).click()

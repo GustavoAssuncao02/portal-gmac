@@ -1005,6 +1005,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-blocked { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-single small { font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-strip-head small { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-strip-total { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-item-tab-main { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-item-tab-main strong { font-size: calc(13.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-item-tab-main > span { font-size: calc(12px * var(--account-font-scale)); }
@@ -1017,6 +1018,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-item-values-table > div { font-size: calc(13.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-item-values-head { font-size: calc(11.5px * var(--account-font-scale)) !important; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-item-values > p { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-items-total { font-size: calc(11.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-piece-more { font-size: .82em; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-item-lines li { font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-item-number { font-size: calc(11px * var(--account-font-scale)); }
@@ -1025,6 +1027,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-approved-table > * { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .offer-approved-table > label[role="row"] { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-approved-head { font-size: calc(11.5px * var(--account-font-scale)) !important; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-approved-total small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-orders-choice-row { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .partial-billing-facts dt { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .partial-billing-facts dd { font-size: calc(14px * var(--account-font-scale)); }
@@ -1100,7 +1103,7 @@
 @media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-number strong { font-size: calc(22px * var(--account-font-scale)); } }
 @media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-marks i { font-size: calc(19px * var(--account-font-scale)); } }
 @media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .admin-tools-main .nestle-search input[type="search"], :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-filters .offer-filter, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-count { font-size: calc(16px * var(--account-font-scale)); } }
-@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-filters .offer-filter, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-excel { font-size: calc(16px * var(--account-font-scale)); } }
+@media (min-width: 2500px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-filters .offer-filter, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-toolbar .excel-menu > .admin-tool-button { font-size: calc(16px * var(--account-font-scale)); } }
 @media (min-width: 3400px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table { font-size: calc(20px * var(--account-font-scale)); } }
 @media (min-width: 3400px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table th { font-size: calc(17px * var(--account-font-scale)); } }
 @media (min-width: 3400px) {:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table small, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-unsent, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table .nestle-earlier small, :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-codes button { font-size: calc(17px * var(--account-font-scale)); } }

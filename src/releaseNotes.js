@@ -10,6 +10,9 @@ export const releaseNotes = [
       'Ofertas: corrigir o título, o solicitante, o comprador, a empresa ou o prazo de uma oferta já cotada agora tem a opção "Mudar só no sistema": a cotação continua valendo, com o mesmo número, valor e PDF',
       'Ofertas: quando o sistema fica diferente da cotação, a tela da oferta mostra o que está em cada um, e o histórico registra quem mudou',
       'Ofertas: ao mudar algo que forma o preço (quantidade, materiais, horas, etapas ou itens), os botões agora são "Cancelar" e "Mudar e gerar outra cotação"',
+      'Ofertas com mais de um item: o total por medida (por exemplo, "5 peças e 1 conjunto") aparece na lista, nos detalhes da oferta, em Fazer proposta e no aceite',
+      'Orçamentos Nestlé: novos filtros P/A e ✓, que podem ser usados junto com os outros (por exemplo, "Com PDC" e "P/A")',
+      'Orçamentos Nestlé: o botão "Exportar" baixa em Excel, PDF ou imagem (PNG em 4K) exatamente o que está na tela, com os filtros, a busca e a ordem',
     ],
   },
   {

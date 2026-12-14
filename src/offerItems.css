@@ -21,6 +21,7 @@
 .offer-items-strip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .offer-items-strip-head .offer-details-section-title { margin: 0; }
 .offer-items-strip-head small { color: #5a7391; font-size: 12.5px; }
+.offer-items-strip-total { color: #17324f; font-size: 14px; font-weight: 700; }
 .offer-items-strip-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
 .offer-item-tab { position: relative; display: flex; min-width: 200px; max-width: 320px; border: 1px solid #cbdbea; border-radius: 10px; background: #fff; }
 .offer-item-tab--selected { border: 2px solid #1b62aa; background: #f1f7fd; box-shadow: inset 0 -3px 0 #1b62aa; }
@@ -54,6 +55,7 @@
 .proposal-item-values > p { margin: 10px 0 0; color: #5a7391; font-size: 12.5px; }
 
 /* List of offers: the items of the offer, each with its OS. */
+.offer-items-total { display: block; margin-top: 2px; color: #5a7391; font-size: 11.5px; font-weight: 600; line-height: 1.35; }
 .offer-piece-more { margin-left: 6px; color: #5a7391; font-size: .82em; font-weight: 700; text-transform: uppercase; }
 .offer-item-lines { display: grid; gap: 4px; margin: 6px 0 2px; padding: 0; list-style: none; }
 .offer-item-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #17324f; font-size: 12.5px; }
@@ -73,6 +75,7 @@
 .offer-approved-head { color: #5a7391; font-size: 11.5px !important; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
 .offer-approved-off { color: #8aa0b6 !important; }
 .offer-approved-total { border-bottom: 0 !important; }
+.offer-approved-total small { display: block; margin-top: 2px; color: #5a7391; font-size: 12px; font-weight: 600; }
 
 /* "Ver OS (N)": which OS of the offer to open. */
 .offer-orders-choice { display: grid; gap: 8px; }

@@ -8,11 +8,12 @@
 .admin-tools-main .nestle-search input[type="search"] { flex: 1; width: 100%; height: 100%; padding: 0 10px 0 0; border: 0; outline: 0; background: transparent; font-size: 14px; text-overflow: ellipsis; }
 .admin-tools-main .nestle-search input[type="search"]:focus-visible { outline: 0; }
 .nestle-search:focus-within { outline: 2px solid #467ba8; outline-offset: 1px; }
+.nestle-tools { display: flex; flex: none; max-width: 100%; align-items: center; gap: 10px; }
 .nestle-filters { display: flex; flex-wrap: wrap; gap: 7px; }
 .nestle-filters .offer-filter { gap: 7px; padding: 0 8px 0 10px; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
 .nestle-filters .offer-filter strong { width: auto; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; font-size: 12px; }
 .nestle-filters .offer-filter--selected { border-color: #2f7fd0; }
-.nestle-excel { min-height: 42px; }
+.nestle-toolbar .excel-menu > .admin-tool-button { min-height: 42px; }
 .nestle-error { margin: 0 0 12px; }
 
 .nestle-sheet { min-width: 0; overflow: auto; border: 1px solid #d2dfeb; border-radius: 8px; background: #fff; }
@@ -115,7 +116,7 @@ td.nestle-col-value, th.nestle-col-value { text-align: right; }
   .nestle-marks i { width: 21px; height: 21px; font-size: 19px; }
   .admin-tools-main .nestle-search { max-width: 1000px; height: 50px; }
   .admin-tools-main .nestle-search input[type="search"], .nestle-filters .offer-filter, .nestle-count { font-size: 16px; }
-  .nestle-filters .offer-filter, .nestle-excel { height: 50px; font-size: 16px; }
+  .nestle-filters .offer-filter, .nestle-toolbar .excel-menu > .admin-tool-button { height: 50px; font-size: 16px; }
 }
 @media (min-width: 3400px) {
   .nestle-table { font-size: 20px; }
@@ -124,9 +125,10 @@ td.nestle-col-value, th.nestle-col-value { text-align: right; }
   .nestle-number strong { font-size: 26px; }
 }
 
-/* Phone: the Excel goes along with the filters. */
+/* Phone: the export button goes along with the filters. */
 @media (max-width: 760px) {
   .nestle-toolbar { justify-content: flex-start; gap: 8px; }
+  .nestle-tools { flex-wrap: wrap; gap: 8px; }
   .nestle-filters { display: contents; }
 }
 /* iPad lying down: the same table, with the columns adjusted. */

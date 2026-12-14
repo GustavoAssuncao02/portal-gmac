@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import ExcelJS from 'exceljs'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { todayBahia } from '../server/payableRules.js'
 import { findInSheet, linesText, parseSheetSearch } from '../server/nestleSheet.js'
@@ -190,4 +191,24 @@ test('the Excel is the sheet of the office: nine columns, the rows of the screen
   assert.notEqual(sheet.getCell('A5').fill?.fgColor?.argb, 'FFF8CBAD')
   assert.equal((await download({})).rowCount, 5, 'without a list, all of them')
   assert.equal((await download({ ids: [offers[1].id] })).rowCount, 4)
+
+  // The same rows in PDF (2026-12-14), with the filters of the screen on top.
+  const pdfOf = async (body) => {
+    const response = await fetch(`${f.url}/api/nestle-quotes/export`, { method: 'POST', headers: { ...f.admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ format: 'pdf', ...body }) })
+    assert.deepEqual([response.status, response.headers.get('content-type')], [200, 'application/pdf'])
+    const document = await getDocument({ data: new Uint8Array(await response.arrayBuffer()), useSystemFonts: true }).promise
+    const page = await document.getPage(1)
+    return { pages: document.numPages, view: page.view, text: (await page.getTextContent()).items.map((item) => item.str).join(' ').replace(/\s+/g, ' ') }
+  }
+  const printed = await pdfOf({ ids: [offers[0].id], filters: 'Com PDC · ✓' })
+  assert.equal(printed.pages, 1)
+  for (const text of ['PEDIDOS DE ORÇAMENTO - NESTLÉ', 'Filtros: Com PDC ·', '1 orçamento', offers[0].proposal.document.number, 'PEÇA UM', '(11) 9 H', '(4) 33 KG', '4500000001', 'Página 1 de 1']) assert.ok(printed.text.includes(text), `${text} em ${printed.text}`)
+  assert.ok(!printed.text.includes('PEÇA DOIS'), 'only the rows of the screen')
+  const all = await pdfOf({ ids: [offers[1].id, offers[0].id] })
+  assert.ok(all.text.indexOf('PEÇA DOIS') < all.text.indexOf('PEÇA UM'), 'in the order of the screen')
+  assert.match(all.text, /Filtros: nenhum/)
+  // For the picture, the page ends with the sheet.
+  const height = ({ view }) => view[3] - view[1], picture = await pdfOf({ ids: [offers[0].id], picture: true })
+  assert.ok(height(picture) < height(printed) / 2 && picture.view[2] === printed.view[2], JSON.stringify(picture.view))
+  assert.ok(!picture.text.includes('Página'), 'one picture only')
 })

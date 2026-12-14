@@ -63,12 +63,15 @@ try {
   await row.waitFor()
   assert.match(plain(await row.innerText()), /e mais 2 itens/i)
   assert.match(plain(await row.innerText()), /3 itens/i)
+  const whole = `${Number(offerDraft.quantity) + 6} peças`
+  assert.equal(plain(await row.locator('.offer-items-total').innerText()).toLowerCase(), whole, 'the whole quantity below the number of items')
 
   // --- Details: "Itens da oferta" above the information; each item on its own.
   await row.locator('.offer-review-button').click()
   await page.getByRole('heading', { name: `Detalhes da oferta ${offer.code}` }).waitFor()
   await page.locator('.offer-items-strip').waitFor()
   assert.equal(await page.locator('.offer-item-tab').count(), 3)
+  assert.equal(plain(await page.locator('.offer-items-strip-total').innerText()), `3 itens · ${whole}`)
   assert.equal(plain(await page.locator('.offer-item-badge').innerText()), 'Item 1 de 3')
   await page.screenshot({ path: 'test-results/offer-items-details.png' })
   await page.locator('.offer-item-tab-main').nth(1).click()
@@ -78,6 +81,8 @@ try {
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
   await page.getByRole('heading', { name: 'Valor de cada item' }).waitFor()
   assert.equal(await page.locator('.proposal-item-values-table > div').count(), 5, 'header, three items and the total')
+  assert.ok(plain(await page.locator('.proposal-item-values-total').innerText()).includes(whole))
+  assert.equal(plain(await page.locator('.proposal-service-fact .offer-items-total').innerText()), whole)
   await page.screenshot({ path: 'test-results/offer-items-proposal.png', fullPage: true })
   // "Fazer proposta" saved the materials with their stock (as it always does), which counts as a change for the material
   // made here by the API: the proposal is generated again.
@@ -92,6 +97,7 @@ try {
   await dialog.getByRole('heading', { name: 'Quais itens o cliente aprovou?' }).waitFor()
   assert.deepEqual(await dialog.locator('.offer-approved-table input[type="checkbox"]').evaluateAll((boxes) => boxes.map((box) => box.getAttribute('aria-label'))), ['Item 1 aprovado', 'Item 2 aprovado', 'Item 3 aprovado'])
   await dialog.getByLabel('Item 2 aprovado', { exact: true }).uncheck()
+  assert.ok(plain(await dialog.locator('.offer-approved-total').innerText()).includes(`Aprovado: 2 de 3 itens ${Number(offerDraft.quantity) + 4} peças`), 'only the items marked')
   await dialog.getByLabel('Nº do pedido de compra').fill('4500123456')
   await dialog.getByLabel('Nota de entrada', { exact: true }).fill('3321')
   await page.screenshot({ path: 'test-results/offer-items-accept.png' })

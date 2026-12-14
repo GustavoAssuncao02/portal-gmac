@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleCheck, Pencil, Search, Sheet } from 'lucide-react'
+import { CircleCheck, Download, Pencil, Search } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import QuoteHistoryModal, { QuoteHistoryButton } from './QuoteHistoryModal.jsx'
 import { SortHeader, useTableSort } from './RegistryList.jsx'
-import { downloadBlob, payableRequest } from './payablesApi.js'
+import { payableRequest } from './payablesApi.js'
+import ExportMenu from './ExportMenu.jsx'
+import { exportNestleSheet } from './nestleExport.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { useSavedState } from './savedListState.js'
 import { awaitingInvoice, concludedOrder } from './invoiceWaiting.js'
@@ -32,6 +34,10 @@ const filters = [
   { key: 'received', label: 'Com PDC', tone: 'accepted', match: (row) => Boolean(row.purchaseOrderNumber) },
   { key: 'unsent', label: 'Não enviadas', tone: 'rejected', match: (row) => !row.quotes[0].sentAt && !refused(row) },
 ]
+// The Status marked by hand. It adds to the filter above: "Com PDC" and "P/A" together show who has both.
+const markFilters = [{ key: 'pa', label: 'P/A', name: 'Marcados com P/A' }, { key: 'done', label: '✓', name: 'Marcados com ✓' }]
+const hasMark = (key) => (row) => row.mark?.value === key
+const exports = [{ key: 'excel', label: 'Excel', detail: 'Planilha, para editar' }, { key: 'pdf', label: 'PDF', detail: 'Para imprimir ou enviar' }, { key: 'png', label: 'Imagem (PNG)', detail: 'Em 4K, para mandar em conversa' }]
 const columns = [
   { key: 'day', label: 'Data', value: (row) => Date.parse(row.quotes[0].day) || null, numeric: true },
   { key: 'requester', label: 'Solicitante', value: (row) => row.requesters.join(', ') },
@@ -45,8 +51,9 @@ const columns = [
 ]
 
 export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationProps, orders = [], onSelectOrder, onSelectOffer, onViewOffer }) {
-  const [items, setItems] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [history, setHistory] = useState(null), [exporting, setExporting] = useState(false)
+  const [items, setItems] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [history, setHistory] = useState(null), [exporting, setExporting] = useState('')
   const [query, setQuery] = useSavedState(SCREEN, 'search', ''), [filter, setFilter] = useSavedState(SCREEN, 'filter', 'all')
+  const [mark, setMark] = useSavedState(SCREEN, 'mark', '')
   const [read] = useState(() => latestOnly(() => payableRequest('/nestle-quotes')))
   useEffect(() => {
     const load = () => read((result) => { setItems(result.items); setError('') }).catch((caught) => setError(caught.message))
@@ -64,7 +71,8 @@ export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationP
   const tokens = useMemo(() => parseSheetSearch(query), [query])
   const chosen = filters.find((item) => item.key === filter) || filters[0]
   const found = new Map()
-  for (const row of all.filter(chosen.match)) {
+  const chosenMark = markFilters.find((item) => item.key === mark)
+  for (const row of all.filter((item) => chosen.match(item) && (!chosenMark || hasMark(chosenMark.key)(item)))) {
     const result = findInSheet(row, tokens, [situationOf(row, orderOf(row)).label])
     if (result) found.set(row.offerId, result)
   }
@@ -81,20 +89,23 @@ export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationP
   }
   const savePdc = (row, value) => save(row, { purchaseOrderNumber: value }, (item) => !value ? 'PDC removido.' : item.orderCode ? `PDC salvo também na ${item.orderCode}.` : 'PDC salvo. No aceite da oferta ele já vem preenchido.')
   const saveMark = (row, value) => save(row, { mark: row.mark?.value === value ? null : value })
-  async function exportSheet() {
-    setExporting(true); setError('')
+  const filtersText = [chosen.key === 'all' ? '' : chosen.label, chosenMark?.label, query.trim() && `busca "${query.trim()}"`].filter(Boolean).join(' · ')
+  async function exportSheet(kind) {
+    setExporting(kind === 'png' ? 'Gerando a imagem...' : 'Baixando...'); setError('')
     try {
-      const response = await fetch('/api/nestle-quotes/export', { method: 'POST', headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: list.rows.map((row) => row.offerId) }) })
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Não foi possível baixar a planilha.')
-      downloadBlob(await response.blob(), 'Pedidos de orçamento - Nestlé.xlsx')
-    } catch (caught) { setError(caught.message) } finally { setExporting(false) }
+      const message = await exportNestleSheet(kind, { ids: list.rows.map((row) => row.offerId), filters: filtersText })
+      if (message) setNotice(message)
+    } catch (caught) { setError(caught.message) } finally { setExporting('') }
   }
   const openOffer = (row) => row.status === 'rejected' || row.orderCode ? onViewOffer(row.offerId) : onSelectOffer(row.offerId)
 
   const toolbar = <div className="nestle-toolbar">
     <label className="nestle-search"><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Buscar nos orçamentos Nestlé" placeholder="Busque por tudo: cotação, PDC, solicitante, peça, 11,2h 12kg, valor, data..." title="Junte o que souber: horas e material do pedido (11,2h 12kg ou (11) 9h), número da cotação, PDC, solicitante, peça, valor ou data. Procura também nas cotações anteriores." /></label>
-    <div className="nestle-filters" role="group" aria-label="Filtros">{filters.map((item) => <button key={item.key} type="button" className={`offer-filter offer-filter--${item.tone}${chosen.key === item.key ? ' offer-filter--selected' : ''}`} aria-pressed={chosen.key === item.key} onClick={() => setFilter(chosen.key === item.key ? 'all' : item.key)}><span>{item.label}</span><strong>{all.filter(item.match).length}</strong></button>)}</div>
-    <button className="admin-tool-button nestle-excel" type="button" disabled={exporting || !list.rows.length} title="Baixa as linhas que estão na tela, no modelo da planilha" onClick={exportSheet}><Sheet size={16} aria-hidden="true" />{exporting ? 'Baixando...' : 'Excel'}</button>
+    <div className="nestle-tools"><div className="nestle-filters" role="group" aria-label="Filtros">{filters.map((item) => {
+      const on = chosen.key === item.key && (item.key !== 'all' || !chosenMark)
+      return <button key={item.key} type="button" className={`offer-filter offer-filter--${item.tone}${on ? ' offer-filter--selected' : ''}`} aria-pressed={on} onClick={() => { if (item.key === 'all') setMark(''); setFilter(chosen.key === item.key ? 'all' : item.key) }}><span>{item.label}</span><strong>{all.filter(item.match).length}</strong></button>
+    })}{markFilters.map((item) => <button key={item.key} type="button" className={`offer-filter offer-filter--new nestle-filter-mark${chosenMark === item ? ' offer-filter--selected' : ''}`} aria-label={`${item.name}: ${all.filter(hasMark(item.key)).length}`} title={`${item.name}. Junta com os outros filtros.`} aria-pressed={chosenMark === item} onClick={() => setMark(chosenMark === item ? '' : item.key)}><span>{item.label}</span><strong>{all.filter(hasMark(item.key)).length}</strong></button>)}</div>
+    <ExportMenu label="Exportar" icon={Download} options={exports} busy={exporting} disabled={Boolean(exporting) || !list.rows.length} title="Baixa as linhas que estão na tela, na mesma ordem, no modelo da planilha" onExport={exportSheet} /></div>
   </div>
   return <AdminWorkspace Sidebar={Sidebar} WorkspaceTabs={WorkspaceTabs} navigationProps={navigationProps} title="Orçamentos Nestlé" actions={toolbar}>
     <div className="nestle-screen">

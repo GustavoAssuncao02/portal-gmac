@@ -6241,6 +6241,9 @@
 :root[data-theme="dark"] .offer-items-strip-head small {
     color: #b3c0d0
 }
+:root[data-theme="dark"] .offer-items-strip-total {
+    color: #e1ebf6
+}
 :root[data-theme="dark"] .offer-item-tab {
     border: 1px solid #36516f;
     background: #162b43
@@ -6321,6 +6324,9 @@
 :root[data-theme="dark"] .proposal-item-values > p {
     color: #b3c0d0
 }
+:root[data-theme="dark"] .offer-items-total {
+    color: #b3c0d0
+}
 :root[data-theme="dark"] .offer-piece-more {
     color: #b3c0d0
 }
@@ -6354,6 +6360,9 @@
 }
 :root[data-theme="dark"] .offer-approved-off {
     color: #b4c2d0 !important
+}
+:root[data-theme="dark"] .offer-approved-total small {
+    color: #b3c0d0
 }
 :root[data-theme="dark"] .offer-orders-choice-row {
     border: 1px solid #36516f;

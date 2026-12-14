@@ -1,5 +1,5 @@
 import { hoursText, osValueOf, proposalCosts, proposalPricing, round2 } from './proposalMath.js'
-import { quantityUnitOf, validQuantityUnit, quantityUnitMessage } from './quantityUnits.js'
+import { quantityLabel, quantityUnitOf, quantityUnits, validQuantityUnit, quantityUnitMessage } from './quantityUnits.js'
 import { sameWorkText, sentenceLines, sentenceText, upperText } from './workText.js'
 import { contractModelFor } from './contractTables.js'
 
@@ -29,6 +29,18 @@ export const hasPendingQuantity = (offer) => pendingQuantityItems(offer).length 
 export const extraItems = (offer) => Array.isArray(offer?.extraItems) ? offer.extraItems : []
 export const isMultiItem = (offer) => extraItems(offer).length > 0
 export const itemCount = (offer) => 1 + extraItems(offer).length
+
+// The whole quantity of the items, each measure on its own (2026-12-14): 3 un + 2 un + 1 cj = "5 peças e 1 conjunto". A pair
+// or a set is not turned into pieces, and an item still without its quantity is counted apart ("1 item a definir").
+export function quantityTotalText(items) {
+  const parts = quantityUnits.flatMap(([unit]) => {
+    const total = items.filter((item) => !item.quantityPending && quantityUnitOf(item.quantityUnit) === unit).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
+    return !total ? [] : [unit === 'un' ? `${total} ${total === 1 ? 'peça' : 'peças'}` : quantityLabel(total, unit)]
+  })
+  const pending = items.filter((item) => item.quantityPending).length
+  if (pending) parts.push(`${pending} ${pending === 1 ? 'item' : 'itens'} a definir`)
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}` : parts[0] || ''
+}
 
 // Every item of the offer in its order; the first one is the offer itself.
 export function offerItemList(offer) {

@@ -7,6 +7,7 @@ import { requestDay } from './retroactiveEntry.js'
 import { quotesOf } from './quoteHistory.js'
 import { upperText } from './workText.js'
 import { dayText, earlierNumbers, linesText, nestleMarks } from './nestleSheet.js'
+import { nestleSheetPdf } from './nestleSheetPdf.js'
 
 // Orçamentos Nestlé (2026-12-12): every offer with a quote on the Nestlé sheet (FS-3055) is a row, by itself: nothing is typed
 // besides the PDC (the client's purchase order) and the Status. The numbers of the earlier quotes come from the history of the
@@ -121,13 +122,16 @@ export default function createNestleQuotesRouter(requireAdmin) {
     })
     response.json({ item: row })
   }))
-  // The rows on the screen, in its order (`ids`, of the offers); without them, all of them.
+  // The rows on the screen, in its order (`ids`, of the offers); without them, all of them. `format`: xlsx (default) or pdf, which
+  // also says on top which filters the screen had (`filters`, a text); `picture`: the pages the PNG is drawn from.
   router.post('/nestle-quotes/export', requireAdmin, handle(async (request, response) => {
     const rows = nestleQuoteRows(await readStore()), ids = request.body?.ids
     if (ids != null && !Array.isArray(ids)) fail('Lista inválida.', 400)
     const chosen = ids ? ids.map((id) => rows.find((row) => row.offerId === id)).filter(Boolean) : rows
+    response.set('Cache-Control', 'no-store')
+    if (request.body?.format === 'pdf') return response.type('application/pdf').attachment('Pedidos de orcamento - Nestle.pdf').send(await nestleSheetPdf(chosen, { filters: String(request.body?.filters ?? '').trim().slice(0, 300), picture: request.body?.picture === true }))
     const file = Buffer.from(await nestleWorkbook(chosen))
-    response.set('Cache-Control', 'no-store').type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment('Pedidos de orcamento - Nestle.xlsx').send(file)
+    response.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment('Pedidos de orcamento - Nestle.xlsx').send(file)
   }))
   return router
 }
