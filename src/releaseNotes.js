@@ -9,6 +9,8 @@ export const releaseNotes = [
     version: '1.0.48',
     date: '2026-12-15',
     notes: [
+      'Exportar',
+      '• Um só botão “Exportar” em Contas a Pagar, Contas a Receber, DRE, Relatórios, Orçamentos Nestlé e Produtividade. Clique nele e escolha o formato: PDF, Excel ou imagem, conforme a tela.',
       'Ordem de serviço',
       '• A tela não fica mais travada, sem rolagem, depois de editar uma OS concluída.',
       'Proposta por e-mail',

@@ -43,12 +43,12 @@ try {
   await page.getByLabel('Status', { exact: true }).selectOption('all')
   assert.equal(await rows.count(), 25)
 
-  // Excel menu: Completo or Resumo.
-  await page.locator('.payable-toolbar').getByRole('button', { name: 'Excel', exact: true }).click()
-  const menu = page.getByRole('menu', { name: 'Excel' })
-  assert.deepEqual(await menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.firstChild.textContent)), ['Completo', 'Resumo'])
+  // Exportar: PDF, Excel completo or Excel resumo.
+  await page.locator('.payable-toolbar').getByRole('button', { name: 'Exportar', exact: true }).click()
+  const menu = page.getByRole('menu', { name: 'Exportar' })
+  assert.deepEqual(await menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.querySelector('.excel-menu-text').firstChild.textContent)), ['PDF', 'Excel completo', 'Excel resumo'])
   const summaryDownload = page.waitForEvent('download')
-  await menu.getByRole('menuitem', { name: /^Resumo/ }).click()
+  await menu.getByRole('menuitem', { name: /^Excel resumo/ }).click()
   assert.equal((await summaryDownload).suggestedFilename(), 'gmac-contas-a-pagar-resumo.xlsx')
   await menu.waitFor({ state: 'detached' })
 
@@ -56,7 +56,7 @@ try {
   await page.locator('.payable-table thead input[type="checkbox"]').check()
   await page.locator('.payable-bulk-actions').getByRole('button', { name: /^Selecionar todas as contas do filtro atual/ }).click()
   const bar = page.locator('.payable-bulk-actions')
-  assert.deepEqual(await bar.getByRole('button').allTextContents(), ['Selecionar todas as contas do filtro atual (25)', 'Dar baixa', 'Desativar', 'Excluir', 'Desfazer baixa', 'Alterar classificação', 'PDF', 'Excel'])
+  assert.deepEqual(await bar.getByRole('button').allTextContents(), ['Selecionar todas as contas do filtro atual (25)', 'Dar baixa', 'Desativar', 'Excluir', 'Desfazer baixa', 'Alterar classificação', 'Exportar'])
   await bar.getByRole('button', { name: 'Excluir', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Excluir lançamentos', exact: true })
   await dialog.getByText('Você vai excluir 24 lançamentos.', { exact: true }).waitFor()

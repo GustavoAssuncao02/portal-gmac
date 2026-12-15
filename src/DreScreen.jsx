@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSavedState } from './savedListState.js'
-import { ChevronLeft, ChevronRight, FileDown, Sheet, TriangleAlert } from 'lucide-react'
+import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import { PayableModal } from './PayableModal.jsx'
 import { money, dateLabel, payableRequest, downloadBlob } from './payablesApi.js'
@@ -8,6 +8,7 @@ import { todayBahia, shiftMonth } from '../server/payableRules.js'
 import { dreColumns, dreCell, visibleDreRows, variation, changeTone, monthBefore, monthLabel, periodLabel, viewLabels, viewHints, entrySourceLabels, entryKindLabels, percentText } from '../server/dreRules.js'
 import { useBanks, bankOptionLabel } from './BankSelect.jsx'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
+import ExportMenu from './ExportMenu.jsx'
 import './payables.css'
 import './dre.css'
 
@@ -35,6 +36,7 @@ function EntriesModal({ report, target, onClose, onOpen }) {
 }
 
 // DRE: the result of the month (by default the current one) or of a chosen period, by cash or by competência.
+const dreExports = [{ key: 'pdf', label: 'PDF', format: 'pdf' }, { key: 'xlsx', label: 'Excel', format: 'excel' }]
 export default function DreScreen(props) {
   const current = todayBahia().slice(0, 7), banks = useBanks()
   const [view, setView] = useSavedState('dre', 'view', 'cash'), [range, setRange] = useSavedState('dre', 'range', 'month'), [month, setMonth] = useSavedState('dre', 'month', current), [period, setPeriod] = useSavedState('dre', 'period', { start: `${current.slice(0, 4)}-01`, end: current })
@@ -65,7 +67,7 @@ export default function DreScreen(props) {
   const columns = report ? dreColumns(report) : [], rows = report ? visibleDreRows(report, showZero) : []
   const single = report?.months.length === 1
   return <AdminWorkspace {...props} title="DRE">
-    <div className="payable-heading-actions"><button className="admin-tool-button" type="button" disabled={exporting || !report} onClick={() => download('pdf')}><FileDown size={16} />PDF</button><button className="admin-tool-button" type="button" disabled={exporting || !report} onClick={() => download('xlsx')}><Sheet size={16} />Excel</button></div>
+    <div className="payable-heading-actions"><ExportMenu disabled={exporting || !report} options={dreExports} onExport={download} /></div>
     <div className="dre-controls">
       <div className="dre-control"><span className="dre-control-label">Visão</span><div className="payable-status-filters" role="group" aria-label="Visão da DRE">{Object.entries(viewLabels).map(([key, label]) => <button key={key} type="button" className="admin-tool-button" aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div><small className="payable-hint">{viewHints[view]}</small></div>
       <div className="dre-control"><span className="dre-control-label">Período</span><div className="payable-status-filters" role="group" aria-label="Tipo de período">{[['month', 'Mês'], ['period', 'Período personalizado']].map(([key, label]) => <button key={key} type="button" className="admin-tool-button" aria-pressed={range === key} onClick={() => setRange(key)}>{label}</button>)}</div>

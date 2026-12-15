@@ -67,9 +67,10 @@ try {
     await page.getByRole('button', { name: 'Consultar', exact: true }).click()
     await page.locator('.reports-result').waitFor()
     if (reportKind.endsWith('-hours')) assert.equal(await page.locator('.reports-summary dd').first().innerText(), '02:00:00')
-    for (const [label, format] of [['Baixar PDF', 'pdf'], ['Baixar Excel', 'xlsx']]) {
+    for (const [label, format] of [['PDF', 'pdf'], ['Excel', 'xlsx']]) {
       const downloadEvent = page.waitForEvent('download')
-      await page.getByRole('button', { name: label, exact: true }).click()
+      await page.getByRole('button', { name: 'Exportar', exact: true }).click()
+      await page.getByRole('menuitem', { name: label, exact: true }).click()
       const download = await downloadEvent
       const path = `test-results/admin-tools-${reportKind}.${format}`
       await download.saveAs(path)

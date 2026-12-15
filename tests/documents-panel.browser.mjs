@@ -124,7 +124,8 @@ try {
   await page.screenshot({ path: `${directory}/machine-idle-report.png`, fullPage: true })
   for (const format of ['PDF', 'Excel']) {
     const event = page.waitForEvent('download')
-    await page.getByRole('button', { name: `Baixar ${format}`, exact: true }).click()
+    await page.getByRole('button', { name: 'Exportar', exact: true }).click()
+    await page.getByRole('menuitem', { name: format, exact: true }).click()
     assert.equal(await (await event).failure(), null)
   }
   assert.deepEqual(errors, [])

@@ -3307,6 +3307,13 @@
 :root[data-theme="dark"] .payable-iss-mode legend {
     color: #b3c3d1
 }
+:root[data-theme="dark"] .excel-menu-caret {
+    border-left: 1px solid #36516f
+}
+:root[data-theme="dark"] .excel-menu > .admin-tool-button[aria-expanded="true"] {
+    border-color: #4778ae;
+    background: #203c59
+}
 :root[data-theme="dark"] .excel-menu-list {
     border: 1px solid #36516f;
     background: #162b43;
@@ -3317,6 +3324,22 @@
 }
 :root[data-theme="dark"] .excel-menu-list button:hover, :root[data-theme="dark"] .excel-menu-list button:focus-visible {
     background: #203c59
+}
+:root[data-theme="dark"] .excel-menu-file {
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .excel-menu-file--pdf {
+    background: #3c2320;
+    color: #ec9089
+}
+:root[data-theme="dark"] .excel-menu-file--excel {
+    background: #203c28;
+    color: #90e4ac
+}
+:root[data-theme="dark"] .excel-menu-file--image {
+    background: #203c59;
+    color: #b8a9da
 }
 :root[data-theme="dark"] .excel-menu-list small {
     color: #b7c2cd

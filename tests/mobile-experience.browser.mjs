@@ -270,7 +270,8 @@ try {
       if (!before && name === 'Relatórios') {
         for (const format of ['PDF', 'Excel']) {
           const downloadEvent = page.waitForEvent('download')
-          await page.getByRole('button', { name: `Baixar ${format}`, exact: true }).click()
+          await page.getByRole('button', { name: 'Exportar', exact: true }).click()
+          await page.getByRole('menuitem', { name: format, exact: true }).click()
           const download = await downloadEvent
           assert.equal(await download.failure(), null)
         }

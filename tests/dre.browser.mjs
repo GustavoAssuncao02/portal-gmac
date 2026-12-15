@@ -84,7 +84,7 @@ try {
   await page.getByRole('button', { name: 'Competência', exact: true }).click()
   await page.locator('.dre-report-heading', { hasText: 'Visão competência' }).waitFor()
 
-  const download = (label) => Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: label, exact: true }).click()]).then(([file]) => file)
+  const download = async (label) => { await page.getByRole('button', { name: 'Exportar', exact: true }).click(); return Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: label, exact: true }).click()]).then(([file]) => file) }
   const pdf = await download('PDF')
   assert.match(pdf.suggestedFilename(), /^gmac-dre-.*\.pdf$/)
   await pdf.saveAs('test-results/dre/dre.pdf')

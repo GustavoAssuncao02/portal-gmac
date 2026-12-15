@@ -110,9 +110,10 @@ try {
     await page.getByRole('button', { name: 'Consultar', exact: true }).click()
     await page.locator('.reports-result').waitFor()
     await page.screenshot({ path: `test-results/labor-services-report-${suffix}.png`, fullPage: true })
-    for (const [button, extension] of [['Baixar PDF', 'pdf'], ['Baixar Excel', 'xlsx']]) {
+    for (const [option, extension] of [['PDF', 'pdf'], ['Excel', 'xlsx']]) {
       const download = page.waitForEvent('download')
-      await page.getByRole('button', { name: button, exact: true }).click()
+      await page.getByRole('button', { name: 'Exportar', exact: true }).click()
+      await page.getByRole('menuitem', { name: option, exact: true }).click()
       assert.equal((await download).suggestedFilename(), `gmac-service-hours.${extension}`)
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)

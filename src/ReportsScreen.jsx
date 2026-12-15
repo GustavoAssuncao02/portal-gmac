@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileDown, Sheet, RefreshCw, Search } from 'lucide-react'
+import { RefreshCw, Search } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import { SortableRows, SortHeader, cellValue } from './RegistryList.jsx'
+import ExportMenu from './ExportMenu.jsx'
 
+const reportExports = [{ key: 'pdf', label: 'PDF', format: 'pdf' }, { key: 'xlsx', label: 'Excel', format: 'excel' }]
 const types = [['employees', 'Funcion\u00e1rios'], ['clients', 'Clientes'], ['admins', 'Administradores'], ['employee-hours', 'Horas trabalhadas'], ['machine-hours', 'Horas de m\u00e1quinas'], ['service-hours', 'Servi\u00e7os'], ['orders', 'Ordens de servi\u00e7o']]
 const today = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)
 const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}` })
@@ -70,7 +72,7 @@ export default function ReportsScreen(props) {
         {catalogLoading ? <p role="status">Carregando cadastros...</p> : <div className="reports-selection-list">{items.filter((item) => item.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map((item) => <label className="reports-check" key={item.id}><input type="checkbox" checked={all || ids.includes(String(item.id))} onChange={(event) => change(() => { const current = all ? items.map((row) => String(row.id)) : ids; setAll(false); setIds(event.target.checked ? [...new Set([...current, String(item.id)])] : current.filter((id) => id !== String(item.id))) })} />{item.name}</label>)}{!items.length && <p>Nenhum cadastro encontrado.</p>}</div>}
       </section>}
       {kind === 'machine-hours' && <label className="reports-check reports-idle-option"><input type="checkbox" checked={idleHours} onChange={(event) => change(() => setIdleHours(event.target.checked))} />Horas ociosas</label>}
-      <div className="reports-actions"><button className="admin-tool-button admin-tool-button--primary" type="submit" disabled={hasSelection && catalogLoading}><Search size={16} />{busy === 'preview' ? 'Gerando...' : 'Consultar'}</button><button className="admin-tool-button" type="button" onClick={() => generate('pdf')}><FileDown size={16} />{busy === 'pdf' ? 'Gerando...' : 'Baixar PDF'}</button><button className="admin-tool-button" type="button" onClick={() => generate('xlsx')}><Sheet size={16} />{busy === 'xlsx' ? 'Gerando...' : 'Baixar Excel'}</button></div>
+      <div className="reports-actions"><button className="admin-tool-button admin-tool-button--primary" type="submit" disabled={hasSelection && catalogLoading}><Search size={16} />{busy === 'preview' ? 'Gerando...' : 'Consultar'}</button><ExportMenu options={reportExports} busy={busy === 'pdf' || busy === 'xlsx' ? 'Gerando...' : ''} onExport={generate} /></div>
       </fieldset>
     </form>
     {error && <div className="admin-tool-error" role="alert">{error}<button type="button" className="admin-tool-button" onClick={() => setRetry((value) => value + 1)}><RefreshCw size={15} />Atualizar cadastros</button></div>}

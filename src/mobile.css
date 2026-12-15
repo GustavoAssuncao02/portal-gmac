@@ -335,12 +335,14 @@
   .admin-tools-heading h1 { margin-bottom: 18px; }
   .payable-heading-actions { margin: 0 0 18px; gap: 8px; }
   .payable-heading-actions:empty { display: none; }
-  .payable-heading-actions .admin-tool-button { flex: 1; }
+  .payable-heading-actions .admin-tool-button, .payable-heading-actions > .excel-menu { flex: 1; }
   .admin-tool-button { font-size: 14px; padding: 10px 12px; }
   .payable-icon { width: 44px; height: 44px; }
   .payable-toolbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .payable-toolbar .admin-tool-button { min-height: 44px; padding: 6px 4px; gap: 4px; font-size: 12px; line-height: 1.15; white-space: normal; justify-content: center; text-align: center; }
   .admin-tools-main .payable-search { grid-column: 1 / -1; min-width: 0; max-width: none; width: 100%; }
+  .payable-toolbar > .excel-menu { grid-column: span 2; }
+  :is(.payable-toolbar, .payable-heading-actions, .reports-actions) > .excel-menu > .admin-tool-button { width: 100%; }
   .payable-status-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .payable-status-filters button { justify-content: space-between; }
   .payable-quick-filters { flex-wrap: nowrap; gap: 6px; margin: 0 -16px; padding: 0 16px 14px; overflow-x: auto; scrollbar-width: none; }
@@ -389,7 +391,6 @@
   /* Reports and account settings: comfortable controls and predictable exports. */
   .reports-filter-fields { gap: 14px; }
   .reports-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .reports-actions > button:first-child { grid-column: 1 / -1; }
   .reports-selection-list { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 0; }
   .reports-check { min-height: 44px; font-size: 14px !important; }
   .reports-summary { gap: 18px; }
