@@ -167,7 +167,6 @@ function DeadlineHealth({ ctx }) {
 function openDueOffers(ctx) {
   saveListState('offers', 'filter', 'deadline')
   saveListState('offers', 'search', '')
-  saveListState('offers', 'date', '')
   forgetScroll('Ofertas e serviços')
   ctx.onNavigate('Ofertas e serviços')
 }

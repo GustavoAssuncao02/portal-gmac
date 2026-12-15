@@ -27,13 +27,18 @@ const completedLabel = (order) => {
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 // The last note (not in parts) bills what was left: nothing is missing once it is attached.
 const missingBilling = (order) => billedInParts(order) && !(order.invoices || []).some((file) => !isPartialInvoice(file, order)) ? remainingBilling(order, order.labelQuote ? 0 : Math.round(osValueOf(order.proposal) * 100)) : null
+// The order of the block (also for Exportar): the title chosen, or the one waiting longest first.
+export function invoiceWaitingRows(orders, sort, now = Date.now()) {
+  const today = todayBahia(new Date(now))
+  const values = { code: (order) => order.code, company: (order) => order.company || '', completion: (order) => Date.parse(order.operation.completedAt) || 0, waiting: (order) => invoiceWait(order, today)?.days ?? -1 }
+  return sort ? [...orders].sort((left, right) => { const a = values[sort.key](left), b = values[sort.key](right); return sort.direction * (typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true })) || left.code.localeCompare(right.code, 'pt-BR', { numeric: true }) }) : byLongestWait(orders)
+}
 export default function InvoiceWaitingBlock({ orders, now, open, cityOf, onToggle, onSelectOrder, onCompletedStatus, onMaterialAlert }) {
   const today = todayBahia(new Date(now))
   // Without a title chosen, the one waiting longest first; numbers and dates start from the largest, text from A.
   const [sort, setSort] = useSavedState('services-panel', 'invoice-sort', null)
-  const values = { code: (order) => order.code, company: (order) => order.company || '', completion: (order) => Date.parse(order.operation.completedAt) || 0, waiting: (order) => invoiceWait(order, today)?.days ?? -1 }
   const sortBy = (key) => setSort((current) => ({ key, direction: current?.key === key ? -current.direction : key === 'company' ? 1 : -1 }))
-  const rows = sort ? [...orders].sort((left, right) => { const a = values[sort.key](left), b = values[sort.key](right); return sort.direction * (typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true })) || left.code.localeCompare(right.code, 'pt-BR', { numeric: true }) }) : byLongestWait(orders)
+  const rows = invoiceWaitingRows(orders, sort, now)
   const header = (label, key) => <th key={label} aria-sort={sort?.key === key ? sort.direction === 1 ? 'ascending' : 'descending' : 'none'}><button className="admin-os-sort" type="button" onClick={() => sortBy(key)}>{label}{sort?.key !== key ? <ArrowUpDown size={13} aria-hidden="true" /> : sort.direction === 1 ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}</button></th>
   return <section className={`admin-invoice-block admin-invoice-block--waiting${open ? '' : ' admin-invoice-block--closed'}`} aria-labelledby="admin-invoice-title">
     <button className="admin-invoice-heading" type="button" aria-expanded={open} aria-controls="admin-invoice-list" onClick={onToggle}>

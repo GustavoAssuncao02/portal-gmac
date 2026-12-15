@@ -1,0 +1,228 @@
+import { osValueOf } from '../server/proposalMath.js'
+import { requestDay } from '../server/retroactiveEntry.js'
+import { baseStageCode, stageCatalog, stageCodeOf, stageGroupOrder, stageLabel } from '../server/serviceStages.js'
+import { combinedResources, isMultiItem, offerItemList } from '../server/offerItems.js'
+import { offerRequesterNames } from '../server/offerRequesters.js'
+import { pendingOrderMaterials } from '../server/pendingMaterials.js'
+
+// Filtros avançados (2026-12-15) of Ofertas e serviços, Serviços em andamento and Serviços concluídos: a window with what the
+// tabs and the search cannot say (a range of dates, values, margin and quantity; the stages; whether a number or a note is
+// there; client, people, model of the proposal). They add to the tab and to the search. Each offer or OS is first read
+// into its facts (workFacts), always the same way on the three screens; the filters only compare them.
+
+const fold = (value) => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR').trim()
+const day = (value) => /^\d{4}-\d{2}-\d{2}/.test(String(value || '')) ? String(value).slice(0, 10) : value ? requestDay(value) : ''
+const days = (...values) => [...new Set(values.flat().map(day).filter(Boolean))]
+const filled = (value) => String(value ?? '').trim() !== ''
+const finite = (value) => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null
+const unique = (values) => [...new Map(values.filter(filled).map((value) => [fold(value), String(value).trim()])).values()]
+
+export const dateLabels = {
+  requested: 'Data da solicitação', inserted: 'Inserção no sistema', quote: 'Criação da cotação', order: 'Criação da OS',
+  deadline: 'Prazo solicitado', proposalDeadline: 'Prazo para enviar a proposta', delivery: 'Prazo de entrega acordado', completed: 'Conclusão da OS',
+}
+export const hasLabels = {
+  quote: 'Número da cotação', label: 'Número da etiqueta', order: 'OS gerada', purchaseOrder: 'Pedido de compra', entryInvoice: 'Nota de entrada',
+  invoice: 'Nota fiscal (NF-e)', returnNote: 'Nota de retorno', attachments: 'Anexos', administrative: 'Anexos administrativos',
+  emergency: 'Emergencial', pendingMaterial: 'Material pendente', multiItem: 'Vários itens',
+}
+// What "Com" and "Sem" say on the chips: "Com nota de entrada", "Sem OS gerada" reads badly, so some have their own words.
+const hasWords = { order: ['Com OS', 'Sem OS'], emergency: ['Emergencial', 'Não emergencial'], pendingMaterial: ['Com material pendente', 'Sem material pendente'], multiItem: ['Com vários itens', 'Com um item'] }
+export const listLabels = { client: 'Cliente', requester: 'Solicitante', buyer: 'Comprador', origin: 'Origem', model: 'Modelo da proposta', option: 'Opção da proposta', kind: 'Tipo', machine: 'Máquina ou serviço previsto' }
+const modelLabels = { 'model-a': 'Modelo A', 'model-b': 'Modelo B', nestle: 'Nestlé', etiqueta: 'Etiqueta' }
+
+// What each screen offers. The value is the proposal's on Ofertas and the OS's on the services.
+const servicesDates = ['requested', 'inserted', 'quote', 'order', 'deadline', 'delivery']
+const servicesHas = ['quote', 'label', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'administrative', 'emergency']
+const lists = ['client', 'requester', 'buyer', 'origin', 'model', 'option', 'kind', 'machine']
+export const workFilterScreens = {
+  offers: { dates: ['requested', 'inserted', 'quote', 'proposalDeadline', 'deadline', 'order'], has: ['quote', 'label', 'order', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'multiItem'], lists, valueLabel: 'Valor da proposta' },
+  services: { dates: servicesDates, has: [...servicesHas, 'pendingMaterial'], lists, valueLabel: 'Valor da OS' },
+  completed: { dates: [...servicesDates, 'completed'], has: servicesHas, lists, valueLabel: 'Valor da OS' },
+}
+
+export const emptyWorkFilters = Object.freeze({
+  dateField: 'requested', from: '', to: '', valueMin: '', valueMax: '', marginMin: '', marginMax: '', quantityMin: '', quantityMax: '',
+  stages: [], stagesMode: 'all', has: {}, client: '', requester: '', buyer: '', origin: '', model: '', option: '', kind: '', machine: '',
+})
+// A saved state of an older version, or broken, never breaks the screen.
+export function normalizeWorkFilters(saved, screen = 'offers') {
+  const source = saved && typeof saved === 'object' ? saved : {}
+  const config = workFilterScreens[screen] || workFilterScreens.offers
+  const text = (value) => typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+  const result = { ...emptyWorkFilters }
+  for (const key of Object.keys(emptyWorkFilters)) if (!['stages', 'has', 'stagesMode', 'dateField'].includes(key)) result[key] = text(source[key])
+  result.dateField = config.dates.includes(source.dateField) ? source.dateField : config.dates[0]
+  result.stagesMode = source.stagesMode === 'any' ? 'any' : 'all'
+  result.stages = Array.isArray(source.stages) ? [...new Set(source.stages.map(String))] : []
+  result.has = Object.fromEntries(Object.entries(source.has && typeof source.has === 'object' ? source.has : {}).filter(([key, value]) => config.has.includes(key) && ['yes', 'no'].includes(value)))
+  return result
+}
+
+const quoteNumbersOf = (record) => [record?.proposal?.document?.quoteNumber, record?.proposal?.document?.number, ...(record?.labelQuote?.versions || []).map((version) => version?.number)].filter(filled)
+const stagesOf = (resources, proposal, operation) => [...new Set([
+  // The stages of the production keep their name ("stage-1" is only their place): the name gives the code back.
+  ...(resources?.stages || []), ...(proposal?.stages || []), ...(operation?.stages || []).map((stage) => stageCodeOf(stage)),
+].filter(Boolean).map(baseStageCode))]
+const machinesOf = (resources) => unique([...(resources?.laborEntries || []).map((entry) => entry?.resource), ...Object.values(resources?.stageResources || {}).map((resource) => resource?.name)]).map((name) => name.toLocaleUpperCase('pt-BR'))
+const modelOf = (record) => record?.labelQuote ? 'etiqueta' : record?.proposal?.document?.model ?? record?.proposal?.layout ?? ''
+const kindOf = (resources, proposal) => (resources?.kind || proposal?.kind) === 'product' ? 'Produto' : resources || proposal ? 'Serviço' : ''
+const valueOf = (record) => record?.labelQuote?.pending || !record?.proposal ? null : osValueOf(record.proposal)
+
+// The facts of an offer: its OS give the numbers and notes that only an OS has (any of them).
+export function offerFacts(offer, orders = []) {
+  const linked = orders.filter((order) => order.offerId === offer.id || (offer.orderCode && order.code === offer.orderCode))
+  const resources = isMultiItem(offer) ? combinedResources(offer) : offer.resources || {}
+  const items = offerItemList(offer).filter((item) => !item.quantityPending)
+  const proposal = offer.proposal
+  const anyOrder = (test) => linked.some(test)
+  return {
+    dates: {
+      requested: days(offer.requestedAt), inserted: days(offer.createdAt), quote: days(proposal?.generatedAt), proposalDeadline: days(offer.proposalDeadline),
+      deadline: days(offer.deadline), order: days(linked.map((order) => order.createdAt)),
+    },
+    value: valueOf(offer), margin: proposal ? finite(proposal.margin) : null,
+    quantity: items.length ? items.reduce((total, item) => total + (Number(item.quantity) || 0), 0) : null,
+    stages: stagesOf(resources, proposal), machines: machinesOf(resources),
+    has: {
+      quote: quoteNumbersOf(offer).length > 0 || anyOrder((order) => quoteNumbersOf(order).length > 0), label: filled(offer.labelNumber), order: linked.length > 0,
+      purchaseOrder: anyOrder((order) => filled(order.purchaseOrderNumber)), entryInvoice: anyOrder((order) => filled(order.entryInvoiceNumber)),
+      invoice: anyOrder((order) => (order.invoices || []).length > 0), returnNote: anyOrder((order) => (order.returnNotes || []).length > 0),
+      attachments: (offer.attachments || []).length > 0, multiItem: isMultiItem(offer),
+    },
+    client: offer.company || '', requesters: offerRequesterNames(offer), buyer: offer.buyer || '', origin: offer.origin || 'Inserida manualmente',
+    model: modelOf(offer), option: proposal?.key || '', kind: kindOf(offer.resources, proposal),
+  }
+}
+
+// The facts of an OS; what only the offer has (who asked, the buyer, when it was inserted) comes from its offer.
+export function orderFacts(order, offers = []) {
+  const offer = offers.find((item) => item.id === order.offerId) || null
+  const proposal = order.proposal
+  const delivery = /^\d{4}-\d{2}-\d{2}/.test(String(proposal?.deadline || '')) ? proposal.deadline : order.deadline
+  return {
+    dates: {
+      requested: days(order.requestedAt || offer?.requestedAt), inserted: days(offer?.createdAt || order.registeredAt || order.createdAt), quote: days(proposal?.generatedAt),
+      order: days(order.createdAt), deadline: days(order.deadline), delivery: days(delivery), completed: days(order.operation?.completedAt),
+    },
+    value: valueOf(order), margin: proposal ? finite(proposal.margin) : null, quantity: finite(order.quantity),
+    stages: stagesOf(order.resources, proposal, order.operation), machines: machinesOf(order.resources),
+    has: {
+      quote: quoteNumbersOf(order).length > 0, label: filled(order.labelNumber), purchaseOrder: filled(order.purchaseOrderNumber), entryInvoice: filled(order.entryInvoiceNumber),
+      invoice: (order.invoices || []).length > 0, returnNote: (order.returnNotes || []).length > 0, attachments: (order.attachments || []).length > 0,
+      administrative: (order.purchaseOrders || []).length > 0, emergency: order.resources?.urgency === 'emergency', pendingMaterial: pendingOrderMaterials(order).length > 0,
+    },
+    client: order.company || '', requesters: offer ? offerRequesterNames(offer) : [], buyer: offer?.buyer || '', origin: offer?.origin || (offer ? 'Inserida manualmente' : ''),
+    model: modelOf(order), option: proposal?.key || '', kind: kindOf(order.resources, proposal),
+  }
+}
+
+// A number typed in the window: "1.500,50", "1500.5" or "10%".
+export function filterNumber(value) {
+  const text = String(value ?? '').replace(/[R$%\s]/g, '')
+  if (!text) return null
+  const normal = /,/.test(text) ? text.replace(/\./g, '').replace(',', '.') : text
+  return Number.isFinite(Number(normal)) ? Number(normal) : null
+}
+const ranges = [['value', 'valueMin', 'valueMax'], ['margin', 'marginMin', 'marginMax'], ['quantity', 'quantityMin', 'quantityMax']]
+const rangeNames = { value: 'Valor', margin: 'Margem de lucro', quantity: 'Quantidade' }
+
+// What is wrong with the filters typed (the window does not apply them): '' when nothing.
+export function workFiltersProblem(filters) {
+  if (filters.from && filters.to && filters.from > filters.to) return 'A data final é antes da inicial.'
+  for (const [fact, min, max] of ranges) {
+    if (filled(filters[min]) && filterNumber(filters[min]) == null) return `${rangeNames[fact]}: o mínimo não é um número.`
+    if (filled(filters[max]) && filterNumber(filters[max]) == null) return `${rangeNames[fact]}: o máximo não é um número.`
+    if (filterNumber(filters[min]) != null && filterNumber(filters[max]) != null && filterNumber(filters[min]) > filterNumber(filters[max])) return `${rangeNames[fact]}: o mínimo é maior que o máximo.`
+  }
+  return ''
+}
+
+export function matchesWorkFilters(facts, filters) {
+  if (!facts || !filters) return true
+  if (filters.from || filters.to) {
+    const list = facts.dates[filters.dateField] || []
+    if (!list.some((value) => (!filters.from || value >= filters.from) && (!filters.to || value <= filters.to))) return false
+  }
+  for (const [fact, min, max] of ranges) {
+    const low = filterNumber(filters[min]), high = filterNumber(filters[max])
+    if (low == null && high == null) continue
+    // A tiny tolerance: a margin of 9,999…% shown as 10% is inside "até 10%".
+    if (facts[fact] == null || (low != null && facts[fact] < low - 1e-6) || (high != null && facts[fact] > high + 1e-6)) return false
+  }
+  if (filters.stages?.length) {
+    const own = new Set(facts.stages)
+    if (!(filters.stagesMode === 'any' ? filters.stages.some((code) => own.has(code)) : filters.stages.every((code) => own.has(code)))) return false
+  }
+  for (const [key, wanted] of Object.entries(filters.has || {})) if (wanted === 'yes' ? !facts.has[key] : wanted === 'no' ? facts.has[key] : false) return false
+  const same = (left, right) => fold(left) === fold(right)
+  if (filters.client && !same(facts.client, filters.client)) return false
+  if (filters.requester && !facts.requesters.some((name) => same(name, filters.requester))) return false
+  if (filters.buyer && !same(facts.buyer, filters.buyer)) return false
+  if (filters.origin && !same(facts.origin, filters.origin)) return false
+  if (filters.model && facts.model !== filters.model) return false
+  if (filters.option && facts.option !== filters.option) return false
+  if (filters.kind && facts.kind !== filters.kind) return false
+  if (filters.machine && !facts.machines.some((name) => same(name, filters.machine))) return false
+  return true
+}
+
+// The choices of the lists in the window: only what the records on the screen have.
+export function workFilterOptions(factsList) {
+  const sorted = (values) => unique(values).sort((left, right) => left.localeCompare(right, 'pt-BR'))
+  const codes = new Set(factsList.flatMap((facts) => facts.stages))
+  const groupOf = (code) => stageCatalog.find((row) => row.code === code)?.group || ''
+  const groups = [...new Set([...stageGroupOrder, ...[...codes].map(groupOf)])]
+  return {
+    client: sorted(factsList.map((facts) => facts.client.toLocaleUpperCase('pt-BR'))),
+    requester: sorted(factsList.flatMap((facts) => facts.requesters.map((name) => name.toLocaleUpperCase('pt-BR')))),
+    buyer: sorted(factsList.map((facts) => facts.buyer.toLocaleUpperCase('pt-BR'))),
+    origin: sorted(factsList.map((facts) => facts.origin.toLocaleUpperCase('pt-BR'))),
+    model: Object.keys(modelLabels).filter((key) => factsList.some((facts) => facts.model === key)).map((key) => [key, modelLabels[key]]),
+    option: ['A', 'B', 'C', 'D'].filter((key) => factsList.some((facts) => facts.option === key)).map((key) => [key, `Opção ${key}`]),
+    kind: ['Serviço', 'Produto'].filter((key) => factsList.some((facts) => facts.kind === key)),
+    machine: sorted(factsList.flatMap((facts) => facts.machines)),
+    stages: groups.map((group) => [group, [...codes].filter((code) => groupOf(code) === group).map((code) => [code, stageLabel(code)]).sort((left, right) => left[1].localeCompare(right[1], 'pt-BR'))]).filter(([, list]) => list.length),
+  }
+}
+
+const brDay = (value) => value.split('-').reverse().join('/')
+const money = (value) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ')
+const plain = (value) => value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
+const between = (low, high, show) => low != null && high != null ? (low === high ? show(low) : `${show(low)} a ${show(high)}`) : low != null ? `a partir de ${show(low)}` : `até ${show(high)}`
+const listText = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0] || ''
+
+// The filters in use, each one a chip with its own "×" (`key` is what clearWorkFilter takes back) and a line of the export.
+export function describeWorkFilters(filters, screen = 'offers') {
+  const config = workFilterScreens[screen] || workFilterScreens.offers
+  const result = []
+  if (filters.from || filters.to) result.push({ key: 'date', text: `${dateLabels[filters.dateField]}: ${filters.from && filters.to ? (filters.from === filters.to ? brDay(filters.from) : `${brDay(filters.from)} a ${brDay(filters.to)}`) : filters.from ? `a partir de ${brDay(filters.from)}` : `até ${brDay(filters.to)}`}` })
+  const shows = { value: [config.valueLabel, money], margin: ['Margem de lucro', (value) => `${plain(value)}%`], quantity: ['Quantidade', plain] }
+  for (const [fact, min, max] of ranges) {
+    const low = filterNumber(filters[min]), high = filterNumber(filters[max])
+    if (low != null || high != null) result.push({ key: fact, text: `${shows[fact][0]}: ${between(low, high, shows[fact][1])}` })
+  }
+  if (filters.stages?.length) result.push({ key: 'stages', text: `${filters.stages.length > 1 ? (filters.stagesMode === 'any' ? 'Uma das etapas' : 'Etapas') : 'Etapa'}: ${listText(filters.stages.map(stageLabel))}` })
+  for (const key of config.has) {
+    const wanted = filters.has?.[key]
+    if (!wanted) continue
+    const [yes, no] = hasWords[key] || [`Com ${hasLabels[key].charAt(0).toLocaleLowerCase('pt-BR')}${hasLabels[key].slice(1)}`, `Sem ${hasLabels[key].charAt(0).toLocaleLowerCase('pt-BR')}${hasLabels[key].slice(1)}`]
+    result.push({ key: `has:${key}`, text: wanted === 'yes' ? yes : no })
+  }
+  for (const key of config.lists) {
+    if (!filters[key]) continue
+    const shown = key === 'model' ? modelLabels[filters[key]] || filters[key] : key === 'option' ? `Opção ${filters[key]}` : filters[key]
+    result.push({ key, text: `${listLabels[key]}: ${shown}` })
+  }
+  return result
+}
+
+// Takes one filter back (the "×" of its chip).
+export function clearWorkFilter(filters, key) {
+  if (key === 'date') return { ...filters, from: '', to: '' }
+  if (['value', 'margin', 'quantity'].includes(key)) return { ...filters, [`${key}Min`]: '', [`${key}Max`]: '' }
+  if (key === 'stages') return { ...filters, stages: [] }
+  if (key.startsWith('has:')) { const has = { ...filters.has }; delete has[key.slice(4)]; return { ...filters, has } }
+  return { ...filters, [key]: '' }
+}
+export const workFiltersInUse = (filters, screen) => describeWorkFilters(filters, screen).length

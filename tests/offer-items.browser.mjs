@@ -232,7 +232,9 @@ try {
   await openSidebarItem(page, 'Ofertas e serviços')
   const pendingRow = page.locator('.offers-table-row').filter({ hasText: pending.code })
   await pendingRow.waitFor()
-  assert.deepEqual((await pendingRow.locator('.offer-item-lines li > span:not(.offer-item-number)').allInnerTexts()).map(plain), ['ROLO · A DEFINIR', 'MANCAL · A DEFINIR', 'ANEL · 3 UN'])
+  // The items stay off the row (2026-12-15): only "3 itens" in Quantidade; "A definir" shows in the offer.
+  assert.equal(await pendingRow.locator('.offer-item-lines').count(), 0)
+  assert.match(plain(await pendingRow.locator('[data-label="Quantidade"]').innerText()), /^3 itens/i)
   await pendingRow.locator('.offer-review-button').click()
   await page.getByRole('heading', { name: `Detalhes da oferta ${pending.code}` }).waitFor()
   assert.match(plain(await page.locator('.offer-item-tab').nth(1).innerText()), /A definir/i)

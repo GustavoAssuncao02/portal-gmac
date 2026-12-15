@@ -64,11 +64,13 @@
 
 /* List of offers: the items of the offer, each with its OS. */
 .offer-items-total { display: block; margin-top: 2px; color: #5a7391; font-size: 11.5px; font-weight: 600; line-height: 1.35; }
-.offer-piece-more { margin-left: 6px; color: #5a7391; font-size: .82em; font-weight: 700; text-transform: uppercase; }
-.offer-item-lines { display: grid; gap: 4px; margin: 6px 0 2px; padding: 0; list-style: none; }
-.offer-item-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #17324f; font-size: 12.5px; }
-.offer-item-number { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: #e3eefa; color: #17447b; font-size: 11px; font-weight: 800; }
-.offer-item-chip { padding: 1px 9px; border-radius: 999px; background: #eef2f6; color: #5a7391; font-size: 11.5px; font-style: normal; font-weight: 700; text-transform: uppercase; }
+.offer-piece-more { flex: none; color: #5a7391; font-size: .82em; font-weight: 700; text-transform: uppercase; }
+/* The title in one line, cut with "..." (2026-12-15: long titles took many lines); the whole text on the mouse. The item list left the row the same day (only "N itens" in Quantidade). */
+/* "E mais N itens" stays beside the title while the title keeps about 18 letters; in a narrow column it goes below. The
+   taller line keeps the accents of the capitals (Ã, Ç) inside the cut. */
+.offer-piece-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; min-width: 0; max-width: 100%; }
+.offer-piece .offer-piece-name { flex: 1 1 18ch; max-width: max-content; min-width: 0; overflow: hidden; color: inherit; font: inherit; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.offer-item-chip { flex: none; padding: 1px 9px; border-radius: 999px; background: #eef2f6; color: #5a7391; font-size: 11.5px; font-style: normal; font-weight: 700; text-transform: uppercase; }
 .offer-item-chip--os { background: #e6f5ec; color: #1f7a45; }
 
 /* Acceptance: "Quais itens o cliente aprovou?". */

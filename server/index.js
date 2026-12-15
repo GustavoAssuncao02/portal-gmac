@@ -49,6 +49,8 @@ import createProposalDeadlineNotices from './proposalDeadlineNotices.js'
 import createOfferRequestsRouter from './offerRequests.js'
 import createNestleQuotesRouter from './nestleQuotes.js'
 import createProductivityRouter from './productivity.js'
+import createOfferListExportRouter from './offerListExport.js'
+import createServiceListExportRouter from './serviceListExport.js'
 import { inventorySignal } from './notificationEvents.js'
 import { createApiRateLimiter } from './rateLimit.js'
 import { ensureInventoryAppearance } from './inventoryAppearance.js'
@@ -193,6 +195,9 @@ app.use('/api', createFiscalRouter(requireAdmin))
 app.use('/api', createProposalDocumentsRouter(requireAdmin, accounts))
 app.use('/api', createNestleQuotesRouter(requireAdmin))
 app.use('/api', createProductivityRouter(requireAdmin, pool))
+// Ofertas de serviços › Exportar: the list on the screen, with its own type and limit of JSON (larger than the 100 KB above).
+app.use('/api', createOfferListExportRouter(requireAdmin))
+app.use('/api', createServiceListExportRouter(requireAdmin))
 app.use('/api', createSupportTicketsRouter(accounts, requireAdmin))
 // Anotações e Tarefas: the reminders and the notices of a task near its day are checked every minute.
 const notesRouter = createNotesRouter(accounts, requireAdmin)

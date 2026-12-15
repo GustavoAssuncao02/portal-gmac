@@ -48,6 +48,8 @@ const sections = {
     'POST /export': 'Contas a pagar exportadas',
   }],
   'nestle-quotes': ['Orçamentos Nestlé', { 'PUT /:id': 'PDC ou status de orçamento Nestlé alterado', 'POST /export': 'Orçamentos Nestlé exportados' }],
+  'offer-list': ['Ofertas', { 'POST /export': 'Lista de ofertas exportada' }],
+  'service-list': ['Serviços', { 'POST /export': 'Lista de serviços exportada' }],
   productivity: ['Produtividade', { 'PUT /schedule': 'Expediente da produtividade alterado', 'PUT /absences': 'Motivo de dia sem registro marcado', 'POST /vacations': 'Férias informadas', 'PUT /vacations/:id': 'Férias alteradas', 'DELETE /vacations/:id': 'Férias removidas', 'POST /export': 'Produtividade exportada' }],
   receivables: ['Contas a receber', {
     'POST /': 'Conta a receber lançada', 'PUT /:id': 'Conta a receber editada', 'DELETE /:id': 'Conta a receber excluída',

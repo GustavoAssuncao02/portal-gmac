@@ -170,11 +170,6 @@ export function ItemValuesTable({ offer, option, printedShares = null }) {
   </section>
 }
 
-// The items on the list of offers, each with its OS (or "Não aprovado" once the offer was accepted).
-export function OfferItemLines({ offer }) {
-  return <ol className="offer-item-lines">{offerItemList(offer).map((item, index) => <li key={item.id}><span className="offer-item-number">{index + 1}</span><span>{upper(item.service)} · {upper(quantityText(item, { short: true }))}</span>{item.orderCode ? <em className="offer-item-chip offer-item-chip--os">{item.orderCode}</em> : offer.status === 'accepted' && <em className="offer-item-chip">Não aprovado</em>}</li>)}</ol>
-}
-
 // "Quais itens o cliente aprovou?" in the acceptance: the items still without OS, all checked at first.
 // `shares`: the value of each item in another quote, chosen in the acceptance.
 export function ApprovedItemsPicker({ offer, checked, onChange, shares: chosenShares = null }) {

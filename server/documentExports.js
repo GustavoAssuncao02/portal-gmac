@@ -98,7 +98,9 @@ function tone(value) {
   return tones.neutral
 }
 
-export function exportPdf(report, { layout = 'classic', orientation } = {}) {
+// `picture`: the last page ends right below what was written, with the footer there (Ofertas › Exportar › PNG: the picture
+// of a short list has no empty half).
+export function exportPdf(report, { layout = 'classic', orientation, picture = false } = {}) {
   return new Promise((resolve, reject) => {
     const landscape = orientation === 'landscape' || (!orientation && report.sections[0]?.columns.length <= 7 && report.sections.some((part) => !part.records && part.columns.length >= 5 && part.columns.length <= 7))
     const compact = layout === 'compact', executive = layout === 'executive'
@@ -455,17 +457,21 @@ export function exportPdf(report, { layout = 'classic', orientation } = {}) {
     }
 
     const pages = doc.bufferedPageRange()
+    const last = pages.count - 1, cut = picture ? Math.min(pageHeight, Math.max(contentTop + 80, y + 44)) : pageHeight
     for (let i = 0; i < pages.count; i++) {
       doc.switchToPage(i)
       doc.page.margins.bottom = 0
-      rule(pageHeight - 40, palette.line, 0.5)
+      const foot = i === last ? cut : pageHeight
+      rule(foot - 40, palette.line, 0.5)
       const brandArea = width * 0.48
       const brandWidth = doc.font(fonts.semibold).fontSize(8).widthOfString('GMAC Metalúrgica')
-      style('semibold', 8, palette.navy).line('GMAC Metalúrgica', left, pageHeight - 30, brandWidth + 2, 'left')
-      style('regular', 8, palette.muted).text(truncate(`· ${report.title}`, brandArea - brandWidth - 12, 'regular', 8), left + brandWidth + 5, pageHeight - 30, { lineBreak: false })
-      style('regular', 8, palette.muted).line(`Emitido em ${issued}`, left + brandArea, pageHeight - 30, width * 0.3, 'center')
-      style('semibold', 8, palette.navy).line(`Página ${i + 1} de ${pages.count}`, right - width * 0.22, pageHeight - 30, width * 0.22, 'right')
+      style('semibold', 8, palette.navy).line('GMAC Metalúrgica', left, foot - 30, brandWidth + 2, 'left')
+      style('regular', 8, palette.muted).text(truncate(`· ${report.title}`, brandArea - brandWidth - 12, 'regular', 8), left + brandWidth + 5, foot - 30, { lineBreak: false })
+      style('regular', 8, palette.muted).line(`Emitido em ${issued}`, left + brandArea, foot - 30, width * 0.3, 'center')
+      style('semibold', 8, palette.navy).line(`Página ${i + 1} de ${pages.count}`, right - width * 0.22, foot - 30, width * 0.22, 'right')
     }
+    // The page keeps its drawing; only the visible area ends at the footer (the PDF counts from the bottom of the page).
+    if (cut < pageHeight) { doc.switchToPage(last); doc.page.dictionary.data.MediaBox = [0, pageHeight - cut, pageWidth, pageHeight] }
     doc.end()
   })
 }

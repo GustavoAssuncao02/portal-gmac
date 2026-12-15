@@ -6429,13 +6429,6 @@
 :root[data-theme="dark"] .offer-piece-more {
     color: #b3c0d0
 }
-:root[data-theme="dark"] .offer-item-lines li {
-    color: #e1ebf6
-}
-:root[data-theme="dark"] .offer-item-number {
-    background: #203c59;
-    color: #e1ebf6
-}
 :root[data-theme="dark"] .offer-item-chip {
     background: #203c59;
     color: #b3c0d0
@@ -9804,14 +9797,6 @@
 }
 :root[data-theme="dark"] .offers-board .offers-search .icon {
     color: #b5c1cf
-}
-:root[data-theme="dark"] .offers-date {
-    color: #e1ebf6
-}
-:root[data-theme="dark"] .offers-date input {
-    border: 2px solid #36516f;
-    color: #e1ebf6;
-    background: #162b43
 }
 :root[data-theme="dark"] .offers-table {
     border: 1px solid #36516f

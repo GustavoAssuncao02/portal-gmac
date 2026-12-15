@@ -15,7 +15,7 @@ import { CreatingOfferBadge, TakeOverOfferModal, DiscardOfferModal, isCreating, 
 import { useOfferPresence } from './offerPresence.js'
 import OfferQuantityModal, { QuantityUnitSelect, quantityPending, quantityText } from './OfferQuantityModal.jsx'
 import DeclineProposalModal, { UndoDeclineModal, UndoRejectModal, AcceptOfferModal, UndoAcceptModal } from './DeclineProposalModal.jsx'
-import { AddOfferItemModal, ItemDescriptions, ItemValuesTable, ItemsFields, OfferItemLines, OfferItemsStrip, ItemsQuantity, OfferOrdersModal, RemoveOfferItemModal, acceptedItemsText, itemFilled, moreItemsText } from './OfferItems.jsx'
+import { AddOfferItemModal, ItemDescriptions, ItemValuesTable, ItemsFields, OfferItemsStrip, ItemsQuantity, OfferOrdersModal, RemoveOfferItemModal, acceptedItemsText, itemFilled, moreItemsText } from './OfferItems.jsx'
 import { MAIN_ITEM, combinedResources, hasPendingQuantity, isMultiItem, itemIdOf, itemOrderCodes, itemView, offerItemList, offerLocked, pendingOfferItems, singleItemReason } from '../server/offerItems.js'
 import RejectMaterialRequestModal from './RejectMaterialRequestModal.jsx'
 import { MaterialRequestModal, MaterialRequestHistoryModal } from './MaterialRequestModals.jsx'
@@ -34,8 +34,8 @@ import RequestersScreen, { contactKinds } from './RequestersScreen.jsx'
 import { RegistryToolbar, SortHeader, documentLabel, useRegistryList, SortableRows, useTableSort } from './RegistryList.jsx'
 import { bySector, parseSectors, sectorsOf } from './machineSectors.js'
 import ServicePanelRow, { collaboratorNames, panelDeadline, panelDuration } from './ServicePanelRow.jsx'
-import InvoiceWaitingBlock from './InvoiceWaitingBlock.jsx'
-import InvoicedBlock from './InvoicedBlock.jsx'
+import InvoiceWaitingBlock, { invoiceWaitingRows } from './InvoiceWaitingBlock.jsx'
+import InvoicedBlock, { invoicedRows } from './InvoicedBlock.jsx'
 import { awaitingInvoice, recentlyInvoiced } from './invoiceWaiting.js'
 import PieceNameInput from './PieceNameInput.jsx'
 import ClientNameInput from './ClientNameInput.jsx'
@@ -83,6 +83,11 @@ import { proposalDeadlineBadge, proposalDue, urgentFirst } from '../server/propo
 import { requestDay } from '../server/retroactiveEntry.js'
 import EmailTemplatesScreen from './EmailTemplatesScreen.jsx'
 import { labelQuoteOffer, labelQuotePendingText } from '../server/labelQuoteRules.js'
+import ExportMenu from './ExportMenu.jsx'
+import { exportOfferList, offerExportRow } from './offerListExport.js'
+import { exportServiceList, serviceExportRow } from './serviceListExport.js'
+import { WorkFilterChips, WorkFiltersButton } from './WorkFilters.jsx'
+import { describeWorkFilters, emptyWorkFilters, matchesWorkFilters, normalizeWorkFilters, offerFacts, orderFacts } from './workFilters.js'
 import { createWorkSearch, workSearchPlaceholder } from './workSearch.js'
 import ProposalDocumentModal, { modelLabel } from './ProposalDocumentModal.jsx'
 import { EmailAgainConfirm, ProposalAgainConfirm } from './ProposalRepeatConfirm.jsx'
@@ -127,7 +132,7 @@ import { operationElapsed } from '../server/operationSessions.js'
 import { formatQuantity, materialUnit, materialUnits, quantityStep, unitPriceLabel, wholeUnit } from '../server/materialUnits.js'
 import { currentEntryMode, materialTotal, minutesLabel, switchEntryMode, withEntryMode } from '../server/entryMode.js'
 import EntryModeChoice from './EntryModeChoice.jsx'
-import { clearListStates, forgetScroll, saveListState, useSavedState, useScreenScroll } from './savedListState.js'
+import { clearListStates, forgetScroll, readListState, saveListState, useSavedState, useScreenScroll } from './savedListState.js'
 import { lockPageScroll } from './scrollLock.js'
 import './styles.css'
 import './desktop.css'
@@ -1443,6 +1448,7 @@ const offerFilters = [
   { key: 'deadline', label: 'Prazo vencendo', tone: 'late', match: (offer) => proposalDue(offer, todayBahia()) },
 ]
 const offerMatchesFilter = (filter, offer) => filter.match ? filter.match(offer) : offer.status === filter.key
+const listExports = [{ key: 'full', label: 'PDF completo', format: 'pdf' }, { key: 'simple', label: 'PDF simplificado', format: 'pdf' }, { key: 'png', label: 'PNG', format: 'image' }]
 
 const offerColumns = [
   { key: 'service', label: 'Peça / Serviço', value: (offer) => offer.service },
@@ -1465,7 +1471,9 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
   const orderConcluded = (offer) => offer.status === 'accepted' && itemOrderCodes(offer).length > 0 && itemOrderCodes(offer).every((code) => concludedOrders.has(code))
   const [activeFilter, setActiveFilter] = useSavedState('offers', 'filter', 'all')
   const [search, setSearch] = useSavedState('offers', 'search', '')
-  const [date, setDate] = useSavedState('offers', 'date', '')
+  // Filtros (2026-12-15, src/workFilters.js): they add to the tab and to the search, and stay when the person comes back.
+  const [savedAdvanced, setAdvanced] = useSavedState('offers', 'advanced', emptyWorkFilters)
+  const advanced = useMemo(() => normalizeWorkFilters(savedAdvanced, 'offers'), [savedAdvanced])
   const [manualOpen, setManualOpen] = useState(false)
   const [rejectingOffer, setRejectingOffer] = useState(null)
   const [decliningOffer, setDecliningOffer] = useState(null)
@@ -1524,15 +1532,43 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
   }, [manualOpen])
   // Same magnifier as the services panels (src/workSearch.js): quote number and attachments too, the OS's included.
   const workSearch = createWorkSearch(offers, orders)
-  const filteredOffers = offers.filter((offer) => {
+  const offerFactsList = useMemo(() => offers.map((offer) => offerFacts(offer, orders)), [offers, orders])
+  const factsOf = useMemo(() => new Map(offers.map((offer, index) => [offer.id, offerFactsList[index]])), [offers, offerFactsList])
+  const inTabAndSearch = (offer) => {
     const filter = offerFilters.find((item) => item.key === activeFilter)
     return (!filter || offerMatchesFilter(filter, offer))
       && workSearch.offer(offer, search)
-      && (!date || requestDay(offer.requestedAt) === date)
-  })
+  }
+  const filteredOffers = offers.filter((offer) => inTabAndSearch(offer) && matchesWorkFilters(factsOf.get(offer.id), advanced))
+  // How many the window of the Filtros would leave, while they are being chosen.
+  const previewOffers = (draft) => offers.filter((offer) => inTabAndSearch(offer) && matchesWorkFilters(factsOf.get(offer.id), draft)).length
   // TCK-0012: without a title chosen, the offers late, due today or in the next 2 days for their proposal come first.
   const today = todayBahia()
   const offerList = useTableSort(urgentFirst(filteredOffers, today), offerColumns, null, 'offers')
+  // The column Status: its title and the lines below it (Exportar prints the same).
+  const statusOf = (offer) => ({
+    title: savedProposal(offer) ? 'Proposta salva' : orderConcluded(offer) ? 'OS concluída' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : isMultiItem(offer) ? acceptedItemsText(offer).title : 'Aceita',
+    details: [savedProposal(offer) && `Opção ${offer.proposalDraft.selectedKey}`, isMultiItem(offer) ? offer.status === 'accepted' && acceptedItemsText(offer).detail : offer.orderCode, offer.labelQuote?.pending && labelQuotePendingText, offer.proposalDecline?.reason],
+  })
+  const firstOrderOf = (offer) => itemOrderCodes(offer).length ? orders.find((order) => order.code === itemOrderCodes(offer)[0]) : null
+
+  // Exportar (2026-12-15): what is on the list, with its tab, search and order, in PDF completo, PDF simplificado or PNG.
+  const [exporting, setExporting] = useState('')
+  async function exportList(kind) {
+    setExporting(kind === 'png' ? 'Gerando a imagem...' : 'Gerando PDF...'); setPageNotice('')
+    try {
+      const filter = offerFilters.find((item) => item.key === activeFilter), column = offerColumns.find((item) => item.key === offerList.sort.key)
+      const filters = [
+        `Filtro: ${filter ? filter.label : 'todas as ofertas'}`,
+        search.trim() && `Busca: “${search.trim()}”`,
+        describeWorkFilters(advanced, 'offers').length > 0 && `Filtros: ${describeWorkFilters(advanced, 'offers').map((chip) => chip.text).join(' · ')}`,
+        column ? `Ordem: ${column.label} (${offerList.sort.direction === 1 ? 'crescente' : 'decrescente'})` : 'Ordem: a da tela, com as propostas de prazo vencendo primeiro',
+      ].filter(Boolean)
+      const rows = offerList.rows.map((offer) => offerExportRow(offer, { status: statusOf(offer), order: firstOrderOf(offer), city: cityOf(offer.cnpj) || '', today }))
+      const message = await exportOfferList(kind, { offers: rows, filters })
+      if (message) setRequesterNotice(message)
+    } catch (caught) { setPageNotice(caught.message) } finally { setExporting('') }
+  }
 
   function updateManualForm(field, value) {
     setManualForm((current) => ({ ...current, [field]: value }))
@@ -1576,7 +1612,7 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
       setManualForm(emptyForm)
       setManualOpen(false)
       setActiveFilter('all')
-      setDate('')
+      setAdvanced(emptyWorkFilters)
       // An open offer stays on the list for the people in charge; otherwise it is still being created by whoever added it:
       // its details open right away, and only "Fazer proposta" finishes it.
       if (item.openForTeam) return setRequesterNotice(`Oferta ${item.code} em aberto: os responsáveis foram notificados${contacts ? ` · ${contacts}` : ''}`)
@@ -1588,7 +1624,7 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
         setManualForm(emptyForm)
         setManualOpen(false)
         setActiveFilter('all')
-        setDate('')
+        setAdvanced(emptyWorkFilters)
       }
       try { await onRefresh() } catch { /* O erro de carregamento aparece na tela. */ }
     } finally {
@@ -1640,18 +1676,19 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
         {(error || workflowError) && <p className="workflow-error" role="alert">{error || workflowError}</p>}
         <section className="offers-board">
           <div className="offers-board-toolbar">
-            <label className="offers-date"><span>Data</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
             <div className="offer-filters">
               {offerFilters.map((filter) => <button className={`offer-filter offer-filter--${filter.tone || filter.key} ${activeFilter === filter.key ? 'offer-filter--selected' : ''}`} type="button" key={filter.key} onClick={() => setActiveFilter(activeFilter === filter.key ? 'all' : filter.key)}><span>{filter.label}</span><strong>{offers.filter((offer) => offerMatchesFilter(filter, offer)).length}</strong></button>)}
+              <div className="offers-export"><WorkFiltersButton screen="offers" filters={advanced} onChange={setAdvanced} facts={offerFactsList} preview={previewOffers} /><ExportMenu options={listExports} busy={exporting} disabled={Boolean(exporting) || !offerList.rows.length} title="Baixa as ofertas que estão na lista, com o filtro, a busca e a ordem escolhidos" onExport={exportList} /></div>
               <button className="manual-offer-button" type="button" onClick={() => { setError(''); setManualForm((current) => ({ ...current, open: openDefault, requestedAt: current.requestedAt || todayBahia() })); setManualOpen(true) }}><Icon name="plus" />Inserir oferta</button>
             </div>
           </div>
+          <WorkFilterChips screen="offers" filters={advanced} onChange={setAdvanced} />
           <div className="offers-table-wrap"><div className="offers-table">
             <div className="offers-table-row offers-table-header">{offerColumns.map((column) => <SortHeader key={column.key} as="span" column={column} list={offerList} />)}<span>Ações</span></div>
             {offerList.rows.map((offer) => <div className={`offers-table-row${proposalDeadlineBadge(offer, today) ? ` offers-table-row--deadline-${proposalDeadlineBadge(offer, today).tone}` : ''}`} key={offer.id}>
-              <div className="offer-piece"><strong>{upper(offer.service)}{isMultiItem(offer) && <small className="offer-piece-more">{moreItemsText(offer)}</small>}</strong><span>{offer.code}</span>{isMultiItem(offer) && <OfferItemLines offer={offer} />}<WorkNumbers as="span" record={offer} order={itemOrderCodes(offer).length ? orders.find((order) => order.code === itemOrderCodes(offer)[0]) : null} /></div>
+              <div className="offer-piece"><strong className="offer-piece-title" title={upper(offer.service)}><b className="offer-piece-name">{upper(offer.service)}</b>{isMultiItem(offer) && <small className="offer-piece-more">{moreItemsText(offer)}</small>}</strong><span>{offer.code}</span><WorkNumbers as="span" record={offer} order={itemOrderCodes(offer).length ? orders.find((order) => order.code === itemOrderCodes(offer)[0]) : null} /></div>
               <span data-label="Cliente">{offer.company}{cityOf(offer.cnpj) && <small className="client-city">{upper(cityOf(offer.cnpj))}</small>}</span><span data-label="Etiqueta">{offer.labelNumber || (offer.labelWithoutNumber ? 'Sem número' : "—")}</span><span data-label="Quantidade">{isMultiItem(offer) ? <ItemsQuantity offer={offer} /> : quantityText(offer, { short: true })}</span><span data-label="Solicitação">{displayDate(requestDay(offer.requestedAt))}</span><span data-label="Prazo">{displayDate(offer.deadline)}</span><ProposalDeadlineCell offer={offer} today={today} />
-              <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : orderConcluded(offer) ? 'concluded' : offer.status}`}><strong>{savedProposal(offer) ? 'Proposta salva' : orderConcluded(offer) ? 'OS concluída' : isCreating(offer) ? (isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta') : offer.status === 'review' ? 'Em análise' : offer.status === 'proposed' ? 'Proposta gerada' : offer.status === 'rejected' ? offer.proposalDecline ? `Proposta ${offer.proposalDecline.key} recusada` : 'Recusada' : isMultiItem(offer) ? acceptedItemsText(offer).title : 'Aceita'}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{isMultiItem(offer) ? offer.status === 'accepted' && <span>{acceptedItemsText(offer).detail}</span> : offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={currentQuote(offer)?.sentAt || offer.proposal.generatedAt} sent={Boolean(currentQuote(offer)?.sentAt)} />}{offer.status === 'review' && <LostQuoteLine offer={offer} />}</div>
+              <div className="offer-status-cell"><div className={`offer-table-status offer-table-status--${savedProposal(offer) ? 'saved' : orderConcluded(offer) ? 'concluded' : offer.status}`}><strong>{statusOf(offer).title}</strong>{savedProposal(offer) && <span>Opção {offer.proposalDraft.selectedKey}</span>}{isMultiItem(offer) ? offer.status === 'accepted' && <span>{acceptedItemsText(offer).detail}</span> : offer.orderCode && <span>{offer.orderCode}</span>}{offer.labelQuote?.pending && <span>{labelQuotePendingText}</span>}{offer.proposalDecline?.reason && <span>{offer.proposalDecline.reason}</span>}</div>{offer.status === 'proposed' && offer.proposal?.generatedAt && <ProposalSentSince at={currentQuote(offer)?.sentAt || offer.proposal.generatedAt} sent={Boolean(currentQuote(offer)?.sentAt)} />}{offer.status === 'review' && <LostQuoteLine offer={offer} />}</div>
               <span data-label="Origem">{offer.origin}</span>
               <div className={`offer-table-actions${isCreating(offer) ? ' offer-table-actions--creating' : ''}`}>
                 {isCreating(offer) ? <><CreatingOfferBadge offer={offer} onOpen={() => openCreatingOffer(offer)} />{rejectable(offer) && <button className="offer-reject-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setRejectingOffer(offer) }}><X size={15} aria-hidden="true" />Recusar</button>}</> : offer.status === 'rejected' ? <><button className="offer-view-button" type="button" onClick={() => onViewOffer(offer.id)}>Ver oferta</button>{offer.proposalDecline ? <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUndoingOffer(offer) }}>Desfazer recusa</button> : <button className="offer-review-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setUnrejectingOffer(offer) }}>Desfazer recusa</button>}<button className="offer-reason-button" type="button" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setReasonOfferId(offer.id) }}>Ver motivo</button></> : offer.status === 'accepted'
@@ -2713,6 +2750,15 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   const [filter, setFilter] = useSavedState(listScreen, 'filter', 'all', initialFilter || null)
   const [collaborator, setCollaborator] = useSavedState(listScreen, 'collaborator', '')
   const [sort, setSort] = useSavedState(listScreen, 'sort', null)
+  // Filtros (2026-12-15, src/workFilters.js), as on Ofertas: they add to the tabs, the collaborator and the search. The Modo de
+  // exibição (the TV of the factory) shows the production without them.
+  const filterScreen = completedView ? 'completed' : 'services'
+  const [savedAdvanced, setAdvanced] = useSavedState(listScreen, 'advanced', emptyWorkFilters)
+  const advanced = useMemo(() => normalizeWorkFilters(savedAdvanced, filterScreen), [savedAdvanced, filterScreen])
+  const factsByCode = useMemo(() => new Map(orders.map((order) => [order.code, orderFacts(order, offers)])), [orders, offers])
+  const screenFacts = useMemo(() => (completedView ? servicePanelOrders(orders, true) : orders).map((order) => factsByCode.get(order.code)), [orders, completedView, factsByCode])
+  const [exporting, setExporting] = useState('')
+  const [exportNotice, setExportNotice] = useState(null)
   const [now, setNow] = useState(Date.now())
   // The blocks "Não faturado" and "Faturado" start open; whoever collapses one finds it collapsed again (this browser,
   // this account).
@@ -2774,14 +2820,19 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   const workSearch = createWorkSearch(offers, orders)
   // The Modo de exibição (TV of the factory) shows only the production: the blocks of the billing and their filters are hidden.
   const shownFilter = displayMode && ['completed', 'invoiced'].includes(filter) ? 'all' : filter
-  const found = panelOrders.filter((order) => matchesFilter(order, shownFilter) && (!completedView || !collaborator || (order.collaborators || []).some((person) => person.id === collaborator)) && workSearch.order(order, search))
+  const passes = (order, filters) => displayMode || matchesWorkFilters(factsByCode.get(order.code), filters)
+  const foundWith = (filters) => panelOrders.filter((order) => matchesFilter(order, shownFilter) && (!completedView || !collaborator || (order.collaborators || []).some((person) => person.id === collaborator)) && workSearch.order(order, search) && passes(order, filters))
+  const found = foundWith(advanced)
   const matching = completedView ? found : found.filter((order) => !awaitingInvoice(order))
   const invoiceOrders = completedView || displayMode ? [] : found.filter(awaitingInvoice)
   const invoiceOnly = !completedView && shownFilter === 'completed'
   // "Faturado" (2026-12-04): the OS concluded in the last 30 days, below "Não faturado", with Todos or its own filter.
   const invoicedAll = completedView || displayMode ? [] : recentlyInvoiced(orders, now)
   const invoicedOnly = !completedView && shownFilter === 'invoiced'
-  const invoicedOrders = ['all', 'invoiced'].includes(shownFilter) ? invoicedAll.filter((order) => workSearch.order(order, search)) : []
+  const invoicedWith = (filters) => ['all', 'invoiced'].includes(shownFilter) ? invoicedAll.filter((order) => workSearch.order(order, search) && passes(order, filters)) : []
+  const invoicedOrders = invoicedWith(advanced)
+  // How many the window of the Filtros would leave on the screen (every block), while they are being chosen.
+  const previewServices = (draft) => foundWith(draft).length + invoicedWith(draft).length
   // Headers of the finished services sort the table: numbers and dates start from the largest, text from A to Z.
   const sortValues = { code: (order) => order.code, company: (order) => order.company || '', collaborators: collaboratorNames, pieces: (order) => currentPieceProgress(order.operation, order.quantity).completedPieces, active: (order) => totalTime(order.operation), completion: (order) => completedView ? completionTime(order) || 0 : Date.parse(order.deliveryDeadline || order.deadline) || 0, stage: (order) => currentPieceProgress(order.operation, order.quantity).stages.find((stage) => !stage.filled)?.name || '', progress: (order) => currentPieceProgress(order.operation, order.quantity).completedPieces / (Number(order.quantity) || 1), status: (order) => order.operation?.status || '', purchase: (order) => order.purchaseOrders?.length || 0 }
   const largestFirst = new Set(['code', 'pieces', 'progress', 'active', 'completion', 'purchase'])
@@ -2791,6 +2842,34 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   // A chosen header decides the order (emergencies stay highlighted in their row); without one, emergencies come first
   // while the work is in progress and finished services keep their order.
   const visible = completedView || listSort ? sorted : ownOrder ? displayOrder(matching) : emergenciesFirst(matching)
+  // Exportar (2026-12-15), as on Ofertas: what is on the screen, each block in its own order (the list, Não faturado, Faturado).
+  const exportSections = () => {
+    const offerOf = (order) => offers.find((offer) => offer.id === order.offerId) || null
+    const row = (block) => (order) => serviceExportRow(order, { now, completed: completedView, block, city: cityOf(order.cnpj) || '', offer: offerOf(order) })
+    if (completedView) return [{ name: 'Serviços concluídos', rows: visible.map(row('')) }]
+    return [
+      ...(!invoiceOnly && !invoicedOnly ? [{ name: 'Em produção', rows: visible.map(row('')) }] : []),
+      ...(invoiceOrders.length ? [{ name: 'Não faturado', rows: invoiceWaitingRows(invoiceOrders, readListState('services-panel', 'invoice-sort', null), now).map(row('invoice')) }] : []),
+      ...(invoicedOrders.length ? [{ name: 'Faturado (últimos 30 dias)', rows: invoicedRows(invoicedOrders, readListState('services-panel', 'invoiced-sort', null)).map(row('invoiced')) }] : []),
+    ]
+  }
+  const shownCount = (completedView || (!invoiceOnly && !invoicedOnly) ? visible.length : 0) + invoiceOrders.length + invoicedOrders.length
+  async function exportList(kind) {
+    setExporting(kind === 'png' ? 'Gerando a imagem...' : 'Gerando PDF...'); setExportNotice(null)
+    try {
+      const tabs = Object.fromEntries([['all', 'Todos'], ...deadlineCategories, ['completed', 'Não faturado'], ['invoiced', 'Faturado'], ['open', 'Abertas'], ['waiting', 'Aguardando'], ['running', 'Em execução'], ['paused', 'Pausadas'], ['stage_done', 'Etapa concluída'], ['finalizing', 'Finalizando']])
+      const headers = { code: 'OS / Serviço', company: 'Cliente', collaborators: 'Colaboradores', stage: 'Etapa atual', pieces: 'Peças concluídas', progress: 'Progresso', active: 'Tempo ativo', completion: completedView ? 'Conclusão' : 'Tempo restante', status: 'Status', purchase: 'Anexos administrativos' }
+      const chips = describeWorkFilters(advanced, filterScreen).map((chip) => chip.text)
+      const filters = [
+        completedView ? (collaborator ? `Colaborador: ${collaboratorOptions.find(([id]) => id === collaborator)?.[1] || ''}` : 'Filtro: todos os serviços concluídos') : `Filtro: ${tabs[filter] || 'Todos'}`,
+        search.trim() && `Busca: “${search.trim()}”`,
+        chips.length > 0 && `Filtros: ${chips.join(' · ')}`,
+        listSort ? `Ordem: ${headers[listSort.key]} (${listSort.direction === 1 ? 'crescente' : 'decrescente'})` : completedView ? 'Ordem: a da tela, a conclusão mais recente primeiro' : 'Ordem: a da tela, com as emergências primeiro',
+      ].filter(Boolean)
+      const message = await exportServiceList(kind, { completed: completedView, sections: exportSections(), filters })
+      if (message) setExportNotice({ text: message })
+    } catch (caught) { setExportNotice({ text: caught.message, error: true }) } finally { setExporting('') }
+  }
   async function completeOperator(code) {
     await apiRequest(`/api/operations/orders/${encodeURIComponent(code)}/admin-complete`, jsonOptions('POST', {}))
     setCompletingCode(null)
@@ -2806,6 +2885,8 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
       {!completedView && <div className="admin-os-filters deadline-filters">{[['all', 'Todos'], ...deadlineCategories, ...(displayMode ? [] : [['completed', 'Não faturado'], ['invoiced', 'Faturado']])].map(([key, label]) => <button className={filter === key ? 'selected' : ''} type="button" key={key} onClick={() => setFilter(key)}><span className={`admin-os-filter-icon admin-os-filter-icon--${key}`} aria-hidden="true">{key === 'all' ? '◉' : ['at-deadline', 'late'].includes(key) ? '!' : key === 'completed' ? '✓' : key === 'invoiced' ? '$' : '●'}</span>{label}<strong>{key === 'invoiced' ? invoicedAll.length : panelOrders.filter((order) => matchesFilter(order, key)).length}</strong></button>)}</div>}
       {!completedView && <div className="admin-os-filters">{[['open', 'Abertas'], ['waiting', 'Aguardando'], ['running', 'Em execução'], ['paused', 'Pausadas'], ['stage_done', 'Etapa concluída'], ['finalizing', 'Finalizando'], ['completed', 'Concluídas']].map(([key, label]) => <button className={filter === key ? 'selected' : ''} type="button" key={key} onClick={() => setFilter(key)}>{label}<strong>{orders.filter((order) => key === 'open' ? order.operation.status !== 'completed' : order.operation.status === key).length}</strong></button>)}</div>}
       {completedView && <div className="admin-os-collaborator-filter"><label>Colaborador<select aria-label="Filtrar por colaborador" value={collaborator} onChange={(event) => setCollaborator(event.target.value)}><option value="">Todos</option>{collaboratorOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>{collaborator && <span>{visible.length} {visible.length === 1 ? 'serviço' : 'serviços'}</span>}</div>}
+      {!displayMode && <div className="admin-os-list-tools"><WorkFilterChips screen={filterScreen} filters={advanced} onChange={setAdvanced} /><WorkFiltersButton screen={filterScreen} filters={advanced} onChange={setAdvanced} facts={screenFacts} preview={previewServices} /><ExportMenu options={listExports} busy={exporting} disabled={Boolean(exporting) || !shownCount} title="Baixa as OS que estão na tela, com o filtro, a busca e a ordem escolhidos" onExport={exportList} /></div>}
+      {exportNotice && !displayMode && <p className={`admin-os-export-notice${exportNotice.error ? ' admin-os-export-notice--error' : ''}`} role={exportNotice.error ? 'alert' : 'status'}>{exportNotice.text}<button type="button" aria-label="Fechar aviso" onClick={() => setExportNotice(null)}>×</button></p>}
       {!invoiceOnly && !invoicedOnly && <div className="admin-os-table-wrap" ref={listRef}><table className="admin-os-table"><thead><tr>{header('OS / Serviço', 'code')}{header('Cliente', 'company')}{completedView && header('Colaboradores', 'collaborators')}{header('Etapa atual', 'stage')}{header('Peças concluídas', 'pieces')}{!completedView && header('Progresso', 'progress')}{header('Tempo ativo', 'active')}{header(completedView ? 'Conclusão' : 'Tempo restante', 'completion')}{header('Status', 'status')}{completedView && header('Anexos administrativos', 'purchase')}<th></th></tr></thead><tbody>{visible.map((order) => <ServicePanelRow key={order.code} order={order} now={now} completedView={completedView} highlighted={order.code === highlightCode} invoiceNumbers={!displayMode} city={cityOf(order.cnpj)} onSelectOrder={onSelectOrder} onMaterialAlert={setPendingInspectionCode} onCompletedStatus={openCompleted} onCompleteOperator={setCompletingCode} />)}</tbody></table>{!visible.length && <p className="admin-os-empty">{completedView ? 'Nenhum serviço concluído encontrado.' : 'Nenhuma OS real encontrada para este filtro.'}</p>}</div>}
       {!completedView && !displayMode && (invoiceOrders.length > 0 || invoiceOnly) && <InvoiceWaitingBlock orders={invoiceOrders} cityOf={cityOf} now={now} open={invoiceOpen} onToggle={toggleInvoice} onSelectOrder={onSelectOrder} onCompletedStatus={openCompleted} onMaterialAlert={setPendingInspectionCode} />}
       {!completedView && !displayMode && (invoicedOrders.length > 0 || invoicedOnly) && <InvoicedBlock orders={invoicedOrders} cityOf={cityOf} open={invoicedOpen} onToggle={toggleInvoiced} onSelectOrder={onSelectOrder} />}

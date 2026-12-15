@@ -1,0 +1,87 @@
+/* Filtros avançados of Ofertas e serviços, Serviços em andamento and Serviços concluídos (src/WorkFilters.jsx). */
+.work-filters-button { position: relative; gap: 8px; white-space: nowrap; }
+.work-filters-button--active { border-color: #0c4c91; background: #eef4fb; }
+.work-filters-count { display: inline-grid; min-width: 20px; height: 20px; place-items: center; padding: 0 6px; border-radius: 999px; background: #0c4c91; color: #ffffff; font-size: 11px; font-weight: 800; }
+
+.work-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.work-filter-chips-title { color: #53677a; font-size: 12px; font-weight: 700; }
+.work-filter-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 3px 4px 3px 11px; border: 1px solid #bfd2e3; border-radius: 999px; background: #eef4fb; color: #0c4c91; font-size: 12px; font-weight: 600; }
+.work-filter-chip button { display: grid; width: 22px; height: 22px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #0c4c91; cursor: pointer; }
+.work-filter-chip button:hover, .work-filter-chip button:focus-visible { background: #d6e5f5; }
+.work-filter-clear { padding: 4px 6px; border: 0; background: none; color: #0c4c91; font: inherit; font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+.work-filters-modal { width: min(880px, calc(100% - 32px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid #dce5ef; border-radius: 10px; background: #ffffff; color: #244362; box-shadow: 0 18px 60px rgba(16, 42, 70, 0.2); }
+.work-filters-modal::backdrop { background: rgba(16, 36, 60, 0.5); }
+.work-filters-modal form { display: flex; flex-direction: column; max-height: calc(100dvh - 42px); }
+.work-filters-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px 14px; border-bottom: 1px solid #e2e9f0; }
+.work-filters-heading h2 { margin: 0 0 4px; color: #153e68; font-size: 20px; }
+.work-filters-heading p { margin: 0; color: #627b95; font-size: 13px; line-height: 1.4; }
+.work-filters-close { display: grid; flex: 0 0 32px; height: 32px; place-items: center; padding: 0; border: 1px solid #d5e2ef; border-radius: 6px; background: #f4f9ff; color: #24578a; font-size: 22px; cursor: pointer; }
+.work-filters-body { display: grid; gap: 18px; padding: 16px 24px 20px; overflow: auto; }
+.work-filters-section { display: grid; gap: 10px; min-width: 0; }
+.work-filters-section h3 { margin: 0; color: #153e68; font-size: 14px; font-weight: 800; }
+.work-filters-section-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.work-filter-field { display: grid; gap: 4px; min-width: 0; color: #345878; font-size: 12px; font-weight: 700; }
+.work-filter-field input, .work-filter-field select, .work-filter-range input { width: 100%; min-width: 0; min-height: 38px; padding: 5px 10px; border: 1px solid #cfdbe7; border-radius: 8px; background: #ffffff; color: #17385f; font: inherit; font-size: 14px; font-weight: 400; }
+.work-filter-dates { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.work-filter-ranges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.work-filter-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-content: start; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.work-filter-range legend { margin-bottom: 4px; padding: 0; color: #345878; font-size: 12px; font-weight: 700; }
+.work-filter-range legend small { color: #627b95; font-weight: 500; }
+.work-filter-range > span { color: #627b95; font-size: 12px; }
+.work-filter-range .work-filter-hint { grid-column: 1 / -1; }
+.work-filter-hint { margin: 0; color: #627b95; font-size: 12px; line-height: 1.4; }
+.work-filter-stage-group { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: start; gap: 8px; }
+.work-filter-stage-group > span { padding-top: 6px; color: #627b95; font-size: 12px; font-weight: 700; }
+.work-filter-stage-group > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.work-filter-stage { min-height: 30px; padding: 4px 12px; border: 1px solid #cfdbe7; border-radius: 999px; background: #ffffff; color: #31587f; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.work-filter-stage[aria-pressed="true"] { border-color: #0c4c91; background: #0c4c91; color: #ffffff; }
+.work-filter-flags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+.work-filter-flag { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 4px 0; border-bottom: 1px solid #eef2f6; }
+.work-filter-flag > span { min-width: 0; color: #244362; font-size: 13px; font-weight: 600; }
+.work-filter-toggle { display: inline-flex; flex: none; padding: 2px; border: 1px solid #cfdbe7; border-radius: 8px; background: #eef3f8; }
+.work-filter-toggle button { min-height: 28px; padding: 3px 10px; border: 0; border-radius: 6px; background: transparent; color: #31587f; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.work-filter-toggle button[aria-checked="true"] { background: #ffffff; color: #0c4c91; box-shadow: 0 1px 3px rgba(12, 46, 84, 0.18); }
+.work-filter-lists { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+.work-filters-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 24px; border-top: 1px solid #e2e9f0; }
+.work-filters-actions .work-filter-clear { margin-right: auto; font-size: 13px; }
+.work-filter-preview { color: #345878; font-size: 13px; font-weight: 700; }
+.work-filter-problem { margin: 0; color: #b42318; font-size: 13px; font-weight: 600; }
+
+/* Where the buttons sit: beside Exportar on Ofertas; at the right of the filters on the services panels. */
+.offers-board .offers-export { gap: 10px; }
+.offers-board .offers-export .work-filters-button { height: 56px; padding: 0 15px; border-radius: 8px; font-size: 13px; font-weight: 700; }
+.offers-board .work-filter-chips { padding: 0 30px 18px; }
+.admin-os-list-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin: 0 0 12px; }
+.admin-os-list-tools .work-filter-chips { margin-right: auto; }
+.admin-os-list-tools .admin-tool-button { min-height: 40px; font-weight: 700; }
+
+@media (min-width: 761px) and (max-width: 1600px) {
+  .offers-board .offers-export .work-filters-button { height: 40px; padding: 0 8px; font-size: 10px; }
+  .offers-board .work-filter-chips { padding: 0 18px 14px; }
+}
+@media (min-width: 1101px) {
+  .offers-board .offers-export .work-filters-button { height: 44px; padding: 0 12px; font-size: 12px; }
+  .offers-board .work-filter-chips { padding: 0 12px 14px; }
+}
+@media (max-width: 760px) {
+  .work-filters-modal { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .work-filters-modal form { height: 100%; max-height: 100dvh; }
+  .work-filters-heading, .work-filters-body, .work-filters-actions { padding-left: 16px; padding-right: 16px; }
+  .work-filter-dates, .work-filter-ranges, .work-filter-flags, .work-filter-lists { grid-template-columns: minmax(0, 1fr); }
+  .work-filter-stage-group { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .work-filter-stage-group > span { padding-top: 0; }
+  .offers-board .offers-export { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .offers-board .offers-export .work-filters-button { width: 100%; height: 44px; font-size: 14px; }
+  .offers-board .offers-export > .excel-menu .excel-menu-list { left: auto; right: 0; }
+  .offers-board .work-filter-chips { padding: 0 16px 14px; }
+  .admin-os-list-tools { justify-content: stretch; }
+  .admin-os-list-tools > .admin-tool-button, .admin-os-list-tools > .excel-menu { flex: 1 1 140px; }
+  .admin-os-list-tools .excel-menu > .admin-tool-button { width: 100%; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .work-filter-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.admin-os-export-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid #bfd2e3; border-radius: 8px; background: #eef4fb; color: #0c4c91; font-size: 13px; font-weight: 600; }
+.admin-os-export-notice--error { border-color: #f3c3bd; background: #fdf0ee; color: #b42318; }
+.admin-os-export-notice button { padding: 0 4px; border: 0; background: none; color: inherit; font-size: 18px; cursor: pointer; }

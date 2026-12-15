@@ -6458,8 +6458,9 @@ button {
 
 .offers-board-toolbar {
   display: grid;
-  /* The search went up to the header, at the right, as in the services panels. */
-  grid-template-columns: 178px minmax(0, 1fr);
+  /* The search went up to the header, at the right, as in the services panels. The Data field left on 2026-12-15: a day is
+     found by typing it in the search (11/10/2026). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 37px;
   align-items: end;
   padding: 33px 30px 33px;
@@ -6486,29 +6487,8 @@ button {
   font-size: 16px;
 }
 
-.offers-date {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  color: #131b28;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.offers-date input {
-  width: 178px;
-  height: 50px;
-  padding: 0 12px;
-  border: 2px solid #d9dfe7;
-  border-radius: 7px;
-  outline: 0;
-  color: #26384c;
-  background: #ffffff;
-  font-size: 16px;
-}
-
 .offers-board .offer-filters {
-  justify-content: flex-end;
+  justify-content: flex-start;
   flex-wrap: nowrap;
   gap: 14px;
 }
@@ -6532,6 +6512,22 @@ button {
   padding: 0 15px;
   border-radius: 8px;
   font-size: 13px;
+  white-space: nowrap;
+}
+
+/* "Exportar" beside "Inserir oferta", at the right of the filters and as tall as it. */
+.offers-board .offers-export {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+
+.offers-board .offers-export .excel-menu > .admin-tool-button {
+  height: 56px;
+  padding: 0 11px 0 15px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -6577,6 +6573,7 @@ button {
 
 .offer-piece {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 4px;
 }
@@ -6729,7 +6726,7 @@ button {
   }
 
   .offers-board-toolbar {
-    grid-template-columns: 135px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 17px;
     padding: 22px 18px;
   }
@@ -6737,16 +6734,6 @@ button {
   .offers-board .offers-search {
     width: 300px;
     height: 45px;
-  }
-
-  .offers-date {
-    font-size: 12px;
-  }
-
-  .offers-date input {
-    width: 135px;
-    height: 38px;
-    font-size: 12px;
   }
 
   .offers-board .offer-filters {
@@ -6769,6 +6756,12 @@ button {
   .offers-board .manual-offer-button {
     height: 40px;
     padding: 0 8px;
+    font-size: 10px;
+  }
+
+  .offers-board .offers-export .excel-menu > .admin-tool-button {
+    height: 40px;
+    padding: 0 6px 0 8px;
     font-size: 10px;
   }
 
@@ -7965,11 +7958,10 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
 
 @media (min-width: 761px) {
   @container offers-board (max-width: 77.5rem) {
-    .offers-board .offers-board-toolbar { grid-template-columns: 190px minmax(0, 1fr); gap: 14px 16px; }
+    .offers-board .offers-board-toolbar { grid-template-columns: minmax(0, 1fr); gap: 14px 16px; }
     .offers-board .offers-board-toolbar .offers-search { width: 100%; }
-    .offers-board .offers-board-toolbar .offers-date input { width: 100%; }
     .offers-board .offers-board-toolbar .offer-filters { flex-wrap: wrap; justify-content: flex-start; }
-    .offers-board .offers-board-toolbar .manual-offer-button { margin-left: auto; }
+    .offers-board .offers-board-toolbar .offers-export { margin-left: auto; }
     .offers-board .offers-table { width: 100%; min-width: 0; }
     .offers-board .offers-table-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 0; padding: 10px 12px; }
     .offers-board .offers-table-header::before { content: 'Ordenar por'; margin-right: 4px; color: #53677a; font-size: 12px; font-weight: 600; }

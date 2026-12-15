@@ -31,6 +31,11 @@ function billedParts(order) {
   return `${parts.length + finals} ${parts.length + finals === 1 ? 'nota' : 'notas'} · ${pieces.join(' + ')} ${pieces.length === 1 && pieces[0] === 1 ? 'peça' : 'peças'}`
 }
 
+// The order of the block (also for Exportar): the title chosen, or the last one invoiced first.
+export function invoicedRows(orders, sort) {
+  const values = { code: (order) => order.code, company: (order) => order.company || '', completion: (order) => Date.parse(order.operation.completedAt) || 0, invoiced: (order) => invoicedAt(order) || 0, value: valueOf }
+  return sort ? [...orders].sort((left, right) => { const a = values[sort.key](left), b = values[sort.key](right); return sort.direction * (typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true })) || left.code.localeCompare(right.code, 'pt-BR', { numeric: true }) }) : orders
+}
 // The block "Faturado" (2026-12-04) below "Não faturado" in Serviços em andamento: the OS concluded in the last 30 days
 // (src/invoiceWaiting.js recentlyInvoiced), on purpose also in Serviços concluídos, so the billing is seen on one screen:
 // the numbers of the notes below the code (NFS-e, NF-e, nota de retorno), when it was invoiced, the value of its notes
@@ -47,9 +52,8 @@ export default function InvoicedBlock({ orders, open, cityOf, onToggle, onSelect
     payableRequest(`/invoiced-orders/receipts?codes=${encodeURIComponent(orders.map((order) => order.code).join(','))}`).then((result) => { if (alive) { setReceipts(result.orders || {}); setNoteReceipts(result.notes || {}) } }).catch(() => {})
     return () => { alive = false }
   }, [stamp, open])
-  const values = { code: (order) => order.code, company: (order) => order.company || '', completion: (order) => Date.parse(order.operation.completedAt) || 0, invoiced: (order) => invoicedAt(order) || 0, value: valueOf }
   const sortBy = (key) => setSort((current) => ({ key, direction: current?.key === key ? -current.direction : key === 'company' ? 1 : -1 }))
-  const rows = sort ? [...orders].sort((left, right) => { const a = values[sort.key](left), b = values[sort.key](right); return sort.direction * (typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true })) || left.code.localeCompare(right.code, 'pt-BR', { numeric: true }) }) : orders
+  const rows = invoicedRows(orders, sort)
   const header = (label, key) => <th key={label} aria-sort={sort?.key === key ? sort.direction === 1 ? 'ascending' : 'descending' : 'none'}><button className="admin-os-sort" type="button" onClick={() => sortBy(key)}>{label}{sort?.key !== key ? <ArrowUpDown size={13} aria-hidden="true" /> : sort.direction === 1 ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}</button></th>
   return <section className={`admin-invoice-block admin-invoice-block--invoiced${open ? '' : ' admin-invoice-block--closed'}`} aria-labelledby="admin-invoiced-title">
     <button className="admin-invoice-heading" type="button" aria-expanded={open} aria-controls="admin-invoiced-list" onClick={onToggle}>
