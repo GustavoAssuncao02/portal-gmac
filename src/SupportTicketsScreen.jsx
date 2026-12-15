@@ -22,7 +22,7 @@ const percent = (value) => `${value.toLocaleString('pt-BR', { maximumFractionDig
 const ticketCount = (count) => `${count} ${count === 1 ? 'ticket' : 'tickets'}`
 const urgencyRank = { low: 1, medium: 2, high: 3 }
 const urgencyHints = {
-  low: 'Baixo: incomoda, mas dá para contornar e o trabalho segue.',
+  low: 'Baixo: há como contornar o problema e o trabalho continua.',
   medium: 'Médio: atrapalha uma tarefa importante, mas não para a empresa.',
   high: 'Alto: impede o trabalho ou afeta dinheiro, produção ou clientes.',
 }
@@ -380,7 +380,7 @@ function TicketDetail({ ticket, viewer, onClose, onChanged }) {
       <p className="payable-muted ticket-email-status"><Send size={13} aria-hidden="true" />{emailNote(ticket.email, 'os desenvolvedores', 'E-mail de abertura')}</p>
     </section> : <section className="ticket-detail-block ticket-developer ticket-reply"><h3>{ticket.own ? 'Responder' : 'Comentar'}</h3>
       {/* Whoever opened the ticket replies; anybody else comments (2026-11-23), also on a closed ticket. */}
-      <label className="ticket-field">{ticket.own ? 'Sua resposta' : 'Seu comentário'}<textarea aria-label={ticket.own ? 'Sua resposta' : 'Seu comentário'} rows={3} maxLength={COMMENT_MAX} disabled={Boolean(busy)} placeholder={!ticket.own ? 'Ex.: comigo também acontece, na tela de...' : closing ? 'Ex.: deu certo, obrigado.' : 'Ex.: o problema voltou a acontecer.'} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+      <label className="ticket-field">{ticket.own ? 'Sua resposta' : 'Seu comentário'}<textarea aria-label={ticket.own ? 'Sua resposta' : 'Seu comentário'} rows={3} maxLength={COMMENT_MAX} disabled={Boolean(busy)} placeholder={!ticket.own ? 'Ex.: o mesmo ocorre comigo, na tela de...' : closing ? 'Ex.: o problema foi resolvido, obrigado.' : 'Ex.: o problema voltou a acontecer.'} value={note} onChange={(event) => setNote(event.target.value)} /></label>
       {filePicker}
       <small className="payable-hint">{ticket.own
         ? closing ? 'Os desenvolvedores recebem um aviso no sistema e por e-mail. Quem fecha o ticket são eles, quando o problema estiver resolvido.' : 'Este ticket está fechado, mas você ainda pode responder e enviar anexos. Os desenvolvedores recebem um aviso no sistema e por e-mail e, se for preciso, reabrem o ticket.'

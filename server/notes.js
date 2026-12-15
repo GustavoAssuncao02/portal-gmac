@@ -262,7 +262,7 @@ export default function createNotesRouter(accounts, requireAdmin, { mailer = cre
       init(store)
       const row = find(store, request.params.id)
       participant(row, actor)
-      if (body.baseUpdatedAt && body.baseUpdatedAt !== row.updatedAt) fail(`${row.updatedByName || 'Outra pessoa'} alterou ${article(row)} enquanto você editava. Feche e abra de novo para ver a versão atual.`, 409)
+      if (body.baseUpdatedAt && body.baseUpdatedAt !== row.updatedAt) fail(`${row.updatedByName || 'Outra pessoa'} alterou ${article(row)} enquanto você editava. Feche e abra novamente para ver a versão atual.`, 409)
       if (share !== undefined && !same(row.ownerId, actor.id)) fail('Só quem criou pode mudar com quem está compartilhado.', 403)
       const at = new Date(now()).toISOString()
       const before = { ...row }

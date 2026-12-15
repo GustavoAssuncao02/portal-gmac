@@ -26,7 +26,7 @@ export default function DeclineProposalModal({ offer, onConfirm, onClose }) {
   return <PayableModal title="Tem certeza que deseja recusar a oferta?" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary admin-tool-button--danger" type="submit" form={formId} disabled={busy}>Sim, recusar</button></>}>
     <form id={formId} className="payable-form" onSubmit={submit}><fieldset disabled={busy}>
       <p><strong>{offer.code} · {upper(offer.service)} · Proposta {offer.proposal?.key}</strong></p>
-      <p>O cliente recusou esta proposta. A oferta vai para "Recusadas" e não poderá gerar uma OS enquanto estiver recusada. A recusa entra na taxa de aceite da opção {offer.proposal?.key}. Se for um engano, dá para desfazer depois.</p>
+      <p>O cliente recusou esta proposta. A oferta vai para "Recusadas" e não poderá gerar uma OS enquanto estiver recusada. A recusa entra na taxa de aceite da opção {offer.proposal?.key}. Se for um engano, é possível desfazer depois.</p>
       <label>Motivo (opcional)<select value={reason} onChange={(event) => setReason(event.target.value)}><option value="">Não informado</option>{declineReasons.map((item) => <option key={item}>{item}</option>)}</select></label>
       <label>Justificativa (opcional)<textarea rows={3} maxLength={REJECTION_TEXT_MAX} placeholder="O que o cliente disse sobre a proposta?" value={note} onChange={(event) => setNote(event.target.value)} /><small className="payable-hint">Fica em "Ver motivo", na lista de ofertas.</small></label>
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
@@ -43,7 +43,7 @@ export function UndoDeclineModal({ offer, onConfirm, onClose }) {
   }
   return <PayableModal title="Tem certeza que deseja desfazer a recusa?" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={confirm}>Sim, desfazer</button></>}>
     <p><strong>{offer.code} · {upper(offer.service)} · Proposta {offer.proposalDecline?.key || offer.proposal?.key}</strong></p>
-    <p>A oferta volta para "Proposta gerada" e poderá ser aceita ou recusada de novo. A recusa deixa de contar na taxa de aceite{offer.proposalDecline?.reason ? ` (motivo registrado: ${offer.proposalDecline.reason})` : ''}.</p>
+    <p>A oferta volta para "Proposta gerada" e poderá ser aceita ou recusada novamente. A recusa deixa de contar na taxa de aceite{offer.proposalDecline?.reason ? ` (motivo registrado: ${offer.proposalDecline.reason})` : ''}.</p>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>
 }
@@ -111,7 +111,7 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnly
       if (files.length) {
         try { for (const each of orders) await uploadPurchaseOrders(each.code, files) } catch (caught) {
           // The OS exists: the files can be attached again in Ver OS.
-          setOpened(order); setError(`${orders.length > 1 ? `As OS ${orders.map((each) => each.code).join(', ')} foram geradas` : `A OS ${order.code} foi gerada`}, mas os anexos não foram enviados (${caught.message}). Anexe de novo em Ver OS › Anexos administrativos.`); return
+          setOpened(order); setError(`${orders.length > 1 ? `As OS ${orders.map((each) => each.code).join(', ')} foram geradas` : `A OS ${order.code} foi gerada`}, mas os anexos não foram enviados (${caught.message}). Anexe novamente em Ver OS › Anexos administrativos.`); return
         }
       }
       await onAccepted?.(order)
@@ -186,14 +186,14 @@ export function UndoAcceptModal({ offer, orderCode, several = false, initial = [
       <ul className="offer-decision-list">
         <li>O material que saiu do estoque para as OS marcadas volta para o estoque.</li>
         <li>Os pedidos de compra abertos por essas OS deixam de valer.</li>
-        <li>Os itens marcados voltam a ficar sem OS e podem ser aceitos de novo; as outras OS continuam. Sem nenhuma OS, a oferta volta para "Proposta gerada".</li>
-        <li>As OS não são apagadas: ficam registradas como canceladas, e os números não serão usados de novo.</li>
+        <li>Os itens marcados voltam a ficar sem OS e podem ser aceitos novamente; as outras OS continuam. Sem nenhuma OS, a oferta volta para "Proposta gerada".</li>
+        <li>As OS não são apagadas: ficam registradas como canceladas, e os números não serão usados novamente.</li>
       </ul>
     </> : <ul className="offer-decision-list">
       <li>O material que saiu do estoque para a {orderCode} volta para o estoque.</li>
       <li>Os pedidos de compra abertos por essa OS deixam de valer.</li>
-      <li>A oferta volta para "Proposta gerada" e pode ser aceita de novo ou recusada.</li>
-      <li>A OS não é apagada: fica registrada como cancelada, e o número {orderCode} não será usado de novo.</li>
+      <li>A oferta volta para "Proposta gerada" e pode ser aceita novamente ou recusada.</li>
+      <li>A OS não é apagada: fica registrada como cancelada, e o número {orderCode} não será usado novamente.</li>
     </ul>}
     <p className="payable-muted">Só é possível enquanto nada aconteceu na OS: nenhum trabalho iniciado, nenhuma peça registrada, nenhum material de compra recebido e nenhuma conta a pagar ou a receber ligada a ela.</p>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}

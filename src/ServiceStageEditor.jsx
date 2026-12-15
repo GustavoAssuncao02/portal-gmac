@@ -115,7 +115,7 @@ export default function ServiceStageEditor({ layout, stages, onToggle, onOrderCh
             <input type="checkbox" checked={count > 0} disabled={disabled} onChange={() => toggle(key)} />{upper(stageLabel(key))}
             {count > 1 && <span className="offer-stage-count" title={`Está ${count} vezes na ordem de execução`}>{count}×</span>}
             {sheet?.rates?.[key] != null && <span className="offer-stage-rate" title="Valor da hora normal na planilha do cliente">{rateText(sheet.rates[key])}</span>}
-            {!stageActive(key) && <span className="offer-stage-inactive" title="Desativada em Etapas: some das ofertas novas. Pode ser desmarcada, mas não marcada de novo.">desativada</span>}
+            {!stageActive(key) && <span className="offer-stage-inactive" title="Desativada em Etapas: some das ofertas novas. Pode ser desmarcada, mas não marcada novamente.">desativada</span>}
           </label>
         })}</div>
       </div>)}

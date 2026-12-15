@@ -31,7 +31,7 @@ export default function ConvertTool({ files, onBack, askPassword }) {
   // Back to the choice of conversion: the work of the conversion that was open is dropped.
   const back = () => { clearPersistent('pdf.convert.job.'); closeAll(); setKind(null); setChosen([]) }
   if (!kind || !chosen.length) return <section className={`pdf-tool${over ? ' pdf-tool--drop' : ''}`} {...dropProps}>
-    <ToolHeader title="Converter arquivos" onBack={onBack} note="Escolha a conversão. Também dá para soltar o arquivo aqui." />
+    <ToolHeader title="Converter arquivos" onBack={onBack} note="Escolha a conversão. Também é possível arrastar o arquivo para esta área." />
     <div className="pdf-tool-grid pdf-tool-grid--small">{KINDS.map((item) => <button key={item.key} type="button" className="pdf-tool-card" onClick={() => choose(item)}><span className="pdf-tool-icon pdf-tool-icon--convert" aria-hidden="true"><item.Icon size={24} /></span><strong>{item.title}</strong><span>{item.text}</span></button>)}</div>
   </section>
   const props = { key: nonce, files: chosen, onBack: back, askPassword }
@@ -181,7 +181,7 @@ function WordToPdf({ files, onBack }) {
   }, [])
   return <section className="pdf-tool">
     <ToolHeader title="Word para PDF" onBack={onBack} backLabel="Converter" note={file.name}>
-      {result && <button type="button" className="admin-tool-button admin-tool-button--primary" onClick={() => saveFile(result.bytes, result.name)}><Download size={16} aria-hidden="true" />Baixar de novo</button>}
+      {result && <button type="button" className="admin-tool-button admin-tool-button--primary" onClick={() => saveFile(result.bytes, result.name)}><Download size={16} aria-hidden="true" />Baixar novamente</button>}
     </ToolHeader>
     {busy && <Busy label={busy} />}
     <ErrorNote error={error} />
@@ -235,7 +235,7 @@ function PdfToWord({ files, onBack, askPassword }) {
   }
   return <section className="pdf-tool">
     <ToolHeader title="PDF para Word" onBack={onBack} backLabel="Converter" note={doc ? `${doc.name} · ${pagesLabel(doc.pages.length)}` : ''}>
-      {result && <button type="button" className="admin-tool-button admin-tool-button--primary" onClick={() => saveFile(result.blob, result.name)}><Download size={16} aria-hidden="true" />Baixar de novo</button>}
+      {result && <button type="button" className="admin-tool-button admin-tool-button--primary" onClick={() => saveFile(result.blob, result.name)}><Download size={16} aria-hidden="true" />Baixar novamente</button>}
     </ToolHeader>
     {busy && <Busy label={busy} />}
     <ErrorNote error={error} onClose={() => setError('')} />

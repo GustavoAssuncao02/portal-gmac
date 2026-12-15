@@ -28,7 +28,7 @@ export default function OperatorAccessSettings({ title = 'Acesso do operador' })
     try {
       const result = await payableRequest('/operator-account', 'PUT', { username: username.replace(/\D/g, ''), password, reason })
       setData(result); setUsername(userMask(result.username)); setPassword(''); setConfirmation(''); setReason('')
-      setMessage(password ? 'Acesso do operador atualizado. Os tablets conectados precisam entrar de novo com a nova senha.' : 'Usuário do operador atualizado.')
+      setMessage(password ? 'Acesso do operador atualizado. Os tablets conectados precisam entrar novamente com a nova senha.' : 'Usuário do operador atualizado.')
       setEditing(false)
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
@@ -42,7 +42,7 @@ export default function OperatorAccessSettings({ title = 'Acesso do operador' })
     {!editing && error && <p className="admin-tool-error" role="alert">{error}</p>}{message && <p className="admin-tool-success" role="status">{message}</p>}
     {editing && <PayableModal title="Acesso do operador" className="account-settings-modal" busy={busy} onClose={() => setEditing(false)} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={() => setEditing(false)}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form="operator-access-form" disabled={busy}><Save size={16} />{busy ? 'Salvando...' : 'Salvar acesso do operador'}</button></>}>
       <form id="operator-access-form" className="account-settings-form" onSubmit={save}><fieldset disabled={busy}>
-        <p className="payable-muted">Ao trocar a senha, os tablets conectados precisam entrar de novo. Toda alteração fica no histórico com a justificativa.</p>
+        <p className="payable-muted">Ao trocar a senha, os tablets conectados precisam entrar novamente. Toda alteração fica no histórico com a justificativa.</p>
         <div className="account-settings-fields">
           <label>Usuário do operador<input value={username} onChange={(event) => setUsername(userMask(event.target.value))} inputMode="numeric" placeholder="000.000.000-00" required autoComplete="off" /><small className="payable-hint">11 dígitos, digitados no login do operador.</small></label>
           <label>Nova senha do operador<span className="account-password-input"><input type={show ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} maxLength={72} required={data?.source !== 'database'} autoComplete="new-password" placeholder={data?.source === 'database' ? 'Deixe em branco para manter' : ''} /><button type="button" title={show ? 'Ocultar senha' : 'Mostrar senha'} aria-label={show ? 'Ocultar senha do operador' : 'Mostrar senha do operador'} onClick={() => setShow((value) => !value)}>{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>

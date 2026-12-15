@@ -48,7 +48,7 @@ export default function PageGrid({ items, onReorder, width = 150, actions, betwe
       const from = items.findIndex((item) => item.key === active.id), to = items.findIndex((item) => item.key === over.id)
       if (from >= 0 && to >= 0) onReorder(arrayMove(items, from, to), from, to)
     }}
-    accessibility={{ screenReaderInstructions: { draggable: 'Para mover a página, aperte espaço, use as setas e aperte espaço de novo para soltar.' } }}>
+    accessibility={{ screenReaderInstructions: { draggable: 'Para mover a página, pressione espaço, use as setas e pressione espaço novamente para soltar.' } }}>
     <SortableContext items={items.map((item) => item.key)} strategy={rectSortingStrategy}>{grid}</SortableContext>
     <DragOverlay>{draggedItem ? <div className="pdf-thumb pdf-thumb--overlay"><div className="pdf-thumb-page" style={{ borderColor: draggedItem.color }}><PageCanvas docId={draggedItem.docId} index={draggedItem.index} page={draggedItem.page} width={width} rotate={draggedItem.rotate || 0} version={draggedItem.version || 0} priority={10} /></div></div> : null}</DragOverlay>
   </DndContext>

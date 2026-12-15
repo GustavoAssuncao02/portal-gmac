@@ -182,7 +182,7 @@ export function createUpdateScheduler({ readStore, mutateStore, developerIds = a
           changed += 1
         } else if (row.status === 'scheduled' && at - ms > LATE_LIMIT_MS) {
           Object.assign(row, { status: 'expired', expiredAt: new Date(at).toISOString() })
-          noticeDevelopers(store, row, 'expired', 'Atualização programada não executada', `O servidor estava fora do ar em ${momentLabel(ms)}. Programe de novo ou atualize pelo SaveInCloud.`, at, developers)
+          noticeDevelopers(store, row, 'expired', 'Atualização programada não executada', `O servidor estava fora do ar em ${momentLabel(ms)}. Programe novamente ou atualize pelo SaveInCloud.`, at, developers)
           changed += 1
         }
       }
@@ -208,7 +208,7 @@ export function createUpdateScheduler({ readStore, mutateStore, developerIds = a
           const ms = Date.parse(row.at)
           if (at - ms > LATE_LIMIT_MS) {
             Object.assign(row, { status: 'expired', expiredAt: new Date(at).toISOString() })
-            noticeDevelopers(store, row, 'expired', 'Atualização programada não executada', `O servidor estava fora do ar em ${momentLabel(ms)}. Programe de novo ou atualize pelo SaveInCloud.`, at, developers)
+            noticeDevelopers(store, row, 'expired', 'Atualização programada não executada', `O servidor estava fora do ar em ${momentLabel(ms)}. Programe novamente ou atualize pelo SaveInCloud.`, at, developers)
             continue
           }
           if (at >= ms - WARN_BEFORE_MS && !row.warnedAt) {

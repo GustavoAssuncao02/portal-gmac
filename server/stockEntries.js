@@ -92,7 +92,7 @@ async function removeMaterial(connection, line, { entryId, returned = 0, orderCo
   const [[material]] = await connection.execute(`SELECT ${materialColumns(stock)} FROM ${stock.materials} WHERE id = ? FOR UPDATE`, [line.materialId])
   if (!material) return null
   const price = Number(material.unitPrice), start = Number(material.quantity), available = round(start + returned)
-  if (available + 1e-6 < line.quantity) fail(`Não dá para desfazer: ${material.name} tem ${formatQuantity(available, material.unit)} no estoque e esta entrada foi de ${formatQuantity(line.quantity, material.unit)}. Parte do material já saiu.`, 409)
+  if (available + 1e-6 < line.quantity) fail(`Não é possível desfazer: ${material.name} tem ${formatQuantity(available, material.unit)} no estoque e esta entrada foi de ${formatQuantity(line.quantity, material.unit)}. Parte do material já saiu.`, 409)
   const common = { materialId: material.id, notes: `Entrada ${entryId} desfeita`, actorName }
   if (returned > 0) await writeMovement(connection, stock, { ...common, type: 'entry', quantity: returned, unitPrice: price, balance: available, destination: RETURNS[0], orderCode })
   const rest = round(Math.max(0, available - line.quantity))
@@ -327,7 +327,7 @@ export default function createStockEntriesRouter(pool, requireAdmin, accounts, {
         if (line.classificationId && !known.has(line.classificationId)) fail('Classificação não encontrada.')
       }
       const repeated = body.allowDuplicate === true ? null : repeatedNote(store, supplier?.id, body.documentNumber, { ignoreAccounts: !generates })
-      if (repeated) fail(`${repeated.message} Confira antes de lançar de novo.`, 409, { duplicate: true, note: true, matches: [...repeated.payables, ...repeated.entries].slice(0, 10).map(noteMatch) })
+      if (repeated) fail(`${repeated.message} Confira antes de lançar novamente.`, 409, { duplicate: true, note: true, matches: [...repeated.payables, ...repeated.entries].slice(0, 10).map(noteMatch) })
       const entry = {
         id: nextEntryId(store), clientKey, source: 'entry', createdAt: new Date().toISOString(), createdBy: request.actor.id ?? null, createdByName: request.actor.name || null,
         supplierId: supplier?.id || null, supplierName: supplier?.name || '', supplierUf: /^[A-Z]{2}$/.test(String(body.supplierUf || '')) ? body.supplierUf : '', documentNumber: invoiceNumber(clean(body.documentNumber, 160)), accessKey: /^\d{44}$/.test(String(body.accessKey || '')) ? body.accessKey : '', issueDate,

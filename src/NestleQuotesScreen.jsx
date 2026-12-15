@@ -130,7 +130,7 @@ export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationP
           <thead><tr>{columns.map((column) => <SortHeader key={column.key} column={column} list={list} className={`nestle-col-${column.key}`} />)}</tr></thead>
           <tbody>
             {list.rows.map((row) => <SheetRow key={row.offerId} row={row} found={found.get(row.offerId)} searching={tokens.length > 0} situation={situationOf(row, orderOf(row))} onHistory={() => setHistory(row)} onOffer={() => openOffer(row)} onOrder={() => onSelectOrder(row.orderCode)} onPdc={(value) => savePdc(row, value)} onMark={(value) => saveMark(row, value)} />)}
-            {items && !list.rows.length && <tr className="nestle-empty"><td colSpan={columns.length}>{!all.length ? 'Nenhuma oferta da Nestlé com cotação ainda. Quando a primeira for gerada, ela aparece aqui sozinha.' : query.trim() ? 'Nenhum orçamento encontrado para a busca.' : 'Nenhum orçamento neste filtro.'}</td></tr>}
+            {items && !list.rows.length && <tr className="nestle-empty"><td colSpan={columns.length}>{!all.length ? 'Nenhuma oferta da Nestlé com cotação ainda. Quando a primeira for gerada, ela aparecerá aqui automaticamente.' : query.trim() ? 'Nenhum orçamento encontrado para a busca.' : 'Nenhum orçamento neste filtro.'}</td></tr>}
             {!items && !error && <tr className="nestle-empty"><td colSpan={columns.length}>Carregando...</td></tr>}
           </tbody>
         </table>

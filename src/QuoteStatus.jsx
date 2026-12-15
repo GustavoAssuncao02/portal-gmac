@@ -56,7 +56,7 @@ function TakeDataConfirm({ offer, quote, changes, onTaken, onClose }) {
   </>}>
     <p>O sistema passa a ter o que está em “Na cotação”:</p>
     <QuoteDifferences changes={changes} />
-    <p>A cotação continua a mesma, com o mesmo número, valor e PDF.{changesPrice(changes) && !offerLocked(offer) && ' O custo e o lucro da oferta são calculados de novo.'}{offerLocked(offer) && ' A OS recebe a mesma correção.'}</p>
+    <p>A cotação continua a mesma, com o mesmo número, valor e PDF.{changesPrice(changes) && !offerLocked(offer) && ' O custo e o lucro da oferta são calculados novamente.'}{offerLocked(offer) && ' A OS recebe a mesma correção.'}</p>
     <p className="payable-hint">O histórico da oferta mostra quem mudou e o que estava antes.</p>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>

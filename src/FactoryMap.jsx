@@ -108,7 +108,7 @@ export default function FactoryMap() {
       </div>
     </header>
     {open && <>
-      {failed && <p className="factory-map-warning" role="status">Não foi possível atualizar o mapa agora. Ele tenta de novo sozinho.</p>}
+      {failed && <p className="factory-map-warning" role="status">Não foi possível atualizar o mapa agora. Uma nova tentativa será feita automaticamente.</p>}
       <div className="factory-map-scroll"><div className="factory-map-canvas">
         <FactoryScene />
         <svg className="factory-map-stations" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label="Postos de trabalho da fábrica">

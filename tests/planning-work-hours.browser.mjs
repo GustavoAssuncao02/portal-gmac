@@ -64,7 +64,7 @@ try {
   assert.equal(await summary.innerText(), `Das 18:00 de ${dayMonth(friday)} às 21:20 de ${dayMonth(friday)} · 3h20`)
   assert.equal(await turning.locator('.planning-warning--clash').count(), 0)
   // Back to the suggestion, and saved as suggested: two blocks.
-  await modal.getByRole('button', { name: 'Encadear de novo' }).click()
+  await modal.getByRole('button', { name: 'Encadear novamente' }).click()
   assert.equal(await startField.inputValue(), '16:30')
   await modal.getByRole('button', { name: 'Planejar etapa', exact: true }).click()
   await modal.waitFor({ state: 'detached' })

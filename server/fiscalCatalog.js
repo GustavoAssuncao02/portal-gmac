@@ -52,7 +52,7 @@ export async function cityOfCnpj(cnpj, fetcher = (url) => download(url, { timeou
       if (city) return [city, state].filter(Boolean).join(' / ').toLocaleUpperCase('pt-BR')
     } catch { /* the next service may answer */ }
   }
-  throw Object.assign(new Error(found ? 'Este CNPJ não foi encontrado na consulta pública.' : 'A consulta do CNPJ não respondeu agora. Tente de novo ou digite a cidade.'), { status: found ? 404 : 502 })
+  throw Object.assign(new Error(found ? 'Este CNPJ não foi encontrado na consulta pública.' : 'A consulta do CNPJ não respondeu agora. Tente novamente ou digite a cidade.'), { status: found ? 404 : 502 })
 }
 
 async function fetchOk(fetcher, url) {

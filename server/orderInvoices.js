@@ -70,7 +70,7 @@ const replaceView = (rows) => ({ id: rows[0].id, documentNumber: rows[0].documen
 // `mode: 'replace'`: the account chosen in that window, checked again (it may have changed meanwhile).
 function replacedAccount(store, order, note) {
   const rows = replaceableInvoiceAccount(store, order, String(note.replaceId || ''), note, ownedAccounts(order))
-  if (!rows) fail('A conta a receber da nota anterior mudou e não pode mais ser usada para esta nota. Feche a janela e anexe a nota de novo.', 409)
+  if (!rows) fail('A conta a receber da nota anterior mudou e não pode mais ser usada para esta nota. Feche a janela e anexe a nota novamente.', 409)
   return rows
 }
 const replacedText = (rows) => rows[0].documentNumber ? `nota ${rows[0].documentNumber}` : 'nota anterior'
@@ -210,7 +210,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     try {
       for (const note of notes) {
         const upload = before.orderInvoiceUploads.find((file) => file.id === String(note?.fileId) && file.orderCode === request.params.code && String(file.userId) === String(request.actor.id))
-        if (!upload) fail('A NF-e lida não está mais disponível. Selecione o PDF de novo.', 409)
+        if (!upload) fail('A NF-e lida não está mais disponível. Selecione o PDF novamente.', 409)
         if (note.mode !== 'attach' && upload.kind !== 'unread') {
           const id = randomUUID()
           await fs.mkdir(accountFilesDirectory, { recursive: true })
@@ -230,7 +230,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         // Every possible duplicate is checked before anything is posted (two notes of the same OS would match each other).
         const prepared = notes.map((note) => {
           const upload = store.orderInvoiceUploads.find((file) => file.id === String(note.fileId) && file.orderCode === order.code && String(file.userId) === String(request.actor.id))
-          if (!upload) fail('A NF-e lida não está mais disponível. Selecione o PDF de novo.', 409)
+          if (!upload) fail('A NF-e lida não está mais disponível. Selecione o PDF novamente.', 409)
           if (upload.kind === 'unread') return { note: { ...note, mode: 'attach' }, upload, duplicates: [], valueCents: 0 }
           const client = clients.find((item) => item.id === String(note.clientId))
           const installments = Array.isArray(note.installments) ? note.installments : []

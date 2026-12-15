@@ -101,7 +101,7 @@ export function AddOfferItemModal({ offer, pieces = [], onConfirm, onClose }) {
   }
   return <PayableModal title={`Adicionar item · ${offer.code}`} busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy}>{busy ? 'Adicionando...' : 'Adicionar item'}</button></>}>
     <form id={formId} className="payable-form offer-item-modal" onSubmit={submit}><fieldset disabled={busy}>
-      <p className="payable-hint">O item {itemCount(offer) + 1} tem as suas etapas, materiais e mão de obra. Cliente, solicitantes, comprador, datas, prazos, descrição da oferta e anexos são os mesmos para todos.{offer.proposal ? ' A proposta gerada é descartada: gere de novo com o novo item.' : ''}</p>
+      <p className="payable-hint">O item {itemCount(offer) + 1} tem as suas etapas, materiais e mão de obra. Cliente, solicitantes, comprador, datas, prazos, descrição da oferta e anexos são os mesmos para todos.{offer.proposal ? ' A proposta gerada é descartada: gere novamente com o novo item.' : ''}</p>
       <ItemFields value={value} onChange={setValue} pieces={pieces} />
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
     </fieldset></form>
@@ -116,7 +116,7 @@ export function RemoveOfferItemModal({ offer, item, index, onConfirm, onClose })
   }
   return <PayableModal title={`Remover o item ${index + 1}?`} busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary admin-tool-button--danger" type="button" disabled={busy} onClick={confirm}>{busy ? 'Removendo...' : 'Sim, remover'}</button></>}>
     <p><strong>{offer.code} · item {index + 1} · {upper(item.service)}</strong></p>
-    <p>O item sai da oferta com as suas etapas, materiais e mão de obra.{index === 0 ? ' O item 2 passa a ser o item 1.' : ''}{offer.proposal ? ' A proposta gerada é descartada: gere de novo sem este item.' : ''}</p>
+    <p>O item sai da oferta com as suas etapas, materiais e mão de obra.{index === 0 ? ' O item 2 passa a ser o item 1.' : ''}{offer.proposal ? ' A proposta gerada é descartada: gere novamente sem este item.' : ''}</p>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>
 }

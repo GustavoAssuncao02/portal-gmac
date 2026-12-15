@@ -112,7 +112,7 @@ function updateOrders(store, offer, { before = null, same = false, taken, byName
 // `takeData`: true, the system takes the data of the quote; false, it stays as it is. Asked only when something is different.
 // `helpers`: see takeQuoteData.
 export function chooseQuote(store, offer, quoteId, { takeData, byName = null, helpers } = {}) {
-  const quote = (offer.quoteHistory || []).find((item) => item.id === quoteId) || fail('Cotação não encontrada. Atualize a página e escolha de novo.', 404)
+  const quote = (offer.quoteHistory || []).find((item) => item.id === quoteId) || fail('Cotação não encontrada. Atualize a página e escolha novamente.', 404)
   const reason = blockedReason(store, offer, quote)
   if (reason) fail(reason)
   const differences = quoteDifferences(offer, quote, true), rows = differences.filter((row) => !inOrder(offer, row))

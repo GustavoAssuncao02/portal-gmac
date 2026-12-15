@@ -132,7 +132,7 @@ try {
   await modal.getByText(/Modelo A nº/).waitFor()
 
   // Modelos de proposta › Acréscimos de hora.
-  await modal.getByRole('button', { name: 'Gerar orçamento de novo', exact: true }).click()
+  await modal.getByRole('button', { name: 'Gerar orçamento novamente', exact: true }).click()
   await page.getByRole('dialog', { name: 'Já existe um orçamento gerado', exact: true }).getByRole('button', { name: 'Gerar novo orçamento', exact: true }).click()
   await chooser.getByRole('button', { name: 'Empresas, tabelas de preço e catálogo fiscal', exact: true }).click()
   const settings = page.getByRole('dialog', { name: 'Modelos de proposta', exact: true })

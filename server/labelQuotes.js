@@ -150,7 +150,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
         const previous = structuredClone(materials)
         const lines = []
         for (const entry of sent) {
-          const material = materials.find((item) => item.id === entry?.id) || fail('Material da OS não encontrado. Abra a janela de novo.', 409)
+          const material = materials.find((item) => item.id === entry?.id) || fail('Material da OS não encontrado. Abra a janela novamente.', 409)
           const quantity = Number(entry.quantity), unit = materialUnit(material.unit)
           if (entry.quantity === '' || entry.quantity == null || !Number.isFinite(quantity) || quantity < 0 || quantity > 1e9) fail(`${material.name}: informe a quantidade consumida.`)
           if (!validQuantityFor(quantity, unit)) fail(`${material.name}: material contado por unidade aceita só quantidades inteiras.`)
@@ -213,7 +213,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
       const view = labelQuoteView(order, operation)
       const charged = { ...order.labelQuote.charged }, lines = []
       for (const entry of sent) {
-        const row = view.hours.find((item) => item.code === entry?.code) || fail('Etapa da OS não encontrada. Abra a janela de novo.', 409)
+        const row = view.hours.find((item) => item.code === entry?.code) || fail('Etapa da OS não encontrada. Abra a janela novamente.', 409)
         const parts = chargedInput(entry.parts, row.stage)
         if (sameParts(parts, row.charged)) continue
         lines.push(`${row.stage}: ${partsText(row.charged)} → ${partsText(parts)}`)

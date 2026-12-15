@@ -57,7 +57,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
     try {
       const result = await payableRequest(`/orders/${encodeURIComponent(code)}/label-quote/materials`, 'PUT', { materials: changed.map((row) => ({ id: row.id, quantity: parse(typed[row.id]) })) })
       setData(result); setTyped(Object.fromEntries(result.materials.map((row) => [row.id, decimal(row.quantity)])))
-      setMessage(result.discarded ? 'Material salvo. O orçamento gerado antes foi descartado: gere de novo.' : 'Material salvo e estoque atualizado.')
+      setMessage(result.discarded ? 'Material salvo. O orçamento gerado antes foi descartado: gere novamente.' : 'Material salvo e estoque atualizado.')
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
 
@@ -70,7 +70,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
     try {
       const result = await payableRequest(`/orders/${encodeURIComponent(code)}/label-quote/hours`, 'PUT', { hours: hoursChanged.map((row) => ({ code: row.code, parts: typedParts(charge[row.code]) })) })
       setData(result); setCharge(typedCharge(result))
-      setMessage(result.discarded ? 'Horas salvas. O orçamento gerado antes foi descartado: gere de novo.' : 'Horas a cobrar salvas.')
+      setMessage(result.discarded ? 'Horas salvas. O orçamento gerado antes foi descartado: gere novamente.' : 'Horas a cobrar salvas.')
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
   const unsaved = changed.length > 0 || hoursChanged.length > 0
@@ -81,7 +81,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
   const ready = data && !quote.pending
   const footer = data && <>
     <button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Fechar</button>
-    <button className="admin-tool-button" type="button" disabled={busy || unsaved} title={unsaved ? unsavedText : undefined} onClick={() => { setError(''); setMessage(''); if (ready) setAgainAsked(true); else setQuoting(true) }}><FileText size={16} aria-hidden="true" />{ready ? 'Gerar orçamento de novo' : 'Gerar orçamento'}</button>
+    <button className="admin-tool-button" type="button" disabled={busy || unsaved} title={unsaved ? unsavedText : undefined} onClick={() => { setError(''); setMessage(''); if (ready) setAgainAsked(true); else setQuoting(true) }}><FileText size={16} aria-hidden="true" />{ready ? 'Gerar orçamento novamente' : 'Gerar orçamento'}</button>
     <button className="admin-tool-button" type="button" disabled={busy || !ready} title={ready ? undefined : 'Gere o orçamento antes de enviar.'} onClick={() => data.emails.length ? setEmailAgainAsked(true) : setEmailing(true)}><Mail size={16} aria-hidden="true" />Enviar por e-mail</button>
     <button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy || !ready || unsaved} title={!ready ? 'Gere o orçamento antes de concluir a OS.' : unsaved ? 'Salve as alterações antes de concluir a OS.' : undefined} onClick={() => onConclude(code)}><Check size={16} aria-hidden="true" />Concluir OS</button>
   </>
@@ -98,7 +98,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
               <td data-label="Cobrar"><ChargeCell row={row} parts={charge[row.code] || []} disabled={busy || data.concluded} onChange={(parts) => { setCharge({ ...charge, [row.code]: parts }); setMessage('') }} /></td></tr>)}
               {!data.hours.length && <tr><td colSpan={5} className="payable-empty">Nenhuma etapa registrada.</td></tr>}</tbody>
             {data.hours.length > 0 && <tfoot><tr className="label-quote-total"><td colSpan={2}>Total</td><td data-label="Previsto">{hours(total(data.hours.map((row) => row.estimatedHours)))}</td><td data-label="Real"><strong>{hours(total(data.hours.map((row) => row.realHours)))}</strong></td><td data-label="Cobrar"><strong>{hours(total(data.hours.map((row) => partsHours(typedParts(charge[row.code]).map((part) => ({ ...part, hours: Number.isFinite(part.hours) ? part.hours : 0 }))))))}</strong></td></tr></tfoot>}</table></div>
-          {hoursChanged.length > 0 && <div className="label-quote-save">{ready && <p className="payable-hint" role="status">O orçamento já gerado será descartado e precisará ser gerado de novo.</p>}<button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={saveHours}><Save size={16} aria-hidden="true" />{busy ? 'Salvando...' : 'Salvar horas'}</button></div>}
+          {hoursChanged.length > 0 && <div className="label-quote-save">{ready && <p className="payable-hint" role="status">O orçamento já gerado será descartado e precisará ser gerado novamente.</p>}<button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={saveHours}><Save size={16} aria-hidden="true" />{busy ? 'Salvando...' : 'Salvar horas'}</button></div>}
         </section>
 
         <section className="label-quote-section" aria-labelledby="label-quote-materials"><h3 id="label-quote-materials">Material consumido</h3>
@@ -107,7 +107,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
             <tbody>{data.materials.map((row) => <tr key={row.id}><td><strong>{row.name}</strong>{row.detail && <small>{row.detail}</small>}{row.pending > 0 && <small className="label-quote-pending">{formatQuantity(row.pending, row.unit)} aguardando compra</small>}</td><td data-label="Previsto">{formatQuantity(row.estimated, row.unit)}</td>
               <td data-label="Usado"><span className="label-quote-quantity"><input inputMode="decimal" aria-label={`Quantidade usada de ${row.name}`} value={typed[row.id] ?? ''} disabled={busy || data.concluded} onChange={(event) => { setTyped({ ...typed, [row.id]: event.target.value }); setMessage('') }} /><span>{row.unit}</span></span></td></tr>)}
               {!data.materials.length && <tr><td colSpan={3} className="payable-empty">Nenhum material nesta OS.</td></tr>}</tbody></table></div>
-          {changed.length > 0 && <div className="label-quote-save">{ready && <p className="payable-hint" role="status">O orçamento já gerado será descartado e precisará ser gerado de novo.</p>}<button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={saveMaterials}><Save size={16} aria-hidden="true" />{busy ? 'Salvando...' : 'Salvar material'}</button></div>}
+          {changed.length > 0 && <div className="label-quote-save">{ready && <p className="payable-hint" role="status">O orçamento já gerado será descartado e precisará ser gerado novamente.</p>}<button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={saveMaterials}><Save size={16} aria-hidden="true" />{busy ? 'Salvando...' : 'Salvar material'}</button></div>}
         </section>
 
         <section className="label-quote-section" aria-labelledby="label-quote-status"><h3 id="label-quote-status">Orçamento</h3>

@@ -96,7 +96,7 @@ export function validateSubmission(body) {
   if (!email && !whatsapp) fail(400, 'Preencha pelo menos um contato: e-mail ou WhatsApp.', 'email')
   if (body.consent?.accepted !== true) fail(400, 'É preciso aceitar a Política de Privacidade e as Regras da solicitação.', 'consent')
   const policyVersion = String(body.consent?.policyVersion || '')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(policyVersion)) fail(400, 'Versão da política de privacidade inválida. Recarregue a página e tente de novo.', 'consent')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(policyVersion)) fail(400, 'Versão da política de privacidade inválida. Recarregue a página e tente novamente.', 'consent')
   const list = body.files ?? []
   if (!Array.isArray(list) || list.length > MAX_FILES) fail(400, `São no máximo ${MAX_FILES} arquivos.`, 'files')
   let total = 0
@@ -284,7 +284,7 @@ export default function createOfferRequestsRouter({ pool = null, accounts, sendM
   router.post('/', limiter, express.json({ limit: '64kb' }), handle(async (request, response) => {
     const body = request.body ?? {}
     const requestId = String(body.requestId || '')
-    if (!uuidPattern.test(requestId)) fail(400, 'Identificação do envio inválida. Recarregue a página e tente de novo.', 'requestId')
+    if (!uuidPattern.test(requestId)) fail(400, 'Identificação do envio inválida. Recarregue a página e tente novamente.', 'requestId')
     await indexReady
     const known = ticketByRequestId.get(requestId)
     if (known) {
@@ -294,7 +294,7 @@ export default function createOfferRequestsRouter({ pool = null, accounts, sendM
     const { fields, files } = validateSubmission(body)
     const token = String(body.turnstileToken || '')
     if (!token) fail(400, 'Confirme o captcha antes de enviar.', 'turnstileToken')
-    if (!(await verify(token, request.ip)).ok) fail(400, 'Não foi possível confirmar o captcha. Recarregue a página e tente de novo.', 'turnstileToken')
+    if (!(await verify(token, request.ip)).ok) fail(400, 'Não foi possível confirmar o captcha. Recarregue a página e tente novamente.', 'turnstileToken')
     // A Receita é consultada já aqui e o resultado fica no envio; a etapa 3 não espera a BrasilAPI.
     const receita = fields.documentType === 'cnpj' ? await lookupCnpj(fields.document) : { status: 'none' }
     const at = new Date()
@@ -309,7 +309,7 @@ export default function createOfferRequestsRouter({ pool = null, accounts, sendM
 
   async function openRequest(ticket) {
     const state = await loadState(String(ticket))
-    if (!state || expired(state)) fail(404, 'Envio não encontrado ou expirado. Comece o envio de novo.')
+    if (!state || expired(state)) fail(404, 'Envio não encontrado ou expirado. Comece o envio novamente.')
     return state
   }
 

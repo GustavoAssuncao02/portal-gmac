@@ -103,7 +103,7 @@ export function holdReason(machine, block, held, at) {
   const free = `só fica livre às ${clockTime(held.end)}${on(held.end)}`
   if (block.status === 'late' && block.running) {
     const since = Date.parse(block.workingSince), many = String(block.workers || '').includes(', ')
-    const who = block.workers ? `${block.workers} ${many ? 'estão' : 'está'} trabalhando nela` : 'há gente trabalhando nela'
+    const who = block.workers ? `${block.workers} ${many ? 'estão' : 'está'} trabalhando nela` : 'há pessoas trabalhando nela'
     return `A máquina ${machine} está em uso pela ${what}: ${who}${Number.isFinite(since) ? ` desde ${dayMonth(since)} às ${clockTime(since)}` : ''}${block.quantityTotal ? `, com ${block.stageDone || 0} de ${block.quantityTotal} peças prontas` : ''}. Pelo que falta, ela ${free}.`
   }
   if (block.status === 'late') return `A máquina ${machine} estava reservada para a ${what} a partir de ${dayMonth(blockStart(block))} às ${clockTime(blockStart(block))}, mas ninguém começou. Contando o que falta, ela ${free}.`

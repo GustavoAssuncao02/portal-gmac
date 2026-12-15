@@ -198,7 +198,7 @@ export default function ProposalEmailModal({ offer, onClose, onSent }) {
           </ul>
           <div className="proposal-email-files-actions">
             <button type="button" className="admin-tool-button" onClick={() => fileInput.current?.click()}><Plus size={15} aria-hidden="true" />Adicionar anexo</button>
-            {!includeProposal && <button type="button" className="admin-tool-button" onClick={() => setIncludeProposal(true)}><FileText size={15} aria-hidden="true" />Anexar a proposta de novo</button>}
+            {!includeProposal && <button type="button" className="admin-tool-button" onClick={() => setIncludeProposal(true)}><FileText size={15} aria-hidden="true" />Anexar a proposta novamente</button>}
             <input ref={fileInput} type="file" multiple hidden onChange={(event) => { const chosen = [...(event.target.files || [])]; setFiles((current) => [...current, ...chosen]); event.target.value = '' }} />
           </div>
         </div>

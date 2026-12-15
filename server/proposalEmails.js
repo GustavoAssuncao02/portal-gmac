@@ -90,9 +90,9 @@ export function proposalEmailDraft({ store, offer, client, senderName, jobTitle 
 
 const sendProblem = (error) => {
   if (error.code === 'EAUTH' || /SmtpClientAuthentication is disabled/i.test(String(error.response || ''))) return 'A conta de e-mail do portal recusou o login (SMTP). Fale com o TI.'
-  if (['ETIMEDOUT', 'ECONNECTION', 'ECONNREFUSED', 'EDNS', 'ESOCKET'].includes(error.code)) return 'Sem conexão com o servidor de e-mail. Tente de novo em instantes.'
+  if (['ETIMEDOUT', 'ECONNECTION', 'ECONNREFUSED', 'EDNS', 'ESOCKET'].includes(error.code)) return 'Sem conexão com o servidor de e-mail. Tente novamente em instantes.'
   if (error.code === 'EENVELOPE') return 'O servidor de e-mail recusou um dos destinatários. Confira os endereços.'
-  return 'O servidor de e-mail recusou o envio. Tente de novo ou fale com o TI.'
+  return 'O servidor de e-mail recusou o envio. Tente novamente ou fale com o TI.'
 }
 
 const html = (message, signature) => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#1f2d3d">${escapeHtml(message).replace(/\n/g, '<br>')}<br><br><p style="margin:0 0 12px">Atenciosamente,</p>${signature}</div>`
@@ -105,7 +105,7 @@ export default function createProposalEmailsRouter(accounts, requireAdmin, { mai
     try { await task(request, response) } catch (error) {
       if (error instanceof multer.MulterError) return response.status(400).json({ message: error.code === 'LIMIT_FILE_SIZE' ? 'Os anexos passam de 20 MB, o limite do e-mail.' : `Anexos demais: o limite é ${MAX_FILES}.` })
       if (!error.status) console.error('Falha no e-mail da proposta:', error)
-      response.status(error.status || 500).json({ message: error.status ? error.message : 'Não foi possível enviar o e-mail agora. Confira a conexão e tente de novo.' })
+      response.status(error.status || 500).json({ message: error.status ? error.message : 'Não foi possível enviar o e-mail agora. Confira a conexão e tente novamente.' })
     }
   }
   const offerWithProposal = async (id) => {

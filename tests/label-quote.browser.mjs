@@ -104,7 +104,7 @@ try {
   await page.screenshot({ path: 'test-results/label-quote-modal.png' })
 
   // 2026-12-04: a quote already generated, or an e-mail already sent, is confirmed first; Cancelar opens nothing.
-  await modal.getByRole('button', { name: 'Gerar orçamento de novo', exact: true }).click()
+  await modal.getByRole('button', { name: 'Gerar orçamento novamente', exact: true }).click()
   const again = page.getByRole('dialog', { name: 'Já existe um orçamento gerado', exact: true })
   assert.match(await again.innerText(), /Esta OS já tem um orçamento em PDF/)
   assert.match(await again.innerText(), /Ele já foi enviado por e-mail: 30\/11\/2026 às 14:08 · por MARIA DA SILVA/)

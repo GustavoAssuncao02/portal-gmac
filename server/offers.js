@@ -1281,7 +1281,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       const helpers = await quoteHelpers(request)
       const offer = await changeOffer(request, (store) => {
         const item = offerOf(store, request.params.id), quote = currentQuote(item)
-        if (String(request.body?.quote || '') !== String(quote?.key || '')) throw Object.assign(new Error('A cotação desta oferta mudou. Atualize a página e confira de novo.'), { status: 409 })
+        if (String(request.body?.quote || '') !== String(quote?.key || '')) throw Object.assign(new Error('A cotação desta oferta mudou. Atualize a página e confira novamente.'), { status: 409 })
         return takeMainQuoteData(store, item, { byName: request.adminName || null, helpers: helpers(store, item) })
       })
       response.json({ item: withoutHistory(withoutQuoteDocuments(offer)) })

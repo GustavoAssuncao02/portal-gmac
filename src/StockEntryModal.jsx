@@ -39,7 +39,7 @@ const financeChoices = [
   ['payable', 'Gerar conta a pagar', 'A compra ainda será paga.', CalendarClock],
   ['linked', 'Já foi lançada', 'A conta já está no Contas a Pagar: só vincula.', Link2],
   ['treasury', 'Já foi paga', 'Registra a saída na Tesouraria, já baixada.', CircleCheck],
-  ['none', 'Sem conta', 'Só a entrada. Dá para vincular depois.', CircleSlash],
+  ['none', 'Sem conta', 'Somente a entrada. A conta pode ser vinculada depois.', CircleSlash],
 ]
 
 // The material of a line: the ones already bought from this supplier come first; a name not found is a new material.

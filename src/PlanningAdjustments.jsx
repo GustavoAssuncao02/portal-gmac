@@ -79,7 +79,7 @@ export function MovesModal({ onClose }) {
     return () => { active = false; stop() }
   }, [])
   return <PayableModal title="Ajustes automáticos" className="planning-modal planning-modal--moves" onClose={onClose} footer={<button className="admin-tool-button" type="button" onClick={onClose}>Fechar</button>}>
-    <p className="planning-muted">O que o sistema moveu sozinho no planejamento, do mais novo para o mais antigo. Para um bloco não ser movido, abra o bloco e marque o cadeado.</p>
+    <p className="planning-muted">O que o sistema moveu automaticamente no planejamento, do mais novo para o mais antigo. Para um bloco não ser movido, abra o bloco e marque o cadeado.</p>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
     {items == null ? !error && <p className="planning-muted">Carregando...</p> : items.length ? <ul className="planning-move-list">{items.map((item) => <li key={item.id}>
       <div><strong>{item.orderCode} · {upper(item.stageName)}</strong><small>{upper(item.resourceName)}</small></div>

@@ -42,7 +42,7 @@ function WidgetSlot({ entry, index, count, editing, arrows = { before: 'up', aft
   const className = `home-widget home-widget--w${entry.w} home-widget--h${entry.h}${editing ? ' home-widget--editing' : ''}${isDragging ? ' home-widget--dragging' : ''}`
   return <div ref={setNodeRef} className={className} data-widget={entry.id} onMouseDown={editing ? listeners?.onMouseDown : undefined} onTouchStart={editing ? listeners?.onTouchStart : undefined}>
     {editing && <div className="home-widget-toolbar">
-      <button ref={setActivatorNodeRef} className="home-widget-grip" type="button" {...attributes} onKeyDown={listeners?.onKeyDown} aria-label={`Mover ${item.title}: espaço para pegar, setas para levar, espaço para soltar`} title="Arraste para trocar de lugar"><GripVertical className="icon" aria-hidden="true" /></button>
+      <button ref={setActivatorNodeRef} className="home-widget-grip" type="button" {...attributes} onKeyDown={listeners?.onKeyDown} aria-label={`Mover ${item.title}: espaço para selecionar, setas para mover, espaço para soltar`} title="Arraste para trocar de lugar"><GripVertical className="icon" aria-hidden="true" /></button>
       <span className="home-widget-name" title={item.title}>{item.title}</span>
       <span className="home-widget-tools">
         {[[-1, arrows.before, index === 0], [1, arrows.after, index === count - 1]].map(([step, direction, disabled]) => {

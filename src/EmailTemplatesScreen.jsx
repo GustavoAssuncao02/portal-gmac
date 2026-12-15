@@ -40,7 +40,7 @@ function TemplateForm({ source, fields, onClose, onSaved }) {
         <label>Cc (opcional)<input value={values.cc} onChange={(event) => set('cc', event.target.value)} placeholder="nome@empresa.com.br" /></label>
       </div>
       <label>Texto do e-mail<textarea ref={inputs.message} required rows={11} maxLength={20000} value={values.message} onFocus={() => { focused.current = 'message' }} onChange={(event) => set('message', event.target.value)} /></label>
-      <div className="email-template-fields"><strong>Campos preenchidos com os dados da oferta</strong><small className="payable-hint">Clique para incluir no assunto ou no texto, onde está o cursor. A assinatura entra sozinha no fim do e-mail.</small>
+      <div className="email-template-fields"><strong>Campos preenchidos com os dados da oferta</strong><small className="payable-hint">Clique para incluir no assunto ou no texto, onde está o cursor. A assinatura é incluída automaticamente no fim do e-mail.</small>
         <ul>{fields.map(([key, label]) => <li key={key}><button type="button" className="email-template-field" title={label} onClick={() => insert(key)}>{`{${key}}`}</button><span>{label}</span></li>)}</ul>
       </div>
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
@@ -61,7 +61,7 @@ function GroupForm({ group, onClose, onSaved }) {
   }
   return <PayableModal title={`Destinatários da ${group.name}`} wide busy={busy} onClose={onClose} className="email-template-modal" footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={id} disabled={busy}>{busy ? 'Salvando...' : 'Salvar'}</button></>}>
     <form id={id} className="payable-form email-template-form email-group-form" onSubmit={save}><fieldset disabled={busy}>
-      <p className="payable-hint">Uma pessoa por linha, no formato <strong>Nome &lt;e-mail&gt;</strong>. Também dá para colar os destinatários copiados do Outlook.</p>
+      <p className="payable-hint">Uma pessoa por linha, no formato <strong>Nome &lt;e-mail&gt;</strong>. Também é possível colar os destinatários copiados do Outlook.</p>
       <label>Para<textarea rows={5} value={values.to} onChange={(event) => setValues((current) => ({ ...current, to: event.target.value }))} placeholder={'Sobrenome, Nome <nome@empresa.com.br>'} /></label>
       <label>Cópia (Cc)<textarea rows={4} value={values.cc} onChange={(event) => setValues((current) => ({ ...current, cc: event.target.value }))} placeholder={'Sobrenome, Nome <nome@empresa.com.br>'} /></label>
       {error && <p className="admin-tool-error" role="alert">{error}</p>}

@@ -31,7 +31,7 @@ export function discardProposal(offer, { confirmed, byName, systemOnly = null } 
   if (quote && String(confirmed || '') !== quote.key) {
     const day = (at) => new Date(at).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' })
     const what = `${quote.number ? `A cotação nº ${quote.number}` : 'A proposta'}${quote.sentAt ? `, enviada em ${day(quote.sentAt)}` : quote.generatedAt ? `, gerada em ${day(quote.generatedAt)}` : ''}`
-    throw Object.assign(new Error(`Nada foi salvo. ${what}, deixaria de valer com esta mudança. Atualize a página (F5) e faça a mudança de novo para confirmar.`), { status: 409, extra: { code: 'QUOTE_DISCARD', quote, ...(systemOnly ? { systemOnly } : {}) } })
+    throw Object.assign(new Error(`Nada foi salvo. ${what}, deixaria de valer com esta mudança. Atualize a página (F5) e faça a mudança novamente para confirmar.`), { status: 409, extra: { code: 'QUOTE_DISCARD', quote, ...(systemOnly ? { systemOnly } : {}) } })
   }
   replaceProposal(offer, null, byName)
   offer.status = 'review'

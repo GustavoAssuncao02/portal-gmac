@@ -219,7 +219,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
         const row = list.find((item) => item.fileId === caught.data.fileId)
         if (row) setAsk(duplicateAsk(caught.data, row, list))
         else setError(caught.message)
-      } else setError(attachedNow ? `A NF-e foi anexada, mas a OS não foi concluída: ${caught.message} Clique em Concluir OS para tentar de novo.` : caught.message)
+      } else setError(attachedNow ? `A NF-e foi anexada, mas a OS não foi concluída: ${caught.message} Clique em Concluir OS para tentar novamente.` : caught.message)
     } finally { setBusy(false) }
   }
   // "Lançar faturamento parcial": one note, the pieces it bills and, when there is one, the nota de retorno of those pieces.

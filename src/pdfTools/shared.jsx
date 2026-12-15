@@ -74,7 +74,7 @@ export async function saveFiles(files, type, onProgress) {
     onProgress?.(`Baixando ${position + 1} de ${files.length}...`)
     saveFile(file.bytes, file.name, type)
   }
-  return files.length === 1 ? files[0].name : `${files.length} arquivos. Se só o primeiro chegou, permita vários downloads no navegador e baixe de novo.`
+  return files.length === 1 ? files[0].name : `${files.length} arquivos. Se só o primeiro chegou, permita vários downloads no navegador e baixe novamente.`
 }
 export function sizeLabel(bytes) {
   if (bytes < 1024) return `${bytes} B`
@@ -143,7 +143,7 @@ function PasswordPrompt({ name, wrong, onDone }) {
     <form id="pdf-password-form" onSubmit={(event) => { event.preventDefault(); if (value) onDone(value) }}>
       <p><strong>{name}</strong> precisa de senha para abrir.</p>
       <label>Senha<input type="password" autoFocus value={value} onChange={(event) => setValue(event.target.value)} autoComplete="off" /></label>
-      {wrong && <p className="admin-tool-error" role="alert">Senha incorreta. Tente de novo.</p>}
+      {wrong && <p className="admin-tool-error" role="alert">Senha incorreta. Tente novamente.</p>}
     </form>
   </PayableModal>
 }
