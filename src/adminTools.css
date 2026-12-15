@@ -57,6 +57,12 @@
 .release-notes time { color: #71859a; font-size: 12px; }
 .release-notes-current { padding: 2px 8px; border-radius: 10px; background: #e6f0fa; color: #0c4c91; font-size: 11px; font-weight: bold; }
 .release-notes ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; list-style: disc; line-height: 1.5; }
+/* Grouped notes (server/releaseNoteGroups.js): the title of the screen or subject, then its items. */
+.release-notes-groups { display: grid; gap: 16px; }
+.payable-modal .release-notes-group h4 { margin: 0 0 6px; color: #0c4c91; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.release-notes-group li { overflow-wrap: anywhere; }
+.release-notes-preview { margin-top: 14px; padding: 14px 16px; border: 1px solid #dce5ee; border-radius: 6px; background: #f8fbfe; }
+.payable-modal .release-notes-preview h3 { margin: 0 0 10px; color: #5d7186; font-size: 12px; font-weight: 600; }
 .account-password-input { display: flex; position: relative; }
 .account-password-input input { width: 100%; padding-right: 40px; }
 .account-password-input button { position: absolute; right: 4px; top: 4px; display: grid; width: 30px; height: 30px; place-items: center; padding: 0; border: 0; background: transparent; color: #567797; cursor: pointer; }

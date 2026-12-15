@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { PayableModal } from './PayableModal.jsx'
 import { dateLabel, payableRequest } from './payablesApi.js'
+import { ReleaseNoteList } from './ReleaseNotesModal.jsx'
 import './payables.css'
 
 export default function ReleaseNotesEditor({ onClose }) {
@@ -58,7 +59,8 @@ export default function ReleaseNotesEditor({ onClose }) {
         </select></label>
         <label>Texto da nota<textarea rows={10} required maxLength={20000} value={text} aria-describedby={`${id}-hint`} onChange={(event) => { const value = event.target.value; setDrafts((current) => ({ ...current, [version]: value })); setMessage('') }} /></label>
       </fieldset>
-      <p id={`${id}-hint`}>Escreva um item por linha.</p>
+      <p id={`${id}-hint`}>Escreva um item por linha. Para agrupar, escreva o título do grupo (a tela ou o assunto) em uma linha e, abaixo dele, cada item começando com •.</p>
+      {text.trim() && <section className="release-notes-preview" aria-label="Como vai aparecer"><h3>Como vai aparecer</h3><div className="release-notes"><ReleaseNoteList notes={text.split(/\r?\n/)} /></div></section>}
     </form>}
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}

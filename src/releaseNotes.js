@@ -1,4 +1,6 @@
 // Each commit to main is a new version: add an entry at the top, with what changed in plain words for whoever uses the portal.
+// Since 1.0.47 the notes are grouped (server/releaseNoteGroups.js): a line with the screen or subject, then one line per
+// change starting with "• ". Older versions stay plain lists.
 // The notes are for the people who use the portal: never mention the Desenvolvedor screen (only the developers see it);
 // a change that only exists there gets no line of its own, at most the generic "Melhorias gerais" line.
 // tests/release-notes.test.js checks it.
@@ -7,20 +9,35 @@ export const releaseNotes = [
     version: '1.0.48',
     date: '2026-12-15',
     notes: [
-      'Ordem de serviço: a tela não fica mais travada, sem rolagem, depois de editar uma OS concluída',
-      'Envio da proposta por e-mail: OS de etiqueta sem número abre com o e-mail de proposta comercial, escolha entre FAI, FAC ou destinatários manuais nas etiquetas',
-      'Modelos de e-mail: cadastro dos destinatários da FAI e da FAC',
+      'Ordem de serviço',
+      '• A tela não fica mais travada, sem rolagem, depois de editar uma OS concluída.',
+      'Proposta por e-mail',
+      '• OS de etiqueta sem número abre com o modelo “Proposta comercial”.',
+      '• Nas etiquetas, escolha enviar para a FAI, para a FAC ou escolher os destinatários manualmente.',
+      'Modelos de e-mail',
+      '• Cadastre os destinatários da FAI e da FAC em “Destinatários da etiqueta”. Dá para colar a lista direto do Outlook.',
+      'Notas de atualização',
+      '• As novidades agora aparecem agrupadas por tela ou assunto.',
     ],
   },
   {
     version: '1.0.47',
     date: '2026-12-14',
     notes: [
-      'Ofertas: correções simples sem perder a cotação, escolha da cotação principal, aviso quando a cotação está diferente do sistema, quantidade total dos itens',
-      'Aceite da oferta: quando houver mais de uma cotação, informe qual o cliente aprovou',
-      'Inserir oferta: descrição geral da oferta e descrição opcional para cada item',
-      'Ordem de serviço e tablet: descrição da OS e descrição do item exibidas separadamente',
-      'Orçamentos Nestlé: aceite da oferta ao informar o PDC, novos filtros por status (P/A e ✓), exportação em Excel, PDF e imagem',
+      'Ofertas e cotações',
+      '• Corrigir dados de uma oferta já cotada. Para alterar título, solicitante, comprador, empresa ou prazo, use “Mudar só no sistema”. A cotação continua válida, com o mesmo número, valor e PDF. A tela mostra onde os dados da oferta e da cotação diferem, e o histórico registra quem fez a alteração.',
+      '• Alterar dados que afetam o preço. Ao editar quantidades, materiais, horas, etapas ou itens, escolha entre “Cancelar” e “Mudar e gerar outra cotação”. Em “Fazer proposta”, você pode manter o número anterior ou gerar um novo. As duas versões ficam guardadas, cada uma com seu PDF.',
+      '• Voltar a usar uma cotação anterior. Em “Ver cotações”, clique em “Usar esta cotação” para torná-la a principal. Você pode trocar quantas vezes precisar, inclusive com a OS aberta. O histórico registra quem fez a troca e quando.',
+      '• Resolver diferenças entre a oferta e a cotação. Se a cotação escolhida tiver dados diferentes, a tela destaca as diferenças em amarelo. Você pode manter os dados atuais ou clicar em “Usar os dados da cotação no sistema”. Para cotar os dados atuais, clique em “Gerar nova cotação com os dados do sistema”.',
+      '• Registrar o aceite. Se houver mais de uma cotação, selecione a versão que o cliente aprovou.',
+      'Descrições e itens da oferta',
+      '• Na tela “Inserir oferta”, a “Descrição da oferta” é obrigatória e vale para a oferta inteira. As peças ficam em “Itens da oferta”, com o Item 1 já aberto. Cada item pode ter uma “Descrição do item” opcional. As descrições já cadastradas permanecem onde estão. Remover o Item 1 preserva a descrição geral da oferta.',
+      '• Em “Ver OS”, “Editar OS” e no tablet, o texto geral aparece como “Descrição da OS”. Quando preenchida, a “Descrição do item” também aparece no item correspondente.',
+      '• Em ofertas com vários itens, o total por unidade de medida, como “5 peças e 1 conjunto”, aparece na lista, nos detalhes, em “Fazer proposta” e no aceite.',
+      'Orçamentos Nestlé',
+      '• Ao informar o PDC de uma oferta sem OS, a tela de aceite abre com o número preenchido. Use “Só salvar o PDC” para deixar o aceite para depois. Se a oferta estiver sem cotação válida, o portal avisa e permite escolher uma cotação anterior.',
+      '• Os filtros “P/A” e “✓” podem ser combinados com os demais. Por exemplo, você pode usar “Com PDC” e “P/A” juntos.',
+      '• O botão “Exportar” baixa o que está na tela em Excel, PDF ou imagem PNG em 4K, mantendo os filtros, a busca e a ordem.',
     ],
   },
   {

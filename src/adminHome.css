@@ -234,6 +234,7 @@
 .home-gauge strong { color: #1f5f93; font-size: 22px; font-variant-numeric: tabular-nums; }
 .home-gauge small { grid-column: 1 / -1; color: #7d8e9d; font-size: 11px; }
 .home-notes { display: grid; gap: 7px; margin: 0; padding-left: 18px; color: #4c6477; font-size: 12px; line-height: 1.5; }
+.home-notes strong { color: #234768; font-weight: 600; }
 .home-theme-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; }
 .home-theme-options button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 1px solid #dde7ef; border-radius: 6px; background: #fff; color: #446379; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
 .home-theme-options button[aria-pressed="true"] { border-color: #17578b; background: #eaf3fb; color: #17578b; }

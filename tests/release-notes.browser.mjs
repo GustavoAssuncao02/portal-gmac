@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createWorkflowFixture } from './workflowFixture.js'
 import { currentVersion, releaseNotes } from '../src/releaseNotes.js'
+import { releaseNoteGroups, releaseNoteItems } from '../server/releaseNoteGroups.js'
 
 const env = { DEMO_ADMIN_CPF: '02427847550', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Dev' }
 const fixture = await createWorkflowFixture({ accountsEnv: env, developerRoutes: true })
@@ -30,7 +31,10 @@ try {
     assert.equal(await dialog.locator('.release-notes > li').count(), releaseNotes.length)
     assert.equal(await dialog.locator('h3').first().textContent(), `Versão ${currentVersion}`)
     assert.equal(await dialog.locator('.release-notes-current').count(), 1)
-    assert.deepEqual(await dialog.locator('.release-notes > li ul li').allTextContents(), releaseNotes.flatMap((entry) => entry.notes))
+    assert.deepEqual(await dialog.locator('.release-notes > li ul li').allTextContents(), releaseNotes.flatMap((entry) => releaseNoteItems(entry.notes)))
+    // Grouped notes: the title of each screen or subject above its items, no item starting with the typed "•".
+    assert.deepEqual(await dialog.locator('.release-notes > li').first().locator('h4').allTextContents(), releaseNoteGroups(releaseNotes[0].notes).map((group) => group.title))
+    assert.equal(await dialog.locator('.release-notes li li').evaluateAll((items) => items.filter((item) => /^[•·-]/.test(item.textContent.trim())).length), 0)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal page scroll')
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })
@@ -67,6 +71,12 @@ try {
 
   const save = editor.getByRole('button', { name: 'Salvar nota', exact: true })
   const currentEdit = 'Texto corrigido da versão atual'
+  // While writing, the preview shows the groups as the history will.
+  await text.fill('Ofertas\n• Primeiro item\n• Segundo item\nDRE\n• Terceiro item')
+  const preview = editor.getByRole('region', { name: 'Como vai aparecer' })
+  assert.deepEqual(await preview.locator('h4').allTextContents(), ['Ofertas', 'DRE'])
+  assert.deepEqual(await preview.locator('li').allTextContents(), ['Primeiro item', 'Segundo item', 'Terceiro item'])
+  assert.ok(await editor.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth))
   const oldEdit = 'Texto corrigido de uma versão anterior'
   await text.fill(currentEdit)
   await versions.selectOption(older.version)

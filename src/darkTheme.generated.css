@@ -1848,6 +1848,9 @@
 :root[data-theme="dark"] .home-notes {
     color: #b4c3cf
 }
+:root[data-theme="dark"] .home-notes strong {
+    color: #e1ebf6
+}
 :root[data-theme="dark"] .home-theme-options button {
     border: 1px solid #36516f;
     background: #162b43;
@@ -2317,6 +2320,16 @@
 :root[data-theme="dark"] .release-notes-current {
     background: #203c59;
     color: #e1ebf6
+}
+:root[data-theme="dark"] .payable-modal .release-notes-group h4 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .release-notes-preview {
+    border: 1px solid #36516f;
+    background: #203c59
+}
+:root[data-theme="dark"] .payable-modal .release-notes-preview h3 {
+    color: #b7c2cd
 }
 :root[data-theme="dark"] .account-password-input button {
     color: #b1c2d3

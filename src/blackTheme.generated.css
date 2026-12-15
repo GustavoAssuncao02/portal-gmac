@@ -1565,6 +1565,9 @@
 :root[data-theme="dark"][data-tone="black"] .home-notes {
     color: #bec2c5
 }
+:root[data-theme="dark"][data-tone="black"] .home-notes strong {
+    color: #ebebec
+}
 :root[data-theme="dark"][data-tone="black"] .home-theme-options button {
     border: 1px solid #303133;
     background: #1a1b1c;
@@ -1979,6 +1982,16 @@
 :root[data-theme="dark"][data-tone="black"] .release-notes-current {
     background: #232425;
     color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal .release-notes-group h4 {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .release-notes-preview {
+    border: 1px solid #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .payable-modal .release-notes-preview h3 {
+    color: #bfc2c5
 }
 :root[data-theme="dark"][data-tone="black"] .account-password-input button {
     color: #bfc2c5

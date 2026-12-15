@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { materialRequestSources } from './materialRequestSources.js'
 import { formatQuantity, materialUnit } from './materialUnits.js'
+import { releaseNoteGroups } from './releaseNoteGroups.js'
 
 export function addNotification(store, notice) {
   store.operationalNotifications ||= []
@@ -8,8 +9,11 @@ export function addNotification(store, notice) {
   store.operationalNotifications.push({ id: randomUUID(), at: new Date().toISOString(), ...notice })
 }
 
+// Grouped notes (server/releaseNoteGroups.js) are told by the titles of their groups; plain notes by their first lines.
 export function releaseNoticeDescription(notes) {
-  return notes.length ? `${notes.slice(0, 2).join(' · ')}${notes.length > 2 ? ` e mais ${notes.length - 2}` : ''}` : 'Veja o que mudou nas Notas de atualização.'
+  const groups = releaseNoteGroups(notes)
+  const lines = groups.some((group) => group.title) ? groups.map((group) => group.title || group.items[0]) : groups[0]?.items || []
+  return lines.length ? `${lines.slice(0, 2).join(' · ')}${lines.length > 2 ? ` e mais ${lines.length - 2}` : ''}` : 'Veja o que mudou nas Notas de atualização.'
 }
 
 // A new version of the portal (src/releaseNotes.js): one notice for everybody, once per version, that only tells about the

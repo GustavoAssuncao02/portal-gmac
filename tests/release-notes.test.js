@@ -26,3 +26,28 @@ test('release notes never mention the Desenvolvedor screen', () => {
     for (const note of notes) assert.doesNotMatch(note, /Desenvolvedor/, `${version}: ${note}`)
   }
 })
+
+// 2026-12-15: the notes are grouped, a line with the screen or subject and its items starting with "•" (the user's model,
+// written in the Desenvolvedor editor, showed the title as an item and "•" twice). Plain notes stay a list.
+test('grouped notes: each title gets the "•" items below it; plain notes stay one list', async () => {
+  const { releaseNoteGroups, releaseNoteItems } = await import('../server/releaseNoteGroups.js')
+  const { releaseNoticeDescription } = await import('../server/notificationEvents.js')
+  assert.deepEqual(releaseNoteGroups(['OFERTAS E COTAÇÕES', '• Um', '•Dois', '', 'Orçamentos Nestlé', '- Três', '  • Quatro  ']), [{ title: 'OFERTAS E COTAÇÕES', items: ['Um', 'Dois'] }, { title: 'Orçamentos Nestlé', items: ['Três', 'Quatro'] }])
+  assert.deepEqual(releaseNoteGroups(['Ofertas: a, b', 'DRE: c']), [{ title: '', items: ['Ofertas: a, b', 'DRE: c'] }])
+  assert.deepEqual(releaseNoteGroups(['-10% no frete', 'DRE: c']), [{ title: '', items: ['-10% no frete', 'DRE: c'] }], 'a dash glued to the text is not a marker')
+  assert.deepEqual(releaseNoteGroups(['• Antes do título', 'Tela', '• Item', '•']), [{ title: '', items: ['Antes do título'] }, { title: 'Tela', items: ['Item'] }])
+  assert.deepEqual(releaseNoteGroups([]), [])
+  assert.deepEqual(releaseNoteItems(['Ofertas', '• Um', 'DRE', '• Dois']), ['Um', 'Dois'])
+  // The bell tells the subjects of grouped notes and the first lines of plain ones, as before.
+  assert.equal(releaseNoticeDescription(['Ofertas', '• Um', 'Orçamentos Nestlé', '• Dois', 'DRE', '• Três']), 'Ofertas · Orçamentos Nestlé e mais 1')
+  assert.equal(releaseNoticeDescription(['Etapas: nova tela', 'Propostas: Enviar E-mail', 'DRE: x']), 'Etapas: nova tela · Propostas: Enviar E-mail e mais 1')
+})
+
+test('from 1.0.47 on every version is grouped, one group per screen or subject, each with its items', async () => {
+  const { releaseNoteGroups } = await import('../server/releaseNoteGroups.js')
+  for (const { version, notes } of releaseNotes.filter((entry) => entry.version === '1.0.47' || newer(entry.version, '1.0.47'))) {
+    const groups = releaseNoteGroups(notes)
+    assert.ok(groups.length && groups.every((group) => group.title && group.items.length), `${version}: every line is a title or an item of one`)
+    assert.equal(new Set(groups.map((group) => group.title.toLocaleLowerCase('pt-BR'))).size, groups.length, `${version}: one group per screen`)
+  }
+})

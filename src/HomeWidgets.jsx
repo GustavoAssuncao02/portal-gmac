@@ -11,6 +11,7 @@ import { receivableForecast } from './receivableForecast.js'
 import { daysUntil, dueLabel, shiftMonth } from '../server/payableRules.js'
 import { calculatorFormats, calculatorMaterials, calculatorWeight, conversionOptions } from './calculatorData.js'
 import { currentVersion } from './releaseNotes.js'
+import { releaseNoteGroups } from '../server/releaseNoteGroups.js'
 import { useReleaseNotes } from './useReleaseNotes.js'
 import { DEFAULT_HOME_PERIOD, homePeriods } from '../server/homeWidgets.js'
 import { forgetScroll, saveListState } from './savedListState.js'
@@ -684,12 +685,15 @@ function SupportTickets({ ctx, size }) {
   </Card>
 }
 
+// Grouped notes show the title of each group and how many news it has; plain notes, their lines.
 function ReleaseNotesWidget({ ctx, size }) {
   const [latest] = useReleaseNotes()
-  const notes = latest.notes.slice(0, rowLimit(size, 3, 8))
+  const groups = releaseNoteGroups(latest.notes), grouped = groups.some((group) => group.title)
+  const rows = grouped ? groups.map((group) => ({ title: group.title || group.items[0], count: group.title ? group.items.length : 0 })) : (groups[0]?.items || []).map((title) => ({ title }))
+  const shown = rows.slice(0, rowLimit(size, 3, 8))
   return <Card icon={Sparkles} tone="blue" title="Novidades do portal" subtitle={`Versão ${currentVersion} · ${latest.date.split('-').reverse().join('/')}`} action={{ label: 'Todas', onClick: () => { sessionStorage.setItem('gmac-release-notes-open', '1'); ctx.onNavigate('Configurações'); window.dispatchEvent(new CustomEvent('gmac-release-notes-open')) } }}>
-    <ul className="home-notes">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul>
-    {latest.notes.length > notes.length && <p className="home-card-more">e mais {plural(latest.notes.length - notes.length, 'novidade', 'novidades')}</p>}
+    <ul className="home-notes">{shown.map((row, index) => <li key={index}>{row.count ? <><strong>{row.title}</strong> · {plural(row.count, 'novidade', 'novidades')}</> : row.title}</li>)}</ul>
+    {rows.length > shown.length && <p className="home-card-more">e mais {grouped ? plural(rows.length - shown.length, 'assunto', 'assuntos') : plural(rows.length - shown.length, 'novidade', 'novidades')}</p>}
   </Card>
 }
 

@@ -394,6 +394,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .release-notes h3 { font-size: calc(15px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .release-notes time { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .release-notes-current { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .release-notes-group h4 { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .release-notes-preview h3 { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .labor-services-list h2 { font-size: calc(20px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .labor-services-list > header span { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .labor-services-list table { font-size: calc(14px * var(--account-font-scale)); }
