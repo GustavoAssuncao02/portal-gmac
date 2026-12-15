@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { lockPageScroll } from './scrollLock.js'
 
 export function useMobileModal(open, selector, onClose) {
   const closeRef = useRef(onClose)
@@ -9,9 +10,8 @@ export function useMobileModal(open, selector, onClose) {
     if (!modal) return
     const main = document.querySelector('.dashboard-shell > main')
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
     const previousInert = main?.inert
-    document.body.style.overflow = 'hidden'
+    const unlockScroll = lockPageScroll()
     if (main) main.inert = true
     const controls = () => [...modal.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')].filter((element) => element.getClientRects().length && !element.disabled && element.tabIndex >= 0)
     controls()[0]?.focus({ preventScroll: true })
@@ -25,7 +25,7 @@ export function useMobileModal(open, selector, onClose) {
     modal.addEventListener('keydown', keyDown)
     return () => {
       modal.removeEventListener('keydown', keyDown)
-      document.body.style.overflow = previousOverflow
+      unlockScroll()
       if (main) main.inert = previousInert
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
     }

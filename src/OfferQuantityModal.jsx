@@ -4,6 +4,7 @@ import { backdropClose } from './dialogBackdrop.js'
 import { quantityLabel, quantityUnitOf, quantityUnits } from '../server/quantityUnits.js'
 import { upper } from './displayCase.js'
 import { isMultiItem, offerItemList, pendingQuantityItems } from '../server/offerItems.js'
+import { lockPageScroll } from './scrollLock.js'
 
 // "Sem quantidade definida" (TCK-0005): the request arrived before anyone counted the pieces at the client. The offer shows
 // "A definir" and, before the proposal options (or the OS of an etiqueta), this dialog asks the quantity
@@ -28,11 +29,10 @@ export default function OfferQuantityModal({ offer, onConfirm, onClose }) {
   useEffect(() => {
     const element = dialog.current
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
     element.showModal()
     input.current?.focus({ preventScroll: true })
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
   }, [])
   const close = () => { if (!pending.current) onClose() }
   async function confirm(event) {

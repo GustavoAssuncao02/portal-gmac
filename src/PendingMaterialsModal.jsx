@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { TriangleAlert, X } from 'lucide-react'
 import { formatQuantity, materialUnit, materialUnits } from '../server/materialUnits.js'
 import { backdropClose } from './dialogBackdrop.js'
+import { lockPageScroll } from './scrollLock.js'
 
 export default function PendingMaterialsModal({ orderCode, materials, busy, error, onConfirm, onClose, onOpenRequest }) {
   const inspection = Boolean(onOpenRequest)
@@ -9,11 +10,10 @@ export default function PendingMaterialsModal({ orderCode, materials, busy, erro
   useEffect(() => {
     const element = dialog.current
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
     element.showModal()
     element.querySelector('.pending-material-cancel').focus({ preventScroll: true })
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
   }, [])
   const close = () => { if (!busy) onClose() }
   // Kilos and units are totalled apart.

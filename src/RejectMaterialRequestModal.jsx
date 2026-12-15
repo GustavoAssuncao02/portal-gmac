@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { formatQuantity } from '../server/materialUnits.js'
 import { backdropClose } from './dialogBackdrop.js'
+import { lockPageScroll } from './scrollLock.js'
 
 export default function RejectMaterialRequestModal({ request, onConfirm, onClose }) {
   const dialog = useRef(null)
@@ -11,11 +12,10 @@ export default function RejectMaterialRequestModal({ request, onConfirm, onClose
   useEffect(() => {
     const element = dialog.current
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
     element.showModal()
     element.querySelector('.material-request-cancel').focus({ preventScroll: true })
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
   }, [])
   const close = () => { if (!pending.current) onClose() }
   async function confirm() {

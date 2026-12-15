@@ -87,6 +87,9 @@ for (const device of ['desktop', 'iPhone 15', 'iPhone 15 Pro Max']) {
     await dialog.getByRole('alert').getByText('A OS foi salva, mas um anexo não foi enviado. Falha simulada no anexo.').waitFor()
     await dialog.getByRole('button', { name: 'Reenviar anexos', exact: true }).click()
     await dialog.waitFor({ state: 'detached' })
+    // "Sim, editar OS" opens the edit over the confirmation; with both closed the page scrolls again (2026-12-15: the
+    // page stayed without scroll bar or mouse wheel until it was reloaded).
+    await page.waitForFunction(() => document.body.style.overflow === '', null, { timeout: 3000 })
     await article.getByRole('heading', { name: 'OS REVISADA PELO ADMINISTRADOR', exact: true }).waitFor()
     let current = (await fixture.request('/operations/orders', 'GET', undefined, fixture.admin)).data.items[0]
     assert.equal(current.operation.status, 'completed')
@@ -118,6 +121,8 @@ for (const device of ['desktop', 'iPhone 15', 'iPhone 15 Pro Max']) {
     await dialog.getByRole('cell', { name: 'OS editada', exact: true }).waitFor()
     await dialog.getByRole('cell', { name: 'OS reaberta', exact: true }).waitFor()
     await dialog.getByRole('button', { name: 'Fechar histórico' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.body.style.overflow === '', null, { timeout: 3000 })
     await navigate('Serviços em andamento')
     await page.locator('.admin-os-table tbody tr').filter({ hasText: 'OS revisada pelo administrador' }).waitFor()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, CircleX, Plus, X } from 'lucide-react'
 import { formatQuantity, materialUnit, materialUnits, quantityStep, wholeUnit } from '../server/materialUnits.js'
 import { backdropClose } from './dialogBackdrop.js'
+import { lockPageScroll } from './scrollLock.js'
 
 function useRequestDialog() {
   const dialog = useRef(null)
   useEffect(() => {
-    const element = dialog.current, previousFocus = document.activeElement, previousOverflow = document.body.style.overflow
+    const element = dialog.current, previousFocus = document.activeElement
     element.showModal()
     element.querySelector('[data-autofocus]')?.focus({ preventScroll: true })
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
   }, [])
   return dialog
 }

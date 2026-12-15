@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Inbox, PencilLine, Trash2, X } from 'lucide-react'
 import { backdropClose } from './dialogBackdrop.js'
 import { upper } from './displayCase.js'
+import { lockPageScroll } from './scrollLock.js'
 
 // A manual offer starts as "Criando oferta" (status 'creating'): the list shows who is creating it and for how long, and
 // only "Fazer proposta" in its details puts it in analysis (server/offers.js).
@@ -59,11 +60,10 @@ function ConfirmDialog({ title, subtitle, children, confirmLabel, busyLabel, ico
   useEffect(() => {
     const element = dialog.current
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
     element.showModal()
     element.querySelector('.offer-creating-cancel').focus({ preventScroll: true })
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
   }, [])
   const close = () => { if (!pending.current) onClose() }
   async function confirm() {

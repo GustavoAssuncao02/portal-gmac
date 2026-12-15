@@ -127,6 +127,7 @@ import { formatQuantity, materialUnit, materialUnits, quantityStep, unitPriceLab
 import { currentEntryMode, materialTotal, minutesLabel, switchEntryMode, withEntryMode } from '../server/entryMode.js'
 import EntryModeChoice from './EntryModeChoice.jsx'
 import { clearListStates, forgetScroll, saveListState, useSavedState, useScreenScroll } from './savedListState.js'
+import { lockPageScroll } from './scrollLock.js'
 import './styles.css'
 import './desktop.css'
 import './mobile.css'
@@ -304,13 +305,12 @@ function Sidebar({ collapsed, onToggle, activeNav, onNavigate, onLogout }) {
   useEffect(() => {
     if (!mobileOpen) return
     const main = menuRef.current.closest('.dashboard-shell').querySelector('main')
-    const previousOverflow = document.body.style.overflow
     main.inert = true
-    document.body.style.overflow = 'hidden'
+    const unlockScroll = lockPageScroll()
     menuRef.current.querySelector('.mobile-menu-close').focus()
     return () => {
       main.inert = false
-      document.body.style.overflow = previousOverflow
+      unlockScroll()
       menuButtonRef.current?.focus({ preventScroll: true })
     }
   }, [mobileOpen])

@@ -8,6 +8,7 @@ import { pollWhileVisible } from './polling.js'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import { upper } from './displayCase.js'
 import { backdropClose } from './dialogBackdrop.js'
+import { lockPageScroll } from './scrollLock.js'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 async function request(path, options = {}) {
@@ -25,9 +26,9 @@ function ServiceDialog({ item, removing, onClose, onSave }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
-    const element = dialog.current, focus = document.activeElement, overflow = document.body.style.overflow
-    element.showModal(); document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = overflow; focus?.focus({ preventScroll: true }) }
+    const element = dialog.current, focus = document.activeElement
+    element.showModal(); const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); focus?.focus({ preventScroll: true }) }
   }, [])
   async function submit(event) {
     event.preventDefault()

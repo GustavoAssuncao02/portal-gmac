@@ -4,6 +4,13 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.48',
+    date: '2026-12-15',
+    notes: [
+      'Ordem de serviço: a tela não fica mais travada, sem rolagem, depois de editar uma OS concluída',
+    ],
+  },
+  {
     version: '1.0.47',
     date: '2026-12-14',
     notes: [

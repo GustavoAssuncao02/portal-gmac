@@ -6,6 +6,7 @@ import './employeeActivity.css'
 import './machineHistory.css'
 import { upper } from './displayCase.js'
 import { backdropClose } from './dialogBackdrop.js'
+import { lockPageScroll } from './scrollLock.js'
 
 const periods = [['all', 'Desde sempre'], ['today', 'Hoje'], ['yesterday', 'Ontem'], ['7days', 'Últimos 7 dias'], ['30days', 'Últimos 30 dias'], ['date', 'Data específica']]
 export const endings = { paused: 'Trabalho pausado', stage_completed: 'Etapa concluída', completed: 'OS concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço', resource_changed: 'Troca para serviço de hora homem', session_ended: 'OS concluída', admin_interrupted: 'Interrupção administrativa' }
@@ -24,10 +25,10 @@ export default function MachineHistoryModal({ machine, subject = 'machine', load
   const [retry, setRetry] = useState(0)
 
   useEffect(() => {
-    const element = dialog.current, previousFocus = document.activeElement, previousOverflow = document.body.style.overflow
+    const element = dialog.current, previousFocus = document.activeElement
     element.showModal()
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; previousFocus?.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); previousFocus?.focus({ preventScroll: true }) }
   }, [])
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { backdropClose } from './dialogBackdrop.js'
 import { upper } from './displayCase.js'
 import { REJECTION_TEXT_MAX, rejectionHint } from '../server/offerRejection.js'
+import { lockPageScroll } from './scrollLock.js'
 
 // "Recusar": the GMAC will not do the service. The justification is optional (2026-11-29); whoever passes the offers on to
 // the clients reads it in "Ver motivo" and gets it in the bell.
@@ -15,11 +16,10 @@ export default function RejectOfferModal({ offer, onConfirm, onClose }) {
   useEffect(() => {
     const element = dialog.current
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
     element.showModal()
     element.querySelector('.offer-reject-justification textarea').focus({ preventScroll: true })
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
   }, [])
   const close = () => { if (!pending.current) onClose() }
   async function confirm() {

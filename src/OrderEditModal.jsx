@@ -14,15 +14,15 @@ import { requestDay } from '../server/retroactiveEntry.js'
 import { backdropClose } from './dialogBackdrop.js'
 import { QuantityUnitSelect } from './OfferQuantityModal.jsx'
 import { contractOf } from '../server/contractTables.js'
+import { lockPageScroll } from './scrollLock.js'
 
 function useDialog(dialog) {
   useEffect(() => {
     const element = dialog.current
     const focus = document.activeElement
-    const overflow = document.body.style.overflow
     element.showModal()
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = overflow; focus?.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); focus?.focus({ preventScroll: true }) }
   }, [dialog])
 }
 

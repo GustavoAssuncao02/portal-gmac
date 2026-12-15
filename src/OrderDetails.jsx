@@ -31,6 +31,7 @@ import OrderInvoiceModal, { OrderInvoiceReceivableModal, OrderInvoiceRemoveModal
 import { labelQuoteRequired } from '../server/labelQuoteRules.js'
 import { isMultiItem, offerItemList, offerItemText } from '../server/offerItems.js'
 import { billedInParts, billedPieces, isPartialInvoice, piecesText as billedText, piecesToBill, readyPieces } from '../server/partialBilling.js'
+import { lockPageScroll } from './scrollLock.js'
 import './partialBilling.css'
 
 const currency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -266,10 +267,9 @@ function OrderHistoryModal({ order, onClose, onEditTime, onAddEvent, Icon }) {
   useEffect(() => {
     const element = dialog.current
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
     element.showModal()
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; previousFocus?.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); previousFocus?.focus({ preventScroll: true }) }
   }, [])
   useEffect(() => {
     const controller = new AbortController()
@@ -320,11 +320,10 @@ function InterruptSessionModal({ order, onConfirm, onClose, Icon }) {
   useEffect(() => {
     const element = dialog.current
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
     element.showModal()
     element.querySelector('textarea').focus({ preventScroll: true })
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = previousOverflow; previousFocus?.focus({ preventScroll: true }) }
+    const unlockScroll = lockPageScroll()
+    return () => { element.close(); unlockScroll(); previousFocus?.focus({ preventScroll: true }) }
   }, [])
   function close() {
     if (!submitting.current) onClose()
