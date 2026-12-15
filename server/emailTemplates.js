@@ -43,6 +43,47 @@ export function emailTemplates(store) {
   return [...builtin, ...own]
 }
 
+// Destinatários da etiqueta (2026-12-15): FAI and FAC, the two Belgo units that receive the e-mails of an etiqueta. In the
+// e-mail of an offer with a label number, choosing one puts its people in Para and Cc in place of the suggested ones;
+// "Escolher manualmente" (the default) keeps the suggested recipients and lists the people of both groups to add one by
+// one. Each person is a name and an e-mail. The lists start empty (the repository is public: no addresses in the code)
+// and anyone of the portal fills them in Cadastros › Modelos de e-mail, pasting from Outlook if they want.
+export const RECIPIENT_GROUPS = [['fai', 'FAI'], ['fac', 'FAC']]
+const MAX_GROUP_PEOPLE = 20
+export function emailRecipientGroups(store) {
+  return RECIPIENT_GROUPS.map(([id, name]) => {
+    const saved = store.emailRecipientGroups?.[id] || {}
+    return { id, name, to: saved.to || [], cc: saved.cc || [], ...(saved.updatedAt ? { updatedAt: saved.updatedAt, updatedByName: saved.updatedByName } : {}) }
+  })
+}
+
+// The people of Para or Cc: a list of { name, email }, or text as Outlook copies it ("Souza, Lukas <lukas@empresa.com>;
+// Assis, Everton <everton@empresa.com>"), one per line or bare addresses. Text that is neither stops the save.
+export function recipientPeople(value, label) {
+  const people = []
+  const add = (name, email) => {
+    const address = String(email ?? '').trim().toLowerCase()
+    if (!emailPattern.test(address)) fail(`E-mail inválido em ${label}: ${address || String(name ?? '').trim() || 'em branco'}`)
+    const person = { name: clean(name, 120).replace(/^["'\s,;]+|["'\s,;]+$/g, '').replace(/\s+/g, ' '), email: address }
+    if (!people.some((item) => item.email === address)) people.push(person)
+  }
+  if (Array.isArray(value)) for (const item of value) add(item?.name, item?.email)
+  else {
+    const text = String(value ?? '').slice(0, 10000)
+    const pattern = /([^<>;\n]*)<([^<>]*)>|([^\s<>;,]+@[^\s<>;,]+)/g
+    let last = 0
+    const leftover = (part) => { const rest = part.replace(/[\s,;]+/g, ' ').trim(); if (rest) fail(`Não foi possível ler "${rest.slice(0, 60)}" em ${label}. Use Nome <e-mail>, um por linha.`) }
+    for (const match of text.matchAll(pattern)) {
+      leftover(text.slice(last, match.index))
+      last = match.index + match[0].length
+      if (match[3]) add('', match[3])
+      else add(match[1], match[2])
+    }
+    leftover(text.slice(last))
+  }
+  return people
+}
+
 // "{campo}" becomes its value; an unknown name stays as typed, so a typo shows up in the e-mail before it goes.
 export const fillTemplate = (text, values) => String(text ?? '').replace(/\{(\w+)\}/g, (match, key) => Object.hasOwn(values, key) ? String(values[key] ?? '') : match)
 
@@ -70,7 +111,7 @@ export const accountJobTitle = (store, accountId) => String(store.accountProfile
 
 export default function createEmailTemplatesRouter(requireAdmin) {
   const router = express.Router()
-  router.use(['/email-templates', '/account/email-signature'], requireAdmin)
+  router.use(['/email-templates', '/email-recipient-groups', '/account/email-signature'], requireAdmin)
   const handle = (task) => async (request, response) => {
     try { await task(request, response) } catch (error) {
       if (!error.status) console.error('Falha nos modelos de e-mail:', error)
@@ -81,7 +122,19 @@ export default function createEmailTemplatesRouter(requireAdmin) {
   const uniqueName = (store, name, id) => { if (emailTemplates(store).some((item) => item.id !== id && plain(item.name) === plain(name))) fail('Já existe um modelo com este nome.', 409) }
 
   router.get('/email-templates', handle(async (_request, response) => {
-    response.set('Cache-Control', 'no-store').json({ items: emailTemplates(await readStore()), fields: emailTemplateFields })
+    const store = await readStore()
+    response.set('Cache-Control', 'no-store').json({ items: emailTemplates(store), fields: emailTemplateFields, recipientGroups: emailRecipientGroups(store) })
+  }))
+  router.put('/email-recipient-groups/:id', handle(async (request, response) => {
+    const group = RECIPIENT_GROUPS.find(([id]) => id === request.params.id)
+    if (!group) fail('Grupo de destinatários não encontrado.', 404)
+    const to = recipientPeople(request.body?.to, 'Para'), cc = recipientPeople(request.body?.cc, 'Cc').filter((person) => !to.some((item) => item.email === person.email))
+    if (to.length + cc.length > MAX_GROUP_PEOPLE) fail(`São no máximo ${MAX_GROUP_PEOPLE} pessoas por grupo.`)
+    const item = await mutateStore((store) => {
+      store.emailRecipientGroups = { ...store.emailRecipientGroups, [group[0]]: { to, cc, ...author(request) } }
+      return emailRecipientGroups(store).find((entry) => entry.id === group[0])
+    })
+    response.json({ item })
   }))
   router.post('/email-templates', handle(async (request, response) => {
     const fields = templateFields(request.body)

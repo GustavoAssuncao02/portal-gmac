@@ -8,6 +8,8 @@ export const releaseNotes = [
     date: '2026-12-15',
     notes: [
       'Ordem de serviço: a tela não fica mais travada, sem rolagem, depois de editar uma OS concluída',
+      'Envio da proposta por e-mail: OS de etiqueta sem número abre com o e-mail de proposta comercial, escolha entre FAI, FAC ou destinatários manuais nas etiquetas',
+      'Modelos de e-mail: cadastro dos destinatários da FAI e da FAC',
     ],
   },
   {

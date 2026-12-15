@@ -11,11 +11,27 @@
 .email-template-fields li { display:flex; align-items:center; gap:8px; color:#46576b; font-size:12px; }
 .email-template-field { flex:none; padding:3px 8px; border:1px solid #b9cbe0; border-radius:6px; background:#fff; color:#0b376c; font-family:ui-monospace, Consolas, monospace; font-size:12px; font-weight:600; line-height:1.4; cursor:pointer; }
 .email-template-field:hover, .email-template-field:focus-visible { border-color:#f57c16; color:#c25e0a; }
+.email-groups { margin-top:26px; }
+.email-groups h2 { margin:0 0 6px; color:#0b376c; font-size:17px; }
+.email-groups-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; }
+.email-group-card { display:grid; align-content:start; gap:10px; padding:14px 16px; border:1px solid #dce6ef; border-radius:8px; background:#fff; }
+.email-group-card header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.email-group-card header strong { color:#0b376c; font-size:15px; }
+.email-group-card dl { display:grid; gap:8px; margin:0; }
+.email-group-card dl > div { display:grid; grid-template-columns:44px minmax(0, 1fr); gap:10px; }
+.email-group-card dt { color:#48627a; font-size:12.5px; font-weight:700; }
+.email-group-card dd { margin:0; color:#8294a2; font-size:13px; }
+.email-group-card ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+.email-group-card li { display:grid; gap:1px; overflow-wrap:anywhere; }
+.email-group-card li span { color:#24465f; font-weight:600; }
+.email-group-card li small { color:#5d738b; font-size:12px; }
+.email-group-form textarea { min-height:0; }
 .proposal-email-template { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .proposal-email-template select { min-width:220px; max-width:100%; }
 @media (max-width: 760px) {
   .email-template-recipients { grid-template-columns:1fr; }
   .email-template-fields ul { grid-template-columns:1fr; }
+  .email-groups-list { grid-template-columns:1fr; }
   .proposal-email-template select { min-width:0; width:100%; }
 }
 /* .payable-table keeps its first column for a checkbox (36px); here it is the name. */

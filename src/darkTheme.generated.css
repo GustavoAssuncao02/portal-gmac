@@ -3771,6 +3771,23 @@
 :root[data-theme="dark"] .proposal-email-error {
     color: #e98c97
 }
+:root[data-theme="dark"] .proposal-email-groups {
+    border: 1px solid #36516f;
+    background: #203c59
+}
+:root[data-theme="dark"] .payable-modal .proposal-email-groups label.proposal-email-group {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .payable-modal .proposal-email-groups label.proposal-email-group--active {
+    color: #f2f6fc;
+    background: #184c85
+}
+:root[data-theme="dark"] .payable-modal .proposal-email-groups label.proposal-email-group:has(input:disabled) {
+    color: #b6c2ce
+}
+:root[data-theme="dark"] .proposal-email-group:has(input:focus-visible) {
+    outline: 2px solid #4778ae
+}
 :root[data-theme="dark"] .proposal-email-field {
     color: #b2c2d2
 }
@@ -3935,6 +3952,28 @@
 :root[data-theme="dark"] .email-template-field:hover, :root[data-theme="dark"] .email-template-field:focus-visible {
     border-color: #ae7647;
     color: #ecb689
+}
+:root[data-theme="dark"] .email-groups h2 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .email-group-card {
+    border: 1px solid #36516f;
+    background: #162b43
+}
+:root[data-theme="dark"] .email-group-card header strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .email-group-card dt {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .email-group-card dd {
+    color: #c1cfde
+}
+:root[data-theme="dark"] .email-group-card li span {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .email-group-card li small {
+    color: #b6c1ce
 }
 :root[data-theme="dark"] .stages-intro {
     color: #b2c2d2

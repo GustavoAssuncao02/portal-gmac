@@ -5,7 +5,7 @@
 .proposal-email-tabs { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; border: 1px solid #cbd9e6; border-radius: 7px; background: #f4f8fb; }
 .proposal-email-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border: 0; border-radius: 5px; color: #48627a; background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
 .proposal-email-tabs button[aria-selected="true"] { color: #ffffff; background: #0c4c91; }
-.proposal-email-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; gap: 4px 12px; }
+.proposal-email-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 4px 12px; }
 .proposal-email-modal .proposal-email-row > label, .proposal-email-label { display: block; color: #48627a; font-size: 13px; font-weight: 600; }
 .proposal-email-row > input { width: 100%; height: 38px; }
 .proposal-email-row > .proposal-email-error { grid-column: 2; }
@@ -19,6 +19,16 @@
 .proposal-email-chip button { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; color: inherit; background: transparent; cursor: pointer; }
 .proposal-email-chip button:hover { background: #cfe0f4; }
 .proposal-email-error { color: #b42335; font-size: 12px; }
+/* Etiqueta with a number: FAI, FAC or "Escolher manualmente", and the list of their people under Para and Cc. */
+.proposal-email-groups { display: inline-flex; flex-wrap: wrap; justify-self: start; gap: 2px; padding: 3px; border: 1px solid #cbd9e6; border-radius: 7px; background: #f4f8fb; }
+/* Above .payable-modal label (a column) and .payable-modal input (full size, 38px). */
+.payable-modal .proposal-email-groups label.proposal-email-group { position: relative; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 0; height: 32px; padding: 0 14px; border-radius: 5px; color: #48627a; font-size: 13px; font-weight: 600; cursor: pointer; }
+.payable-modal .proposal-email-groups .proposal-email-group input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: inherit; }
+.payable-modal .proposal-email-groups label.proposal-email-group--active { color: #ffffff; background: #0c4c91; }
+.payable-modal .proposal-email-groups label.proposal-email-group:has(input:disabled) { color: #9aabbb; cursor: not-allowed; }
+.proposal-email-group:has(input:focus-visible) { outline: 2px solid #0c4c91; outline-offset: 1px; }
+.proposal-email-row > .proposal-email-groups-hint, .proposal-email-row > .proposal-email-pick { grid-column: 2; }
+.proposal-email-row > .proposal-email-pick { justify-self: start; width: min(100%, 440px); height: 34px; }
 .proposal-email-field { display: flex; flex-direction: column; gap: 6px; color: #48627a; font-size: 13px; font-weight: 600; }
 .proposal-email-field textarea { min-height: 0; resize: vertical; font-weight: 400; line-height: 1.5; }
 .proposal-email-modal .proposal-email-signature { color: #4a5d72; background: #f8fafc; }
@@ -60,5 +70,5 @@
 .proposal-email-history li small { color: #6b7f92; font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .proposal-email-row { grid-template-columns: minmax(0, 1fr); }
-  .proposal-email-row > .proposal-email-error { grid-column: 1; }
+  .proposal-email-row > .proposal-email-error, .proposal-email-row > .proposal-email-groups-hint, .proposal-email-row > .proposal-email-pick { grid-column: 1; }
 }

@@ -16,6 +16,10 @@ const sizeLabel = (bytes) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toF
 const dateTime = (at) => new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' })
 const normalized = (value) => String(value || '').trim().toLowerCase()
 const contactLabels = { client: 'cliente', buyer: 'comprador' }
+// Another template (or going back to the manual choice) takes out the fixed recipients of the previous one and adds its own.
+const swap = (current, previous = [], added = []) => [...new Set([...current.filter((item) => !previous.includes(item)), ...added])]
+const personLabel = (person) => person.name ? `${person.name} <${person.email}>` : person.email
+const MANUAL = 'manual'
 
 async function request(url, options = {}) {
   const token = window.sessionStorage.getItem('gmac-admin-token')
@@ -26,7 +30,8 @@ async function request(url, options = {}) {
 }
 
 // Addresses as chips: Enter, comma, semicolon or leaving the field turns the text into a chip; a wrong address stays typed.
-function AddressField({ label, value, onChange, tags = {} }) {
+// `groups`: FAI and FAC of an etiqueta, listed under the field to add their people one by one ("Escolher manualmente").
+function AddressField({ label, value, onChange, tags = {}, groups = [] }) {
   const [text, setText] = useState(''), [wrong, setWrong] = useState(''), id = useId()
   function commit() {
     const parts = text.split(/[,;\s]+/).map(normalized).filter(Boolean)
@@ -48,6 +53,10 @@ function AddressField({ label, value, onChange, tags = {} }) {
         }} />
     </div>
     {wrong && <small className="proposal-email-error">{wrong}</small>}
+    {groups.length > 0 && <select className="proposal-email-pick" aria-label={`Adicionar em ${label} da lista FAI e FAC`} value="" onChange={(event) => { if (event.target.value) onChange([...new Set([...value, event.target.value])]) }}>
+      <option value="">Adicionar da lista FAI e FAC</option>
+      {groups.map((group) => <optgroup key={group.id} label={group.name}>{[...group.to, ...group.cc].map((person) => <option key={person.email} value={person.email} disabled={value.includes(person.email)}>{personLabel(person)}</option>)}</optgroup>)}
+    </select>}
   </div>
 }
 
@@ -83,6 +92,8 @@ export default function ProposalEmailModal({ offer, onClose, onSent }) {
   const [to, setTo] = useState([]), [cc, setCc] = useState([]), [subject, setSubject] = useState(''), [message, setMessage] = useState(''), [templateId, setTemplateId] = useState('')
   const [includeProposal, setIncludeProposal] = useState(true), [files, setFiles] = useState([])
   const [missing, setMissing] = useState({ client: '', buyer: '' })
+  // Offers with a label number: FAI, FAC or "Escolher manualmente" (the default, with the suggested recipients).
+  const [group, setGroup] = useState(MANUAL)
   const fileInput = useRef(null), formId = useId()
 
   useEffect(() => {
@@ -97,7 +108,6 @@ export default function ProposalEmailModal({ offer, onClose, onSent }) {
   function chooseTemplate(id) {
     const templates = loaded.draft.templates, before = templates.find((item) => item.id === templateId), next = templates.find((item) => item.id === id)
     if (!next) return
-    const swap = (current, previous = [], added = []) => [...new Set([...current.filter((item) => !previous.includes(item)), ...added])]
     setTo((current) => swap(current, before?.to, next.to)); setCc((current) => swap(current, before?.cc, next.cc))
     setSubject(next.subject); setMessage(next.message); setTemplateId(id)
   }
@@ -111,7 +121,20 @@ export default function ProposalEmailModal({ offer, onClose, onSent }) {
       return emailPattern.test(after) && !kept.includes(after) ? [...kept, after] : kept
     })
   }
-  const tags = Object.fromEntries(lacking.map((kind) => [normalized(missing[kind]), `novo · ${contactLabels[kind]}`]).filter(([address]) => emailPattern.test(address)))
+  const groups = loaded?.draft.recipientGroups || [], listed = groups.filter((item) => item.to.length + item.cc.length > 0)
+  // FAI or FAC: Para and Cc become exactly its people. Back to the manual choice, the suggested recipients come back
+  // (client, buyer, requesters, the fixed ones of the template in use and the address typed for a contact without e-mail).
+  function chooseGroup(id) {
+    setGroup(id)
+    const chosen = groups.find((item) => item.id === id)
+    if (chosen) { setTo(chosen.to.map((person) => person.email)); setCc(chosen.cc.map((person) => person.email)); return }
+    const fixed = (templateKey) => loaded.draft.templates.find((item) => item.id === templateKey) || {}
+    const first = fixed(loaded.draft.templateId), current = fixed(templateId)
+    const typed = lacking.map((kind) => normalized(missing[kind])).filter((address) => emailPattern.test(address))
+    setTo(swap([...loaded.draft.to, ...typed], first.to, current.to)); setCc(swap(loaded.draft.cc, first.cc, current.cc))
+  }
+  const groupTags = Object.fromEntries(groups.flatMap((item) => [...item.to, ...item.cc].map((person) => person.email)).map((address) => [address, groups.filter((item) => [...item.to, ...item.cc].some((person) => person.email === address)).map((item) => item.name).join(' · ')]))
+  const tags = { ...groupTags, ...Object.fromEntries(lacking.map((kind) => [normalized(missing[kind]), `novo · ${contactLabels[kind]}`]).filter(([address]) => emailPattern.test(address))) }
   const attachments = [...(includeProposal && loaded ? [{ key: 'proposal', name: loaded.proposal.name, size: loaded.proposal.size, proposal: true }] : []), ...files.map((file, index) => ({ key: `${index}-${file.name}`, name: file.name, size: file.size, index }))]
   const total = attachments.reduce((sum, file) => sum + file.size, 0), maxBytes = loaded?.maxBytes || MAX_BYTES_FALLBACK
 
@@ -150,8 +173,20 @@ export default function ProposalEmailModal({ offer, onClose, onSent }) {
         {!contacts.client && <p className="proposal-email-info"><Mail size={15} aria-hidden="true" />{offer.company} não está em Cadastros › Clientes: o e-mail digitado vale só para este envio.</p>}
         <div className="proposal-email-row"><label htmlFor={`${formId}-template`}>Modelo</label><span className="proposal-email-template"><select id={`${formId}-template`} value={templateId} onChange={(event) => chooseTemplate(event.target.value)}>{loaded.draft.templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><small className="payable-hint">Os modelos ficam em Cadastros › Modelos de e-mail.</small></span></div>
         <div className="proposal-email-row"><span className="proposal-email-label">De</span><span className="proposal-email-from">{loaded.draft.from}</span></div>
-        <AddressField label="Para" value={to} onChange={setTo} tags={tags} />
-        <AddressField label="Cc" value={cc} onChange={setCc} />
+        {groups.length > 0 && <div className="proposal-email-row">
+          <span className="proposal-email-label" id={`${formId}-groups`}>Enviar para</span>
+          <div className="proposal-email-groups" role="radiogroup" aria-labelledby={`${formId}-groups`}>
+            {[...groups, { id: MANUAL, name: 'Escolher manualmente' }].map((item) => {
+              const empty = item.id !== MANUAL && !listed.includes(item)
+              return <label key={item.id} className={`proposal-email-group${group === item.id ? ' proposal-email-group--active' : ''}`} title={empty ? `Sem destinatários: cadastre os da ${item.name} em Cadastros › Modelos de e-mail.` : undefined}>
+                <input type="radio" name={`${formId}-group`} value={item.id} checked={group === item.id} disabled={empty} onChange={() => chooseGroup(item.id)} />{item.name}
+              </label>
+            })}
+          </div>
+          {listed.length < groups.length && <small className="payable-hint proposal-email-groups-hint">{groups.filter((item) => !listed.includes(item)).map((item) => item.name).join(' e ')} sem destinatários: cadastre em Cadastros › Modelos de e-mail.</small>}
+        </div>}
+        <AddressField label="Para" value={to} onChange={setTo} tags={tags} groups={group === MANUAL ? listed : []} />
+        <AddressField label="Cc" value={cc} onChange={setCc} tags={tags} groups={group === MANUAL ? listed : []} />
         <div className="proposal-email-row"><label htmlFor={`${formId}-subject`}>Assunto</label><input id={`${formId}-subject`} value={subject} maxLength={250} onChange={(event) => setSubject(event.target.value)} required /></div>
         <label className="proposal-email-field">Mensagem<textarea value={message} rows={9} maxLength={20000} onChange={(event) => setMessage(event.target.value)} required /></label>
         <div className="proposal-email-field"><span>Assinatura</span><div className="proposal-email-signature-preview" aria-label="Assinatura do e-mail"><p>Atenciosamente,</p><div dangerouslySetInnerHTML={{ __html: loaded.draft.signatureHtml }} /></div><small className="payable-hint">Com o seu nome e o cargo de Configurações › Dados da conta (sem cargo, a linha não aparece). E-mail e WhatsApp são sempre os da empresa.</small></div>

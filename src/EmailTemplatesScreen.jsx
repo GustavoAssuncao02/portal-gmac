@@ -48,6 +48,39 @@ function TemplateForm({ source, fields, onClose, onSaved }) {
   </PayableModal>
 }
 
+// FAI and FAC (server/emailTemplates.js): one person per line, "Nome <e-mail>", as Outlook copies the recipients.
+const peopleText = (people) => people.map((person) => person.name ? `${person.name} <${person.email}>` : person.email).join('\n')
+function GroupForm({ group, onClose, onSaved }) {
+  const id = useId()
+  const [values, setValues] = useState({ to: peopleText(group.to), cc: peopleText(group.cc) })
+  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  async function save(event) {
+    event.preventDefault()
+    setBusy(true); setError('')
+    try { await payableRequest(`/email-recipient-groups/${encodeURIComponent(group.id)}`, 'PUT', values); await onSaved() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+  }
+  return <PayableModal title={`Destinatários da ${group.name}`} wide busy={busy} onClose={onClose} className="email-template-modal" footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={id} disabled={busy}>{busy ? 'Salvando...' : 'Salvar'}</button></>}>
+    <form id={id} className="payable-form email-template-form email-group-form" onSubmit={save}><fieldset disabled={busy}>
+      <p className="payable-hint">Uma pessoa por linha, no formato <strong>Nome &lt;e-mail&gt;</strong>. Também dá para colar os destinatários copiados do Outlook.</p>
+      <label>Para<textarea rows={5} value={values.to} onChange={(event) => setValues((current) => ({ ...current, to: event.target.value }))} placeholder={'Sobrenome, Nome <nome@empresa.com.br>'} /></label>
+      <label>Cópia (Cc)<textarea rows={4} value={values.cc} onChange={(event) => setValues((current) => ({ ...current, cc: event.target.value }))} placeholder={'Sobrenome, Nome <nome@empresa.com.br>'} /></label>
+      {error && <p className="admin-tool-error" role="alert">{error}</p>}
+    </fieldset></form>
+  </PayableModal>
+}
+const changedAt = (at) => new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' })
+function RecipientGroups({ groups, onEdit }) {
+  return <section className="email-groups" aria-labelledby="email-groups-title">
+    <h2 id="email-groups-title">Destinatários da etiqueta</h2>
+    <p className="email-templates-intro">No e-mail de uma oferta com número de etiqueta, escolher <strong>FAI</strong> ou <strong>FAC</strong> coloca estas pessoas em Para e Cc. Em <strong>Escolher manualmente</strong>, elas aparecem numa lista para adicionar uma a uma.</p>
+    <div className="email-groups-list">{groups.map((group) => <article className="email-group-card" key={group.id}>
+      <header><strong>{group.name}</strong><button className="payable-icon" type="button" title="Editar" aria-label={`Editar destinatários da ${group.name}`} onClick={() => onEdit(group)}><Pencil size={16} /></button></header>
+      <dl>{[['Para', group.to], ['Cc', group.cc]].map(([label, people]) => <div key={label}><dt>{label}</dt><dd>{people.length ? <ul>{people.map((person) => <li key={person.email}>{person.name && <span>{person.name}</span>}<small>{person.email}</small></li>)}</ul> : '—'}</dd></div>)}</dl>
+      {group.updatedAt && <small className="payable-hint">Alterado por {group.updatedByName} em {changedAt(group.updatedAt)}</small>}
+    </article>)}</div>
+  </section>
+}
+
 function RemoveTemplate({ template, onClose, onDone }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const restore = template.builtin
@@ -63,6 +96,7 @@ function RemoveTemplate({ template, onClose, onDone }) {
 
 export default function EmailTemplatesScreen({ Sidebar, WorkspaceTabs, navigationProps }) {
   const [data, setData] = useState(null), [error, setError] = useState(''), [editing, setEditing] = useState(null), [removing, setRemoving] = useState(null), [version, setVersion] = useState(0)
+  const [editingGroup, setEditingGroup] = useState(null)
   useEffect(() => {
     let active = true
     payableRequest('/email-templates').then((result) => { if (active) { setData(result); setError('') } }).catch((caught) => { if (active) setError(caught.message) })
@@ -70,7 +104,7 @@ export default function EmailTemplatesScreen({ Sidebar, WorkspaceTabs, navigatio
   }, [version])
   const refresh = () => setVersion((value) => value + 1)
   return <AdminWorkspace Sidebar={Sidebar} WorkspaceTabs={WorkspaceTabs} navigationProps={navigationProps} title="Modelos de e-mail">
-    <p className="email-templates-intro">Textos dos e-mails enviados com a proposta. Na tela de envio, o modelo vem escolhido pelo tipo da oferta (<strong>Medição de etiqueta</strong> para as etiquetas) e pode ser trocado.</p>
+    <p className="email-templates-intro">Textos dos e-mails enviados com a proposta. Na tela de envio, o modelo vem escolhido pelo tipo da oferta (<strong>Medição de etiqueta</strong> para as etiquetas com número) e pode ser trocado.</p>
     <div className="payable-heading-actions"><button className="admin-tool-button admin-tool-button--primary" type="button" onClick={() => setEditing({})}><Plus size={17} />Novo modelo</button></div>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
     <div className="payable-table-scroll"><table className="payable-table email-templates-table"><thead><tr><th>Modelo</th><th>Assunto</th><th>Destinatários fixos</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>
@@ -86,6 +120,8 @@ export default function EmailTemplatesScreen({ Sidebar, WorkspaceTabs, navigatio
       </tr>)}
       {!data && !error && <tr><td colSpan={4} className="payable-empty">Carregando...</td></tr>}
     </tbody></table></div>
+    {data?.recipientGroups && <RecipientGroups groups={data.recipientGroups} onEdit={setEditingGroup} />}
+    {editingGroup && <GroupForm group={editingGroup} onClose={() => setEditingGroup(null)} onSaved={async () => { setEditingGroup(null); refresh() }} />}
     {editing && data && <TemplateForm source={editing} fields={data.fields} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); refresh() }} />}
     {removing && <RemoveTemplate template={removing} onClose={() => setRemoving(null)} onDone={async () => { setRemoving(null); refresh() }} />}
   </AdminWorkspace>

@@ -169,6 +169,10 @@ test('"Tratar como OS de etiqueta": an offer without a label number follows the 
   const pdf = await fetch(`${fixture.url}/api/offers/${offer.id}/proposal.pdf`, { headers: { Authorization: `Bearer ${(await fixture.request('/auth/login', 'POST', { cpf: env.DEMO_ADMIN_CPF, password: env.DEMO_ADMIN_PASSWORD })).data.token}` } })
   assert.equal(pdf.status, 200)
   assert.match(pdf.headers.get('content-disposition') || '', new RegExp(`Etiqueta-${order.code}`))
+  // Without a number, the e-mail opens as a normal proposal (2026-12-15); the measurement stays among the templates.
+  const email = (await request(`/offers/${offer.id}/proposal-email`)).data.draft
+  assert.equal(email.templateId, 'proposal')
+  assert.ok(email.templates.some((template) => template.id === 'label'))
 })
 
 test('e-mail templates: the two of the portal, others created by anyone of the portal, and the role in the signature', async (t) => {
@@ -202,6 +206,40 @@ test('e-mail templates: the two of the portal, others created by anyone of the p
   assert.match(draft.signature, /Lola Marilia\nAssistente Comercial\n/)
   assert.match(draft.signatureHtml, /Assistente Comercial/)
   assert.equal((await request(`/offers/${offer.id}/proposal-email?template=label`)).data.draft.subject, `MEDIÇÃO ETIQUETA Nº ${offerDraft.labelNumber}`)
+})
+
+test('FAI and FAC (2026-12-15): kept in Modelos de e-mail, pasted from Outlook, offered in the e-mail of an offer with a label number', async (t) => {
+  const fixture = await createWorkflowFixture({ accountsEnv: env })
+  t.after(() => fixture.close())
+  const request = await signedIn(fixture)
+  const groups = async () => (await request('/email-templates')).data.recipientGroups
+  assert.deepEqual((await groups()).map((group) => [group.id, group.name, group.to.length, group.cc.length]), [['fai', 'FAI', 0, 0], ['fac', 'FAC', 0, 0]])
+
+  // As Outlook copies them: a comma inside the name, people separated by semicolons; one per line also works.
+  const saved = await request('/email-recipient-groups/fac', 'PUT', { to: 'Sousa, Marcio Teste <Marcio.Teste@example.invalid>; Brito, Vitor Teste <vitor.teste@example.invalid>', cc: 'Carvalho, Francisco Teste <francisco.teste@example.invalid>\nmarcio.teste@example.invalid' })
+  assert.equal(saved.status, 200, JSON.stringify(saved.data))
+  assert.deepEqual(saved.data.item.to, [{ name: 'Sousa, Marcio Teste', email: 'marcio.teste@example.invalid' }, { name: 'Brito, Vitor Teste', email: 'vitor.teste@example.invalid' }])
+  // Someone already in Para is not repeated in Cc.
+  assert.deepEqual(saved.data.item.cc, [{ name: 'Carvalho, Francisco Teste', email: 'francisco.teste@example.invalid' }])
+  assert.ok(saved.data.item.updatedAt && saved.data.item.updatedByName)
+  assert.equal((await request('/email-recipient-groups/fai', 'PUT', { to: 'lukas.teste@example.invalid, everton.teste@example.invalid' })).status, 200)
+  assert.deepEqual((await groups())[0].to.map((person) => [person.name, person.email]), [['', 'lukas.teste@example.invalid'], ['', 'everton.teste@example.invalid']])
+  // A name without the e-mail between < >, a wrong address and another group are refused, and nothing changes.
+  assert.equal((await request('/email-recipient-groups/fai', 'PUT', { to: 'Lukas lukas.teste@example.invalid' })).status, 400)
+  assert.equal((await request('/email-recipient-groups/fai', 'PUT', { to: 'Lukas <lukas@>' })).status, 400)
+  assert.equal((await request('/email-recipient-groups/gfx', 'PUT', { to: '' })).status, 404)
+  assert.equal((await groups())[0].to.length, 2)
+
+  // The e-mail of an offer with a label number brings both groups; without a number, none.
+  const draftFor = async (fields) => {
+    const offer = (await request('/offers', 'POST', { ...offerDraft, ...fields })).data.item
+    await request(`/offers/${offer.id}/resources`, 'PUT', { materials: [], laborEntries: [], kind: 'service', stages: ['turning'] })
+    await request(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', deadline: offerDraft.deadline, serviceValue: 100 } })
+    return (await request(`/offers/${offer.id}/proposal-email`)).data.draft
+  }
+  const labelled = await draftFor({ labelNumber: '4521' })
+  assert.deepEqual(labelled.recipientGroups.map((group) => [group.id, group.to.length, group.cc.length]), [['fai', 2, 0], ['fac', 2, 1]])
+  assert.deepEqual((await draftFor({ labelNumber: '' })).recipientGroups, [])
 })
 
 test('"Cobrar": the hours charged are changed and divided by situation, the sheet takes them by column and the models A and B price them (2026-12-07)', async (t) => {

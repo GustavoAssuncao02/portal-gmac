@@ -9,7 +9,7 @@ import { proposalSettings } from './proposalDocuments.js'
 import { createMailer } from './passwordReset.js'
 import { documentDigits } from './clientDocument.js'
 import { actorOf, recordRegistryChange } from './registryHistory.js'
-import { accountJobTitle, emailTemplates, fillTemplate } from './emailTemplates.js'
+import { accountJobTitle, emailRecipientGroups, emailTemplates, fillTemplate } from './emailTemplates.js'
 import { signatureAttachments, signatureHtml, signatureText } from './emailSignature.js'
 import { offerRequesters } from './offerRequesters.js'
 import { quantityLabel } from './quantityUnits.js'
@@ -62,7 +62,10 @@ export function templateValues(store, offer) {
 }
 const unique = (list) => list.map((item) => String(item || '').trim().toLowerCase()).filter((item, index, all) => item && emailPattern.test(item) && all.indexOf(item) === index)
 
-// The e-mail of an offer in each template; an etiqueta comes with "Medição de etiqueta", the others with "Proposta comercial".
+// The e-mail of an offer in each template; an etiqueta with its number comes with "Medição de etiqueta", the others with
+// "Proposta comercial". "Tratar como OS de etiqueta" (no number) follows the etiqueta flow but its e-mail opens as a
+// normal proposal (2026-12-15); the measurement template can still be picked.
+export const labelEmailOffer = (offer) => Boolean(offer.labelQuote) && Boolean(String(offer.labelNumber ?? '').trim())
 export function proposalEmailDraft({ store, offer, client, senderName, jobTitle = '', from, templateId }) {
   const buyer = (store.buyers || []).find((row) => row.id === offer.buyerId)
   // The requesters registered for the offer (Cadastros › Solicitantes, up to 5) also receive it, like the client and the buyer.
@@ -73,9 +76,11 @@ export function proposalEmailDraft({ store, offer, client, senderName, jobTitle 
   // A oferta do site não tem solicitante cadastrado: o e-mail informado no formulário entra como destinatário sugerido.
   const contacts = [offer.siteContact?.email, client?.email, ...requesterEmails, buyer?.email]
   const templates = emailTemplates(store).map((template) => ({ id: template.id, name: template.name, builtin: Boolean(template.builtin), subject: fillTemplate(template.subject, values), message: fillTemplate(template.message, values), to: unique(template.to || []), cc: unique(template.cc || []) }))
-  const chosen = templates.find((template) => template.id === templateId) || templates.find((template) => template.id === (offer.labelQuote ? 'label' : 'proposal')) || templates[0]
+  const chosen = templates.find((template) => template.id === templateId) || templates.find((template) => template.id === (labelEmailOffer(offer) ? 'label' : 'proposal')) || templates[0]
+  // FAI and FAC (Cadastros › Modelos de e-mail) are offered for every offer with a label number.
+  const recipientGroups = String(offer.labelNumber ?? '').trim() ? emailRecipientGroups(store).map(({ id, name, to, cc }) => ({ id, name, to, cc })) : []
   return {
-    from, templateId: chosen.id, templates,
+    from, templateId: chosen.id, templates, recipientGroups,
     to: unique([...contacts, ...chosen.to]), cc: chosen.cc,
     subject: chosen.subject, message: chosen.message,
     signature: signatureText({ name: senderName, jobTitle, issuer }),
