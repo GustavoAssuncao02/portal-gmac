@@ -1833,6 +1833,13 @@
 :root[data-theme="dark"] .home-month-chart > div > span {
     color: #c1cfde
 }
+:root[data-theme="dark"] .home-productivity-day {
+    color: #c1cfde
+}
+:root[data-theme="dark"] .home-productivity-day--today {
+    background: #203c59;
+    color: #a9c4da
+}
 :root[data-theme="dark"] .home-gauge-track {
     background: #203c59
 }
@@ -6964,6 +6971,357 @@
     :root[data-theme="dark"] .nestle-table .nestle-row--pdc {
         border-color: #36516f
     }
+}
+:root[data-theme="dark"] .prod-modes, :root[data-theme="dark"] .prod-toggle {
+    border: 1px solid #36516f;
+    background: #203c59
+}
+:root[data-theme="dark"] .prod-modes button, :root[data-theme="dark"] .prod-toggle button {
+    color: #a9c2da
+}
+:root[data-theme="dark"] .prod-modes button[aria-pressed="true"], :root[data-theme="dark"] .prod-toggle button[aria-pressed="true"] {
+    background: #162b43;
+    color: #e1ebf6;
+    box-shadow: 0 1px 3px #06111d2e
+}
+:root[data-theme="dark"] .prod-step, :root[data-theme="dark"] .prod-today {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-range input, :root[data-theme="dark"] .prod-filters select {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-error {
+    color: #ec9089
+}
+:root[data-theme="dark"] .prod-link {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-alert {
+    border: 1px solid #36516f;
+    border-left: 5px solid #ae8647;
+    background: #3c3220;
+    color: #ecc189
+}
+:root[data-theme="dark"] .prod-alert > svg {
+    color: #ecc089
+}
+:root[data-theme="dark"] .prod-alert .prod-link {
+    color: #ecbe89
+}
+:root[data-theme="dark"] .prod-badge {
+    border: 1px solid #36516f;
+    background: #203c59;
+    color: #b1c3d3
+}
+:root[data-theme="dark"] .prod-badge--live {
+    border-color: #36516f;
+    background: #203c2b;
+    color: #89ecb7
+}
+:root[data-theme="dark"] .prod-badge--live::before {
+    background: #1b9856
+}
+:root[data-theme="dark"] .prod-badge--warning {
+    border-color: #36516f;
+    background: #3c3120;
+    color: #ecbe89
+}
+:root[data-theme="dark"] .prod-badge--vacation {
+    border-color: #36516f;
+    background: #203c37;
+    color: #89ece1
+}
+:root[data-theme="dark"] .prod-more {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-change--up svg {
+    color: #89ecb6
+}
+:root[data-theme="dark"] .prod-change--down svg {
+    color: #ec9e89
+}
+:root[data-theme="dark"] .prod-average {
+    border-top: 2px dashed #47ae77
+}
+:root[data-theme="dark"] .prod-average span {
+    color: #89ecb6
+}
+:root[data-theme="dark"] .prod-column:hover:not(:disabled), :root[data-theme="dark"] .prod-column:focus-visible {
+    background: #184c8512
+}
+:root[data-theme="dark"] .prod-axis-note--absent {
+    background: #3c2320;
+    color: #ec9089
+}
+:root[data-theme="dark"] .prod-axis-note--holiday {
+    background: #203c59;
+    color: #b1c3d3
+}
+:root[data-theme="dark"] .prod-axis-note--vacation {
+    background: #203c37;
+    color: #89ece1
+}
+:root[data-theme="dark"] .prod-tip {
+    border: 1px solid #36516f;
+    background: #162b43;
+    box-shadow: 0 8px 22px #06111d29
+}
+:root[data-theme="dark"] .prod-ranking-row:hover, :root[data-theme="dark"] .prod-ranking-row:focus-visible {
+    background: #203c59
+}
+:root[data-theme="dark"] .prod-absent-list li:nth-child(odd) {
+    background: #203c59
+}
+:root[data-theme="dark"] .prod-reason {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-absent-days li:nth-child(odd) {
+    background: #203c59
+}
+:root[data-theme="dark"] .prod-absent-day {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-chip {
+    border: 1px solid #36516f;
+    background: #3c2420;
+    color: #ec9289
+}
+:root[data-theme="dark"] .prod-chip b {
+    background: #162b43;
+    color: #b1c3d3
+}
+:root[data-theme="dark"] .prod-chip--reason {
+    border-color: #36516f;
+    background: #203c59;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .prod-vacations li:nth-child(odd) {
+    background: #203c59
+}
+:root[data-theme="dark"] .prod-link--danger {
+    color: #ec9089
+}
+:root[data-theme="dark"] .prod-day-row:hover:not(:disabled), :root[data-theme="dark"] .prod-day-row:focus-visible {
+    background: #203c59
+}
+:root[data-theme="dark"] .prod-day-row--absent .prod-day-status {
+    color: #ec9089
+}
+:root[data-theme="dark"] .prod-day-row--vacation .prod-day-status, :root[data-theme="dark"] .prod-day-row--away .prod-day-status {
+    color: #89ece1
+}
+:root[data-theme="dark"] .prod-strip-schedule {
+    border-right: 1px dashed #36516f;
+    border-left: 1px dashed #36516f;
+    background: #1b42980f
+}
+:root[data-theme="dark"] .prod-strip-part:focus-visible {
+    outline: 2px solid #4778ae
+}
+:root[data-theme="dark"] .prod-log-item--idle .prod-log-text strong {
+    color: #b1c3d3
+}
+:root[data-theme="dark"] .prod-log-item--warning {
+    background: #3c3220
+}
+:root[data-theme="dark"] .prod-log-warning {
+    color: #ecbe89 !important
+}
+:root[data-theme="dark"] .prod-modal {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6;
+    box-shadow: 0 18px 60px #06111d33
+}
+:root[data-theme="dark"] .prod-modal::backdrop {
+    background: #10243c80
+}
+:root[data-theme="dark"] .prod-modal-heading {
+    border-bottom: 1px solid #36516f
+}
+:root[data-theme="dark"] .prod-modal-heading h2 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-modal-heading p {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .prod-modal-close {
+    border: 1px solid #36516f;
+    background: #203c59;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .prod-schedule th, :root[data-theme="dark"] .prod-schedule td {
+    border-bottom: 1px solid #36516f
+}
+:root[data-theme="dark"] .prod-schedule thead th {
+    color: #a9c2da;
+    background: #203c59
+}
+:root[data-theme="dark"] .prod-schedule tbody th {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-schedule input[type="time"] {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-from {
+    color: #aac3da
+}
+:root[data-theme="dark"] .prod-from input {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-hint {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .prod-versions {
+    color: #aac3da
+}
+:root[data-theme="dark"] .prod-modal-actions {
+    border-top: 1px solid #36516f
+}
+:root[data-theme="dark"] .prod-field {
+    color: #aac3da
+}
+:root[data-theme="dark"] .prod-field small {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .prod-field input, :root[data-theme="dark"] .prod-field select {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .prod-confirm-text {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .work-filters-button--active {
+    border-color: #4778ae;
+    background: #203c59
+}
+:root[data-theme="dark"] .work-filters-count {
+    background: #184c85;
+    color: #f2f6fc
+}
+:root[data-theme="dark"] .work-filter-chips-title {
+    color: #b6c2cd
+}
+:root[data-theme="dark"] .work-filter-chip {
+    border: 1px solid #36516f;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .work-filter-chip button {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .work-filter-chip button:hover, :root[data-theme="dark"] .work-filter-chip button:focus-visible {
+    background: #203c59
+}
+:root[data-theme="dark"] .work-filter-clear {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .work-filters-modal {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6;
+    box-shadow: 0 18px 60px #06111d33
+}
+:root[data-theme="dark"] .work-filters-modal::backdrop {
+    background: #10243c80
+}
+:root[data-theme="dark"] .work-filters-heading {
+    border-bottom: 1px solid #36516f
+}
+:root[data-theme="dark"] .work-filters-heading h2 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .work-filters-heading p {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .work-filters-close {
+    border: 1px solid #36516f;
+    background: #203c59;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .work-filters-section h3 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .work-filter-field {
+    color: #aac3da
+}
+:root[data-theme="dark"] .work-filter-field input, :root[data-theme="dark"] .work-filter-field select, :root[data-theme="dark"] .work-filter-range input {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .work-filter-range legend {
+    color: #aac3da
+}
+:root[data-theme="dark"] .work-filter-range legend small {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .work-filter-range > span {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .work-filter-hint {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .work-filter-stage-group > span {
+    color: #b5c2ce
+}
+:root[data-theme="dark"] .work-filter-stage {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #a9c2da
+}
+:root[data-theme="dark"] .work-filter-stage[aria-pressed="true"] {
+    border-color: #4778ae;
+    background: #184c85;
+    color: #f2f6fc
+}
+:root[data-theme="dark"] .work-filter-flag {
+    border-bottom: 1px solid #36516f
+}
+:root[data-theme="dark"] .work-filter-flag > span {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .work-filter-toggle {
+    border: 1px solid #36516f;
+    background: #203c59
+}
+:root[data-theme="dark"] .work-filter-toggle button {
+    color: #a9c2da
+}
+:root[data-theme="dark"] .work-filter-toggle button[aria-checked="true"] {
+    background: #162b43;
+    color: #e1ebf6;
+    box-shadow: 0 1px 3px #06111d2e
+}
+:root[data-theme="dark"] .work-filters-actions {
+    border-top: 1px solid #36516f
+}
+:root[data-theme="dark"] .work-filter-preview {
+    color: #aac3da
+}
+:root[data-theme="dark"] .work-filter-problem {
+    color: #ec9089
+}
+:root[data-theme="dark"] .admin-os-export-notice {
+    border: 1px solid #36516f;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .admin-os-export-notice--error {
+    border-color: #36516f;
+    background: #3c2420;
+    color: #ec9089
 }
 :root[data-theme="dark"] .pdf-tools-privacy {
     color: #b2c2d2

@@ -50,7 +50,8 @@ export async function exportWorkbook(report) {
         const label = part.columns[column - 1]
         cell.border = { bottom: { style: 'hair', color: { argb: 'FFDCE5EE' } } }
         if (index % 2 === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F6FB' } }
-        if (typeof cell.value === 'number') cell.numFmt = currencyColumn(label) ? '"R$" #,##0.00' : percentColumn(label) ? '0.00"%"' : decimalColumn(label) ? '#,##0.00' : '#,##0.##'
+        // `formats`: the format of each column, when the report gives it (Produtividade: hours as [h]:mm, 0%).
+        if (typeof cell.value === 'number') cell.numFmt = part.formats?.[column - 1] || (currencyColumn(label) ? '"R$" #,##0.00' : percentColumn(label) ? '0.00"%"' : decimalColumn(label) ? '#,##0.00' : '#,##0.##')
         lines = Math.max(lines, String(cell.value ?? '').split('\n').reduce((count, text) => count + Math.max(1, Math.ceil(text.length / (sheet.getColumn(column).width - 2))), 0))
       })
       row.height = Math.min(409, Math.max(24, lines * 15 + 8))
@@ -346,7 +347,9 @@ export function exportPdf(report, { layout = 'classic', orientation } = {}) {
         ensure(head + cardPad * 2 + (lines[next] && !lines[next].flow ? lines[next].height : 40))
         const available = bottom() - y
         let used = head + cardPad, count = 0
-        while (next + count < lines.length && !lines[next + count].flow && (count === 0 || used + lines[next + count].height + cardPad <= available)) { used += lines[next + count].height; count++ }
+        // The last line of the card has no gap below it (the same sum of `total` above, so a card that fits is never split).
+        const room = (line, index) => line.height - (index === lines.length - 1 ? rowGap : 0)
+        while (next + count < lines.length && !lines[next + count].flow && (count === 0 || used + room(lines[next + count], next + count) + cardPad <= available)) { used += lines[next + count].height; count++ }
         const boxHeight = count ? used + cardPad - rowGap : head || cardPad * 2
         doc.roundedRect(left, y, width, boxHeight, 7).fill('#ffffff')
         if (head) {
@@ -408,6 +411,14 @@ export function exportPdf(report, { layout = 'classic', orientation } = {}) {
     summaryCards()
     notesBox()
     for (const part of report.sections) {
+      // A drawing of its own (Produtividade: the charts): `height` points below the title, drawn by `part.draw`.
+      if (part.draw) {
+        ensure(headingHeight + part.height)
+        heading({ ...part, singleRecord: true })
+        part.draw({ doc, x: left, y, width, palette, text: (value, x, top, w, { weight = 'regular', size = base, color = palette.ink, align = 'left' } = {}) => style(weight, size, color).line(value, x, top, w, align), measure: (value, { weight = 'regular', size = base } = {}) => doc.font(fonts[weight]).fontSize(size).widthOfString(String(value)) })
+        y += part.height + 14
+        continue
+      }
       const asCards = part.records || part.columns.length > 7
       const table = !asCards && part.rows.length ? tableLayout(part) : null
       const firstBlock = !part.rows.length ? 40 : asCards ? cardFirstHeight(part, part.rows[0]) : table.headerHeight + Math.min(table.rowHeight(part.rows[0]), 80)

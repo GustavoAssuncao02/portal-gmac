@@ -3,7 +3,7 @@
 // quarters of the row (1 to 4) and its height in rows (1 or 2). Each widget appears at most once.
 //
 // `finance` widgets show Gestão Financeira data: administrative employees (role "staff") have no access to it, so the
-// catalog hides them and a saved layout never keeps them for such an account.
+// catalog hides them and a saved layout never keeps them for such an account. `adminOnly` widgets (Produtividade) the same.
 
 export const homeModules = [
   ['dashboard', 'Início'],
@@ -20,7 +20,7 @@ export const homeModules = [
 
 // widths: the sizes the widget accepts (quarters of the row); w/h: its size when added. tall: it may take two rows.
 // periods: the widget has a period of its own (Contas a pagar / a receber), saved in its entry of the layout.
-const widget = (id, module, title, description, { widths = [1, 2], w = widths[0], h = 1, tall = false, finance = false, periods = false } = {}) => ({ id, module, title, description, widths, w, h, tall, finance, periods })
+const widget = (id, module, title, description, { widths = [1, 2], w = widths[0], h = 1, tall = false, finance = false, adminOnly = false, periods = false } = {}) => ({ id, module, title, description, widths, w, h, tall, finance, adminOnly, periods })
 
 // Period of "Total em aberto" / "Total a receber": what is overdue plus what falls due up to so many months ahead, or
 // everything ('all'). The default (12 months) is not written in the layout.
@@ -47,6 +47,7 @@ export const homeWidgets = [
   widget('machine-usage-today', 'operational', 'Uso das máquinas hoje', 'Horas de uso de cada máquina desde a meia-noite.', { widths: [1, 2, 3], w: 2, tall: true }),
   widget('material-requests', 'operational', 'Pedidos de material', 'Materiais a comprar para as ofertas e OS.', { widths: [1, 2, 3], w: 2, tall: true }),
   widget('stock-value', 'operational', 'Valor do estoque', 'Valor total, materiais cadastrados, zerados e abaixo do mínimo.', { widths: [1, 2], w: 1 }),
+  widget('team-productivity', 'operational', 'Produtividade da semana', 'Horas produtivas e aproveitamento da equipe em cada dia da semana, e quem mais produziu.', { widths: [1, 2, 3], w: 2, tall: true, adminOnly: true }),
 
   widget('payables-summary', 'finance', 'Contas a pagar', 'Total em aberto, vencidas, vencem hoje e próximos 7 dias.', { widths: [2, 4], w: 4, finance: true, periods: true }),
   widget('receivables-summary', 'finance', 'Contas a receber', 'Total a receber, vencidas, vencem hoje e próximos 7 dias.', { widths: [2, 4], w: 4, finance: true, periods: true }),
@@ -98,7 +99,7 @@ const fullDefault = [
   { id: 'calculator-shortcut', w: 1, h: 1 },
   { id: 'management-attention', w: 4, h: 1 },
 ]
-export const widgetAllowed = (item, role) => Boolean(item) && !(item.finance && role === 'staff')
+export const widgetAllowed = (item, role) => Boolean(item) && !((item.finance || item.adminOnly) && role === 'staff')
 export const defaultHomeLayout = (role) => fullDefault.filter((entry) => widgetAllowed(homeWidget(entry.id), role)).map((entry) => ({ ...entry }))
 
 // A saved layout as the screen can draw it: unknown or forbidden widgets and repeats leave, sizes outside what the

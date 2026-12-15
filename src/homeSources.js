@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { pollWhileVisible } from './polling.js'
 import { todayBahia } from '../server/payableRules.js'
+import { addDays, weekdayOf } from '../server/productivityRules.js'
 
 // The data the widgets of the Início read besides the offers and OS (which the portal already keeps): each source is
 // read only while a widget on the screen (or in the layout being edited) needs it, and refreshed like the other screens.
@@ -21,6 +22,8 @@ export function sourceLoaders({ loadPayables, loadInventory }) {
     machines: { every: 30000, load: async (signal) => (await getJson('/api/machines', signal)).items || [] },
     idleEmployees: { every: 30000, load: async (signal) => getJson('/api/operations/idle-employees', signal) },
     machineUsageMonth: { every: 300000, load: async (signal) => { const today = todayBahia(); return getJson(`/api/machines/usage?start=${today.slice(0, 8)}01&end=${today}`, signal) } },
+    // Produtividade of this week (Sunday to Saturday), the whole team.
+    productivityWeek: { every: 300000, load: async (signal) => { const today = todayBahia(), start = addDays(today, -weekdayOf(today)); return getJson(`/api/productivity?start=${start}&end=${addDays(start, 6)}`, signal) } },
     employees: { every: 300000, load: async (signal) => (await getJson('/api/employees', signal)).items || [] },
     admins: { every: 300000, load: async (signal) => (await getJson('/api/admins', signal)).items || [] },
     tickets: { every: 60000, topics: ['data', 'notifications'], load: async (signal) => (await getJson('/api/support-tickets', signal)).items || [] },
@@ -28,7 +31,7 @@ export function sourceLoaders({ loadPayables, loadInventory }) {
     notes: { every: 60000, topics: ['notes'], load: async (signal) => getJson('/api/notes', signal) },
   }
 }
-export const sourceNames = ['payables', 'receivables', 'inventory', 'adminInventory', 'machines', 'idleEmployees', 'machineUsageMonth', 'employees', 'admins', 'tickets', 'notes']
+export const sourceNames = ['payables', 'receivables', 'inventory', 'adminInventory', 'machines', 'idleEmployees', 'machineUsageMonth', 'productivityWeek', 'employees', 'admins', 'tickets', 'notes']
 
 // { data, loading, error } of one source; `data` keeps the last good answer when a later read fails.
 function useSource(source, enabled, retry) {

@@ -6,7 +6,8 @@ import { createWorkflowFixture } from './workflowFixture.js'
 // "Gestão Operacional" groups Máquinas, Serviços, Etapas, Estoque and Pedidos de material right below Início;
 // Estoque Administrativo comes right below the group, outside it (2026-11-14). Like
 // Cadastros and Gestão Financeira it starts closed, opens with any of its screens and keeps its state for the session.
-// Administrative employees see it too, and the ticket form asks for its screen like the other groups.
+// Administrative employees see it too, without Produtividade (2026-12-15, administrators only), and the ticket form asks
+// for its screen like the other groups.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'test-menu', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 const browser = await chromium.launch({ headless: true })
@@ -16,7 +17,8 @@ page.on('pageerror', (error) => errors.push(error.message))
 const sidebar = page.locator('.sidebar')
 const group = sidebar.getByRole('button', { name: 'Gestão Operacional', exact: true })
 const submenu = sidebar.locator('#sidebar-operational-menu')
-const members = ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos de material']
+const members = ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos de material', 'Produtividade']
+const staffMembers = members.filter((name) => name !== 'Produtividade')
 const navigate = (name) => sidebar.getByRole('button', { name, exact: true }).click()
 const signIn = async (cpf, password) => {
   await page.goto(fixture.url)
@@ -73,7 +75,7 @@ try {
   await page.getByRole('button', { name: 'Fechar menu', exact: true }).click()
   await page.setViewportSize({ width: 1366, height: 900 })
 
-  // The ticket form: Gestão Operacional is one module, with its five screens as sub-modules.
+  // The ticket form: Gestão Operacional is one module, with its screens as sub-modules.
   await page.locator('.sidebar').getByRole('button', { name: 'Ticket', exact: true }).click()
   const form = page.getByRole('region', { name: 'Abrir novo ticket', exact: true })
   const modules = form.getByRole('group', { name: 'Módulo do sistema', exact: true })
@@ -93,17 +95,17 @@ try {
   await page.locator('.ticket-module-cell').filter({ hasText: 'Etapas' }).waitFor()
   assert.match(await page.locator('.ticket-module-cell').first().innerText(), /Gestão Operacional\s*Etapas/)
 
-  // An administrative employee has the same group (only Gestão Financeira is hidden from them).
+  // An administrative employee has the same group without Produtividade (and no Gestão Financeira).
   await fixture.adminRequest('/employees', 'POST', { name: 'Bruno Administrativo', birthDate: '1990-01-01', cpf: '00000000002', email: 'bruno@example.invalid', identification: '', type: 'administrative', password: 'senha123' })
   await page.evaluate(() => sessionStorage.clear())
   await sidebar.getByRole('button', { name: 'Sair', exact: true }).click()
   await signIn('00000000002', 'senha123')
   assert.equal(await sidebar.getByRole('button', { name: 'Gestão Financeira', exact: true }).count(), 0)
   await group.click()
-  assert.deepEqual(await submenu.locator('.nav-item').allTextContents(), members)
+  assert.deepEqual(await submenu.locator('.nav-item').allTextContents(), staffMembers)
   await page.screenshot({ path: 'test-results/sidebar-operational-staff.png' })
   assert.deepEqual(errors, [])
-  console.log('Gestão Operacional passed: below Início, five ordered screens, starts closed, session state, tab auto-open, phone, ticket module and administrative employee.')
+  console.log('Gestão Operacional passed: below Início, six ordered screens (five for the administrative employee), starts closed, session state, tab auto-open, phone, ticket module and administrative employee.')
 } catch (error) {
   await page.screenshot({ path: 'test-results/sidebar-operational-failure.png' })
   throw error

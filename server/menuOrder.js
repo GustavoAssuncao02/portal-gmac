@@ -2,11 +2,14 @@
 // chose in Configurações › Menu lateral, the items of the menu and also the screens inside each group. The default is the
 // order the menu always had. Shared by the server (what is saved) and the screens (the menu and the settings).
 export const MENU_GROUPS = {
-  operational: { label: 'Gestão Operacional', pages: ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos'] },
+  operational: { label: 'Gestão Operacional', pages: ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos', 'Produtividade'] },
   cadastros: { label: 'Cadastros', pages: ['Fornecedores', 'Administradores', 'Funcionários', 'Setores', 'Clientes', 'Solicitantes', 'Compradores', 'Modelos de e-mail', 'Bancos', 'CFOP', 'Razões de pausas'] },
   operation: { label: 'Operação', pages: ['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Planejamento'] },
   finance: { label: 'Gestão Financeira', pages: ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Grupos de contas', 'Classificações'] },
 }
+// Screens only the administrators see (not the administrative employees, role "staff"): Produtividade (2026-12-15).
+export const ADMIN_ONLY_PAGES = ['Produtividade']
+export const pageAllowed = (name, role) => role !== 'staff' || !ADMIN_ONLY_PAGES.includes(name)
 // A group is `group:<key>` in the order of the menu; a screen is its name.
 export const groupKey = (key) => `group:${key}`
 export const groupOf = (item) => String(item).startsWith('group:') ? String(item).slice(6) : null

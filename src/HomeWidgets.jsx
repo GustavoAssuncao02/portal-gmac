@@ -283,6 +283,40 @@ function StockValue({ ctx, size }) {
   </Card>
 }
 
+// Produtividade da semana (2026-12-15): the team this week, as the top of the Produtividade screen; only administrators.
+// Opening the screen from here shows this week (or the person clicked), whatever was chosen there before.
+const productivityParts = ['productive', 'idle', 'lunch', 'outside']
+const productivityDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+function openProductivity(ctx, { employee = '', mode = 'week' } = {}) {
+  saveListState('productivity', 'mode', mode)
+  saveListState('productivity', 'anchor', ctx.today)
+  saveListState('productivity', 'employee', employee)
+  forgetScroll('Produtividade')
+  ctx.onNavigate('Produtividade')
+}
+function TeamProductivity({ ctx, size }) {
+  const source = ctx.sources.productivityWeek, report = source.data
+  const total = (item) => productivityParts.reduce((sum, key) => sum + (item[key] || 0), 0)
+  const max = Math.max(1, ...(report?.buckets || []).map(total))
+  const ranked = (report?.people || []).filter((row) => row.presentDays).sort((left, right) => right.productive - left.productive)
+  const absentToday = report?.absences?.find((day) => day.date === ctx.today)?.people || []
+  const rate = (value) => value == null ? '—' : percent(value)
+  return <Card icon={Hourglass} title="Produtividade da semana" subtitle={report ? `${shortDate(report.start)} a ${shortDate(report.end)} · equipe toda` : 'Carregando...'} action={{ label: 'Ver', onClick: () => openProductivity(ctx) }}>
+    <SourceState source={source}>{report && <div className="home-productivity">
+      <Stats columns={size.w >= 2 ? 2 : 1} items={[
+        { label: 'Horas produtivas', value: hours(report.totals.productive), tone: 'blue', hint: `${hours(report.totals.idle)} ociosas` },
+        { label: 'Aproveitamento', value: rate(report.totals.rate), tone: 'green', hint: report.previous?.rate == null ? '' : `Semana passada: ${rate(report.previous.rate)}` },
+      ]} />
+      <div className="home-productivity-chart" role="img" aria-label={`Horas da equipe de ${shortDate(report.start)} a ${shortDate(report.end)}`}>{report.buckets.map((bucket, index) => <div key={bucket.key} className={`home-productivity-day${bucket.start === ctx.today ? ' home-productivity-day--today' : ''}`} title={`${productivityDays[index]}, ${shortDate(bucket.start)}: ${hours(bucket.productive)} produtivas${bucket.rate == null ? '' : ` · ${rate(bucket.rate)} de aproveitamento`}${bucket.absent ? ` · ${plural(bucket.absent, 'pessoa', 'pessoas')} sem registro` : ''}`}>
+        <span className="home-productivity-bar">{productivityParts.map((key) => bucket[key] > 0 && <i key={key} className={`home-productivity--${key}`} style={{ height: `${bucket[key] / max * 100}%` }} />)}</span>
+        <span>{size.w >= 2 ? productivityDays[index] : productivityDays[index].charAt(0)}</span>
+      </div>)}</div>
+      {absentToday.length > 0 && <button type="button" className="home-deliveries-late" onClick={() => openProductivity(ctx, { mode: 'day' })}>{plural(absentToday.length, 'pessoa', 'pessoas')} sem registro hoje</button>}
+      {size.h === 2 && ranked.length > 0 && <Rows rows={ranked.slice(0, 5).map((row, index) => ({ key: row.id, title: `${index + 1}. ${upper(row.name)}`, value: hours(row.productive), valueDetail: `${rate(row.rate)} de aproveitamento` }))} onSelect={(row) => openProductivity(ctx, { employee: String(row.key) })} />}
+    </div>}</SourceState>
+  </Card>
+}
+
 // ——— Anotações e Tarefas ———
 // The person's annotations, tasks and invitations (GET /api/notes); after an action the sources are read again.
 const NOTES_SCREEN = 'Anotações e Tarefas'
@@ -729,6 +763,7 @@ export const widgetViews = {
   'machine-usage-today': { Component: MachineUsageToday, icon: Timer, sources: ['machines'] },
   'material-requests': { Component: MaterialRequests, icon: ShoppingCart },
   'stock-value': { Component: StockValue, icon: Boxes, sources: ['inventory'] },
+  'team-productivity': { Component: TeamProductivity, icon: Hourglass, sources: ['productivityWeek'] },
   'payables-summary': { Component: PayablesSummary, icon: CreditCard, sources: ['payables'] },
   'receivables-summary': { Component: ReceivablesSummary, icon: HandCoins, sources: ['receivables'] },
   'month-cash': { Component: MonthCash, icon: Wallet, sources: ['payables', 'receivables'] },

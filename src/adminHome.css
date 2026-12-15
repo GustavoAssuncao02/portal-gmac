@@ -228,6 +228,20 @@
 .home-month-bar > span > span { width: 100%; border-radius: 4px 4px 0 0; background: #2f9e6e; }
 .home-month-chart strong { max-width: 100%; color: #2d4b62; font-size: 10px; overflow-wrap: anywhere; }
 .home-month-chart > div > span { color: #7d8e9d; font-size: 10px; }
+/* Produtividade da semana: the same colors of the Produtividade screen (productivity.css), stacked per day. */
+.home-productivity { display: grid; gap: 12px; --home-productive: #2563eb; --home-idle: #b6c2d1; --home-lunch: #f59e0b; --home-outside: #8b5cf6; }
+:root[data-theme="dark"] .home-productivity { --home-productive: #5b8def; --home-idle: #4f6680; --home-lunch: #d9921a; --home-outside: #a28af5; }
+.home-productivity-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; }
+.home-productivity-day { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 4px 0; border-radius: 6px; color: #6f8292; font-size: 10px; }
+.home-productivity-day--today { background: #f1f6fb; color: #1f5f93; font-weight: 600; }
+.home-productivity-bar { display: flex; flex-direction: column-reverse; width: min(16px, 60%); height: 80px; }
+.home-productivity-bar i { display: block; flex: none; }
+.home-productivity-bar i:last-child { border-radius: 3px 3px 0 0; }
+.home-productivity--productive { background: var(--home-productive); }
+.home-productivity--idle { background: var(--home-idle); }
+.home-productivity--lunch { background: var(--home-lunch); }
+.home-productivity--outside { background: var(--home-outside); }
+.home-productivity .home-deliveries-late { justify-self: start; margin-top: 0; }
 .home-gauge { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; }
 .home-gauge-track { display: block; height: 10px; overflow: hidden; border-radius: 5px; background: #eef3f7; }
 .home-gauge-track > span { display: block; height: 100%; border-radius: 5px; background: #2f7fbf; }

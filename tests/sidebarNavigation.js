@@ -1,7 +1,7 @@
 // The groups of the side menu (src/main.jsx), in the order of the menu. A screen inside a closed group is only clickable
 // after its group is opened; Operação starts open, the others start closed.
 export const sidebarGroups = {
-  'Gestão Operacional': ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos de material'],
+  'Gestão Operacional': ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos de material', 'Produtividade'],
   Cadastros: ['Fornecedores', 'Administradores', 'Funcionários', 'Setores', 'Clientes', 'Solicitantes', 'Compradores', 'Modelos de e-mail', 'Bancos', 'CFOP', 'Razões de pausas'],
   'Operação': ['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Planejamento'],
   'Gestão Financeira': ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Grupos de contas', 'Classificações'],

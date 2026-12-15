@@ -48,6 +48,7 @@ const sections = {
     'POST /export': 'Contas a pagar exportadas',
   }],
   'nestle-quotes': ['Orçamentos Nestlé', { 'PUT /:id': 'PDC ou status de orçamento Nestlé alterado', 'POST /export': 'Orçamentos Nestlé exportados' }],
+  productivity: ['Produtividade', { 'PUT /schedule': 'Expediente da produtividade alterado', 'PUT /absences': 'Motivo de dia sem registro marcado', 'POST /vacations': 'Férias informadas', 'PUT /vacations/:id': 'Férias alteradas', 'DELETE /vacations/:id': 'Férias removidas', 'POST /export': 'Produtividade exportada' }],
   receivables: ['Contas a receber', {
     'POST /': 'Conta a receber lançada', 'PUT /:id': 'Conta a receber editada', 'DELETE /:id': 'Conta a receber excluída',
     'POST /bulk': 'Contas a receber lançadas em lote', 'POST /:id/receive': 'Recebimento registrado',
@@ -112,7 +113,9 @@ export function describeActivity(method, url, status, body) {
 
   const [area, actions] = Object.hasOwn(sections, section) ? sections[section] : [Object.hasOwn(areaNames, section) ? areaNames[section] : 'Portal GMAC', {}]
   const parts = path.toLowerCase().split('/').slice(3)
-  if (id && !['bulk', 'export', 'batch', 'uploads'].includes(parts[0])) parts[0] = ':id'
+  // Words of a route, not the id of a record (Produtividade › Expediente, Motivo, Férias).
+  if (id && !['bulk', 'export', 'batch', 'uploads', 'schedule', 'absences', 'vacations'].includes(parts[0])) parts[0] = ':id'
+  if (parts[0] === 'vacations' && parts.length === 2) parts[1] = ':id'
   if (parts[1] === 'files' && parts.length === 3) parts[2] = ':id'
   const label = actions[`${method} /${parts.join('/')}`]
   const codes = Array.isArray(body?.items) ? body.items : []
