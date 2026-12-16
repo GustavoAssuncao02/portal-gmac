@@ -19,6 +19,13 @@
 .proposal-email-chip button { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; color: inherit; background: transparent; cursor: pointer; }
 .proposal-email-chip button:hover { background: #cfe0f4; }
 .proposal-email-error { color: #b42335; font-size: 12px; }
+/* The contacts that start with what is typed in Para or Cc (server/emailContacts.js), under the field. */
+.proposal-email-address-box { position: relative; min-width: 0; }
+.proposal-email-suggestions { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; display: grid; gap: 2px; max-height: 320px; margin: 0; padding: 4px; overflow-y: auto; list-style: none; border: 1px solid #cbd9e6; border-radius: 6px; background: #ffffff; box-shadow: 0 10px 24px #0c2a4a29; }
+.proposal-email-suggestions li { display: grid; gap: 1px; padding: 7px 10px; border-radius: 5px; cursor: pointer; }
+.proposal-email-suggestions li strong { color: #17385f; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.proposal-email-suggestions li small { color: #6b7f92; font-size: 12px; overflow-wrap: anywhere; }
+.proposal-email-suggestions li.proposal-email-suggestion--active { background: #e8f1fb; }
 /* Etiqueta with a number: FAI, FAC or "Escolher manualmente", and the list of their people under Para and Cc. */
 .proposal-email-groups { display: inline-flex; flex-wrap: wrap; justify-self: start; gap: 2px; padding: 3px; border: 1px solid #cbd9e6; border-radius: 7px; background: #f4f8fb; }
 /* Above .payable-modal label (a column) and .payable-modal input (full size, 38px). */

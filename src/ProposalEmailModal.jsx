@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Eye, FileText, Mail, Paperclip, PenLine, Plus, Send, TriangleAlert, X } from 'lucide-react'
 import { PayableModal } from './PayableModal.jsx'
 import DownloadLink from './DownloadLink.jsx'
+import { suggestContacts } from './emailContacts.js'
 import './proposalEmail.css'
 import './emailTemplates.css'
 import './emailSignaturePreview.css'
@@ -31,26 +32,57 @@ async function request(url, options = {}) {
 
 // Addresses as chips: Enter, comma, semicolon or leaving the field turns the text into a chip; a wrong address stays typed.
 // `groups`: FAI and FAC of an etiqueta, listed under the field to add their people one by one ("Escolher manualmente").
-function AddressField({ label, value, onChange, tags = {}, groups = [] }) {
-  const [text, setText] = useState(''), [wrong, setWrong] = useState(''), id = useId()
-  function commit() {
-    const parts = text.split(/[,;\s]+/).map(normalized).filter(Boolean)
-    if (!parts.length) return
+// `book`: the contacts (server/emailContacts.js). What is typed after the last comma lists the ones that start with it
+// ("gus" → gustavo@...), as in Outlook: the arrows choose, Enter, Tab or a click adds, Esc closes the list. The first
+// comes highlighted, unless the text is already a whole address: then Enter keeps what was typed.
+// `taken`: the addresses of the other field, not suggested again.
+function AddressField({ label, value, onChange, tags = {}, groups = [], book = [], taken = [] }) {
+  const [text, setText] = useState(''), [wrong, setWrong] = useState(''), [open, setOpen] = useState(false), [active, setActive] = useState(0), id = useId()
+  const separator = Math.max(text.lastIndexOf(','), text.lastIndexOf(';'))
+  const query = text.slice(separator + 1).trim()
+  const suggestions = open && query ? suggestContacts(book, query, { exclude: [...value, ...taken] }) : []
+  const highlighted = suggestions.length ? Math.min(active, suggestions.length - 1) : -1
+  function commit(source = text, picked = []) {
+    const parts = source.split(/[,;\s]+/).map(normalized).filter(Boolean)
     const bad = parts.filter((item) => !emailPattern.test(item))
-    onChange([...new Set([...value, ...parts.filter((item) => emailPattern.test(item))])])
+    if (parts.length || picked.length) onChange([...new Set([...value, ...parts.filter((item) => emailPattern.test(item)), ...picked])])
     setText(bad.join(', '))
     setWrong(bad.length ? `E-mail inválido: ${bad.join(', ')}` : '')
   }
+  // The chosen contact takes the place of what was typed for it; addresses typed before it become chips too.
+  const pick = (contact) => { commit(text.slice(0, separator + 1), [contact.email]); setOpen(false) }
   return <div className="proposal-email-row">
     <label htmlFor={id}>{label}</label>
-    <div className={`proposal-email-addresses${wrong ? ' proposal-email-addresses--wrong' : ''}`} onClick={(event) => event.currentTarget.querySelector('input')?.focus()}>
-      {value.map((address) => <span className="proposal-email-chip" key={address}>{address}{tags[address] && <small>{tags[address]}</small>}<button type="button" aria-label={`Remover ${address}`} onClick={() => onChange(value.filter((item) => item !== address))}><X size={13} /></button></span>)}
-      <input id={id} type="text" inputMode="email" value={text} placeholder={value.length ? '' : 'nome@empresa.com.br'} autoComplete="off"
-        onChange={(event) => { setText(event.target.value); setWrong('') }} onBlur={commit}
-        onKeyDown={(event) => {
-          if (['Enter', ',', ';'].includes(event.key)) { event.preventDefault(); commit() }
-          if (event.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1))
-        }} />
+    <div className="proposal-email-address-box">
+      <div className={`proposal-email-addresses${wrong ? ' proposal-email-addresses--wrong' : ''}`} onClick={(event) => event.currentTarget.querySelector('input')?.focus()}>
+        {value.map((address) => <span className="proposal-email-chip" key={address}>{address}{tags[address] && <small>{tags[address]}</small>}<button type="button" aria-label={`Remover ${address}`} onClick={() => onChange(value.filter((item) => item !== address))}><X size={13} /></button></span>)}
+        <input id={id} type="text" inputMode="email" value={text} placeholder={value.length ? '' : 'Digite o nome ou o e-mail'} autoComplete="off"
+          role="combobox" aria-autocomplete="list" aria-expanded={suggestions.length > 0} aria-controls={`${id}-contacts`} aria-activedescendant={highlighted >= 0 ? `${id}-contact-${highlighted}` : undefined}
+          onChange={(event) => {
+            const next = event.target.value, typed = next.slice(Math.max(next.lastIndexOf(','), next.lastIndexOf(';')) + 1).trim()
+            setText(next); setWrong(''); setOpen(true); setActive(emailPattern.test(normalized(typed)) ? -1 : 0)
+          }}
+          onBlur={() => { setOpen(false); commit() }}
+          onKeyDown={(event) => {
+            if (suggestions.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+              event.preventDefault()
+              const step = event.key === 'ArrowDown' ? 1 : -1
+              setActive((highlighted + step + suggestions.length) % suggestions.length)
+              return
+            }
+            if (suggestions.length && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); return }
+            if (highlighted >= 0 && ['Enter', 'Tab'].includes(event.key)) { event.preventDefault(); pick(suggestions[highlighted]); return }
+            if (['Enter', ',', ';'].includes(event.key)) { event.preventDefault(); setOpen(false); commit() }
+            if (event.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1))
+          }} />
+      </div>
+      {suggestions.length > 0 && <ul className="proposal-email-suggestions" id={`${id}-contacts`} role="listbox" aria-label={`Contatos para ${label}`}>
+        {suggestions.map((contact, index) => <li key={contact.email} id={`${id}-contact-${index}`} role="option" aria-selected={index === highlighted}
+          className={index === highlighted ? 'proposal-email-suggestion--active' : undefined}
+          onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => pick(contact)}>
+          {contact.name ? <><strong>{contact.name}</strong><small>{contact.email}</small></> : <strong>{contact.email}</strong>}
+        </li>)}
+      </ul>}
     </div>
     {wrong && <small className="proposal-email-error">{wrong}</small>}
     {groups.length > 0 && <select className="proposal-email-pick" aria-label={`Adicionar em ${label} da lista FAI e FAC`} value="" onChange={(event) => { if (event.target.value) onChange([...new Set([...value, event.target.value])]) }}>
@@ -94,6 +126,8 @@ export default function ProposalEmailModal({ offer, onClose, onSent }) {
   const [missing, setMissing] = useState({ client: '', buyer: '' })
   // Offers with a label number: FAI, FAC or "Escolher manualmente" (the default, with the suggested recipients).
   const [group, setGroup] = useState(MANUAL)
+  // The contacts suggested in Para and Cc; without them (a failure) the fields work as before.
+  const [book, setBook] = useState([])
   const fileInput = useRef(null), formId = useId()
 
   useEffect(() => {
@@ -102,6 +136,11 @@ export default function ProposalEmailModal({ offer, onClose, onSent }) {
       setTo(data.draft.to); setCc(data.draft.cc); setSubject(data.draft.subject); setMessage(data.draft.message); setTemplateId(data.draft.templateId)
     }).catch((caught) => setError(caught.message))
   }, [offer.id])
+  useEffect(() => {
+    let active = true
+    request('/api/email-contacts', { cache: 'no-store' }).then((data) => { if (active) setBook(data.items || []) }).catch(() => {})
+    return () => { active = false }
+  }, [])
 
   const contacts = loaded?.contacts || {}
   // Another template replaces the subject and the text; its fixed recipients take the place of the previous one's.
@@ -185,8 +224,8 @@ export default function ProposalEmailModal({ offer, onClose, onSent }) {
           </div>
           {listed.length < groups.length && <small className="payable-hint proposal-email-groups-hint">{groups.filter((item) => !listed.includes(item)).map((item) => item.name).join(' e ')} sem destinatários: cadastre em Cadastros › Modelos de e-mail.</small>}
         </div>}
-        <AddressField label="Para" value={to} onChange={setTo} tags={tags} groups={group === MANUAL ? listed : []} />
-        <AddressField label="Cc" value={cc} onChange={setCc} tags={tags} groups={group === MANUAL ? listed : []} />
+        <AddressField label="Para" value={to} onChange={setTo} tags={tags} groups={group === MANUAL ? listed : []} book={book} taken={cc} />
+        <AddressField label="Cc" value={cc} onChange={setCc} tags={tags} groups={group === MANUAL ? listed : []} book={book} taken={to} />
         <div className="proposal-email-row"><label htmlFor={`${formId}-subject`}>Assunto</label><input id={`${formId}-subject`} value={subject} maxLength={250} onChange={(event) => setSubject(event.target.value)} required /></div>
         <label className="proposal-email-field">Mensagem<textarea value={message} rows={9} maxLength={20000} onChange={(event) => setMessage(event.target.value)} required /></label>
         <div className="proposal-email-field"><span>Assinatura</span><div className="proposal-email-signature-preview" aria-label="Assinatura do e-mail"><p>Atenciosamente,</p><div dangerouslySetInnerHTML={{ __html: loaded.draft.signatureHtml }} /></div><small className="payable-hint">Com o seu nome e o cargo de Configurações › Dados da conta (sem cargo, a linha não aparece). E-mail e WhatsApp são sempre os da empresa.</small></div>

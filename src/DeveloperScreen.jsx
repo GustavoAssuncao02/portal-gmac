@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Activity, AlertTriangle, ChevronDown, ChevronRight, Clock3, Copy, Database, Download, HardDrive, PencilLine, RefreshCw, Search, Server, Settings2, Users, XCircle } from 'lucide-react'
+import { Activity, AlertTriangle, ChevronDown, ChevronRight, Clock3, Copy, Database, Download, HardDrive, PencilLine, RefreshCw, Search, Server, Settings2, Upload, Users, XCircle } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import { downloadBlob, downloadFile, payableRequest } from './payablesApi.js'
 import { pollWhileVisible } from './polling.js'
 import UpdateSchedule from './UpdateSchedule.jsx'
 import ReleaseNotesEditor from './ReleaseNotesEditor.jsx'
 import { PayableModal } from './PayableModal.jsx'
+import { importOutlookFile } from './emailContacts.js'
 import './developer.css'
 
 // Tela Desenvolvedor (only the accounts of server/developers.js): the logs of the system, who is online, how the server,
@@ -429,6 +430,8 @@ export default function DeveloperScreen(props) {
   const [data, setData] = useState(null), [error, setError] = useState(''), [refreshKey, setRefreshKey] = useState(0), [busy, setBusy] = useState(false)
   const [exportDays, setExportDays] = useState(7), [exporting, setExporting] = useState(false)
   const [diagnosticCode, setDiagnosticCode] = useState(''), [diagnosing, setDiagnosing] = useState(false)
+  // Contatos de e-mail (server/emailContacts.js): the CSV of Outlook, read here; only names and addresses go to the portal.
+  const [importing, setImporting] = useState(false), [imported, setImported] = useState(''), contactsFile = useRef(null)
   const latest = useRef(0)
   const load = useCallback(async () => {
     const id = ++latest.current
@@ -453,6 +456,14 @@ export default function DeveloperScreen(props) {
     setDiagnosing(true); setError('')
     try { await downloadFile(`/api/developer/diagnostics/${encodeURIComponent(code)}`, `diagnostico-${code}.json`) } catch (caught) { setError(caught.message) } finally { setDiagnosing(false) }
   }
+  async function importContacts(file) {
+    setImporting(true); setError(''); setImported('')
+    try {
+      const { total, added, updated } = await importOutlookFile(file)
+      const count = (value, one, many) => `${integer(value)} ${value === 1 ? one : many}`
+      setImported(`${count(total, 'contato de e-mail importado', 'contatos de e-mail importados')}: ${count(added, 'novo', 'novos')} e ${count(updated, 'atualizado', 'atualizados')}. Eles já aparecem como sugestão em Para e Cc no envio da proposta.`)
+    } catch (caught) { setError(caught.message) } finally { setImporting(false) }
+  }
   const day = data?.logs.day, hour = data?.logs.hour, traffic = data?.traffic
   const openMetric = (kind) => setMetric({ kind, snapshot: data })
   return <AdminWorkspace title="Desenvolvedor" {...props}>
@@ -466,8 +477,11 @@ export default function DeveloperScreen(props) {
           <button className="admin-tool-button admin-tool-button--primary" type="button" onClick={exportLogs} disabled={exporting}><Download size={15} aria-hidden="true" />{exporting ? 'Exportando...' : 'Exportar logs'}</button></span>
         <form className="developer-export developer-diagnostic" onSubmit={exportDiagnostic}><label>Diagnóstico de uma OS<input value={diagnosticCode} onChange={(event) => setDiagnosticCode(event.target.value)} placeholder="OS-2026-0001" maxLength={20} autoComplete="off" spellCheck={false} /></label>
           <button className="admin-tool-button" type="submit" disabled={diagnosing}><Download size={15} aria-hidden="true" />{diagnosing ? 'Exportando...' : 'Exportar diagnóstico'}</button></form>
+        <button className="admin-tool-button" type="button" disabled={importing} title="CSV exportado pelo Outlook (Itens Enviados ou Contatos): os endereços passam a ser sugeridos em Para e Cc no envio da proposta" onClick={() => contactsFile.current?.click()}><Upload size={15} aria-hidden="true" />{importing ? 'Importando...' : 'Importar contatos de e-mail (CSV)'}</button>
+        <input ref={contactsFile} type="file" accept=".csv,text/csv" hidden aria-label="CSV de contatos do Outlook" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) importContacts(file) }} />
       </div>
     </div>
+    {imported && <p className="developer-notice" role="status">{imported}</p>}
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
     {!data ? !error && <p className="developer-empty" role="status">Carregando informações do sistema...</p> : <>
       <div className="developer-metrics">

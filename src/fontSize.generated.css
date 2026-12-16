@@ -630,6 +630,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-chip { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-chip small { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-error { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-suggestions li strong { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-suggestions li small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .payable-modal .proposal-email-groups label.proposal-email-group { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-field { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-email-missing { font-size: calc(13px * var(--account-font-scale)); }
@@ -884,6 +886,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .ticket-comment-count { font-size: calc(11px * var(--account-font-scale)); }
 @media (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ticket-table td::before { font-size: calc(11px * var(--account-font-scale)); } }
 :root:is([data-font-size="small"], [data-font-size="large"]) .ticket-export-button { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .developer-notice { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .developer-toolbar > p { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .developer-updated { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .developer-export label { font-size: calc(11px * var(--account-font-scale)); }

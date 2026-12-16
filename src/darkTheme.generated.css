@@ -3814,6 +3814,20 @@
 :root[data-theme="dark"] .proposal-email-error {
     color: #e98c97
 }
+:root[data-theme="dark"] .proposal-email-suggestions {
+    border: 1px solid #36516f;
+    background: #162b43;
+    box-shadow: 0 10px 24px #06111d29
+}
+:root[data-theme="dark"] .proposal-email-suggestions li strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .proposal-email-suggestions li small {
+    color: #c1cfde
+}
+:root[data-theme="dark"] .proposal-email-suggestions li.proposal-email-suggestion--active {
+    background: #203c59
+}
 :root[data-theme="dark"] .proposal-email-groups {
     border: 1px solid #36516f;
     background: #203c59
@@ -5335,6 +5349,11 @@
     :root[data-theme="dark"] .ticket-table td::before {
         color: #b7c2cc
     }
+}
+:root[data-theme="dark"] .developer-notice {
+    border: 1px solid #36516f;
+    color: #93e2b0;
+    background: #203c29
 }
 :root[data-theme="dark"] .developer-toolbar > p {
     color: #b5c2ce

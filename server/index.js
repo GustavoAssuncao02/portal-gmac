@@ -8,6 +8,7 @@ import createOffersRouter, { mutateStore } from './offers.js'
 import createOperationsRouter from './operations.js'
 import createLabelQuotesRouter from './labelQuotes.js'
 import createEmailTemplatesRouter from './emailTemplates.js'
+import createEmailContactsRouter from './emailContacts.js'
 import { adminIdentity, createAccountService, createAccountsRouter, loadAdminSessions, requireAdmin, restrictStaffFinance } from './accounts.js'
 import { startClientCities } from './clientCities.js'
 import { ensureEmployeeAccess } from './employeeAccess.js'
@@ -164,6 +165,7 @@ app.use('/api', createOffersRouter(pool, requireAdmin, accounts))
 app.use('/api', createOperationsRouter(pool))
 app.use('/api', createLabelQuotesRouter({ pool, requireAdmin, accounts }))
 app.use('/api', createEmailTemplatesRouter(requireAdmin))
+app.use('/api', createEmailContactsRouter(accounts, requireAdmin))
 app.use('/api', createAccountsRouter(accounts, { userActivity }))
 // One count of wrong passwords, cleared when the password is reset by e-mail.
 const loginThrottle = createLoginThrottle()

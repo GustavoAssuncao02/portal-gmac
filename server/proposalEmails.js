@@ -14,6 +14,7 @@ import { signatureAttachments, signatureHtml, signatureText } from './emailSigna
 import { offerRequesters } from './offerRequesters.js'
 import { quantityLabel } from './quantityUnits.js'
 import { sentenceText } from './workText.js'
+import { rememberSentAddresses } from './emailContacts.js'
 
 // "Enviar E-mail" on the proposal screen: once the proposal PDF is generated, it goes from the commercial account of the
 // portal (MAIL_FROM, the same SMTP of the site quotes) to the client and the buyer registered for the offer. The text comes
@@ -204,6 +205,8 @@ export default function createProposalEmailsRouter(accounts, requireAdmin, { mai
     const { registered, warnings } = await registerContacts(offer, input.register, [...to, ...cc], actorOf(request))
     const record = { id: randomUUID(), sentAt: new Date().toISOString(), sentBy: request.adminId ?? null, sentByName: request.adminName || 'Administrador', from, to, cc, subject, message, signature, templateId, registered, attachments:stored.map(({ id, name, contentType, content, proposal }) => ({ id, name, contentType, size: content.length, proposal: Boolean(proposal) })) }
     const item = await changeOffer(request, (store) => {
+      // Para and Cc join the contacts suggested in the next e-mails (server/emailContacts.js).
+      rememberSentAddresses(store, [...to, ...cc], record.sentAt)
       const current = store.offers.find((entry) => entry.id === offer.id)
       if (!current) return null
       current.proposalEmails = [record, ...(current.proposalEmails || [])]

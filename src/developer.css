@@ -1,5 +1,6 @@
 /* Tela Desenvolvedor: logs, usuários online e o estado do sistema. */
 .developer-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; margin: -12px 0 22px; }
+.developer-notice { margin: -8px 0 18px; padding: 9px 12px; border: 1px solid #b9dcc4; border-radius: 6px; color: #1d6b3a; background: #ecf8f0; font-size: 13px; }
 .developer-toolbar > p { flex: 1 1 320px; margin: 0; color: #5f7790; font-size: 13px; line-height: 1.5; }
 .developer-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .developer-updated { display: inline-flex; align-items: center; gap: 5px; align-self: center; color: #71859a; font-size: 11px; }
