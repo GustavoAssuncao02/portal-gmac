@@ -31,7 +31,7 @@ export function WorkFilterChips({ screen, filters, onChange }) {
 }
 
 // The words of the three choices: documents "Com"/"Sem", the others "Sim"/"Não".
-const yesNo = new Set(['order', 'emergency', 'pendingMaterial', 'multiItem'])
+const yesNo = new Set(['emailed', 'order', 'emergency', 'pendingMaterial', 'multiItem'])
 
 function WorkFiltersModal({ screen, filters, facts, preview, onClose, onApply }) {
   const config = workFilterScreens[screen] || workFilterScreens.offers

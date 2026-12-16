@@ -17,6 +17,8 @@ export const releaseNotes = [
       '• O título da oferta aparece completo na lista.',
       'Busca de ofertas e serviços',
       '• Inclui a descrição da oferta e da OS e aceita as palavras em qualquer ordem.',
+      'Filtros avançados',
+      '• Novo filtro “Proposta enviada por e-mail”.',
     ],
   },
   {

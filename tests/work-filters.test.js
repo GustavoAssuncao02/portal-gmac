@@ -9,7 +9,7 @@ import createServiceListExportRouter, { SERVICE_LIST_TYPE, serviceListPdf } from
 // (2026-12-15). Fictitious data only.
 const proposal = (fields = {}) => ({ key: 'A', margin: 7.5, osValue: 1040, document: { model: 'model-a', total: 1040, quoteNumber: '13521' }, generatedAt: '2026-10-13T12:00:00.000Z', stages: ['turning'], ...fields })
 const offers = [
-  { id: 'o1', code: 'OF-1', company: 'Belgo', requesters: [{ name: 'Ana' }, { name: 'Bruno' }], buyer: 'Carla', origin: 'Inserida Manualmente', requestedAt: '2026-10-11T13:00:00.000Z', createdAt: '2026-10-12T13:00:00.000Z', deadline: '2026-10-30', quantity: 3, labelNumber: '4521', resources: { stages: ['turning', 'milling'], laborEntries: [{ type: 'machine', resource: 'Torno CNC', hours: 2 }] }, proposal: proposal(), status: 'accepted', attachments: [{ id: 'f1', name: 'desenho.pdf' }] },
+  { id: 'o1', code: 'OF-1', company: 'Belgo', requesters: [{ name: 'Ana' }, { name: 'Bruno' }], buyer: 'Carla', origin: 'Inserida Manualmente', requestedAt: '2026-10-11T13:00:00.000Z', createdAt: '2026-10-12T13:00:00.000Z', deadline: '2026-10-30', quantity: 3, labelNumber: '4521', resources: { stages: ['turning', 'milling'], laborEntries: [{ type: 'machine', resource: 'Torno CNC', hours: 2 }] }, proposal: proposal(), status: 'accepted', attachments: [{ id: 'f1', name: 'desenho.pdf' }], proposalEmails: [{ id: 'e1', sentAt: '2026-10-13T14:00:00.000Z', to: ['compras@example.invalid'], attachments: [] }] },
   { id: 'o2', code: 'OF-2', company: 'Alfa', requesters: [{ name: 'Davi' }], origin: 'Site', requestedAt: '2026-11-02', createdAt: '2026-11-02T10:00:00.000Z', deadline: '2026-11-20', proposalDeadline: '2026-11-05', quantity: 10, labelNumber: '', resources: { stages: ['painting'], kind: 'product' }, proposal: proposal({ key: 'B', margin: 20, osValue: 5000, generatedAt: '2026-11-03T12:00:00.000Z', document: { model: 'nestle', total: 5000, quoteNumber: '13600' }, stages: ['painting'] }), status: 'proposed', attachments: [] },
   { id: 'o3', code: 'OF-3', company: 'Belgo', requesters: [{ name: 'Ana' }], requestedAt: '2026-11-10', createdAt: '2026-11-10T10:00:00.000Z', deadline: '2026-12-01', quantity: 1, quantityPending: true, extraItems: [{ id: 'i2', service: 'Bucha', quantity: 4, resources: { stages: ['turning'] } }], status: 'review' },
 ]
@@ -21,7 +21,7 @@ test('the facts of an offer and of an OS are read the same way', () => {
   const [first, second, third] = offers.map((offer) => offerFacts(offer, orders))
   assert.deepEqual(first.dates, { requested: ['2026-10-11'], inserted: ['2026-10-12'], quote: ['2026-10-13'], proposalDeadline: [], deadline: ['2026-10-30'], order: ['2026-10-14'] })
   assert.deepEqual([first.value, first.margin, first.quantity, first.stages, first.machines], [1040, 7.5, 3, ['turning', 'milling'], ['TORNO CNC']])
-  assert.deepEqual(first.has, { quote: true, label: true, order: true, purchaseOrder: false, entryInvoice: true, invoice: true, returnNote: false, attachments: true, multiItem: false })
+  assert.deepEqual(first.has, { quote: true, emailed: true, label: true, order: true, purchaseOrder: false, entryInvoice: true, invoice: true, returnNote: false, attachments: true, multiItem: false })
   assert.deepEqual([first.requesters, first.buyer, first.model, first.option, first.kind], [['Ana', 'Bruno'], 'Carla', 'model-a', 'A', 'Serviço'])
   assert.deepEqual([second.kind, second.model, second.origin, second.has.order, second.dates.proposalDeadline], ['Produto', 'nestle', 'Site', false, ['2026-11-05']])
   // Several items: the stages of all of them; an item "a definir" stays out of the quantity; no proposal, no value.
@@ -31,6 +31,8 @@ test('the facts of an offer and of an OS are read the same way', () => {
   assert.deepEqual(order.stages.sort(), ['milling', 'painting', 'turning'])
   assert.deepEqual([order.dates.order, order.dates.delivery, order.dates.completed, order.dates.inserted], [['2026-10-14'], ['2026-10-28'], ['2026-10-27'], ['2026-10-12']])
   assert.deepEqual([order.has.administrative, order.has.invoice, order.has.purchaseOrder, order.has.emergency, order.requesters], [true, true, false, false, ['Ana', 'Bruno']])
+  // "Proposta enviada por e-mail": the e-mails stay on the offer, and its OS takes them from there.
+  assert.deepEqual([first.has.emailed, second.has.emailed, third.has.emailed, order.has.emailed, orderFacts({ code: 'OS-9' }, offers).has.emailed], [true, false, false, true, false])
 })
 
 test('the filters combine: dates, ranges, stages, numbers and the lists', () => {
@@ -48,6 +50,8 @@ test('the filters combine: dates, ranges, stages, numbers and the lists', () => 
   assert.deepEqual(found({ has: { label: 'yes' } }), ['OF-1'])
   assert.deepEqual(found({ has: { label: 'no', quote: 'no' } }), ['OF-3'])
   assert.deepEqual(found({ has: { entryInvoice: 'yes' } }), ['OF-1'], 'a note of the OS of the offer')
+  assert.deepEqual(found({ has: { emailed: 'yes' } }), ['OF-1'])
+  assert.deepEqual(found({ has: { emailed: 'no' } }), ['OF-2', 'OF-3'], 'a proposal only generated was not sent')
   assert.deepEqual(found({ dateField: 'requested', from: '2026-11-01', to: '2026-11-30' }), ['OF-2', 'OF-3'])
   assert.deepEqual(found({ dateField: 'quote', from: '2026-10-13', to: '2026-10-13' }), ['OF-1'])
   assert.deepEqual(found({ dateField: 'order', from: '2026-10-01' }), ['OF-1'], 'no OS, no date of the OS')
@@ -58,11 +62,12 @@ test('the filters combine: dates, ranges, stages, numbers and the lists', () => 
 })
 
 test('the chips say what is in use, and each one comes off alone', () => {
-  const filters = normalizeWorkFilters({ dateField: 'order', from: '2026-10-01', to: '2026-10-31', marginMin: '5', marginMax: '10', valueMax: '2000', stages: ['turning', 'milling'], has: { entryInvoice: 'yes', returnNote: 'no', emergency: 'yes' }, client: 'BELGO' }, 'services')
+  const filters = normalizeWorkFilters({ dateField: 'order', from: '2026-10-01', to: '2026-10-31', marginMin: '5', marginMax: '10', valueMax: '2000', stages: ['turning', 'milling'], has: { emailed: 'no', entryInvoice: 'yes', returnNote: 'no', emergency: 'yes' }, client: 'BELGO' }, 'services')
   const chips = describeWorkFilters(filters, 'services')
-  assert.deepEqual(chips.map((chip) => chip.text), ['Criação da OS: 01/10/2026 a 31/10/2026', 'Valor da OS: até R$ 2.000,00', 'Margem de lucro: 5% a 10%', 'Etapas: Tornearia e Freza', 'Com nota de entrada', 'Sem nota de retorno', 'Emergencial', 'Cliente: BELGO'])
+  assert.deepEqual(chips.map((chip) => chip.text), ['Criação da OS: 01/10/2026 a 31/10/2026', 'Valor da OS: até R$ 2.000,00', 'Margem de lucro: 5% a 10%', 'Etapas: Tornearia e Freza', 'Proposta não enviada por e-mail', 'Com nota de entrada', 'Sem nota de retorno', 'Emergencial', 'Cliente: BELGO'])
   const less = clearWorkFilter(filters, 'has:returnNote')
-  assert.deepEqual(less.has, { entryInvoice: 'yes', emergency: 'yes' })
+  assert.deepEqual(less.has, { emailed: 'no', entryInvoice: 'yes', emergency: 'yes' })
+  assert.deepEqual(describeWorkFilters(normalizeWorkFilters({ has: { emailed: 'yes' } }, 'offers'), 'offers').map((chip) => chip.text), ['Proposta enviada por e-mail'])
   assert.deepEqual(describeWorkFilters(clearWorkFilter(clearWorkFilter(filters, 'margin'), 'date'), 'services').length, chips.length - 2)
   assert.deepEqual(describeWorkFilters(normalizeWorkFilters({ from: '2026-10-01' }, 'offers'), 'offers').map((chip) => chip.text), ['Data da solicitação: a partir de 01/10/2026'])
   assert.equal(describeWorkFilters(emptyWorkFilters, 'offers').length, 0)

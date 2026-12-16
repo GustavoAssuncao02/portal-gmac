@@ -22,21 +22,21 @@ export const dateLabels = {
   deadline: 'Prazo solicitado', proposalDeadline: 'Prazo para enviar a proposta', delivery: 'Prazo de entrega acordado', completed: 'Conclusão da OS',
 }
 export const hasLabels = {
-  quote: 'Número da cotação', label: 'Número da etiqueta', order: 'OS gerada', purchaseOrder: 'Pedido de compra', entryInvoice: 'Nota de entrada',
+  quote: 'Número da cotação', emailed: 'Proposta enviada por e-mail', label: 'Número da etiqueta', order: 'OS gerada', purchaseOrder: 'Pedido de compra', entryInvoice: 'Nota de entrada',
   invoice: 'Nota fiscal (NF-e)', returnNote: 'Nota de retorno', attachments: 'Anexos', administrative: 'Anexos administrativos',
   emergency: 'Emergencial', pendingMaterial: 'Material pendente', multiItem: 'Vários itens',
 }
 // What "Com" and "Sem" say on the chips: "Com nota de entrada", "Sem OS gerada" reads badly, so some have their own words.
-const hasWords = { order: ['Com OS', 'Sem OS'], emergency: ['Emergencial', 'Não emergencial'], pendingMaterial: ['Com material pendente', 'Sem material pendente'], multiItem: ['Com vários itens', 'Com um item'] }
+const hasWords = { order: ['Com OS', 'Sem OS'], emailed: ['Proposta enviada por e-mail', 'Proposta não enviada por e-mail'], emergency: ['Emergencial', 'Não emergencial'], pendingMaterial: ['Com material pendente', 'Sem material pendente'], multiItem: ['Com vários itens', 'Com um item'] }
 export const listLabels = { client: 'Cliente', requester: 'Solicitante', buyer: 'Comprador', origin: 'Origem', model: 'Modelo da proposta', option: 'Opção da proposta', kind: 'Tipo', machine: 'Máquina ou serviço previsto' }
 const modelLabels = { 'model-a': 'Modelo A', 'model-b': 'Modelo B', nestle: 'Nestlé', etiqueta: 'Etiqueta' }
 
 // What each screen offers. The value is the proposal's on Ofertas and the OS's on the services.
 const servicesDates = ['requested', 'inserted', 'quote', 'order', 'deadline', 'delivery']
-const servicesHas = ['quote', 'label', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'administrative', 'emergency']
+const servicesHas = ['quote', 'emailed', 'label', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'administrative', 'emergency']
 const lists = ['client', 'requester', 'buyer', 'origin', 'model', 'option', 'kind', 'machine']
 export const workFilterScreens = {
-  offers: { dates: ['requested', 'inserted', 'quote', 'proposalDeadline', 'deadline', 'order'], has: ['quote', 'label', 'order', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'multiItem'], lists, valueLabel: 'Valor da proposta' },
+  offers: { dates: ['requested', 'inserted', 'quote', 'proposalDeadline', 'deadline', 'order'], has: ['quote', 'emailed', 'label', 'order', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'multiItem'], lists, valueLabel: 'Valor da proposta' },
   services: { dates: servicesDates, has: [...servicesHas, 'pendingMaterial'], lists, valueLabel: 'Valor da OS' },
   completed: { dates: [...servicesDates, 'completed'], has: servicesHas, lists, valueLabel: 'Valor da OS' },
 }
@@ -67,6 +67,9 @@ const stagesOf = (resources, proposal, operation) => [...new Set([
 const machinesOf = (resources) => unique([...(resources?.laborEntries || []).map((entry) => entry?.resource), ...Object.values(resources?.stageResources || {}).map((resource) => resource?.name)]).map((name) => name.toLocaleUpperCase('pt-BR'))
 const modelOf = (record) => record?.labelQuote ? 'etiqueta' : record?.proposal?.document?.model ?? record?.proposal?.layout ?? ''
 const kindOf = (resources, proposal) => (resources?.kind || proposal?.kind) === 'product' ? 'Produto' : resources || proposal ? 'Serviço' : ''
+// "Proposta enviada por e-mail" (2026-12-16): any e-mail sent by the portal from the proposal screen (server/proposalEmails.js),
+// the same that the history of the offer shows as "Proposta enviada por e-mail". An OS takes it from its offer.
+const emailedOf = (offer) => (offer?.proposalEmails || []).length > 0
 const valueOf = (record) => record?.labelQuote?.pending || !record?.proposal ? null : osValueOf(record.proposal)
 
 // The facts of an offer: its OS give the numbers and notes that only an OS has (any of them).
@@ -85,7 +88,7 @@ export function offerFacts(offer, orders = []) {
     quantity: items.length ? items.reduce((total, item) => total + (Number(item.quantity) || 0), 0) : null,
     stages: stagesOf(resources, proposal), machines: machinesOf(resources),
     has: {
-      quote: quoteNumbersOf(offer).length > 0 || anyOrder((order) => quoteNumbersOf(order).length > 0), label: filled(offer.labelNumber), order: linked.length > 0,
+      quote: quoteNumbersOf(offer).length > 0 || anyOrder((order) => quoteNumbersOf(order).length > 0), emailed: emailedOf(offer), label: filled(offer.labelNumber), order: linked.length > 0,
       purchaseOrder: anyOrder((order) => filled(order.purchaseOrderNumber)), entryInvoice: anyOrder((order) => filled(order.entryInvoiceNumber)),
       invoice: anyOrder((order) => (order.invoices || []).length > 0), returnNote: anyOrder((order) => (order.returnNotes || []).length > 0),
       attachments: (offer.attachments || []).length > 0, multiItem: isMultiItem(offer),
@@ -108,7 +111,7 @@ export function orderFacts(order, offers = []) {
     value: valueOf(order), margin: proposal ? finite(proposal.margin) : null, quantity: finite(order.quantity),
     stages: stagesOf(order.resources, proposal, order.operation), machines: machinesOf(order.resources),
     has: {
-      quote: quoteNumbersOf(order).length > 0, label: filled(order.labelNumber), purchaseOrder: filled(order.purchaseOrderNumber), entryInvoice: filled(order.entryInvoiceNumber),
+      quote: quoteNumbersOf(order).length > 0, emailed: emailedOf(offer), label: filled(order.labelNumber), purchaseOrder: filled(order.purchaseOrderNumber), entryInvoice: filled(order.entryInvoiceNumber),
       invoice: (order.invoices || []).length > 0, returnNote: (order.returnNotes || []).length > 0, attachments: (order.attachments || []).length > 0,
       administrative: (order.purchaseOrders || []).length > 0, emergency: order.resources?.urgency === 'emergency', pendingMaterial: pendingOrderMaterials(order).length > 0,
     },

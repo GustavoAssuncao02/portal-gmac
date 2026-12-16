@@ -41,6 +41,7 @@ try {
     const offer = (id) => store.offers.find((item) => item.id === id)
     for (const [entry, margin] of [[lathe, 15], [paint, 30], [noted, 7], [done, 8]]) { order(entry.order.code).proposal.margin = margin; offer(entry.offer.id).proposal.margin = margin }
     Object.assign(order(noted.order.code), { entryInvoiceNumber: 'NE-9' })
+    offer(paint.offer.id).proposalEmails = [{ id: 'e1', sentAt: daysAgo(5), sentByName: 'ANA', to: ['compras@example.invalid'], cc: [], subject: 'Proposta', attachments: [] }]
     const finished = order(done.order.code)
     finished.operation = { ...operations.find((item) => item.code === done.order.code).operation, status: 'completed', startedAt: daysAgo(3), completedAt: daysAgo(2), completionAcknowledgedAt: daysAgo(2), activeSession: null }
   })
@@ -114,6 +115,18 @@ try {
   await page.mouse.click(4, 4)
   await dialog.waitFor({ state: 'detached' })
   assert.deepEqual(await offerCodes(), [withoutOrder.code], 'closing outside changes nothing')
+  await chips.getByRole('button', { name: 'Limpar filtros' }).click()
+  // "Proposta enviada por e-mail": Sim is the offer whose proposal went by the portal's e-mail, Não the others.
+  await filtersButton.click()
+  const emailed = dialog.getByRole('radiogroup', { name: 'Proposta enviada por e-mail' })
+  assert.deepEqual(await emailed.getByRole('radio').allInnerTexts(), ['Todos', 'Sim', 'Não'])
+  await emailed.getByRole('radio', { name: 'Sim' }).click()
+  assert.equal(await preview.innerText(), '1 resultado')
+  await emailed.getByRole('radio', { name: 'Não' }).click()
+  assert.equal(await preview.innerText(), '4 resultados')
+  await dialog.getByRole('button', { name: 'Aplicar filtros' }).click()
+  assert.deepEqual(await offerCodes(), [lathe.offer.code, noted.offer.code, done.offer.code, withoutOrder.code].sort())
+  assert.deepEqual(await chips.locator('.work-filter-chip').allInnerTexts(), ['Proposta não enviada por e-mail'])
   await chips.getByRole('button', { name: 'Limpar filtros' }).click()
 
   // ---------- Serviços em andamento: the filters and the export.
