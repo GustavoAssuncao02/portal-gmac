@@ -10,12 +10,11 @@ export const releaseNotes = [
     date: '2026-12-16',
     notes: [
       'Proposta por e-mail',
-      '• Sugestões de contatos ao digitar. Em “Para” ou “Cc”, comece a escrever o nome ou o e-mail, por exemplo “gus”, e escolha o contato na lista com as setas e o Enter ou com um clique.',
-      '• A lista reúne os contatos que já receberam e-mails do comercial e os e-mails de clientes, compradores, solicitantes, FAI e FAC. Um endereço digitado pela primeira vez passa a ser sugerido nos próximos envios.',
+      '• Sugestão de contatos ao digitar nos campos “Para” e “Cc”.',
       'Serviços em andamento',
-      '• Ver só o que ainda está em produção. Clique em “Em andamento”, ao lado de “Todos”: a lista mostra as OS em produção, sem os blocos “Não faturado” e “Faturado”.',
+      '• Novo filtro “Em andamento”, que mostra apenas as OS em produção.',
       'Ofertas e serviços',
-      '• O título da oferta volta a aparecer inteiro na lista, sem o corte com “...”.',
+      '• O título da oferta aparece completo na lista.',
     ],
   },
   {

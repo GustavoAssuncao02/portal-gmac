@@ -9,18 +9,19 @@ Desde a 1.0.47 as notas são agrupadas (padrão adotado em 2026-12-15):
 - Uma linha com o título do grupo: a tela ou o assunto (`Ofertas e cotações`, `Orçamentos Nestlé`). Escreva em letras normais; a tela mostra o título em maiúsculas.
 - Abaixo do título, uma linha por mudança, começando com `• `.
 - Nunca repita o mesmo grupo na mesma versão: junte tudo o que mudou naquela tela no mesmo grupo.
-- Cada item começa pelo que a pessoa ganha ou pode fazer agora, em poucas palavras, e segue com uma ou duas frases curtas dizendo como usar.
-- Cite entre aspas o nome do botão ou do campo quando isso ajuda a pessoa a encontrar a função (`“Mudar só no sistema”`). Sem termos técnicos.
-- Uma correção simples cabe em um item curto (`A tela não fica mais travada, sem rolagem, depois de editar uma OS concluída.`).
+- Cada item diz em uma frase curta o que mudou ou qual é o recurso novo, e termina aí (pedido do usuário em 2026-12-16). Sem explicar como usar, sem exemplos, sem passo a passo.
+- Linguagem profissional e impessoal: sem “você” e sem verbos no imperativo (“clique”, “escolha”, “use”).
+- Cite entre aspas o nome do botão, do campo ou do filtro quando for o próprio recurso (`Novo filtro “Em andamento”`). Sem termos técnicos.
 
-Modelo (a 1.0.47):
+Modelo (a 1.0.49):
 
 ```
-Ofertas e cotações
-• Corrigir dados de uma oferta já cotada. Para alterar título, solicitante, comprador, empresa ou prazo, use “Mudar só no sistema”. A cotação continua válida, com o mesmo número, valor e PDF.
-• Voltar a usar uma cotação anterior. Em “Ver cotações”, clique em “Usar esta cotação” para torná-la a principal.
-Orçamentos Nestlé
-• O botão “Exportar” baixa o que está na tela em Excel, PDF ou imagem PNG em 4K, mantendo os filtros, a busca e a ordem.
+Proposta por e-mail
+• Sugestão de contatos ao digitar nos campos “Para” e “Cc”.
+Serviços em andamento
+• Novo filtro “Em andamento”, que mostra apenas as OS em produção.
+Ofertas e serviços
+• O título da oferta aparece completo na lista.
 ```
 
-No arquivo, cada linha é uma entrada da lista `notes` (`'Ofertas e cotações'`, `'• Corrigir dados…'`). O mesmo texto funciona em Desenvolvedor › Editar notas de atualização, que mostra uma prévia de como vai ficar. As versões até a 1.0.46 continuam no formato antigo (`Tela: mudança, mudança`) e aparecem como lista simples.
+No arquivo, cada linha é uma entrada da lista `notes` (`'Ofertas e cotações'`, `'• Corrigir dados…'`). O mesmo texto funciona em Desenvolvedor › Editar notas de atualização, que mostra uma prévia de como vai ficar. As versões até a 1.0.46 continuam no formato antigo (`Tela: mudança, mudança`) e aparecem como lista simples; as já publicadas ficam como estão.
