@@ -8169,6 +8169,9 @@
 :root[data-theme="dark"][data-tone="black"] .offer-filter--review strong {
     background: #30291a
 }
+:root[data-theme="dark"][data-tone="black"] .offer-filter--saved strong {
+    background: #232425
+}
 :root[data-theme="dark"][data-tone="black"] .offer-filter--rejected strong {
     background: #301a1b
 }
@@ -8181,6 +8184,9 @@
 }
 :root[data-theme="dark"][data-tone="black"] .offer-filter--selected.offer-filter--review {
     background: #30281a
+}
+:root[data-theme="dark"][data-tone="black"] .offer-filter--selected.offer-filter--saved {
+    background: #232425
 }
 :root[data-theme="dark"][data-tone="black"] .offer-filter--selected.offer-filter--proposed {
     background: #232425

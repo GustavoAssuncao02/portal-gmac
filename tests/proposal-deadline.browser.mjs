@@ -74,7 +74,7 @@ try {
 
   // The filters: Em aberto first (the site offer counted), no "Site", Prazo vencendo last (2 days before to late).
   const chips = page.locator('.offer-filter')
-  assert.deepEqual(await chips.locator('span').allInnerTexts(), ['Em aberto', 'Em análise', 'Propostas', 'Aceitas', 'Recusadas', 'Prazo vencendo'])
+  assert.deepEqual(await chips.locator('span').allInnerTexts(), ['Em aberto', 'Em análise', 'Proposta salva', 'Propostas geradas', 'Aceitas', 'Recusadas', 'Prazo vencendo'])
   assert.equal(await page.locator('.offer-filter--new strong').innerText(), '1')
   assert.equal(await page.locator('.offer-filter--late strong').innerText(), '3')
 

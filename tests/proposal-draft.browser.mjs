@@ -63,6 +63,13 @@ try {
   const row = first.locator('.offers-table-row').filter({ hasText: offer.code })
   assert.match(await row.locator('.offer-table-status').innerText(), /Proposta salva\s*Opção C/)
   await first.screenshot({ path: 'test-results/proposal-draft-list.png' })
+  // Its own tab (2026-12-16): in "Proposta salva", out of "Em análise".
+  const tabs = first.locator('.offer-filters')
+  await tabs.getByRole('button', { name: /^Proposta salva/ }).click()
+  assert.equal(await row.count(), 1)
+  await tabs.getByRole('button', { name: /^Em análise/ }).click()
+  assert.equal(await row.count(), 0)
+  await tabs.getByRole('button', { name: /^Em análise/ }).click()
   await row.getByRole('button', { name: 'Proposta salva', exact: true }).click()
   await first.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()
   assert.deepEqual(await margins(first), chosen)

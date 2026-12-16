@@ -15,6 +15,8 @@ export const releaseNotes = [
       '• Novo filtro “Em andamento”, que mostra apenas as OS em produção.',
       'Ofertas e serviços',
       '• O título da oferta aparece completo na lista.',
+      '• Novo filtro “Proposta salva”, separado de “Em análise”.',
+      '• O filtro “Propostas” passa a se chamar “Propostas geradas”.',
       'Busca de ofertas e serviços',
       '• Inclui a descrição da oferta e da OS e aceita as palavras em qualquer ordem.',
       'Filtros avançados',

@@ -1440,8 +1440,10 @@ const offerFilters = [
   // Inserted with "Deixar oferta em aberto e notificar" and not taken over yet, or left by the person creating it. Since
   // 2026-11-27 first, and with the offers of the site nobody took over yet (the chip "Site" left: they wait the same way).
   { key: 'open', label: 'Em aberto', tone: 'new', match: (offer) => isOpenOffer(offer) || (offer.origin === 'Site' && isCreating(offer) && !offer.editingBy) },
-  { key: 'review', label: 'Em análise' },
-  { key: 'proposed', label: 'Propostas' },
+  // 2026-12-16: an offer in analysis whose proposal screen was saved has its own tab, "Proposta salva", as its status says.
+  { key: 'review', label: 'Em análise', match: (offer) => offer.status === 'review' && !savedProposal(offer) },
+  { key: 'saved', label: 'Proposta salva', match: savedProposal },
+  { key: 'proposed', label: 'Propostas geradas' },
   { key: 'accepted', label: 'Aceitas' },
   { key: 'rejected', label: 'Recusadas' },
   // TCK-0012: the offers whose Prazo para enviar a proposta is over or falls today, still without a proposal.

@@ -9503,6 +9503,10 @@
     color: #ecc789;
     background: #3c3320
 }
+:root[data-theme="dark"] .offer-filter--saved strong {
+    color: #b5a9da;
+    background: #203c59
+}
 :root[data-theme="dark"] .offer-filter--rejected strong {
     color: #e78d90;
     background: #3c2022
@@ -9520,6 +9524,9 @@
 }
 :root[data-theme="dark"] .offer-filter--selected.offer-filter--review {
     background: #3c3220
+}
+:root[data-theme="dark"] .offer-filter--selected.offer-filter--saved {
+    background: #203c59
 }
 :root[data-theme="dark"] .offer-filter--selected.offer-filter--proposed {
     background: #203c59

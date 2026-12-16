@@ -5167,6 +5167,7 @@ button {
 
 .offer-filter--new strong { color: #2369a4; background: #dceeff; }
 .offer-filter--review strong { color: #b17816; background: #ffedc3; }
+.offer-filter--saved strong { color: #5b3fb5; background: #f0ebff; }
 .offer-filter--rejected strong { color: #d8454a; background: #ffd9dc; }
 .offer-filter--late strong { color: #ffffff; background: #c62828; }
 
@@ -5177,6 +5178,7 @@ button {
 
 .offer-filter--selected.offer-filter--new { background: #f3f9ff; }
 .offer-filter--selected.offer-filter--review { background: #fffaf0; }
+.offer-filter--selected.offer-filter--saved { background: #f8f5ff; }
 /* Propostas and Aceitas (2026-12-11): the filters of these keys had no tint when selected (an old key, approved). */
 .offer-filter--selected.offer-filter--proposed { background: #f4f8ff; }
 .offer-filter--selected.offer-filter--accepted { background: #f2fcf6; }
