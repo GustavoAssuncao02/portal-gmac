@@ -8848,6 +8848,9 @@
 :root[data-theme="dark"][data-tone="black"] .admin-os-filter-icon--all {
     color: #ebebec
 }
+:root[data-theme="dark"][data-tone="black"] .admin-os-filter-icon--in-progress {
+    color: #ebebec
+}
 :root[data-theme="dark"][data-tone="black"] .admin-os-table-wrap {
     border: 1px solid #303133;
     background: #1a1b1c

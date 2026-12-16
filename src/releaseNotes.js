@@ -9,6 +9,8 @@ export const releaseNotes = [
     version: '1.0.49',
     date: '2026-12-16',
     notes: [
+      'Serviços em andamento',
+      '• Ver só o que ainda está em produção. Clique em “Em andamento”, ao lado de “Todos”: a lista mostra as OS em produção, sem os blocos “Não faturado” e “Faturado”.',
       'Ofertas e serviços',
       '• O título da oferta volta a aparecer inteiro na lista, sem o corte com “...”.',
     ],

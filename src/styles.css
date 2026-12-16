@@ -7470,6 +7470,7 @@ button {
 .deadline-filters button { min-height: 32px; padding: 4px 12px; }
 .admin-os-filter-icon { display: inline-grid; width: 15px; height: 15px; place-items: center; font-size: 13px; }
 .admin-os-filter-icon--all { color: #0c4c91; }
+.admin-os-filter-icon--in-progress { color: #0c4c91; font-size: 11px; }
 .admin-os-filter-icon--on-time { color: #24a148; }
 .admin-os-filter-icon--completed { color: #24a148; font-weight: 800; }
 .admin-os-filter-icon--soon { color: #e9a500; }

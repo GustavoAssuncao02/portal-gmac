@@ -10312,6 +10312,9 @@
 :root[data-theme="dark"] .admin-os-filter-icon--all {
     color: #e1ebf6
 }
+:root[data-theme="dark"] .admin-os-filter-icon--in-progress {
+    color: #e1ebf6
+}
 :root[data-theme="dark"] .admin-os-filter-icon--on-time {
     color: #8ee6a8
 }
