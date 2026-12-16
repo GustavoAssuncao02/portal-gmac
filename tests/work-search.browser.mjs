@@ -28,6 +28,9 @@ try {
     os.proposal.document = { model: 'model-a', quoteNumber: '13483' }
     os.purchaseOrders = [{ id: 'adm-1', name: 'Pão de forma - pedido 778.pdf', uploadedAt: '2026-11-14T12:00:00Z' }]
     store.offers.find((item) => item.id === review.id).attachments = [{ id: 'att-1', name: 'desenho-eixo.pdf' }]
+    // 2026-12-16: the description of the offer and of the OS is searched too, each word by itself.
+    store.offers.find((item) => item.id === review.id).description = 'USINAR ROSCA M42 DA ENVASADORA'
+    os.description = 'TROCAR BUCHAS LATERAIS DO MANCAL'
     store.orders.push({ ...structuredClone(os), code: finishedCode, offerId: 'old-offer', service: 'Estrutura antiga', purchaseOrders: [], proposal: { ...os.proposal, document: null }, attachments: [{ id: 'att-2', name: 'laudo-final.pdf' }],
       operation: { status: 'completed', completedAt: '2026-10-01T15:00:00Z', completionAcknowledgedAt: '2026-10-02T12:00:00Z', accumulatedMs: 3600000, activeSession: null, stages: [{ key: 'stage-0', name: stageLabel('painting') }], stageCounts: { 'stage-0': 10 } } })
   })
@@ -61,6 +64,9 @@ try {
   assert.deepEqual(await offerCodes(), [accepted.code], 'the quote number')
   await offerSearch.fill('DESENHO')
   assert.deepEqual(await offerCodes(), [review.code], 'an attachment of the offer')
+  await offerSearch.fill('envasadora  Rosca')
+  await page.waitForFunction(() => document.querySelectorAll('.offers-table-row:not(.offers-table-header)').length === 1)
+  assert.deepEqual(await offerCodes(), [review.code], 'words of the description, in any order')
   await page.screenshot({ path: 'test-results/work-search-offers.png' })
 
   const orderCodes = () => page.locator('.admin-os-table tbody tr td:first-child small:not(.work-number)').allTextContents().then((rows) => rows.map((text) => text.split(' ·')[0]))
@@ -71,6 +77,10 @@ try {
   assert.deepEqual(await orderCodes(), [order.code])
   await panelSearch.fill('13483')
   assert.deepEqual(await orderCodes(), [order.code])
+  await panelSearch.fill('laterais mancal bronze')
+  assert.deepEqual(await orderCodes(), [order.code], 'the description of the OS with a word of the service')
+  await panelSearch.fill('laterais eixo')
+  await page.waitForFunction(() => document.querySelectorAll('.admin-os-table tbody tr').length === 0)
 
   await openSidebarItem(page, 'Serviços concluídos')
   const doneSearch = await headerSearch('.dashboard-header', 'Buscar serviços', '.admin-os-header-tools')
