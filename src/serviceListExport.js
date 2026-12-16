@@ -13,6 +13,7 @@ import { labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { quantityLabel } from '../server/quantityUnits.js'
 import { offerRequesterNames } from '../server/offerRequesters.js'
 import { requestDay } from '../server/retroactiveEntry.js'
+import { hasOwnTitle } from '../server/offerItems.js'
 
 // Serviços em andamento and Serviços concluídos › Exportar (2026-12-15): the OS on the screen, in its order, in PDF completo,
 // PDF simplificado or PNG, with the texts of the panel (stage, pieces, active time, deadline, status). The server lays them
@@ -36,7 +37,7 @@ export function serviceExportRow(order, { now = Date.now(), completed = false, b
   const proposal = order.proposal
   const margin = Number(proposal?.margin)
   return {
-    code: order.code, service: upper(order.service), company: upper(order.company), city: upper(city), document: order.cnpj || '',
+    code: order.code, service: upper(hasOwnTitle(order) ? `${order.title} (${order.service})` : order.service), company: upper(order.company), city: upper(city), document: order.cnpj || '',
     quantity: upper(quantityLabel(order.quantity, order.quantityUnit, { short: true })),
     pieces: `${progress.completedPieces} de ${order.quantity}`,
     stage: current ? [stageGroupLabel(current), upper(current.name)].filter(Boolean).join(' · ') : operation.stages?.length ? 'Etapas concluídas' : 'Não definida',

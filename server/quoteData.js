@@ -39,7 +39,7 @@ const copy = (value) => value == null ? value : JSON.parse(JSON.stringify(value)
 export function quoteBasis(offer) {
   return {
     items: offerItemList(offer).map(({ id, service, quantity, quantityUnit, description, resources }) => ({ id, service: service || '', quantity: Number(quantity) || 1, quantityUnit: quantityUnitOf(quantityUnit), description: description || '', resources: copy(resources) || { materials: [], laborEntries: [] } })),
-    company: offer.company || '', cnpj: offer.cnpj || '', contract: offer.contract ?? null, labelNumber: String(offer.labelNumber ?? ''), requester: offer.requester || '', requesters: offerRequesters(offer), buyer: offer.buyer || '', buyerId: offer.buyerId ?? null, deadline: String(offer.deadline || ''),
+    title: offer.title || '', company: offer.company || '', cnpj: offer.cnpj || '', contract: offer.contract ?? null, labelNumber: String(offer.labelNumber ?? ''), requester: offer.requester || '', requesters: offerRequesters(offer), buyer: offer.buyer || '', buyerId: offer.buyerId ?? null, deadline: String(offer.deadline || ''),
   }
 }
 // The valid quote of an offer from before 1.0.47 gets its `basis` before the first change: until then what makes its price is
@@ -109,7 +109,7 @@ export function quoteDifferences(offer, quote = offer?.proposal, byDocument = Bo
 
 // With the OS, the quantity, the materials, the stages and the deadline are changed in Editar OS, which sees who is working,
 // the stock and the reason of a new deadline: here only the title and the people follow the quote.
-const ORDER_FIELDS = ['service', 'requester', 'buyer']
+const ORDER_FIELDS = ['title', 'service', 'requester', 'buyer']
 export const inOrder = (offer, row) => offerLocked(offer) && !ORDER_FIELDS.includes(row.field)
 // The main quote beside the system. Accepted, the OS follows its own path: only a quote chosen by hand goes on being compared
 // in everything; any other, only in what had been corrected apart from it.
@@ -161,6 +161,7 @@ export function takeQuoteData(offer, quote, rows, { people, resize, refresh } = 
   }
   for (const { field, itemId, was } of rows) {
     if (field === 'service') { const target = itemId === MAIN_ITEM ? offer : extraItems(offer).find((entry) => entry.id === itemId); if (target) target.service = upperText(was).replace(/\s+/g, ' ').trim() }
+    else if (field === 'title') { const title = upperText(was).replace(/\s+/g, ' ').trim(); if (title) offer.title = title; else delete offer.title }
     else if (field === 'company') offer.company = String(was).trim()
     else if (field === 'cnpj') offer.cnpj = maskClientDocument(was)
     else if (field === 'labelNumber') offer.labelNumber = basis.labelNumber

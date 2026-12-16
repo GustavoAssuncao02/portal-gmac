@@ -8,7 +8,7 @@ import { quantityLabel } from '../server/quantityUnits.js'
 import { retroactiveOrderDay } from '../server/retroactiveEntry.js'
 import { uploadPurchaseOrders } from './purchaseOrders.js'
 import { REJECTION_TEXT_MAX } from '../server/offerRejection.js'
-import { isMultiItem, itemCount, offerItemList, offerLocked, pendingOfferItems } from '../server/offerItems.js'
+import { isMultiItem, itemCount, offerItemList, offerLocked, pendingOfferItems, workTitle } from '../server/offerItems.js'
 import { changesItems } from '../server/quoteData.js'
 import { payableRequest } from './payablesApi.js'
 import { ChoiceList, DataChoice, QuoteDifferences, labelsOf, moment } from './quoteParts.jsx'
@@ -25,7 +25,7 @@ export default function DeclineProposalModal({ offer, onConfirm, onClose }) {
   }
   return <PayableModal title="Tem certeza que deseja recusar a oferta?" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary admin-tool-button--danger" type="submit" form={formId} disabled={busy}>Sim, recusar</button></>}>
     <form id={formId} className="payable-form" onSubmit={submit}><fieldset disabled={busy}>
-      <p><strong>{offer.code} · {upper(offer.service)} · Proposta {offer.proposal?.key}</strong></p>
+      <p><strong>{offer.code} · {upper(workTitle(offer))} · Proposta {offer.proposal?.key}</strong></p>
       <p>O cliente recusou esta proposta. A oferta vai para "Recusadas" e não poderá gerar uma OS enquanto estiver recusada. A recusa entra na taxa de aceite da opção {offer.proposal?.key}. Se for um engano, é possível desfazer depois.</p>
       <label>Motivo (opcional)<select value={reason} onChange={(event) => setReason(event.target.value)}><option value="">Não informado</option>{declineReasons.map((item) => <option key={item}>{item}</option>)}</select></label>
       <label>Justificativa (opcional)<textarea rows={3} maxLength={REJECTION_TEXT_MAX} placeholder="O que o cliente disse sobre a proposta?" value={note} onChange={(event) => setNote(event.target.value)} /><small className="payable-hint">Fica em "Ver motivo", na lista de ofertas.</small></label>
@@ -42,7 +42,7 @@ export function UndoDeclineModal({ offer, onConfirm, onClose }) {
     try { await onConfirm(); onClose() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
   return <PayableModal title="Tem certeza que deseja desfazer a recusa?" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={confirm}>Sim, desfazer</button></>}>
-    <p><strong>{offer.code} · {upper(offer.service)} · Proposta {offer.proposalDecline?.key || offer.proposal?.key}</strong></p>
+    <p><strong>{offer.code} · {upper(workTitle(offer))} · Proposta {offer.proposalDecline?.key || offer.proposal?.key}</strong></p>
     <p>A oferta volta para "Proposta gerada" e poderá ser aceita ou recusada novamente. A recusa deixa de contar na taxa de aceite{offer.proposalDecline?.reason ? ` (motivo registrado: ${offer.proposalDecline.reason})` : ''}.</p>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>
@@ -57,7 +57,7 @@ export function UndoRejectModal({ offer, onConfirm, onClose }) {
   }
   const back = offer.origin === 'Site' && !offer.creationFinishedAt ? 'Criando oferta' : 'Em análise'
   return <PayableModal title={`Desfazer a recusa da ${offer.code}?`} busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={confirm}>{busy ? 'Desfazendo...' : 'Sim, desfazer'}</button></>}>
-    <p><strong>{offer.code} · {upper(offer.service)}</strong></p>
+    <p><strong>{offer.code} · {upper(workTitle(offer))}</strong></p>
     <p>A oferta sai de "Recusadas" e volta para "{back}", com tudo o que já tinha: anexos, materiais, mão de obra e a proposta salva. A recusa desfeita fica registrada na oferta.</p>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>
@@ -126,7 +126,7 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnly
   const footer = opened ? <button className="admin-tool-button admin-tool-button--primary" type="button" onClick={finish}>Fechar</button>
     : <><button className="admin-tool-button" type="button" disabled={busy} onClick={onOnlySave || onClose}>{onOnlySave ? 'Só salvar o PDC' : 'Cancelar'}</button><button className="admin-tool-button" type="button" disabled={busy || !quotes} title="Gera a OS com o que foi preenchido. O que faltar pode ser informado depois em Ver OS." onClick={accept}>{pendingLabel}</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy || !quotes || (several && !chosen.length)}>{busy ? (label ? 'Abrindo...' : 'Aceitando...') : label ? 'Sim, abrir a OS' : several ? `Sim, aceitar e gerar ${chosen.length} OS` : 'Sim, aceitar e gerar a OS'}</button></>
   return <PayableModal title={label ? 'Abrir a OS da etiqueta?' : 'Tem certeza que deseja aceitar a oferta?'} busy={busy} onClose={opened ? finish : onClose} footer={footer}>
-    <p><strong>{several ? `${offer.code} · ${itemCount(offer)} itens · ${upper(offer.company)}` : `${offer.code} · ${upper(offer.service)}`}</strong></p>
+    <p><strong>{several ? `${offer.code} · ${itemCount(offer)} itens · ${upper(offer.company)}` : `${offer.code} · ${upper(workTitle(offer))}`}</strong></p>
     {onOnlySave && <p className="offer-accept-saved" role="status">O PDC <strong>{offer.purchaseOrderNumber}</strong> já está salvo. Aproveite para aceitar a oferta e gerar a OS.</p>}
     {quotes?.length > 1 && <ChoiceList legend="Qual cotação o cliente aprovou?" name={`${formId}-quote`} value={quoteId} onChange={pickQuote} disabled={busy || Boolean(opened)} options={quotes.map((item) => ({ value: item.id, label: `${item.number ? `Nº ${item.number}` : 'Sem número'} · ${brl(item.total)}${item.current ? ' · principal' : ''}`, detail: [item.generatedAt && `Gerada em ${moment(item.generatedAt)}`, item.sentAt && `enviada em ${moment(item.sentAt)}`].filter(Boolean).join(' · ') }))} />}
     {!quotes && <p role="status">Conferindo as cotações desta oferta...</p>}

@@ -158,7 +158,7 @@ function publicOperation(order, stored) {
 
 function operatorOrder(order, operation) {
   return {
-    code: order.code, offerId: order.offerId, service: order.service, description: order.description, itemDescription: order.itemDescription || '',
+    code: order.code, offerId: order.offerId, ...(order.title ? { title: order.title } : {}), service: order.service, description: order.description, itemDescription: order.itemDescription || '',
     company: order.company, cnpj: order.cnpj, labelNumber: order.labelNumber,
     // The numbers below the code, also on the tablet and TV (2026-12-03). The proposal and its values stay out.
     quoteNumber: quoteNumberOf(order), purchaseOrderNumber: order.purchaseOrderNumber, entryInvoiceNumber: order.entryInvoiceNumber, quantity: order.quantity, quantityUnit: order.quantityUnit,

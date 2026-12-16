@@ -36,7 +36,7 @@ function picture(offer) {
   return {
     // The Descrição da oferta, with the separate details an older offer still has; each item has its own below.
     description: [offer.description, offer.resources?.serviceDescription].filter(Boolean).join('\n'),
-    company: offer.company || '', cnpj: offer.cnpj || '', requester: offer.requester || '', buyer: offer.buyer || '', labelNumber: String(offer.labelNumber ?? ''),
+    title: offer.title || '', company: offer.company || '', cnpj: offer.cnpj || '', requester: offer.requester || '', buyer: offer.buyer || '', labelNumber: String(offer.labelNumber ?? ''),
     requestedAt: requestDay(offer.requestedAt), deadline: String(offer.deadline || ''), proposalDeadline: offer.proposalDeadline || '', notes: offer.notes || '', purchaseOrderNumber: offer.purchaseOrderNumber || '',
     items: offerItemList(offer).map((item) => {
       const resources = item.resources || {}, details = serviceDetails(resources)
@@ -61,8 +61,8 @@ function picture(offer) {
   }
 }
 
-const offerFields = { company: 'Cliente', cnpj: 'CNPJ/CPF', requester: 'Solicitante', buyer: 'Comprador', labelNumber: 'Número da etiqueta', requestedAt: 'Data da solicitação', deadline: 'Prazo solicitado', proposalDeadline: 'Prazo para enviar a proposta', notes: 'Observação', purchaseOrderNumber: 'Nº do pedido de compra' }
-const namedFields = ['company', 'requester', 'buyer', 'notes']
+const offerFields = { title: 'Título da oferta', company: 'Cliente', cnpj: 'CNPJ/CPF', requester: 'Solicitante', buyer: 'Comprador', labelNumber: 'Número da etiqueta', requestedAt: 'Data da solicitação', deadline: 'Prazo solicitado', proposalDeadline: 'Prazo para enviar a proposta', notes: 'Observação', purchaseOrderNumber: 'Nº do pedido de compra' }
+const namedFields = ['title', 'company', 'requester', 'buyer', 'notes']
 const dayFields = ['requestedAt', 'deadline', 'proposalDeadline']
 const fieldText = (key, value) => dayFields.includes(key) ? day(value) : excerpt(namedFields.includes(key) ? upperText(value) : value)
 

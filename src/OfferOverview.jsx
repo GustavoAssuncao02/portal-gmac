@@ -11,7 +11,7 @@ import { quantityText } from './OfferQuantityModal.jsx'
 import { isOpenOffer } from './CreatingOffer.jsx'
 import { documentKind } from '../server/clientDocument.js'
 import { offerRequesterNames, requestersLabel } from '../server/offerRequesters.js'
-import { isMultiItem, itemOrderCodes, offerItemList } from '../server/offerItems.js'
+import { isMultiItem, itemOrderCodes, offerItemList, hasOwnTitle, titleItemsText, workTitle } from '../server/offerItems.js'
 import { labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { formatQuantity, materialUnit } from '../server/materialUnits.js'
 import { osValueOf, proposalCosts } from '../server/proposalMath.js'
@@ -114,7 +114,7 @@ export default function OfferOverview({ offer, orders = [], showHistory = false,
   const cost = costs.materials + costs.labor
   return <article className="order-detail-card os-detail offer-overview">
     <header className="os-detail-heading">
-      <div className="os-detail-title"><button className="os-icon-button" type="button" onClick={onBack} aria-label="Voltar para a tela anterior" title="Voltar para a tela anterior">{BackIcon}</button><div><span>{offer.code}</span><h2>{upper(offer.service)}{several && <small> e mais {offerItemList(offer).length - 1}</small>}</h2><b className={`offer-overview-situation offer-overview-situation--${tone}`}>{situation}</b></div></div>
+      <div className="os-detail-title"><button className="os-icon-button" type="button" onClick={onBack} aria-label="Voltar para a tela anterior" title="Voltar para a tela anterior">{BackIcon}</button><div><span>{offer.code}</span><h2>{upper(workTitle(offer))}{hasOwnTitle(offer) ? <small> {titleItemsText(offer)}</small> : several && <small> e mais {offerItemList(offer).length - 1}</small>}</h2><b className={`offer-overview-situation offer-overview-situation--${tone}`}>{situation}</b></div></div>
       <div className="os-detail-actions">
         {proposal && !pendingQuote && <button className="os-button" type="button" aria-haspopup="dialog" onClick={() => setFile({ url: `/api/offers/${encodeURIComponent(offer.id)}/proposal.pdf`, name: `${document ? `Cotação ${quote || offer.code}` : `Proposta ${offer.code}`}.pdf` })}><FileText size={16} aria-hidden="true" />Ver PDF da proposta</button>}
         {codes.map((code) => <button key={code} className="os-button offer-overview-order" type="button" onClick={() => onSelectOrder(code)}>Ver {code}</button>)}

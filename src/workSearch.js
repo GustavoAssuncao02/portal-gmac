@@ -29,7 +29,7 @@ const earlierQuoteNumbers = (offer) => (offer.quoteHistory || []).flatMap((quote
 // the OS of one item, by its own item only (`withItems` false, the offer seen as that item).
 function offerTerms(offer, withItems = true) {
   if (!offer) return []
-  return [offer.service, offer.description, offer.itemDescription, offer.company, offer.code, offer.labelNumber, offer.orderCode, offer.purchaseOrderNumber, offer.entryInvoiceNumber, ...(withItems ? extraItems(offer).flatMap((item) => [item.service, item.description, item.orderCode]) : []), ...offerRequesterNames(offer), offer.buyer, ...quoteNumbers(offer.proposal), ...earlierQuoteNumbers(offer), ...names(offer.attachments), ...(offer.proposalEmails || []).flatMap((email) => names(email.attachments))]
+  return [offer.title, offer.service, offer.description, offer.itemDescription, offer.company, offer.code, offer.labelNumber, offer.orderCode, offer.purchaseOrderNumber, offer.entryInvoiceNumber, ...(withItems ? extraItems(offer).flatMap((item) => [item.service, item.description, item.orderCode]) : []), ...offerRequesterNames(offer), offer.buyer, ...quoteNumbers(offer.proposal), ...earlierQuoteNumbers(offer), ...names(offer.attachments), ...(offer.proposalEmails || []).flatMap((email) => names(email.attachments))]
 }
 
 const shownDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? value.split('-').reverse().join('/') : ''
@@ -37,7 +37,7 @@ const offerDays = (offer) => [shownDay(requestDay(offer?.requestedAt)), shownDay
 
 function orderTerms(order) {
   if (!order) return []
-  return [order.service, order.description, order.itemDescription, order.company, order.code, order.labelNumber, order.purchaseOrderNumber, order.entryInvoiceNumber, ...quoteNumbers(order.proposal), ...(order.labelQuote?.versions || []).map((version) => version.number), ...names(order.attachments), ...names(order.purchaseOrders), ...names(order.invoices), ...(order.invoices || []).map((file) => file.number), ...names(order.returnNotes), ...(order.returnNotes || []).map((file) => file.number)]
+  return [order.title, order.service, order.description, order.itemDescription, order.company, order.code, order.labelNumber, order.purchaseOrderNumber, order.entryInvoiceNumber, ...quoteNumbers(order.proposal), ...(order.labelQuote?.versions || []).map((version) => version.number), ...names(order.attachments), ...names(order.purchaseOrders), ...names(order.invoices), ...(order.invoices || []).map((file) => file.number), ...names(order.returnNotes), ...(order.returnNotes || []).map((file) => file.number)]
 }
 
 // Every word typed is in the text of the row (one field per line, so a word never joins the end of a field to the next).

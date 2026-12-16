@@ -51,6 +51,7 @@ try {
     await form.getByRole('checkbox', { name: 'Sem quantidade definida', exact: true }).check()
     assert.equal(await quantity.isDisabled(), true)
     assert.equal(await quantity.getAttribute('placeholder'), 'A definir')
+    await form.getByLabel('Título da oferta *', { exact: true }).fill(service)
     await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Confeccionar tubos injetores para o rolo prensa')
     await page.screenshot({ path: `test-results/offer-requesters-quantity-form-${viewport.width}.png` })
     await form.getByRole('button', { name: 'Adicionar solicitação', exact: true }).click()

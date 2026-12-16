@@ -103,3 +103,7 @@ button.offer-orders-choice-row:hover, button.offer-orders-choice-row:focus-visib
   .proposal-item-values-table > div { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); }
   .proposal-item-values-table > div > :nth-child(2), .proposal-item-values-table > div > :nth-child(5) { display: none; }
 }
+
+/* Título da oferta (2026-12-16): the title on top and its items below it, on the list, the proposal and the details. */
+.offer-piece-title .offer-piece-items { flex: 1 1 100%; font-weight: 600; overflow-wrap: anywhere; }
+.offer-title-item { margin: 4px 0 8px; color: #17447b; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }

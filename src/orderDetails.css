@@ -289,3 +289,7 @@
 .os-return-number small { color:#4f6b85; font-size:12px; }
 .os-return-notes li { display:flex; align-items:center; gap:8px; }
 .os-return-notes .os-purchase-file small { white-space:normal; text-align:right; overflow-wrap:anywhere; }
+
+/* Título da oferta (2026-12-16): the OS keeps the title of its offer, with its item (the peça/serviço) below it. */
+.os-title-item { margin: 2px 0 0; color: #5a7391; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+td small.os-title-item { display: block; margin: 1px 0 2px; color: #345878; font-weight: 700; }

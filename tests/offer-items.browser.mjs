@@ -259,6 +259,8 @@ try {
   await form.getByLabel('Empresa *', { exact: true }).fill('Teste de fluxo')
   await form.getByLabel('Peça/Serviço *', { exact: true }).fill('Polia')
   await form.getByLabel('Quantidade *', { exact: true }).fill('5')
+  // Título da oferta (2026-12-16): the name of the whole request, not the first item.
+  await form.getByLabel('Título da oferta *', { exact: true }).fill('Transmissão da esteira')
   await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Polia em V')
   await form.getByRole('button', { name: /Adicionar outro item/ }).click()
   await form.getByLabel('Peça/Serviço do item 2', { exact: true }).fill('Correia')
@@ -272,6 +274,13 @@ try {
   await form.waitFor({ state: 'detached' })
   const typed = (await api('/offers', 'GET')).data.items.find((entry) => entry.service === 'POLIA')
   assert.deepEqual([typed.quantity, typed.quantityPending, typed.extraItems.map((entry) => [entry.service, entry.quantity, entry.quantityPending])], [5, undefined, [['CORREIA', 1, true]]])
+  // On the list: the title, with its items below it.
+  assert.equal(typed.title, 'TRANSMISSÃO DA ESTEIRA')
+  await openSidebarItem(page, 'Ofertas e serviços')
+  const titledRow = page.locator('.offers-table-row').filter({ hasText: typed.code })
+  assert.equal(await titledRow.locator('.offer-piece-name').innerText(), 'TRANSMISSÃO DA ESTEIRA')
+  assert.equal(await titledRow.locator('.offer-piece-items').innerText(), 'POLIA · CORREIA')
+  await page.screenshot({ path: 'test-results/offer-items-title.png' })
 
   assert.deepEqual(errors, [])
   console.log('Offer items and partial billing passed: two of three items approved (two OS), Ver OS asks which OS, the third accepted later and undone alone from the list (Ver OS checks its own OS), the panel line of each item, ready pieces billed in parts with the account receivable and the mark on the panel, Faturado with "1ª nota recebida", two items "a definir" asked together before the proposal, and an item typed "a definir" in Inserir oferta.')

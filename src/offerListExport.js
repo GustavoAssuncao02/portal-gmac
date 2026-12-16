@@ -2,7 +2,7 @@ import { downloadBlob } from './payablesApi.js'
 import { upper } from './displayCase.js'
 import { quantityText } from './OfferQuantityModal.jsx'
 import { itemsCountText, moreItemsText } from './OfferItems.jsx'
-import { isMultiItem, itemOrderCodes, offerItemList, quantityTotalText } from '../server/offerItems.js'
+import { isMultiItem, itemOrderCodes, offerItemList, quantityTotalText, hasOwnTitle, titleItemsText, workTitle } from '../server/offerItems.js'
 import { offerRequesterNames } from '../server/offerRequesters.js'
 import { rejectionDetails } from '../server/offerRejection.js'
 import { workNumbers } from '../server/workNumbers.js'
@@ -25,7 +25,7 @@ export function offerExportRow(offer, { status, order = null, city = '', today }
   const rejection = rejectionDetails(offer)
   const multi = isMultiItem(offer)
   return {
-    code: offer.code, service: upper(offer.service), more: upper(moreItemsText(offer)),
+    code: offer.code, service: upper(workTitle(offer)), more: upper(hasOwnTitle(offer) ? titleItemsText(offer) : moreItemsText(offer)),
     items: multi ? offerItemList(offer).map((item) => ({ text: `${upper(item.service)} · ${upper(quantityText(item, { short: true }))}`, description: item.description || '', order: item.orderCode || (offer.status === 'accepted' ? 'Não aprovado' : '') })) : [],
     company: upper(offer.company), city: upper(city), document: offer.cnpj || '',
     // The number of the label is already one of the numbers; only "Sem número" is said apart.

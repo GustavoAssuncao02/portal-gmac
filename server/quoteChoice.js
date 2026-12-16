@@ -93,6 +93,12 @@ function updateOrders(store, offer, { before = null, same = false, taken, byName
       const service = offerItemList(offer).find((item) => order.offerItem ? item.id === order.offerItem.id : true)?.service
       if (service && service !== order.service) { changes.push(`Serviço: ${upperText(order.service)} → ${upperText(service)}`); order.service = service }
     }
+    // Título da oferta (2026-12-16): the OS keeps the title of its offer.
+    if (taken.some((row) => row.field === 'title') && (offer.title || '') !== (order.title || '')) {
+      changes.push(`Título: ${upperText(order.title || order.service)} → ${upperText(offer.title || order.service)}`)
+      if (offer.title) order.title = offer.title
+      else delete order.title
+    }
     for (const row of taken) if (['requester', 'buyer'].includes(row.field)) changes.push(`${row.label}: ${row.now || 'em branco'} → ${row.quoted || 'em branco'}`)
     order.updatedAt = at
     if (same) {

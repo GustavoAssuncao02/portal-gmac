@@ -39,6 +39,7 @@ try {
     await form.getByLabel('Prazo solicitado', { exact: true }).fill('2026-12-20')
     await form.getByLabel('Peça/Serviço *', { exact: true }).fill(service)
     await form.getByLabel('Quantidade *', { exact: true }).fill('3')
+    await form.getByLabel('Título da oferta *', { exact: true }).fill(service)
     await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Teste da oferta em criação')
     await form.getByRole('button', { name: 'Adicionar solicitação', exact: true }).click()
     await form.waitFor({ state: 'detached' })

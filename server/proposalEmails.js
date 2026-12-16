@@ -15,6 +15,7 @@ import { offerRequesters } from './offerRequesters.js'
 import { quantityLabel } from './quantityUnits.js'
 import { sentenceText } from './workText.js'
 import { rememberSentAddresses } from './emailContacts.js'
+import { workTitle } from './offerItems.js'
 
 // "Enviar E-mail" on the proposal screen: once the proposal PDF is generated, it goes from the commercial account of the
 // portal (MAIL_FROM, the same SMTP of the site quotes) to the client and the buyer registered for the offer. The text comes
@@ -51,7 +52,7 @@ function issuerOf(store, offer) {
 // letter in capital, server/workText.js), as it is kept in capitals.
 export const proposalService = (offer) => {
   const document = offer.proposal?.document
-  return String(document?.subject || document?.componentName || '').trim() || sentenceText(offer.service)
+  return String(document?.subject || document?.componentName || '').trim() || sentenceText(workTitle(offer))
 }
 
 // The {campos} of the templates for this offer.

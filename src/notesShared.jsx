@@ -6,6 +6,7 @@ import { latestOnly, pollWhileVisible } from './polling.js'
 import { upper } from './displayCase.js'
 import { CHECKLIST_MAX, CHECKLIST_TEXT_MAX, COMMENT_MAX, PLACE_MAX, TEXT_MAX, TITLE_MAX, dateLabel, defaultReminder, dueLabel, labelOf, noteColors, taskGroup, taskPriorities, taskReminders, taskRepeats, taskTypes } from '../server/noteRules.js'
 import './notes.css'
+import { workTitle } from '../server/offerItems.js'
 
 // Anotações e Tarefas: the pieces shared by the full screen (NotesScreen.jsx) and the round button in the corner of the
 // screens (NotesButton.jsx): the lists, the editor of an annotation or task, the question of how to conclude a shared task.
@@ -189,7 +190,7 @@ export function NoteEditor({ kind, item, draft, offers = [], orders = [], onClos
   const set = (key, value) => setForm((previous) => ({ ...previous, [key]: value }))
   const participants = current?.participants || []
   const statusOf = (id) => participants.find((person) => same(person.userId, id))
-  const links = useMemo(() => [...orders.filter((order) => order.code).map((order) => [order.code, [upper(order.service), order.company].filter(Boolean).join(' · ')]), ...offers.filter((offer) => offer.code).map((offer) => [offer.code, [offer.service, offer.company].filter(Boolean).join(' · ')])], [offers, orders])
+  const links = useMemo(() => [...orders.filter((order) => order.code).map((order) => [order.code, [upper(workTitle(order)), order.company].filter(Boolean).join(' · ')]), ...offers.filter((offer) => offer.code).map((offer) => [offer.code, [workTitle(offer), offer.company].filter(Boolean).join(' · ')])], [offers, orders])
 
   function addEntry() {
     const text = newEntry.trim().slice(0, CHECKLIST_TEXT_MAX)

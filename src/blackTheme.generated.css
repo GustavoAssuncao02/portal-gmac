@@ -1188,6 +1188,12 @@
 :root[data-theme="dark"][data-tone="black"] .os-return-number small {
     color: #bec2c5
 }
+:root[data-theme="dark"][data-tone="black"] .os-title-item {
+    color: #bec1c5
+}
+:root[data-theme="dark"][data-tone="black"] td small.os-title-item {
+    color: #bfc2c5
+}
 :root[data-theme="dark"][data-tone="black"] .dashboard-shell.admin-home-shell {
     background: #1a1b1c
 }
@@ -5493,6 +5499,9 @@
 }
 :root[data-theme="dark"][data-tone="black"] .offer-orders-choice-row--off strong {
     color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .offer-title-item {
+    color: #ebebec
 }
 :root[data-theme="dark"][data-tone="black"] .partial-billing-facts > div {
     background: #232425

@@ -42,7 +42,7 @@ import { keepQuoteAsIs, systemOnlyChoice } from './systemOnlyChange.js'
 import { changesItems, quoteDifferences, quoteInputs, rememberBasis } from './quoteData.js'
 import { chooseQuote, orderProposal, takeMainQuoteData } from './quoteChoice.js'
 import { offerHistory, recordOfferHistory, withoutHistory } from './offerHistory.js'
-import { MAX_OFFER_ITEMS, MAIN_ITEM, extraItems, findOfferItem, isMultiItem, itemCount, itemIdOf, itemInput, itemOrderCodes, itemProposal, itemView, offerItemList, offerLocked, pendingOfferItems, hasPendingQuantity, singleItemReason, writeItemDescription, writeOfferItem } from './offerItems.js'
+import { MAX_OFFER_ITEMS, MAIN_ITEM, extraItems, hasOwnTitle, findOfferItem, isMultiItem, itemCount, itemIdOf, itemInput, itemOrderCodes, itemProposal, itemView, offerItemList, offerLocked, pendingOfferItems, hasPendingQuantity, singleItemReason, writeItemDescription, writeOfferItem } from './offerItems.js'
 
 // The material lines of a client's price sheet as saved in Modelos de proposta (server/proposalDocuments.js).
 const defaultContractMaterials = { nestle: nestleMaterials, etiqueta: etiquetaMaterials }
@@ -232,6 +232,9 @@ router.post('/offers', async (request, response) => {
   }
   // "Descrição da oferta" (`description`) is of the whole offer; the item 1 may have its own, as the others have.
   const itemDescription = upperText(clean(request.body?.itemDescription, 5000))
+  // Título da oferta (2026-12-16, server/offerItems.js): the form asks for it. A screen of the previous version (a tab not
+  // reloaded yet) and the offers of the site do not send it: the first item goes on being the title, as before.
+  const title = upperText(clean(request.body?.title, 160)).replace(/\s+/g, ' ')
   try {
     // Up to 5 requesters; each new one is registered in the client like a single one was.
     const requesterNames = offerRequesterInput(request.body)
@@ -244,7 +247,7 @@ router.post('/offers', async (request, response) => {
       // A manual offer starts as "Criando oferta": only "Fazer proposta" in its details (POST /offers/:id/finish) puts it
       // in analysis. The person who is creating it (editingBy) and since when are shown on the list.
       const at = new Date().toISOString(), author = { id: request.adminId ?? null, name: request.adminName || 'Administrador' }
-      const item = { id: randomUUID(), code: nextCode('OF', [...store.offers, ...(store.discardedOffers || [])]), createdAt: at, createdBy: author.id, createdByName: author.name, ...(open ? { openForTeam: true } : { editingBy: { ...author, at, active: true, lastActiveAt: at } }), cnpj: clean(cnpj, 18), company: clean(company, 160), ...requesters.fields, buyer: buyerLink.name, buyerId: buyerLink.id, deadline, service: upperText(clean(service, 160)), quantity: quantityPending ? 1 : Number(quantity), ...(quantityPending ? { quantityPending: true } : {}), quantityUnit: quantityUnitOf(request.body?.quantityUnit), description: upperText(clean(description, 5000)), ...(itemDescription ? { itemDescription } : {}), labelNumber: clean(labelNumber, 80), ...(labelWithoutNumber ? { labelWithoutNumber: true } : {}), contract: contractModelFor({ cnpj, labelNumber, labelWithoutNumber }), requestedAt: requestedDay ? dayMoment(requestedDay, new Date(at)) : at, ...(proposalDeadline ? { proposalDeadline, proposalDeadlineSetAt: at } : {}), origin: 'Inserida Manualmente', status: 'creating', attachments: [], resources: { materials: [], laborEntries: [] }, proposal: null, orderCode: null, ...(extra.length ? { extraItems: extra } : {}), history: [] }
+      const item = { id: randomUUID(), code: nextCode('OF', [...store.offers, ...(store.discardedOffers || [])]), createdAt: at, createdBy: author.id, createdByName: author.name, ...(open ? { openForTeam: true } : { editingBy: { ...author, at, active: true, lastActiveAt: at } }), cnpj: clean(cnpj, 18), company: clean(company, 160), ...requesters.fields, buyer: buyerLink.name, buyerId: buyerLink.id, deadline, ...(title ? { title } : {}), service: upperText(clean(service, 160)), quantity: quantityPending ? 1 : Number(quantity), ...(quantityPending ? { quantityPending: true } : {}), quantityUnit: quantityUnitOf(request.body?.quantityUnit), description: upperText(clean(description, 5000)), ...(itemDescription ? { itemDescription } : {}), labelNumber: clean(labelNumber, 80), ...(labelWithoutNumber ? { labelWithoutNumber: true } : {}), contract: contractModelFor({ cnpj, labelNumber, labelWithoutNumber }), requestedAt: requestedDay ? dayMoment(requestedDay, new Date(at)) : at, ...(proposalDeadline ? { proposalDeadline, proposalDeadlineSetAt: at } : {}), origin: 'Inserida Manualmente', status: 'creating', attachments: [], resources: { materials: [], laborEntries: [] }, proposal: null, orderCode: null, ...(extra.length ? { extraItems: extra } : {}), history: [] }
       store.offers.unshift(item)
       // An open offer has nobody creating it: it waits on the list, like the offers of the site, and the others are told.
       if (open) addNotification(store, { type: 'open-offer', offerId: item.id, authorId: author.id, title: 'Nova oferta em aberto', description: `${item.code} · ${item.company} · inserida por ${author.name}` })
@@ -524,6 +527,10 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
     // item these are; the rest is of the whole offer. None, the first item (the offer itself), as before.
     const itemId = itemIdOf(request.query.item)
     const fields = { cnpj: clean(body.cnpj, 18), company: clean(body.company, 160), service: upperText(clean(body.service, 160)), labelNumber: clean(body.labelNumber, 80), deadline: String(body.deadline ?? '').trim(), quantity: Number(body.quantity) }
+    // Título da oferta: a screen of the previous version does not send it and keeps it. Once the offer has one, it cannot be
+    // left empty; an offer from before it may get one here.
+    if (body.title !== undefined && typeof body.title !== 'string') return response.status(400).json({ message: 'Título da oferta inválido.' })
+    const title = body.title === undefined ? undefined : upperText(clean(body.title, 160)).replace(/\s+/g, ' ')
     // "Sem quantidade definida" kept (or chosen now): the placeholder quantity stays as it is.
     const quantityPending = body.quantityPending === true
     const requestedDay = String(body.requestedAt || '')
@@ -581,9 +588,11 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         const buyer = registerOfferContact(store, 'buyers', client, body.buyer, actorOf(request))
         // The measure of the quantity goes printed too; a screen of the previous version does not send it and keeps it.
         const next = { ...fields, ...requesters.fields, buyer: buyer.name, buyerId: buyer.id, quantityUnit: quantityUnitOf(body.quantityUnit === undefined ? item.quantityUnit : body.quantityUnit) }
+        if (title === '' && hasOwnTitle(item)) throw Object.assign(new Error('Preencha o título da oferta.'), { status: 400 })
+        if (title) next.title = title
         // The same document typed with another mask keeps the one already saved.
         if (documentDigits(item.cnpj) === document) next.cnpj = item.cnpj
-        const printed = ['cnpj', 'company', 'requester', 'buyer', 'service', 'labelNumber', 'deadline', 'quantity']
+        const printed = ['cnpj', 'company', 'requester', 'buyer', 'title', 'service', 'labelNumber', 'deadline', 'quantity'].filter((key) => key !== 'title' || next.title !== undefined)
         // The description is the same text the details screen edits (with the older separate details at its end). It is
         // internal: correcting it never touches the quote (2026-12-12), not even one of before, which still prints it.
         const currentDescription = serviceDescriptionText(view.description, view.resources?.serviceDescription)
@@ -1164,7 +1173,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       const created = []
       for (const entry of approved) {
         const view = itemView(item, entry.id)
-        const order = { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, offerItem: { id: entry.id, index: view.itemIndex, count, offerCode: item.code, batch, acceptedAt }, createdAt: retroactive ? dayMoment(orderDay, now) : acceptedAt, ...(retroactive ? { registeredAt: acceptedAt } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, service: view.service, description: view.description, ...(view.itemDescription ? { itemDescription: view.itemDescription } : {}), labelNumber: item.labelNumber, quantity: view.quantity, quantityUnit: quantityUnitOf(view.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: view.resources, proposal: itemProposal(item, orderProposal(item.proposal), entry.id) }
+        const order = { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, offerItem: { id: entry.id, index: view.itemIndex, count, offerCode: item.code, batch, acceptedAt }, createdAt: retroactive ? dayMoment(orderDay, now) : acceptedAt, ...(retroactive ? { registeredAt: acceptedAt } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, ...(hasOwnTitle(item) ? { title: item.title } : {}), service: view.service, description: view.description, ...(view.itemDescription ? { itemDescription: view.itemDescription } : {}), labelNumber: item.labelNumber, quantity: view.quantity, quantityUnit: quantityUnitOf(view.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: view.resources, proposal: itemProposal(item, orderProposal(item.proposal), entry.id) }
         const materials = order.resources?.materials || []
         let consumption = []
         if (materials.length && pool) {
@@ -1219,7 +1228,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         // Lançamento retroativo: an offer entered with an earlier "Data da solicitação" opens its OS on that same day, with
         // nothing asked again on the acceptance; the real moment of the entry is kept in registeredAt.
         const now = new Date(), orderDay = retroactiveOrderDay(item), retroactive = Boolean(orderDay)
-        const created = existing || { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, createdAt: retroactive ? dayMoment(orderDay, now) : now.toISOString(), ...(retroactive ? { registeredAt: now.toISOString() } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, ...(contractOf(item) ? { contract: contractOf(item) } : {}), service: item.service, description: item.description, ...(item.itemDescription ? { itemDescription: item.itemDescription } : {}), labelNumber: item.labelNumber, ...(item.labelWithoutNumber ? { labelWithoutNumber: true } : {}), quantity: item.quantity, quantityUnit: quantityUnitOf(item.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: item.resources, proposal: label ? labelPlaceholderProposal(item) : orderProposal(item.proposal), ...(label ? { labelQuote: { pending: true, openedAt: new Date().toISOString(), openedByName: request.adminName || 'Administrador', estimate: labelEstimate(item.resources) } } : {}) }
+        const created = existing || { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, createdAt: retroactive ? dayMoment(orderDay, now) : now.toISOString(), ...(retroactive ? { registeredAt: now.toISOString() } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, ...(contractOf(item) ? { contract: contractOf(item) } : {}), ...(hasOwnTitle(item) ? { title: item.title } : {}), service: item.service, description: item.description, ...(item.itemDescription ? { itemDescription: item.itemDescription } : {}), labelNumber: item.labelNumber, ...(item.labelWithoutNumber ? { labelWithoutNumber: true } : {}), quantity: item.quantity, quantityUnit: quantityUnitOf(item.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: item.resources, proposal: label ? labelPlaceholderProposal(item) : orderProposal(item.proposal), ...(label ? { labelQuote: { pending: true, openedAt: new Date().toISOString(), openedByName: request.adminName || 'Administrador', estimate: labelEstimate(item.resources) } } : {}) }
         const materials = created.resources?.materials || []
         let consumption = []
         if (materials.length && pool) {

@@ -8,6 +8,7 @@ import { quotesOf } from './quoteHistory.js'
 import { upperText } from './workText.js'
 import { dayText, earlierNumbers, linesText, nestleMarks } from './nestleSheet.js'
 import { nestleSheetPdf } from './nestleSheetPdf.js'
+import { workTitle } from './offerItems.js'
 
 // Orçamentos Nestlé (2026-12-12): every offer with a quote on the Nestlé sheet (FS-3055) is a row, by itself: nothing is typed
 // besides the PDC (the client's purchase order) and the Status. The numbers of the earlier quotes come from the history of the
@@ -33,7 +34,7 @@ export function nestleQuoteRow(store, offer) {
   return {
     offerId: offer.id, offerCode: offer.code, orderCode: order?.code || null, status: offer.status, declined: Boolean(offer.proposalDecline),
     company: offer.company || '', requestedDay: requestDay(offer.requestedAt), requesters: offerRequesterNames(offer), buyer: offer.buyer || '',
-    service: upperText(offer.service), description: upperText([offer.description, offer.itemDescription].filter(Boolean).join('\n')), files: (offer.attachments || []).map((file) => file.name),
+    service: upperText(workTitle(offer)), description: upperText([offer.description, offer.itemDescription].filter(Boolean).join('\n')), files: (offer.attachments || []).map((file) => file.name),
     purchaseOrderNumber: String((order || offer).purchaseOrderNumber || ''), mark: offer.nestleMark || null,
     quotes: quotes.map(({ id, number, model, total, generatedAt, generatedByName, current, sentAt, sentByName, file }) => {
       const document = documents.get(id)

@@ -12,6 +12,7 @@ import WorkNumbers from './WorkNumbers.jsx'
 import { osValueOf } from '../server/proposalMath.js'
 import { billedInParts, isPartialInvoice, remainingBilling } from '../server/partialBilling.js'
 import './partialBilling.css'
+import { hasOwnTitle, workTitle } from '../server/offerItems.js'
 
 const completedLabel = (order) => {
   const at = Date.parse(order.operation.completedAt)
@@ -54,7 +55,7 @@ export default function InvoiceWaitingBlock({ orders, now, open, cityOf, onToggl
       const quote = labelQuotePending(order)
       const billing = missingBilling(order)
       return <tr key={order.code} className={isEmergency(order) ? 'admin-invoice-row--emergency' : undefined}>
-        <td><strong>{upper(order.service)}</strong><small>{order.code}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><WorkNumbers record={order} invoices /></td>
+        <td><strong>{upper(workTitle(order))}</strong>{hasOwnTitle(order) && <small className="os-title-item">{upper(order.service)}</small>}<small>{order.code}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><WorkNumbers record={order} invoices /></td>
         <td data-label="Cliente">{order.company}{cityOf(order.cnpj) && <small className="client-city">{upper(cityOf(order.cnpj))}</small>}</td>
         <td data-label="Concluída em">{completedLabel(order)}</td>
         <td data-label="Esperando">{wait ? <span className={`admin-invoice-wait admin-invoice-wait--${wait.tone}`}>{wait.label}</span> : '—'}</td>

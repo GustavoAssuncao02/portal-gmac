@@ -29,6 +29,15 @@ export function singleItemReason({ cnpj, labelNumber, labelWithoutNumber, contra
 export const pendingQuantityItems = (offer) => offerItemList(offer).filter((item) => item.quantityPending)
 export const hasPendingQuantity = (offer) => pendingQuantityItems(offer).length > 0
 
+// Título da oferta (2026-12-16): the name of the whole request ("PINTURA NA BELGO"), with its items below it ("PINTURA NA
+// SALA", "PINTURA NO QUARTO"). It is the most important text and not always the first item, so it is typed apart, in capitals
+// like the peça/serviço. The OS keeps the title of its offer. Offers and OS from before it have none: their first item (the
+// peça/serviço) goes on being the title, as it always was.
+export const hasOwnTitle = (record) => Boolean(String(record?.title ?? '').trim())
+export const workTitle = (record) => hasOwnTitle(record) ? String(record.title).trim() : String(record?.service ?? '')
+// The items below the title, in one line: only for a record with a title of its own (the others show the first item as title).
+export const titleItemsText = (offer) => hasOwnTitle(offer) ? offerItemList(offer).map((item) => upperText(item.service).trim()).filter(Boolean).join(' · ') : ''
+
 export const extraItems = (offer) => Array.isArray(offer?.extraItems) ? offer.extraItems : []
 export const isMultiItem = (offer) => extraItems(offer).length > 0
 export const itemCount = (offer) => 1 + extraItems(offer).length
@@ -97,7 +106,8 @@ export const pendingOfferItems = (offer) => offerItemList(offer).filter((item) =
 // ---------- What the client reads in the proposal (2026-12-11, OF-2026-0139): only the title of the offer, its peça/serviço;
 // with several items, the title of each one. The descrição is internal ("escopo em anexo", notes for the office and the
 // factory) and never goes to a proposal by itself: what the client should read besides the title is typed in the form.
-export const proposalTitle = (offer) => offerItemList(offer).map((item) => sentenceText(item.service)).filter(Boolean).join(', ')
+// With a Título da oferta, the Objeto is the title and the items go in the Escopo, one per line.
+export const proposalTitle = (offer) => hasOwnTitle(offer) ? sentenceText(offer.title) : offerItemList(offer).map((item) => sentenceText(item.service)).filter(Boolean).join(', ')
 // The Escopo the form opens with, one line per item.
 export const titleScope = (offer) => isMultiItem(offer)
   ? offerItemList(offer).map((item, index) => `${index + 1}. ${sentenceText(item.service)}`.slice(0, 600))

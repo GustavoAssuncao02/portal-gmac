@@ -1358,6 +1358,12 @@
 :root[data-theme="dark"] .os-return-number small {
     color: #b2c2d1
 }
+:root[data-theme="dark"] .os-title-item {
+    color: #b3c0d0
+}
+:root[data-theme="dark"] td small.os-title-item {
+    color: #aac3da
+}
 :root[data-theme="dark"] .dashboard-shell.admin-home-shell {
     background: #162b43
 }
@@ -6493,6 +6499,9 @@
 }
 :root[data-theme="dark"] .offer-orders-choice-row--off strong {
     color: #b4c2d0
+}
+:root[data-theme="dark"] .offer-title-item {
+    color: #e1ebf6
 }
 :root[data-theme="dark"] .partial-billing-facts > div {
     background: #203c59

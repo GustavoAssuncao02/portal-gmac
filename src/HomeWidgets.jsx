@@ -22,6 +22,7 @@ import { payableRequest } from './payablesApi.js'
 import { upper } from './displayCase.js'
 import { deadlineOffers, proposalDaysLeft, proposalDeadlineBadge } from '../server/proposalDeadlineRules.js'
 import { useAccountAppearance } from './accountTheme.js'
+import { workTitle } from '../server/offerItems.js'
 
 // The widgets of the Início (catalog in server/homeWidgets.js). Each one receives `ctx` (the portal data, the sources
 // read for the home screen and the navigation) and `size` ({ w, h }: quarters of the row and rows), and shows more or
@@ -180,7 +181,7 @@ function ProposalDeadlines({ ctx, size }) {
     {ctx.workflowLoading ? <Empty>Carregando...</Empty> : !rows.length ? <Empty>Nenhuma oferta com prazo para enviar a proposta.</Empty> : <>
       <Rows rows={rows.slice(0, limit).map((offer) => {
         const badge = proposalDeadlineBadge(offer, ctx.today), days = proposalDaysLeft(offer, ctx.today)
-        return { key: offer.id, title: upper(offer.service) || offer.code, detail: `${offer.code} · ${offer.company || 'Cliente não informado'}`, value: shortDate(offer.proposalDeadline), valueDetail: badge?.label || `em ${days} dias`, tone: proposalTone[badge?.tone] || 'plain', highlight: badge?.tone === 'late' ? 'late' : null }
+        return { key: offer.id, title: upper(workTitle(offer)) || offer.code, detail: `${offer.code} · ${offer.company || 'Cliente não informado'}`, value: shortDate(offer.proposalDeadline), valueDetail: badge?.label || `em ${days} dias`, tone: proposalTone[badge?.tone] || 'plain', highlight: badge?.tone === 'late' ? 'late' : null }
       })} onSelect={(row) => ctx.onSelectOffer(row.key)} />
       {rows.length > limit && <p className="home-card-more">e mais {plural(rows.length - limit, 'oferta', 'ofertas')}</p>}
     </>}

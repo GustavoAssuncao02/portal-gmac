@@ -1,5 +1,5 @@
 import { documentDigits, maskClientDocument } from './clientDocument.js'
-import { MAIN_ITEM, findOfferItem, isMultiItem, itemIdOf, offerItemList } from './offerItems.js'
+import { MAIN_ITEM, findOfferItem, hasOwnTitle, isMultiItem, itemIdOf, offerItemList } from './offerItems.js'
 import { sameWorkText, sentenceText, upperText } from './workText.js'
 
 // "Mudar só no sistema" (2026-12-14, OF-2026-0169): a letter wrong in the title of an offer already quoted could only be
@@ -7,12 +7,16 @@ import { sameWorkText, sentenceText, upperText } from './workText.js'
 // number, value and PDF, and `proposal.systemOnly` keeps which fields no longer match it, so the screens say so. Only what
 // does not make the price: quantity, measure, label number, materials, stages and items still need another quote.
 // Shared with the browser: no server-only module here.
-export const systemOnlyLabels = { service: 'Peça/serviço', company: 'Empresa', cnpj: 'CNPJ/CPF', requester: 'Solicitante', buyer: 'Comprador', deadline: 'Prazo solicitado' }
+export const systemOnlyLabels = { title: 'Título da oferta', service: 'Peça/serviço', company: 'Empresa', cnpj: 'CNPJ/CPF', requester: 'Solicitante', buyer: 'Comprador', deadline: 'Prazo solicitado' }
 
 // Where each model prints these fields; one it does not print has no difference to show.
-const letter = { service: 'subject', company: 'customer', cnpj: 'customerDocument', requester: 'requester', buyer: 'attention', deadline: 'deliveryTerm' }
-const printedAs = { 'model-a': letter, 'model-b': letter, nestle: { service: 'description', requester: 'requester' }, etiqueta: { service: 'componentName', requester: 'requester' } }
-const documentKey = (document, field) => printedAs[document?.model]?.[field] || null
+// The Título da oferta (2026-12-16) is printed where the peça/serviço was: an offer without one has nothing to compare there.
+const letter = { title: 'subject', service: 'subject', company: 'customer', cnpj: 'customerDocument', requester: 'requester', buyer: 'attention', deadline: 'deliveryTerm' }
+const printedAs = { 'model-a': letter, 'model-b': letter, nestle: { title: 'description', service: 'description', requester: 'requester' }, etiqueta: { service: 'componentName', requester: 'requester' } }
+const documentKey = (document, field, offer) => field === 'title' && !hasOwnTitle(offer) ? null : printedAs[document?.model]?.[field] || null
+// The peça/serviço is not the Objeto by itself: with several items the Objeto joins all of them, and with a title it is the title
+// (the items go in the Escopo). The Nome do componente of the Etiqueta is always the peça.
+const listed = (offer, field, document) => field === 'service' && (isMultiItem(offer) || (hasOwnTitle(offer) && document?.model !== 'etiqueta'))
 
 const shown = (field, value) => field === 'deadline' ? String(value || '').split('-').reverse().join('/') : field === 'cnpj' ? maskClientDocument(value) : upperText(value).trim()
 const sameValue = (field, a, b) => field === 'cnpj' ? documentDigits(a) === documentDigits(b) : sameWorkText(a, b)
@@ -21,11 +25,11 @@ const valueOf = (offer, { field, itemId }) => field === 'service' ? findOfferIte
 // One changed field beside the quote: { label, quoted, now }. `quoted` is what the PDF says (null: this model does not print
 // it). With several items, the PDF joins the titles of all of them, so the title before the change stands for it.
 function besideQuote(offer, entry, document = offer.proposal?.document) {
-  const { field, itemId, was } = entry, key = documentKey(document, field)
+  const { field, itemId, was } = entry, key = documentKey(document, field, offer)
   const several = field === 'service' && isMultiItem(offer)
   return {
     field, label: several ? `${systemOnlyLabels.service} do item ${(findOfferItem(offer, itemId)?.index ?? 0) + 1}` : systemOnlyLabels[field],
-    quoted: !key ? null : several ? sentenceText(was) : String(document[key] ?? '').trim(), now: shown(field, valueOf(offer, entry)),
+    quoted: !key ? null : listed(offer, field, document) ? sentenceText(was) : String(document[key] ?? '').trim(), now: shown(field, valueOf(offer, entry)),
   }
 }
 
@@ -74,12 +78,12 @@ const different = (offer, entry, document) => {
 const documentDay = (text) => { const [, day, month, year] = String(text ?? '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/) || []; return year ? `${year}-${month}-${day}` : '' }
 function documentEntries(offer, document) {
   return Object.keys(systemOnlyLabels).flatMap((field) => {
-    const key = documentKey(document, field), text = String(document?.[key] ?? '').trim()
+    const key = documentKey(document, field, offer), text = String(document?.[key] ?? '').trim()
     if (!key) return []
     if (field === 'deadline') return documentDay(text) ? [{ field, itemId: MAIN_ITEM, was: documentDay(text) }] : []
     // With several items the PDF joins the titles; a longer one was typed only in the form; and the Nestlé sheets from before
     // 2026-12-11 print the descrição there.
-    if (field === 'service' && (!text || isMultiItem(offer) || text.length > 160 || (document.model === 'nestle' && !document.descriptionInternal))) return []
+    if (['title', 'service'].includes(field) && (!text || listed(offer, field, document) || text.length > 160 || (document.model === 'nestle' && !document.descriptionInternal))) return []
     return [{ field, itemId: MAIN_ITEM, was: text }]
   })
 }
@@ -107,16 +111,18 @@ export const systemOnlyChanges = (offer) => quotedChanges(offer, offer?.proposal
 export function withSystemOnly(draft, offer, fresh) {
   const document = offer.proposal?.document, next = { ...draft }
   for (const entry of currentEntries(offer)) {
-    const key = documentKey(document, entry.field)
+    const key = documentKey(document, entry.field, offer)
+    if (!key) continue
     if (entry.field !== 'service') { next[key] = fresh[key]; continue }
-    const several = isMultiItem(offer), title = sentenceText(valueOf(offer, entry))
+    const several = listed(offer, 'service', document), title = sentenceText(valueOf(offer, entry))
     const old = several ? [entry.was] : [entry.was, document[key]]
     const line = (text) => {
       const [, number = '', rest] = String(text ?? '').match(/^(\s*\d+\.\s+)?([\s\S]*)$/)
       return old.some((value) => sameWorkText(value, rest)) ? `${number}${title}` : text
     }
-    // With several items the Objeto names all of them, one after the other.
-    if (several) next[key] = replaceWords(next[key], entry.was, title)
+    // With several items the Objeto names all of them, one after the other; with a title, it is the title and stays.
+    if (several && hasOwnTitle(offer)) { /* the Objeto is the title */ }
+    else if (several) next[key] = replaceWords(next[key], entry.was, title)
     else next[key] = fresh[key]
     if (Array.isArray(next.scope)) next.scope = next.scope.map(line)
     if (Array.isArray(next.items)) next.items = next.items.map((item) => ({ ...item, description: line(item.description) }))

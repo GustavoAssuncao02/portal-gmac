@@ -50,6 +50,7 @@ try {
   assert.equal(await list.locator('.offer-item-card').count(), 1, 'the item 1 is already open')
   const orderOf = async (locator) => (await locator.boundingBox()).y
   assert.ok(await orderOf(form.getByLabel('Descrição da oferta *', { exact: true })) < await orderOf(list.getByLabel('Peça/Serviço *', { exact: true })), 'what is of the whole offer comes first')
+  await form.getByLabel('Título da oferta *', { exact: true }).fill('Eixo')
   await form.getByLabel('Descrição da oferta *', { exact: true }).fill('Parada de julho: peças do redutor')
   await list.getByLabel('Peça/Serviço *', { exact: true }).fill('Eixo')
   await list.getByLabel('Peça/Serviço *', { exact: true }).press('Tab')

@@ -14,7 +14,7 @@ import { documentDigits } from './clientDocument.js'
 import { actorOf } from './registryHistory.js'
 import { legacyPaymentDays, paymentDaysValue } from './clientPaymentTerm.js'
 import { sameWorkText, sentenceText, upperText } from './workText.js'
-import { MAIN_ITEM, documentScope, hasPendingQuantity, isMultiItem, itemView, offerItemList, offerLocked, printsDescription, proposalItemShares, proposalTitle, titleScope } from './offerItems.js'
+import { MAIN_ITEM, documentScope, hasOwnTitle, hasPendingQuantity, isMultiItem, itemView, offerItemList, offerLocked, printsDescription, proposalItemShares, proposalTitle, titleScope } from './offerItems.js'
 import { CHARGE_SITUATIONS, chargeSituationNames, SURCHARGE_MAX, surchargesOf } from './labelQuoteRules.js'
 import { quoteFileName, replaceProposal } from './quoteHistory.js'
 import { currentQuote, lastQuote, sentQuoteOf } from './quoteStatus.js'
@@ -275,7 +275,7 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
     const total = Number(value) > 0 ? round2(value) : 0
     const quantityValue = Number(source?.quantity) > 0 ? Number(source.quantity) : 1
     return {
-      ...base, quoteNumber: nextQuoteNumber(store, settings), customer: source?.company || '', customerDocument: formatDocument(source?.cnpj), requester: String(source?.requester || '').slice(0, requesterLimit), attention: String(source?.buyer || '').slice(0, 80), subject: sentenceText(source?.service),
+      ...base, quoteNumber: nextQuoteNumber(store, settings), customer: source?.company || '', customerDocument: formatDocument(source?.cnpj), requester: String(source?.requester || '').slice(0, requesterLimit), attention: String(source?.buyer || '').slice(0, 80), subject: proposalTitle(source).slice(0, 300),
       scope: typedScope ? typedScope.split('\n') : titleScope(source),
       items: [{ description: sentenceText(source?.service) || 'Serviço', quantity: quantityValue, unit: quantityUnitPdf(source?.quantityUnit), unitPrice: round2(total / quantityValue) }],
       ...(isMultiItem(source) ? severalItemsDraft(source, model, total) : {}),
@@ -452,10 +452,13 @@ export function remember(store, model, document, assignments) {
 // Saved in capitals like every peça/serviço, so the screens, the OS and a proposal made again come corrected. Only a
 // different text counts: letter case, spaces and blank lines are not a correction. An Objeto longer than the peça/serviço
 // allows (160) stays only in the proposal. The descrição is internal (2026-12-11): the proposal never changes it.
+// With a Título da oferta (2026-12-16) the Objeto (and the Descrição do serviço of the Nestlé) is the title: the correction goes
+// to it. The Nome do componente of the Etiqueta is always the peça.
 export function proposalTextCorrections(offer, document) {
   const title = { nestle: document.description, etiqueta: document.componentName }[document.model] ?? document.subject
-  const service = upperText(title).replace(/\s+/g, ' ').trim()
-  return service && service.length <= 160 && !sameWorkText(service, offer.service) ? { service } : {}
+  const field = hasOwnTitle(offer) && document.model !== 'etiqueta' ? 'title' : 'service'
+  const text = upperText(title).replace(/\s+/g, ' ').trim()
+  return text && text.length <= 160 && !sameWorkText(text, offer[field]) ? { [field]: text } : {}
 }
 // The Escopo typed in the form (the Descrição do serviço of the Etiqueta sheet) stays with the offer, so a proposal
 // discarded by a change in the offer and made again comes with it. Left as the title, there is nothing to keep.
@@ -588,7 +591,9 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       item.status = 'proposed'
       // Generated together with the proposal, the correction does not discard it (as a change in Informações would). With
       // several items the Objeto and the Escopo name all of them: they are not the text of the first item.
-      if (!isMultiItem(item)) { Object.assign(item, proposalTextCorrections(item, document)); rememberScope(item, document) }
+      // With a Título da oferta, the Objeto is the title also with several items.
+      if (!isMultiItem(item) || (hasOwnTitle(item) && document.model !== 'etiqueta')) Object.assign(item, proposalTextCorrections(item, document))
+      if (!isMultiItem(item)) rememberScope(item, document)
       // What the system has now, for this quote to be compared and chosen again later (server/quoteData.js).
       item.proposal.basis = quoteBasis(item)
       remember(store, model, document, assignments)

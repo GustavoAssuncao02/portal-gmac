@@ -248,6 +248,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-plan-fields label { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-plan-fields input, :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-plan-fields select { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-return-number small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .os-title-item { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-eyebrow { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-heading h1 { font-size: calc(28px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-heading p { font-size: calc(12px * var(--account-font-scale)); }
@@ -1044,6 +1045,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-approved-head { font-size: calc(11.5px * var(--account-font-scale)) !important; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-approved-total small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-orders-choice-row { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .offer-title-item { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .partial-billing-facts dt { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .partial-billing-facts dd { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .partial-billing-fields > label, :root:is([data-font-size="small"], [data-font-size="large"]) .partial-billing-fields > div { font-size: calc(13px * var(--account-font-scale)); }

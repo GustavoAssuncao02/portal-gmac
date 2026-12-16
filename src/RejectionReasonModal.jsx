@@ -3,6 +3,7 @@ import { Check, Copy, Pencil } from 'lucide-react'
 import { PayableModal } from './PayableModal.jsx'
 import { upper } from './displayCase.js'
 import { REJECTION_TEXT_MAX, rejectionDetails, rejectionHint } from '../server/offerRejection.js'
+import { workTitle } from '../server/offerItems.js'
 
 const moment = (value) => value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' }) : ''
 
@@ -39,7 +40,7 @@ export default function RejectionReasonModal({ offer, onSave, onClose }) {
     : <><button className="admin-tool-button" type="button" onClick={() => { setText(details.justification); setEditing(true) }}><Pencil size={15} aria-hidden="true" />{details.justification ? 'Editar justificativa' : 'Escrever justificativa'}</button>{details.justification && <button className="admin-tool-button" type="button" onClick={copy}>{copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{copied ? 'Copiada' : 'Copiar justificativa'}</button>}<button className="admin-tool-button admin-tool-button--primary" type="button" onClick={onClose}>Fechar</button></>
   return <PayableModal title={`Motivo da recusa · ${offer.code}`} busy={busy} onClose={onClose} footer={footer}>
     <div className="rejection-reason">
-      <p className="rejection-reason-offer"><strong>{upper(offer.service)}</strong><span>{upper(offer.company)}</span></p>
+      <p className="rejection-reason-offer"><strong>{upper(workTitle(offer))}</strong><span>{upper(offer.company)}</span></p>
       <dl className="rejection-reason-facts">
         <div><dt>Recusa</dt><dd>{who}</dd></div>
         {when && <div><dt>Registrada</dt><dd>{when}</dd></div>}

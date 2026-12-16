@@ -7,6 +7,7 @@ import { upper } from './displayCase.js'
 import WorkNumbers from './WorkNumbers.jsx'
 import { billedInParts, billedPieces, isPartialInvoice, partialInvoices, receivedNotesText } from '../server/partialBilling.js'
 import './partialBilling.css'
+import { hasOwnTitle, workTitle } from '../server/offerItems.js'
 
 const moment = (value) => Number.isFinite(value) ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' }) : '—'
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -65,7 +66,7 @@ export default function InvoicedBlock({ orders, open, cityOf, onToggle, onSelect
     {open && <div className="admin-invoice-wrap" id="admin-invoiced-list">{rows.length ? <table className="admin-invoice-table admin-invoiced-table"><thead><tr>{header('OS / Serviço', 'code')}{header('Cliente', 'company')}{header('Concluída em', 'completion')}{header('Faturada em', 'invoiced')}{header('Valor das notas', 'value')}<th>Recebimento</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>{rows.map((order) => {
       const value = valueOf(order), receipt = receipts[order.code]
       return <tr key={order.code}>
-        <td><strong>{upper(order.service)}</strong><small>{order.code}</small><WorkNumbers record={order} invoices /></td>
+        <td><strong>{upper(workTitle(order))}</strong>{hasOwnTitle(order) && <small className="os-title-item">{upper(order.service)}</small>}<small>{order.code}</small><WorkNumbers record={order} invoices /></td>
         <td data-label="Cliente">{order.company}{cityOf(order.cnpj) && <small className="client-city">{upper(cityOf(order.cnpj))}</small>}</td>
         <td data-label="Concluída em">{moment(Date.parse(order.operation.completedAt))}</td>
         <td data-label="Faturada em">{billedInParts(order) ? <span className="admin-invoiced-parts">{billedDays(order) || moment(invoicedAt(order))}<em>{billedParts(order)}</em></span> : moment(invoicedAt(order))}{withoutInvoice(order) && <span className="admin-invoiced-skipped" title="OS concluída sem NF-e: anexe a nota em Ver OS quando for emitida.">Sem NF-e</span>}</td>
