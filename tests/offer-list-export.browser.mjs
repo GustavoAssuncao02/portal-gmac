@@ -53,18 +53,17 @@ try {
   assert.equal(await page.locator('.offers-board-toolbar').getByText('Data', { exact: true }).count(), 0)
   await page.locator('.offers-board-toolbar').getByRole('button', { name: 'Inserir oferta' }).waitFor()
 
-  // The title in one line, cut with "...", the whole text on the mouse. The items stay off the row (2026-12-15):
-  // only "3 itens" in Quantidade.
+  // The whole title, in as many lines as it needs (2026-12-16: the cut with "..." of 2026-12-15 was undone). The items
+  // stay off the row: only "3 itens" in Quantidade.
   const longRow = rows.filter({ hasText: long.code })
   const name = longRow.locator('.offer-piece-name')
-  assert.equal(await longRow.locator('.offer-piece-title').getAttribute('title'), longTitle.toLocaleUpperCase('pt-BR'))
-  const line = async (locator) => locator.evaluate((element) => {
+  const whole = async () => name.evaluate((element) => {
     const style = getComputedStyle(element)
-    return { cut: element.scrollWidth > element.clientWidth, ellipsis: style.textOverflow, wrap: style.whiteSpace, height: element.getBoundingClientRect().height, size: parseFloat(style.fontSize) }
+    return { text: element.textContent, cut: element.scrollWidth > element.clientWidth + 1, ellipsis: style.textOverflow, wrap: style.whiteSpace, height: element.getBoundingClientRect().height, size: parseFloat(style.fontSize) }
   })
-  const title = await line(name)
-  assert.deepEqual([title.cut, title.ellipsis, title.wrap], [true, 'ellipsis', 'nowrap'], JSON.stringify(title))
-  assert.ok(title.height < title.size * 2, `one line: ${JSON.stringify(title)}`)
+  const title = await whole()
+  assert.deepEqual([title.text, title.cut, title.ellipsis, title.wrap], [longTitle.toLocaleUpperCase('pt-BR'), false, 'clip', 'normal'], JSON.stringify(title))
+  assert.ok(title.height > title.size * 2, `more than one line: ${JSON.stringify(title)}`)
   assert.equal(await longRow.locator('.offer-item-lines, .offer-item-text').count(), 0, 'no item list on the row')
   assert.match(await longRow.locator('[data-label="Quantidade"]').innerText(), /^3 itens/i)
   await page.screenshot({ path: `${folder}/lista-claro.png` })
@@ -139,11 +138,11 @@ try {
   for (const [label, size] of [['largo', { width: 1920, height: 1080 }], ['tablet', { width: 1004, height: 628 }], ['celular', { width: 390, height: 844 }]]) {
     await page.setViewportSize(size)
     await page.waitForTimeout(200)
-    const box = await rows.filter({ hasText: long.code }).locator('.offer-piece-name').boundingBox()
-    assert.ok(box.height < 40, `${label}: the title in one line (${box.height})`)
+    const shown = await whole()
+    assert.ok(!shown.cut && shown.height > shown.size * 1.5, `${label}: the whole title (${JSON.stringify(shown)})`)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) || label === 'tablet', `${label}: nothing past the right edge`)
     await page.screenshot({ path: `${folder}/lista-${label}.png` })
-    // The accents of the capitals (Ã, Ç) inside the cut line, seen up close.
+    // The whole title with the accents of the capitals (Ã, Ç), seen up close.
     await rows.filter({ hasText: long.code }).locator('.offer-piece').screenshot({ path: `${folder}/titulo-${label}.png`, scale: 'device' })
   }
   await page.locator('.offers-export').scrollIntoViewIfNeeded()

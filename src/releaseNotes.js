@@ -6,6 +6,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.49',
+    date: '2026-12-16',
+    notes: [
+      'Ofertas e serviços',
+      '• O título da oferta volta a aparecer inteiro na lista, sem o corte com “...”.',
+    ],
+  },
+  {
     version: '1.0.48',
     date: '2026-12-15',
     notes: [
