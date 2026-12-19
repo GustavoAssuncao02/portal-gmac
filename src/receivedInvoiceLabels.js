@@ -1,0 +1,1 @@
+export const documentLabel = (text = '') => /^[0-9A-Z]{14}$/.test(text) ? text.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5') : /^\d{11}$/.test(text) ? text.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : text

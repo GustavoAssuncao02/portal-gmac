@@ -5,9 +5,9 @@ import { classificationLabel } from '../server/accountPlanRules.js'
 import { bankOptionLabel } from './BankSelect.jsx'
 import { upper } from './displayCase.js'
 
-// "Filtros" of Contas a Pagar, Contas a Receber and Tesouraria (2026-12-18), as in the Operação screens: the button opens the
-// window with every filter and the ones in use show as chips. The rules are in server/financeFilterRules.js, the same of the
-// file exported.
+// "Filtros" of Contas a Pagar, Contas a Receber, Tesouraria (2026-12-18) and Notas fiscais recebidas (2026-12-19), as in the
+// Operação screens: the button opens the window with every filter and the ones in use show as chips. The rules are in
+// server/financeFilterRules.js, the same of the file exported.
 
 // The choices of the lists, from every row of the screen: suppliers and clients in capital letters, the classifications by group
 // and in the order of their codes, and the banks with the name of today.
@@ -35,10 +35,11 @@ export function FinanceFiltersButton({ screen, filters, initial, choices, shortc
   </>
 }
 
-export function FinanceFilterChips({ screen, filters, choices, shortcut, onChange }) {
-  return <div className="finance-filter-chips"><FilterChips chips={inUseOf(filters, screen, choices, shortcut)} onRemove={(key) => onChange(clearFinanceFilter(filters, key, screen))} /></div>
+export function FinanceFilterChips({ screen, filters, choices, shortcut, onChange, onClear }) {
+  return <div className="finance-filter-chips"><FilterChips chips={inUseOf(filters, screen, choices, shortcut)} onRemove={(key) => onChange(clearFinanceFilter(filters, key, screen))} onClear={onClear} /></div>
 }
 
+const listTitles = { payables: 'Fornecedor, classificação e pagamento', receivables: 'Cliente, classificação e recebimento', treasury: 'Favorecido, classificação e banco' }
 const settledNames = { payables: 'contas pagas', receivables: 'contas recebidas' }
 function FinanceFiltersWindow({ screen, filters, initial, choices, preview, onClose, onApply }) {
   const config = financeFilterScreens[screen], [draft, setDraft] = useState(() => normalizeFinanceFilters(filters, screen))
@@ -55,6 +56,7 @@ function FinanceFiltersWindow({ screen, filters, initial, choices, preview, onCl
         <label className="work-filter-field">De<input type="date" value={draft.start} onChange={set('start')} /></label>
         <label className="work-filter-field">Até<input type="date" value={draft.end} min={draft.start || undefined} onChange={set('end')} /></label>
       </div>
+      {config.dateNotes?.[draft.dateField] && <p className="work-filter-hint">{config.dateNotes[draft.dateField]}</p>}
     </section>
     <section className="work-filters-section">
       <h3>{config.valueLabel}</h3>
@@ -69,11 +71,11 @@ function FinanceFiltersWindow({ screen, filters, initial, choices, preview, onCl
       {settledNames[screen] && !draft[state.key] && asksSettled(draft) && <p className="work-filter-hint">Com banco, forma, data ou dados da baixa no filtro, a lista mostra as {settledNames[screen]}.</p>}
     </section>
     <section className="work-filters-section">
-      <h3>{screen === 'payables' ? 'Fornecedor, classificação e pagamento' : screen === 'receivables' ? 'Cliente, classificação e recebimento' : 'Favorecido, classificação e banco'}</h3>
+      <h3>{config.titles?.lists || listTitles[screen]}</h3>
       <div className="finance-filter-lists">{config.lists.map(([key, label, all]) => <MultiChoice key={key} label={label} all={all} options={choices[key] || []} value={draft[key]} onChange={(value) => put(key, value)} />)}</div>
     </section>
     <section className="work-filters-section">
-      <h3>Documentos e baixa</h3>
+      <h3>{config.titles?.flags || 'Documentos e baixa'}</h3>
       <div className="work-filter-flags">{config.flags.map((key) => <FilterFlag key={key} label={flagLabels[key]} words={yesNoFlags.has(key) ? ['Sim', 'Não'] : undefined} value={draft.has[key]} onChange={(value) => setHas(key, value)} />)}</div>
     </section>
   </FilterWindow>

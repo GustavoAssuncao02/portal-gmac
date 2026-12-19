@@ -2,7 +2,7 @@ import express from 'express'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { lockSecret, openCertificate, unlockSecret } from './digitalCertificate.js'
 import { fiscalServices } from './fiscalServices.js'
-import { invoiceDetails, readDocument } from './receivedInvoiceXml.js'
+import { invoiceDetails, invoiceFacts, readDocument } from './receivedInvoiceXml.js'
 import { receivedInvoicePdf } from './receivedInvoicePdf.js'
 import { zipFiles } from './zipFile.js'
 import { isDeveloper } from './developers.js'
@@ -49,6 +49,7 @@ export const receivedInvoiceTables = [
   complete TINYINT(1) NOT NULL DEFAULT 0,
   requested_at DATETIME NULL,
   requested_by VARCHAR(160) NULL,
+  facts JSON NULL,
   xml MEDIUMBLOB NOT NULL,
   received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -68,7 +69,19 @@ export const receivedInvoiceTables = [
   UNIQUE KEY uq_received_invoice_events (cnpj, access_key, code, happened_at)
 )`,
 ]
-export async function ensureReceivedInvoices(pool) { for (const statement of receivedInvoiceTables) await pool.query(statement) }
+// What the filters use of a whole note (2026-12-19); a file that cannot be read only leaves them empty.
+const factsOf = (readXml) => { try { return JSON.stringify(invoiceFacts(readXml())) } catch { return '{}' } }
+export async function ensureReceivedInvoices(pool) {
+  for (const statement of receivedInvoiceTables) await pool.query(statement)
+  const [[column]] = await pool.query("SELECT 1 AS yes FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'received_invoices' AND COLUMN_NAME = 'facts'")
+  if (!column) try { await pool.query('ALTER TABLE received_invoices ADD COLUMN facts JSON NULL') } catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error }
+  // The notes received before the column existed, a few at a time: it happens once.
+  for (;;) {
+    const [rows] = await pool.query('SELECT id, xml FROM received_invoices WHERE complete = 1 AND facts IS NULL LIMIT 100')
+    for (const row of rows) await pool.execute('UPDATE received_invoices SET facts = ? WHERE id = ?', [factsOf(() => gunzipSync(row.xml).toString('utf8')), row.id])
+    if (rows.length < 100) return
+  }
+}
 
 const json = (value) => typeof value === 'string' ? JSON.parse(value) : value || {}
 const base = (cnpj) => String(cnpj || '').slice(0, 8)
@@ -89,10 +102,10 @@ export async function saveDocument(connection, cnpj, xml) {
   if (item.complete && ![item.recipientDocument, item.intermediaryDocument].some((document) => base(document) === base(cnpj))) return false
   const [[cancelled]] = await connection.execute('SELECT 1 AS yes FROM received_invoice_events WHERE cnpj = ? AND access_key = ? AND cancels = 1 LIMIT 1', [cnpj, item.accessKey])
   const status = cancelled ? 'cancelled' : item.status, day = /^\d{4}-\d{2}-\d{2}/.exec(item.issuedAt)?.[0] || null
-  await connection.execute(`INSERT INTO received_invoices (cnpj, kind, access_key, number, series, issuer_document, issuer_name, issued_on, issued_at, value_cents, status, complete, xml) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  await connection.execute(`INSERT INTO received_invoices (cnpj, kind, access_key, number, series, issuer_document, issuer_name, issued_on, issued_at, value_cents, status, complete, facts, xml) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON DUPLICATE KEY UPDATE status = IF(status = 'cancelled', status, VALUES(status)), number = IF(VALUES(complete) >= complete, VALUES(number), number), series = IF(VALUES(complete) >= complete, VALUES(series), series), issuer_name = IF(VALUES(complete) >= complete, VALUES(issuer_name), issuer_name),
-      value_cents = IF(VALUES(complete) >= complete, VALUES(value_cents), value_cents), xml = IF(VALUES(complete) >= complete, VALUES(xml), xml), complete = GREATEST(complete, VALUES(complete))`,
-  [cnpj, item.kind, item.accessKey, item.number.slice(0, 20), item.series.slice(0, 5), item.issuerDocument.slice(0, 20), item.issuerName.slice(0, 200), day, item.issuedAt.slice(0, 40), item.valueCents, status, item.complete ? 1 : 0, gzipSync(Buffer.from(xml, 'utf8'))])
+      value_cents = IF(VALUES(complete) >= complete, VALUES(value_cents), value_cents), facts = IF(VALUES(complete) >= complete, VALUES(facts), facts), xml = IF(VALUES(complete) >= complete, VALUES(xml), xml), complete = GREATEST(complete, VALUES(complete))`,
+  [cnpj, item.kind, item.accessKey, item.number.slice(0, 20), item.series.slice(0, 5), item.issuerDocument.slice(0, 20), item.issuerName.slice(0, 200), day, item.issuedAt.slice(0, 40), item.valueCents, status, item.complete ? 1 : 0, item.complete ? factsOf(() => xml) : null, gzipSync(Buffer.from(xml, 'utf8'))])
   return true
 }
 
@@ -216,8 +229,8 @@ export default function createReceivedInvoicesRouter(pool, requireAdmin, { accou
     try { const rows = await pendingOf(company.cnpj); if (rows.length) await requestFiles(company, rows, 'Automático', { fetchNow: false }) } catch (error) { console.error('Falha ao pedir os arquivos das notas recebidas:', error.message) }
   }
 
-  const fields = "id, cnpj, kind, access_key AS accessKey, number, series, issuer_document AS issuerDocument, issuer_name AS issuerName, issued_at AS issuedAt, DATE_FORMAT(issued_on, '%Y-%m-%d') AS issuedOn, value_cents AS valueCents, status, complete, requested_at AS requestedAt, requested_by AS requestedBy, received_at AS receivedAt"
-  const rowOf = (row) => ({ ...row, valueCents: Number(row.valueCents), complete: Boolean(row.complete) })
+  const fields = "id, cnpj, kind, access_key AS accessKey, number, series, issuer_document AS issuerDocument, issuer_name AS issuerName, issued_at AS issuedAt, DATE_FORMAT(issued_on, '%Y-%m-%d') AS issuedOn, value_cents AS valueCents, status, complete, requested_at AS requestedAt, requested_by AS requestedBy, received_at AS receivedAt, facts"
+  const rowOf = ({ facts, ...row }) => { const { due = [], competence = '', payments = [], issRetained = false, recipient = '' } = json(facts); return { ...row, valueCents: Number(row.valueCents), complete: Boolean(row.complete), due, competence, payments, issRetained, recipient } }
   const idsOf = (value) => { const ids = [...new Set((Array.isArray(value) ? value : []).map(Number).filter((id) => Number.isInteger(id) && id > 0))]; if (!ids.length) fail('Selecione ao menos uma nota.'); return ids }
   async function one(id, withXml = false) {
     const [[row]] = await pool.execute(`SELECT ${fields}${withXml ? ', xml' : ''} FROM received_invoices WHERE id = ?`, [Number(id) || 0])

@@ -927,6 +927,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .received-document button { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .received-document small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .received-kind { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .received-date small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .received-actions .admin-tool-button { font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .received-summary small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .received-summary > div > strong { font-size: calc(17px * var(--account-font-scale)); }

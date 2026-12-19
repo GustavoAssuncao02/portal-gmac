@@ -4696,6 +4696,9 @@
 :root[data-theme="dark"][data-tone="black"] .received-kind--nfse {
     background: #232425
 }
+:root[data-theme="dark"][data-tone="black"] .received-date small {
+    color: #bec2c5
+}
 :root[data-theme="dark"][data-tone="black"] .received-row--cancelled :is(.received-document button, .received-value) {
     color: #cdcfd2
 }

@@ -6,6 +6,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.52',
+    date: '2026-12-19',
+    notes: [
+      'Notas fiscais recebidas',
+      '• Novos “Filtros avançados”, com tipo de data, período, valor, empresas e forma de pagamento.',
+    ],
+  },
+  {
     version: '1.0.51',
     date: '2026-12-19',
     notes: [

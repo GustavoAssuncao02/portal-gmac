@@ -5588,6 +5588,9 @@
     background: #203c59;
     color: #b9a9da
 }
+:root[data-theme="dark"] .received-date small {
+    color: #b5c2ce
+}
 :root[data-theme="dark"] .received-row--cancelled :is(.received-document button, .received-value) {
     color: #c1cfde
 }

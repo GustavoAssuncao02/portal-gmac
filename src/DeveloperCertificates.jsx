@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus, ShieldCheck, Trash2, TriangleAlert, Upload } from 'lucide-react'
 import { payableRequest } from './payablesApi.js'
-import { documentLabel, momentLabel } from './ReceivedInvoiceModals.jsx'
+import { momentLabel } from './ReceivedInvoiceModals.jsx'
+import { documentLabel } from './receivedInvoiceLabels.js'
 import './receivedInvoices.css'
 
 // Desenvolvedor › Certificados digitais (server/receivedInvoices.js): the A1 certificate of each company, used to ask the tax

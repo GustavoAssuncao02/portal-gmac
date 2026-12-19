@@ -4,13 +4,13 @@ import ExportMenu from './ExportMenu.jsx'
 import { PayableModal } from './PayableModal.jsx'
 import { dateLabel, downloadBlob, fileNameOf, money, payableRequest } from './payablesApi.js'
 import { upper } from './displayCase.js'
+import { documentLabel } from './receivedInvoiceLabels.js'
 
 // The windows of Notas fiscais recebidas: everything a note says, the request of the whole file and the certificates in use.
 export const invoiceKinds = { nfe: { name: 'NF-e', title: 'Nota fiscal eletrônica' }, nfse: { name: 'NFS-e', title: 'Nota fiscal de serviço' } }
 export const downloadFormats = [{ key: 'pdf', label: 'PDF', format: 'pdf' }, { key: 'xml', label: 'XML', detail: 'Arquivo fiscal da nota' }, { key: 'both', label: 'PDF e XML' }]
 export const isWhole = (row) => row.complete
 export const situationOf = (row) => row.status === 'cancelled' ? { label: 'Cancelada', tone: 'overdue' } : row.status === 'denied' ? { label: 'Denegada', tone: 'overdue' } : row.complete ? { label: 'Autorizada', tone: 'paid' } : row.requestedAt ? { label: 'Arquivo solicitado', tone: 'pending' } : { label: 'Só o resumo', tone: 'soon' }
-export const documentLabel = (text = '') => /^[0-9A-Z]{14}$/.test(text) ? text.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5') : /^\d{11}$/.test(text) ? text.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : text
 export const momentLabel = (value) => value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : ''
 // The date and time written on the note, in the time of who issued it.
 const noteMoment = (value = '') => /^\d{4}-\d{2}-\d{2}/.test(value) ? `${dateLabel(value.slice(0, 10))}${/T(\d{2}:\d{2})/.test(value) ? ` ${value.slice(11, 16)}` : ''}` : ''

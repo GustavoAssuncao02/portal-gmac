@@ -39,6 +39,10 @@
 .received-document small { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; margin-top: 3px; color: #5b7389; font-size: 12px; }
 .received-kind { padding: 1px 7px; border-radius: 999px; background: #dceeff; color: #14538b; font-size: 11.5px; font-style: normal; font-weight: 600; }
 .received-kind--nfse { background: #efe9fb; color: #5a3d99; }
+.received-filters .work-filters-button { min-height: 42px; }
+.received-screen .finance-filter-chips:empty { display: none; }
+.received-screen .finance-filter-chips .work-filter-chips { padding: 0; }
+.received-date small { display: block; margin-top: 3px; color: #5b7389; font-size: 12px; }
 .received-number, .received-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .received-table td.received-value { font-weight: 600; }
 .received-row--cancelled :is(.received-document button, .received-value) { color: #6a7480; text-decoration: line-through; }
@@ -122,6 +126,9 @@
   .admin-tools-main .received-filters > label:not(.received-search) :is(select, input) { width: 100%; max-width: none; height: 44px; font-size: 16px; }
   .admin-tools-main .received-filters > .received-search { flex: 1 1 100%; height: 44px; }
   .admin-tools-main label.received-search input[type="search"] { font-size: 16px; }
+  .received-filters :is(.work-filters-button, .payable-status-filters) { flex: 1 1 100%; justify-content: center; }
+  .received-filters .payable-status-filters { display: flex; gap: 8px; }
+  .received-filters .payable-status-filters button { flex: 1 1 0; justify-content: center; }
   /* Above the general table of the phone (.payable-table td:nth-child in mobile.css). */
   .payable-table.received-table tbody tr { grid-template-columns: 26px repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 14px 12px; }
   .payable-table.received-table tbody td { grid-row: auto; grid-column: auto; gap: 2px; text-align: left; }

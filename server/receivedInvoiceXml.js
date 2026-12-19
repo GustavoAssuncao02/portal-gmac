@@ -111,3 +111,13 @@ export function invoiceDetails(xml) {
   if (summary?.type !== 'invoice' || !summary.complete) return summary
   return { ...summary, ...(summary.kind === 'nfe' ? nfeDetails(node) : nfseDetails(node)) }
 }
+
+// What the filters of the list need from a whole note, kept beside it so the list never opens the files: the due dates, the
+// competence (only the service notes have one), how it is paid, whether the ISS is withheld and the name of who received it.
+export function invoiceFacts(xml) {
+  const note = invoiceDetails(xml), day = (text) => /^\d{4}-\d{2}-\d{2}/.exec(text || '')?.[0] || ''
+  return {
+    due: [...new Set(note.installments.map((item) => day(item.dueDate)).filter(Boolean))].sort(), competence: day(note.service?.competence),
+    payments: [...new Set(note.payments.map((item) => item.label))], issRetained: [issRetention[2], issRetention[3]].includes(note.service?.issRetention), recipient: note.recipient?.name || '',
+  }
+}
