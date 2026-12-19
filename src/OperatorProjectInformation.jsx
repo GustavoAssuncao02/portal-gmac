@@ -8,6 +8,7 @@ import { SortableRows, SortHeader } from './RegistryList.jsx'
 import { upper } from './displayCase.js'
 import { quantityWord } from '../server/quantityUnits.js'
 import { termOf } from '../server/executionTerm.js'
+import { itemUnderTitle, workTitle } from '../server/offerItems.js'
 
 const date = (value) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '\u2014'
 const moment = (value) => value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }) : '\u2014'
@@ -39,7 +40,8 @@ export default function OperatorProjectInformation({ order, token, events, now, 
     <header className="operator-info-header">
       <button className="operator-info-back" type="button" onClick={onBack}><span aria-hidden="true">{'\u2190'}</span>Voltar aos projetos</button>
       <div><h1>Informações do projeto</h1><span className={`operator-status operator-status--${operation.status}`}>{statusLabels[operation.status]}</span></div>
-      <h2>{upper(order.service)}</h2>
+      <h2>{upper(workTitle(order))}</h2>
+      {itemUnderTitle(order) && <p className="operator-detail-item">{upper(itemUnderTitle(order))}</p>}
     </header>
     <section className="operator-info-section" aria-labelledby="operator-info-details"><h3 id="operator-info-details">Dados do projeto</h3><dl className="operator-info-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '\u2014'}</dd></div>)}</dl></section>
     <section className="operator-info-section" aria-labelledby="operator-info-description"><h3 id="operator-info-description">Descrição da OS</h3><p className="operator-info-description">{upper(order.description) || 'Nenhuma descri\u00e7\u00e3o informada.'}</p>{order.resources?.serviceDescription && <p className="operator-info-description">{order.resources.serviceDescription}</p>}</section>

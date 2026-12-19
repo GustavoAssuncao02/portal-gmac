@@ -12,7 +12,7 @@ import { stageCodeOf, stageLabel, serviceDetails } from './serviceStages.js'
 import { machineRows, sectorLabel } from './machines.js'
 import { laborServiceRows } from './laborServices.js'
 import { requireAdmin, adminIdentity, revokeAccountSessions } from './accounts.js'
-import { liveWorkText, orderHistory } from './orderHistory.js'
+import { liveWorkText, orderHistory, recordOrderEvent } from './orderHistory.js'
 import { pieceCatalog, pieceKey, pieceSuggestion, pieceLeadTime } from './pieces.js'
 import { contractOf } from './contractTables.js'
 import { sheetRows } from './stageLabor.js'
@@ -31,7 +31,7 @@ import { pauseReasonNames, sectorRows, SWITCH_PAUSE_REASON } from './registries.
 import { formatQuantity } from './materialUnits.js'
 import { recordPasswordChange } from './passwordReset.js'
 import { quoteNumberOf } from './workNumbers.js'
-import { findOfferItem, itemFieldKeys, writeOfferItem } from './offerItems.js'
+import { findOfferItem, itemFieldKeys, workTitle, writeOfferItem } from './offerItems.js'
 import { withQuoteMeta } from './quoteChoice.js'
 import { termDays } from './executionTerm.js'
 import { activeInvoices, billedPieces } from './partialBilling.js'
@@ -676,7 +676,13 @@ export default function createOperationsRouter(pool) {
         } else for (const key of keys) offer[key] = key === 'proposal' ? withQuoteMeta(structuredClone(order.proposal), offer) : structuredClone(order[key])
         if (inDays && offer.proposal && agreed !== undefined) offer.proposal.deadline = agreed
         offer.updatedAt = order.updatedAt
-        const labels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição da OS', itemDescription: 'Descrição do item', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: order.executionDays ? 'Prazo de entrega' : 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
+        // Título da oferta: the same in every OS of the offer. Whoever is editing another one of them reads it again.
+        if (changes.changed.includes('title')) for (const other of store.orders) {
+          if (other.offerId !== offer.id || other.code === order.code || (other.title || '') === order.title) continue
+          recordOrderEvent(other, 'title_changed', request.adminName, `Título da oferta: ${other.title || 'vazio'} → ${order.title} (alterado na ${order.code}).`)
+          Object.assign(other, { title: order.title, updatedAt: order.updatedAt })
+        }
+        const labels = { title: 'Título da oferta', company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição da OS', itemDescription: 'Descrição do item', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: order.executionDays ? 'Prazo de entrega' : 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
         const editor = request.adminName || 'Administrador'
         const why = ({ session, outcome }) => outcome === 'stage-removed' ? `a etapa ${session.stageName} saiu da OS` : `a etapa ${session.stageName} ficou com todas as peças`
         const live = [continued.length ? `${namesList(continued.map((session) => session.employeeName || 'Funcionário'))} ${continued.length > 1 ? 'continuaram' : 'continuou'} trabalhando` : '', ...paused.map((item) => `o trabalho de ${item.session.employeeName || 'um funcionário'} foi pausado (${why(item)})`)].filter(Boolean)
@@ -781,7 +787,7 @@ export default function createOperationsRouter(pool) {
     if (busy.length && !busy.some((order) => order.code === switchFrom)) {
       const error = new OperationError(409, `${employee.name} já está trabalhando na OS ${busy[0].code}. Deseja alterar para esta?`)
       error.code = 'WORKING_ELSEWHERE'
-      error.busyOrder = { code: busy[0].code, service: busy[0].service }
+      error.busyOrder = { code: busy[0].code, service: workTitle(busy[0]) }
       throw error
     }
     return busy

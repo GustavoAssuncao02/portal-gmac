@@ -42,7 +42,7 @@ try {
   await page.locator('.sidebar').getByRole('button', { name: 'Planejamento', exact: true }).click()
   const backlog = page.getByRole('region', { name: 'Serviços para planejar' })
   await backlog.locator('tbody tr').nth(1).waitFor()
-  const codes = async () => (await backlog.locator('tbody tr td:first-child strong').allInnerTexts())
+  const codes = async () => (await backlog.locator('tbody tr td:first-child small b').allInnerTexts())
   assert.deepEqual(await codes(), [urgent.code, e.code])
   // Ordering by a title keeps the emergency on top.
   for (let click = 0; click < 2; click += 1) { await backlog.getByRole('button', { name: 'OS', exact: true }).click(); assert.deepEqual(await codes(), [urgent.code, e.code]) }

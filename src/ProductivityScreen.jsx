@@ -318,7 +318,7 @@ function ScheduleModal({ schedule, onClose, onSaved }) {
   }
   return <dialog ref={dialog} className="prod-modal" aria-labelledby="prod-schedule-title" onCancel={(event) => { event.preventDefault(); close() }} {...backdropClose(close)}>
     <form onSubmit={save}>
-      <header className="prod-modal-heading"><div><h2 id="prod-schedule-title">Expediente</h2><p>As horas de trabalho e o almoço de cada dia da semana. O almoço conta sempre como refeição, nunca como tempo ocioso. O trabalho fora desses horários também conta como hora produtiva.</p></div><button type="button" className="prod-modal-close" onClick={close} aria-label="Fechar" title="Fechar">×</button></header>
+      <header className="prod-modal-heading"><div><h2 id="prod-schedule-title">Expediente</h2><p>As horas de trabalho e o almoço de cada dia da semana. O almoço conta sempre como refeição, nunca como tempo ocioso. O trabalho fora desses horários também conta como hora produtiva. As sugestões do Planejamento seguem este expediente.</p></div><button type="button" className="prod-modal-close" onClick={close} aria-label="Fechar" title="Fechar">×</button></header>
       <div className="prod-modal-body">
         <table className="prod-schedule">
           <thead><tr><th>Dia</th><th>Trabalha</th><th>Entrada</th><th>Saída para o almoço</th><th>Volta do almoço</th><th>Saída</th></tr></thead>

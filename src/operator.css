@@ -46,6 +46,8 @@
 .operator-picker > .operator-back { justify-self: start; }
 .operator-picker h2 { margin: 6px 0 0; color: #173e68; font-size: 22px; }
 .operator-picker > p { margin: 0; color: #63778c; font-size: 13px; }
+.operator-picker > .operator-picker-order { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.operator-picker-order strong { color: #173e68; font-size: 15px; }
 .operator-picker-group h3 { margin: 12px 0 10px; color: #173e68; font-size: 16px; }
 .operator-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 /* Machines by sector (Usinagem, Caldeiraria): a small heading above each group. */
@@ -103,7 +105,11 @@
 .operator-project-visual { display: grid; flex: 0 0 47px; align-self: stretch; place-items: center; border-radius: 6px; background: linear-gradient(145deg, #e2eaf2, #f7f9fb 55%, #c9d8e6); color: #3d5a76; font-size: 25px; }
 .operator-project-content { min-width: 0; flex: 1; }
 .operator-project-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 5px; }
-.operator-project-top > strong { overflow: hidden; color: #183b69; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.operator-project-name { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.operator-project-top > .operator-status { flex: none; }
+.operator-project-name strong { color: #183b69; font-size: 14px; }
+/* Título da oferta on top and the item of the OS below it, a little smaller (2026-12-19). */
+.operator-project-item { color: #2c4f78; font-size: 13px; font-weight: 600; }
 .operator-project-content > span, .operator-project-content > small { display: block; margin-top: 3px; color: #718397; font-size: 12px; }
 .operator-project-content > small { color: #25609b; }
 .operator-status { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 4px 7px; border-radius: 4px; background: #f0f2f5; color: #677485; font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -125,6 +131,8 @@
 .operator-detail-heading > .operator-status { margin-right: 8px; }
 .operator-detail-heading h2 { margin: 0 0 5px; color: #16345d; font-size: 21px; overflow-wrap: anywhere; }
 .operator-detail-heading h2:focus { outline: none; }
+.operator-detail-heading .operator-detail-item, .operator-info-header .operator-detail-item { margin: 0 0 5px; color: #2c4f78; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.operator-info-header .operator-detail-item { margin: 3px 0 0; font-size: 16px; }
 .operator-detail-heading p { margin: 0; color: #6c7f93; font-size: 13px; overflow-wrap: anywhere; }
 .operator-detail .operator-status { font-size: 11px; }
 .operator-detail-heading p strong { color: #1f5f9b; }
@@ -403,6 +411,7 @@ p.operator-not-mine { margin: 12px 0 0; padding: 9px 12px; font-size: 13px; }
 .operator-plan-item { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid #d6e2ef; border-radius: 8px; background: #f8fbfe; color: #173e68; font: inherit; text-align: left; cursor: pointer; }
 .operator-plan-item b { padding: 5px 0; border-radius: 5px; background: #e6eef7; color: #36577a; font-size: 12px; text-align: center; text-transform: uppercase; }
 .operator-plan-item strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.operator-plan-item em { display: block; margin-top: 2px; color: #2c4f78; font-size: 13px; font-style: normal; font-weight: 600; overflow-wrap: anywhere; }
 .operator-plan-item small { display: block; overflow: hidden; margin-top: 2px; color: #5d738b; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .operator-plan-item time { color: #36577a; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .operator-plan-item--now { border-color: #2f74d0; background: #eef5fe; }

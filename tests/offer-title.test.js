@@ -3,7 +3,8 @@ import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 import { systemOnlyChanges } from '../server/systemOnlyChange.js'
-import { hasOwnTitle, proposalTitle, titleItemsText, titleScope, workTitle } from '../server/offerItems.js'
+import { hasOwnTitle, itemUnderTitle, proposalTitle, titleItemsText, titleScope, workTitle } from '../server/offerItems.js'
+import { defaultStageLayout, stageCodeOf } from '../server/serviceStages.js'
 
 // Título da oferta (2026-12-16): "PINTURA NA BELGO" is the title; "PINTURA NA SALA" and "PINTURA NO QUARTO" are its items. The
 // title is not always the first item. Offers and OS from before it have no title: the first item goes on being it.
@@ -75,4 +76,65 @@ test('the title is typed apart, goes on the proposal and the OS, and a change af
   assert.deepEqual([order.title, order.service], ['REFORMA COMPLETA DA PRENSA', 'EIXO DA PRENSA'])
   const panel = ok(await f.request('/operations/orders', 'GET', undefined, f.admin)).items.find((item) => item.code === order.code)
   assert.deepEqual([panel.title, panel.service], ['REFORMA COMPLETA DA PRENSA', 'EIXO DA PRENSA'])
+})
+
+// Editar OS (2026-12-19): once accepted, the title is corrected in the OS, for the offer and every OS of it.
+test('the title is changed in Editar OS, for the offer and every OS of it, and reaches the tablet and the planning', async (t) => {
+  const f = await createWorkflowFixture()
+  t.after(() => f.close())
+  const ok = (result) => { assert.ok(result.status < 300, `${result.status} ${JSON.stringify(result.data)}`); return result.data }
+  await f.mutateStore((store) => { store.machines = [{ id: 'torno', name: 'Torno 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }] })
+  const plan = { materials: [], laborEntries: [], kind: 'service', stages: ['turning'], stageTimes: { turning: 60 }, stageResources: { turning: { type: 'machine', id: 'torno' } } }
+  const { documentProposal, withItemShares } = await f.serverModule('proposalDocuments.js')
+  const accepted = async (fields) => {
+    const offer = ok(await f.adminRequest('/offers', 'POST', { ...offerDraft, quantity: 1, ...fields })).item
+    for (const id of ['main', ...(offer.extraItems || []).map((item) => item.id)]) ok(await f.adminRequest(`/offers/${offer.id}/resources?item=${id}`, 'PUT', plan))
+    await f.mutateStore((store) => {
+      const item = store.offers.find((entry) => entry.id === offer.id)
+      item.proposal = withItemShares(item, documentProposal({ item, option: { key: 'A', margin: 0, discount: 0, deadline: item.deadline }, document: { model: 'model-a', total: 500 }, model: 'model-a', stages: ['turning'] }))
+      item.status = 'proposed'
+    })
+    ok(await f.adminRequest(`/offers/${offer.id}/accept`, 'POST', {}))
+    return offer.id
+  }
+  const ordersOf = async (id) => ok(await f.adminRequest('/operations/orders')).items.filter((order) => order.offerId === id).sort((left, right) => left.code.localeCompare(right.code))
+  const offerOf = async (id) => (await f.mutateStore((store) => structuredClone(store.offers))).find((item) => item.id === id)
+  const bodyOf = (order, fields) => {
+    const stages = order.operation.stages.map((stage) => stageCodeOf(stage) || stage.name)
+    return { order: { ...structuredClone(order), attachmentIds: [], resources: { ...order.resources, stages, stageLayout: order.resources?.stageLayout || defaultStageLayout(), manufacturedFrom: null, tempering: null, urgency: null, strictProcess: false, paintColor: '', serviceDescription: '' }, ...fields }, stageCounts: Object.fromEntries(order.operation.stages.map((stage, index) => [stages[index], order.operation.stageCounts[stage.key] || 0])), expectedUpdatedAt: order.updatedAt || order.createdAt, expectedOperation: { status: order.operation.status, stages: order.operation.stages, stageCounts: order.operation.stageCounts, activeSessionIds: [] } }
+  }
+  const save = (order, fields) => f.adminRequest(`/operations/orders/${order.code}`, 'PUT', bodyOf(order, fields))
+
+  const id = await accepted({ title: 'Pintura na Belgo', service: 'Pintura na sala', items: [{ service: 'Pintura no quarto', quantity: 1, quantityUnit: 'un' }] })
+  const [room, bedroom] = await ordersOf(id)
+  assert.deepEqual([room, bedroom].map((order) => [workTitle(order), itemUnderTitle(order)]), [['PINTURA NA BELGO', 'PINTURA NA SALA'], ['PINTURA NA BELGO', 'PINTURA NO QUARTO']])
+  const saved = ok(await save(room, { title: '  Pintura   na Belgo de Feira ' }))
+  assert.equal(saved.item.title, 'PINTURA NA BELGO DE FEIRA')
+  assert.match(saved.event.details, /Campos atualizados: Título da oferta[,.]/)
+  assert.deepEqual([(await offerOf(id)).title, (await offerOf(id)).service], ['PINTURA NA BELGO DE FEIRA', 'PINTURA NA SALA'])
+  const after = await ordersOf(id)
+  assert.deepEqual(after.map((order) => [order.title, order.service]), [['PINTURA NA BELGO DE FEIRA', 'PINTURA NA SALA'], ['PINTURA NA BELGO DE FEIRA', 'PINTURA NO QUARTO']])
+  // The other OS tells it in its history, and whoever had it open for editing reads it again instead of undoing the change.
+  const history = ok(await f.adminRequest(`/operations/orders/${bedroom.code}/events`)).items
+  assert.ok(history.some((event) => event.type === 'title_changed' && event.details === `Título da oferta: PINTURA NA BELGO → PINTURA NA BELGO DE FEIRA (alterado na ${room.code}).`), JSON.stringify(history.map((event) => event.type)))
+  assert.equal((await save(bedroom, {})).status, 409)
+  // Once there is one it is not left empty; a screen of the previous version keeps it; nothing changed, nothing is told.
+  assert.equal((await save(after[0], { title: ' ' })).data.message, 'Preencha o título da oferta.')
+  assert.equal((await save(after[0], { title: 5 })).status, 400)
+  const { title: _not, ...oldScreen } = after[0]
+  assert.equal(ok(await save(oldScreen, {})).item.title, 'PINTURA NA BELGO DE FEIRA')
+
+  // The tablet and the planning receive it.
+  const tablet = ok(await f.request('/operations/operator/orders', 'GET', undefined, { Authorization: `Bearer ${f.operatorToken}` })).items.find((order) => order.code === room.code)
+  assert.deepEqual([tablet.title, tablet.service], ['PINTURA NA BELGO DE FEIRA', 'PINTURA NA SALA'])
+  const planning = ok(await f.adminRequest('/planning'))
+  assert.deepEqual(planning.backlog.filter((row) => row.orderCode === bedroom.code).map((row) => [row.title, row.service]), [['PINTURA NA BELGO DE FEIRA', 'PINTURA NO QUARTO']])
+
+  // From before the title: empty it goes on without one, and it may get one here.
+  const oldId = await accepted({ service: 'Eixo de transmissão' }), [old] = await ordersOf(oldId)
+  assert.equal(ok(await save(old, { title: '' })).item.title, undefined)
+  assert.deepEqual([workTitle(old), itemUnderTitle(old)], ['EIXO DE TRANSMISSÃO', ''])
+  const named = ok(await save((await ordersOf(oldId))[0], { title: 'Reforma da prensa' })).item
+  assert.deepEqual([named.title, (await offerOf(oldId)).title, itemUnderTitle(named)], ['REFORMA DA PRENSA', 'REFORMA DA PRENSA', 'EIXO DE TRANSMISSÃO'])
+  assert.equal(itemUnderTitle({ title: 'EIXO', service: 'Eixo' }), '', 'the same text is not shown twice')
 })

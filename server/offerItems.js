@@ -35,6 +35,9 @@ export const hasPendingQuantity = (offer) => pendingQuantityItems(offer).length 
 // peça/serviço) goes on being the title, as it always was.
 export const hasOwnTitle = (record) => Boolean(String(record?.title ?? '').trim())
 export const workTitle = (record) => hasOwnTitle(record) ? String(record.title).trim() : String(record?.service ?? '')
+// Below the title where only one item counts, an OS or a stage of the agenda (2026-12-19): its peça/serviço, when it says
+// something the title does not.
+export const itemUnderTitle = (record) => hasOwnTitle(record) && upperText(record.service).trim() !== upperText(record.title).trim() ? String(record.service ?? '').trim() : ''
 // The items below the title, in one line: only for a record with a title of its own (the others show the first item as title).
 export const titleItemsText = (offer) => hasOwnTitle(offer) ? offerItemList(offer).map((item) => upperText(item.service).trim()).filter(Boolean).join(' · ') : ''
 

@@ -65,8 +65,10 @@
 .planning-track { position: relative; min-height: 72px; border-bottom: 1px solid #e4ebf3; background: repeating-linear-gradient(90deg, #edf2f7 0 1px, transparent 1px var(--hour-width)); cursor: copy; }
 .planning-track:hover { background-color: #fbfdff; }
 .planning-track--maintenance { background: repeating-linear-gradient(135deg, #fff4e0 0 8px, #fffaf1 8px 16px); }
-.planning-block { position: absolute; top: 7px; bottom: 13px; display: grid; align-content: center; gap: 3px; overflow: hidden; padding: 4px 8px; border: 1px solid #8db4e3; border-left-width: 4px; border-radius: 6px; background: #e3eefb; color: #17406e; font: inherit; text-align: left; cursor: grab; touch-action: none; }
+.planning-block { position: absolute; top: 5px; bottom: 11px; display: grid; align-content: center; gap: 1px; overflow: hidden; padding: 2px 8px; border: 1px solid #8db4e3; border-left-width: 4px; border-radius: 6px; background: #e3eefb; color: #17406e; font: inherit; text-align: left; cursor: grab; touch-action: none; }
 .planning-block strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+/* Título da oferta on top, the OS and its stage below it, then the time (2026-12-19). */
+.planning-block em { overflow: hidden; font-size: 11px; font-style: normal; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .planning-block span, .planning-block small { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .planning-block:focus-visible { outline: 2px solid #0c4c91; outline-offset: 2px; }
 .planning-block--running { border-color: #2f74d0; background: #d6e7fb; color: #0f3d73; }
@@ -100,6 +102,8 @@
 .planning-agenda table, .planning-backlog table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .planning-agenda th, .planning-agenda td, .planning-backlog th, .planning-backlog td { padding: 10px 12px; border-bottom: 1px solid #e4ebf3; color: #23476d; text-align: left; vertical-align: middle; }
 .planning-agenda thead th, .planning-backlog thead th { background: #f7fafd; color: #3d5876; font-size: 12px; white-space: nowrap; }
+.planning-title { color: #17375e; font-size: 14px; overflow-wrap: anywhere; }
+.planning-item { display: block; margin-top: 2px; color: #2c4f78; font-size: 13px; font-style: normal; font-weight: 600; overflow-wrap: anywhere; }
 .planning-backlog td small, .planning-agenda td small { display: block; margin-top: 2px; color: #6b8096; font-size: 12px; }
 .planning-backlog tbody tr[draggable] { cursor: grab; }
 .planning-backlog tbody tr:hover { background: #f9fbfe; }
@@ -152,6 +156,7 @@
 .planning-operator .planning-operator-now { border-color: #2f74d0; }
 .planning-operator .planning-operator-now b { background: #2f74d0; color: #fff; }
 .planning-operator li strong { display: block; color: #17375e; font-size: 13px; }
+.planning-operator li em { display: block; margin: 1px 0; color: #2c4f78; font-size: 12px; font-style: normal; font-weight: 600; }
 .planning-operator li small { color: #6b8096; font-size: 12px; }
 .planning-operator > .planning-muted { padding: 8px 16px 14px; }
 
@@ -232,6 +237,8 @@
 .planning-modal--order { width: min(980px, calc(100vw - 24px)); }
 .planning-order-facts { margin: 0; color: #3d5876; font-size: 13px; }
 /* Bloco do planejamento: the OS line with Ver OS; the same window grows to show the whole OS. */
+.planning-order-name { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.planning-order-name strong { color: #17375e; font-size: 15px; }
 .planning-order-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .planning-order-line .planning-order-facts { flex: 1 1 260px; }
 .planning-back { margin-right: auto; }
@@ -258,7 +265,7 @@
 .planning-stage-check small { color: #6b8096; font-size: 12px; font-weight: 400; }
 .planning-stage-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
 .planning-strip-wrap { display: grid; gap: 3px; }
-.planning-strip { position: relative; height: 18px; overflow: hidden; border-radius: 4px; background: #eef3f8; }
+.planning-strip { position: relative; isolation: isolate; height: 18px; overflow: hidden; border-radius: 4px; background: #eef3f8; }
 .planning-strip i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
 .planning-strip-busy { background: repeating-linear-gradient(45deg, #9fb3c8 0 4px, #c3d0de 4px 7px); }
 .planning-strip-new { background: #0c4c91; }
@@ -270,6 +277,31 @@
 .planning-strip .planning-strip-drag:hover { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); }
 .planning-strip .planning-strip-drag:focus-visible { outline: 2px solid #0c4c91; outline-offset: 1px; }
 .planning-strip .planning-strip-drag--moving { cursor: grabbing; opacity: .85; }
+/* The stages of the other OS on the bar, dragged or chosen to change their day and time (2026-12-19). */
+.planning-strip--dragging { cursor: grabbing; }
+.planning-strip .planning-strip-move { position: absolute; top: 0; bottom: 0; min-width: 8px; padding: 0; border: 0; border-radius: 3px; cursor: grab; touch-action: none; }
+.planning-strip .planning-strip-move:hover { box-shadow: inset 0 0 0 2px #17375e; }
+.planning-strip .planning-strip-move:focus-visible { outline: 2px solid #0c4c91; outline-offset: 1px; }
+.planning-strip .planning-strip-busy--chosen { box-shadow: inset 0 0 0 2px #17375e; }
+.planning-strip i.planning-strip-more { cursor: grab; touch-action: none; }
+.planning-strip i.planning-strip-drag--moving { opacity: .85; pointer-events: none; }
+.planning-other { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 10px 12px; border: 1px solid #f3cf9f; border-radius: 8px; background: #fff8ef; }
+.planning-other p { display: flex; flex: 1 1 240px; align-items: start; gap: 8px; min-width: 0; margin: 0; align-self: center; color: #5f3a0c; font-size: 13px; overflow-wrap: anywhere; }
+.planning-other p svg { flex: none; margin-top: 1px; }
+.planning-other p em { display: block; margin-top: 1px; font-size: 12px; font-style: normal; font-weight: 600; }
+.planning-other p small { display: block; margin-top: 2px; color: #3d5876; font-size: 12px; }
+.planning-other label { flex: 0 1 150px; }
+.planning-other s, .planning-changes s { color: #6b8096; }
+@media (max-width: 640px) {
+  .planning-other p { flex-basis: calc(100% - 56px); }
+  .planning-other > .payable-icon { order: 1; align-self: start; }
+  .planning-other label, .planning-other .admin-tool-button { flex: 1 1 110px; order: 2; }
+}
+.planning-changes { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #f3cf9f; border-left: 4px solid #ef8a2e; border-radius: 8px; background: #fff8ef; color: #5f3a0c; font-size: 13px; }
+.planning-changes p { margin: 0; }
+.planning-changes ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.planning-changes li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.planning-changes em { color: #6b8096; font-size: 12px; font-style: normal; }
 .planning-replan { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #fff0e2; color: #8f4c0e; font-size: 11px; font-weight: 700; }
 /* Entregas: the forecast end of each OS in the list of a day. */
 .planning-forecast { justify-self: start; margin-top: 2px; padding: 2px 8px; border-radius: 999px; background: #eef2f6; color: #4f6680; font-size: 12px; font-weight: 700; }

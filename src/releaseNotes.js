@@ -6,6 +6,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.51',
+    date: '2026-12-19',
+    notes: [
+      'Correções da atualização anterior',
+      '• Correção de problemas identificados na versão 1.0.50.',
+    ],
+  },
+  {
     version: '1.0.50',
     date: '2026-12-19',
     notes: [

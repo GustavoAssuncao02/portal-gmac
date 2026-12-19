@@ -12,7 +12,7 @@ export function openDeliveries(orders, now = Date.now()) {
     const at = deliveryTimestamp(deadline)
     const quantity = Math.max(0, Math.floor(Number(order.quantity) || 0))
     return {
-      code: order.code, service: order.service || '', company: order.company || '',
+      code: order.code, title: order.title || '', service: order.service || '', company: order.company || '',
       kind: (order.resources?.kind || order.proposal?.kind) === 'product' ? 'product' : 'service',
       quantity, unit: quantityUnitOf(order.quantityUnit),
       done: currentPieceProgress(order.operation, quantity).completedPieces,

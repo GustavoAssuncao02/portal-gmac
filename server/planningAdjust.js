@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { SLOT_MS, WORK_HOURS, addWork, blockEnd, blockStart, blockState, localDay, orderStages, resourceKey, workBetween, workPieces } from './planningRules.js'
+import { SLOT_MS, WORK_HOURS, addWork, blockEnd, blockStart, blockState, localDay, goingOn, orderStages, resourceKey, withoutLunch, workBetween, workPieces } from './planningRules.js'
 import { activeSessions, stageElapsedMs } from './operationSessions.js'
 
 // O planejamento que se ajusta sozinho (2026-12-03). A stage done early pulls what comes after it and a late one pushes it:
@@ -16,12 +16,15 @@ const ceilSlot = (time) => Math.ceil(time / SLOT_MS) * SLOT_MS
 const overlaps = (left, right) => left.start < right.end && right.start < left.end
 
 // Planned and done work of a stage, by its blocks: what is still to do, and how much of it the blocks ahead already cover.
-function stageRest(order, stage, blocks, now) {
+// The lunch of a session left running through it is not work.
+const lunchOf = (from, to, hours) => workBetween(from, to, withoutLunch(hours)) - workBetween(from, to, hours)
+function stageRest(order, stage, blocks, now, hours) {
   const quantity = Number(order.quantity) || 0
   const covered = blocks.reduce((sum, block) => sum + Number(block.minutes) * MINUTE, 0)
   const planned = stage.plannedMinutes * MINUTE
   const base = planned ? Math.min(covered, planned) : covered, whole = !planned || covered >= planned - MINUTE
-  const worked = stage.key ? stageElapsedMs(order.operation, stage.key, now) : 0
+  const lunch = activeSessions(order.operation).filter((session) => session.stageKey === stage.key).reduce((sum, session) => { const since = Date.parse(session.stageSince || session.startedAt); return sum + (since < now ? lunchOf(since, now, hours) : 0) }, 0)
+  const worked = stage.key ? Math.max(0, stageElapsedMs(order.operation, stage.key, now) - lunch) : 0
   const byPieces = (planned || covered) * (quantity ? Math.min(1, stage.done / quantity) : 0)
   // Pieces are often registered at the end: until the time runs out, the time worked counts as done.
   const done = worked < base ? Math.max(byPieces, worked) : whole ? byPieces : base
@@ -49,8 +52,10 @@ const piecesOf = (blocks) => blocks.map((block) => ({ start: blockStart(block), 
 export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
   const orderOf = new Map(orders.map((order) => [order.code, order]))
   const refused = new Set(hours.refusedDays || [])
-  const inHours = (piece) => workBetween(piece.start, piece.end, hours) >= piece.end - piece.start - 1000
-  const live = blocks.filter((block) => orderOf.has(block.orderCode)).map((block) => ({ block, order: orderOf.get(block.orderCode), state: blockState(block, orderOf.get(block.orderCode), now) }))
+  // What is planned across the lunch is in the hours all the same.
+  const openHours = withoutLunch(hours), inHours = (piece) => workBetween(piece.start, piece.end, openHours) >= piece.end - piece.start - 1000
+  const later = goingOn(blocks)
+  const live = blocks.filter((block) => orderOf.has(block.orderCode)).map((block) => ({ block, order: orderOf.get(block.orderCode), state: blockState(block, orderOf.get(block.orderCode), now, later.has(block.id)) }))
     .filter((item) => !item.state.stale)
     .sort((left, right) => blockStart(left.block) - blockStart(right.block) || String(left.block.id).localeCompare(String(right.block.id)))
   const stageInfo = new Map()
@@ -143,7 +148,7 @@ export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
   for (const item of startedItems) {
     const block = item.blocks[0], own = live.filter((entry) => entry.order === item.order && entry.block.stageCode === block.stageCode).map((entry) => entry.block)
     const lastStarted = own.filter((other) => blockStart(other) <= now).sort((left, right) => blockStart(left) - blockStart(right)).at(-1)
-    const extra = lastStarted === block && item.stage ? stageRest(item.order, item.stage, own, now) : 0
+    const extra = lastStarted === block && item.stage ? stageRest(item.order, item.stage, own, now, hours) : 0
     if (!extra) { if (blockEnd(block) > now) item.hold = { start: blockStart(block), end: blockEnd(block) }; continue }
     let from = Math.max(now, blockEnd(block))
     if (!item.state.running) {
@@ -153,7 +158,7 @@ export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
       if (busy > from) from = busy
     }
     // Somebody working out of the hours goes on until it is done.
-    const overtime = item.state.running && workBetween(now, now + MINUTE, hours) < MINUTE
+    const overtime = item.state.running && workBetween(now, now + MINUTE, openHours) < MINUTE
     const end = ceilSlot(overtime ? from + extra : addWork(from, extra, hours))
     item.hold = { start: blockStart(block), end }
     item.stageEnd = item.machineEnd = end

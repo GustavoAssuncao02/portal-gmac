@@ -51,22 +51,25 @@ test('automatic planning: an early stage pulls the next one, a late one pushes i
   const milling = await plan(order.code, 'milling', 'freza', iso(day(0), '13:00'), 120)
   assert.deepEqual(await fixture.planningSweep(at(day(0), '07:45')), [], 'on time, nothing moves')
 
-  // Tornearia done at 10:00 (planned until 12:00): Freza goes from 13:00 to 11:00.
+  // Tornearia done at 10:00 (planned until the lunch): Freza, right after it, goes from 13:00 to 10:15, until the lunch, and
+  // ends after it.
   await operate(order.code, { stageCounts: { turning: 10, milling: 0 } }, { type: 'stage_progress', stageKey: 'turning', stageTotal: 10, at: iso(day(0), '10:00') })
   assert.equal((await fixture.planningSweep(at(day(0), '10:01'))).length, 1)
   let current = (await blocks()).find((item) => item.id === milling.id)
-  assert.equal(current.start, iso(day(0), '11:00'))
+  assert.deepEqual([current.start, current.minutes], [iso(day(0), '10:15'), 105])
+  assert.deepEqual((await blocks()).filter((item) => item.stageCode === 'milling' && item.id !== milling.id).map((item) => [item.start, item.minutes]), [[iso(day(0), '13:00'), 15]])
   assert.equal(current.plan.cause.kind, 'early')
   assert.deepEqual(await fixture.planningSweep(at(day(0), '10:02')), [], 'the same moment again changes nothing')
   const moves = (await call('/planning/moves')).data.items
-  assert.deepEqual(moves.map((item) => [item.orderCode, item.stageCode, item.resourceName, item.from, item.to, item.cause.kind]), [[order.code, 'milling', 'Freza 01', iso(day(0), '13:00'), iso(day(0), '11:00'), 'early']])
+  assert.deepEqual(moves.map((item) => [item.orderCode, item.stageCode, item.resourceName, item.from, item.to, item.cause.kind]), [[order.code, 'milling', 'Freza 01', iso(day(0), '13:00'), iso(day(0), '10:15'), 'early']])
 
   // Saving the block without changing its time keeps it following the plan; a person moving it makes it theirs.
-  const body = (fields = {}) => ({ orderCode: order.code, stageCode: 'milling', resourceType: 'machine', resourceId: 'freza', start: iso(day(0), '11:00'), minutes: 120, ...fields })
+  const body = (fields = {}) => ({ orderCode: order.code, stageCode: 'milling', resourceType: 'machine', resourceId: 'freza', start: iso(day(0), '10:15'), minutes: 105, ...fields })
   assert.equal((await call(`/planning/blocks/${milling.id}`, 'PUT', body({ quantity: 10 }))).status, 200)
   assert.ok((await blocks()).find((item) => item.id === milling.id).plan, 'the same place: still following')
   assert.deepEqual(await fixture.planningSweep(at(day(0), '10:03')), [])
   assert.equal((await call(`/planning/blocks/${milling.id}`, 'PUT', body({ start: iso(day(0), '15:00') }))).status, 200)
+  assert.deepEqual((await blocks()).filter((item) => item.stageCode === 'milling').map((item) => [item.start, item.minutes]), [[iso(day(0), '15:00'), 120]], 'moved by a person, what went on after the lunch comes along')
   // The test runs before these days: the time the person placed it is theirs too.
   await fixture.mutateStore((store) => { store.planningBlocks.find((item) => item.id === milling.id).updatedAt = iso(day(0), '10:04') })
   current = (await blocks()).find((item) => item.id === milling.id)
@@ -74,7 +77,7 @@ test('automatic planning: an early stage pulls the next one, a late one pushes i
   assert.deepEqual(await fixture.planningSweep(at(day(0), '10:04')), [], 'placed by a person after the stage was done: it stays')
 
   // The padlock: the late stage of another OS on the machine does not move it.
-  assert.equal((await call(`/planning/blocks/${milling.id}`, 'PUT', body({ start: iso(day(0), '15:00'), locked: true }))).status, 200)
+  assert.equal((await call(`/planning/blocks/${milling.id}`, 'PUT', body({ start: iso(day(0), '15:00'), minutes: 120, locked: true }))).status, 200)
   assert.equal((await blocks()).find((item) => item.id === milling.id).locked, true)
   assert.equal((await call(`/planning?from=${day(0)}`)).data.blocks.find((item) => item.id === milling.id).locked, true)
   assert.equal((await notices()).length, 0)
@@ -96,7 +99,7 @@ test('automatic planning: a stage dragged earlier brings the next one of the OS 
   await fixture.mutateStore((store) => { store.planningBlocks.find((item) => item.id === milling.id).after.turning.at = iso(day(0), '06:00') })
   assert.equal((await fixture.planningSweep(at(day(0), '07:00'))).length, 1)
   next = (await blocks()).find((item) => item.id === milling.id)
-  assert.deepEqual([next.start, next.plan.cause.kind], [iso(day(0), '13:00'), 'order-early'])
+  assert.deepEqual([next.start, next.plan.cause.kind], [iso(day(0), '14:00'), 'order-early'], 'one working hour after it, as before, without the lunch')
   // Dragged back: the note stays as it was and the next stage goes back to its time.
   assert.equal((await move(turning, 'turning', 'torno', iso(day(0), '10:00'), 240)).status, 200)
   assert.equal((await blocks()).find((item) => item.id === milling.id).after.turning.end, iso(day(0), '14:00'))
@@ -112,24 +115,24 @@ test('automatic planning: a stage dragged earlier brings the next one of the OS 
 test('automatic planning: a stage moved earlier brings the next OS of the machine along, and back lets it go back', async (t) => {
   const { fixture, call, day, makeOrder, plan, blocks } = await setup(t)
   const first = await makeOrder(), second = await makeOrder()
-  const turning = await plan(first.code, 'turning', 'torno', iso(day(0), '10:00'), 240)
-  const next = await plan(second.code, 'turning', 'torno', iso(day(0), '14:00'), 120)
-  const milling = await plan(second.code, 'milling', 'freza', iso(day(0), '16:00'), 60)
+  const turning = await plan(first.code, 'turning', 'torno', iso(day(0), '10:00'), 120)
+  const next = await plan(second.code, 'turning', 'torno', iso(day(0), '13:00'), 120)
+  const milling = await plan(second.code, 'milling', 'freza', iso(day(0), '15:00'), 60)
   const move = (block, orderCode, stageCode, resourceId, start, minutes) => call(`/planning/blocks/${block.id}`, 'PUT', { orderCode, stageCode, resourceType: 'machine', resourceId, start, minutes })
   const find = async (block) => (await blocks()).find((item) => item.id === block.id)
-  assert.equal((await move(turning, first.code, 'turning', 'torno', iso(day(0), '08:00'), 240)).status, 200)
+  assert.equal((await move(turning, first.code, 'turning', 'torno', iso(day(0), '08:00'), 120)).status, 200)
   const note = (await find(next)).afterMachine
-  assert.deepEqual([note.orderCode, note.stageCode, note.start, note.end], [first.code, 'turning', iso(day(0), '10:00'), iso(day(0), '14:00')])
+  assert.deepEqual([note.orderCode, note.stageCode, note.start, note.end], [first.code, 'turning', iso(day(0), '10:00'), iso(day(0), '12:00')])
   assert.equal((await find(milling)).afterMachine, undefined, 'another machine: nothing noted')
   // The test runs before these days: the move counts as made after the blocks were placed.
   await fixture.mutateStore((store) => { store.planningBlocks.find((item) => item.id === next.id).afterMachine.at = iso(day(0), '06:00') })
   assert.equal((await fixture.planningSweep(at(day(0), '07:00'))).length, 2)
-  assert.deepEqual([(await find(next)).start, (await find(next)).plan.cause.kind, (await find(milling)).start], [iso(day(0), '12:00'), 'machine-moved', iso(day(0), '14:00')])
+  assert.deepEqual([(await find(next)).start, (await find(next)).plan.cause.kind, (await find(milling)).start], [iso(day(0), '10:00'), 'machine-moved', iso(day(0), '13:00')])
   // Back to its place: the note stays as it was and they go back.
-  assert.equal((await move(turning, first.code, 'turning', 'torno', iso(day(0), '10:00'), 240)).status, 200)
+  assert.equal((await move(turning, first.code, 'turning', 'torno', iso(day(0), '10:00'), 120)).status, 200)
   assert.equal((await find(next)).afterMachine.start, iso(day(0), '10:00'))
   assert.equal((await fixture.planningSweep(at(day(0), '07:01'))).length, 2)
-  assert.deepEqual([(await find(next)).start, (await find(milling)).start], [iso(day(0), '14:00'), iso(day(0), '16:00')])
+  assert.deepEqual([(await find(next)).start, (await find(milling)).start], [iso(day(0), '13:00'), iso(day(0), '15:00')])
   // Moved by a person: its own place, nothing noted.
   assert.equal((await move(next, second.code, 'turning', 'torno', iso(day(1), '08:00'), 120)).status, 200)
   assert.equal((await find(next)).afterMachine, undefined)
@@ -145,11 +148,32 @@ test('planning: a long stage has no limit of days, it is split in the working ho
   assert.equal(result.status, 201, result.data?.message)
   const pieces = result.data.items
   assert.equal(pieces.reduce((sum, item) => sum + item.minutes, 0), 3840 * 60)
-  assert.equal(pieces.length, 384, 'ten hours a working day')
-  assert.ok(pieces.every((item) => item.minutes <= 600 && [1, 2, 3, 4, 5].includes(new Date(Date.parse(item.start) - 3 * 3600000).getUTCDay())))
+  assert.equal(pieces.length, 873, '44 hours a week, before and after the lunch, with the Friday until 16:30')
+  assert.ok(pieces.every((item) => item.minutes <= 270 && [1, 2, 3, 4, 5].includes(new Date(Date.parse(item.start) - 3 * 3600000).getUTCDay())))
   const typo = await call('/planning/blocks/batch', 'POST', body(5000 * 60 + 1))
   assert.equal(typo.status, 400)
   assert.match(typo.data.message, /até 5\.000 horas/)
+})
+
+test('planning: the Expediente changed in Produtividade changes the suggestions and the holidays to answer', async (t) => {
+  const { fixture, call, day, makeOrder } = await setup(t)
+  const order = await makeOrder(), friday = day(4), saturday = day(5)
+  const suggest = async () => {
+    const result = await call('/planning/blocks/batch', 'POST', { items: [{ orderCode: order.code, stageCode: 'turning', resourceType: 'machine', resourceId: 'torno', start: iso(friday, '13:00'), minutes: 240, suggested: true }] })
+    assert.equal(result.status, 201, result.data?.message)
+    for (const item of result.data.items) await call(`/planning/blocks/${item.id}`, 'DELETE')
+    return result.data.items.map((item) => [item.start, item.minutes])
+  }
+  assert.deepEqual(await suggest(), [[iso(friday, '13:00'), 210], [iso(day(7), '07:30'), 30]])
+  assert.equal((await call('/planning/holidays', 'POST', { date: saturday, name: 'Aniversário da cidade' })).status, 400, 'nobody works on a Saturday')
+  const normal = { start: '07:30', lunchStart: '12:00', lunchEnd: '13:00', end: '17:30' }
+  const saved = await call('/productivity/schedule', 'PUT', { from: friday, week: [null, normal, normal, normal, normal, { ...normal, end: '15:00' }, { start: '07:30', end: '11:30' }] })
+  assert.equal(saved.status, 200, saved.data?.message)
+  assert.deepEqual(await suggest(), [[iso(friday, '13:00'), 120], [iso(saturday, '07:30'), 120]])
+  assert.equal((await call('/planning/holidays', 'POST', { date: saturday, name: 'Aniversário da cidade' })).status, 201)
+  const text = (await call(`/planning?from=${friday}`)).data.workHours
+  assert.deepEqual([text.versions.length, text.versions[1].from, text.versions[1].week[5].end, text.versions[1].week[6]], [2, friday, 900, { start: 450, end: 690 }])
+  await fixture.mutateStore((store) => { delete store.productivitySchedule })
 })
 
 test('automatic planning: a late stage pushes the next ones past the delivery day, with one notice that can be turned off', async (t) => {

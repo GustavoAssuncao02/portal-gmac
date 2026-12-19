@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
-import { ALL_DAY, DAY_MS, LATE_GRACE_MS, SLOT_MS, WORK_HOURS, addDays, blockOccupancy, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, orderForecast, planningBacklog, workHoursText, workPieces } from '../server/planningRules.js'
+import { ALL_DAY, DAY_MS, LATE_GRACE_MS, SLOT_MS, WORK_HOURS, addDays, blockOccupancy, blockState, clashWith, clockTime, dayStart, firstFree, handPieces, holdReason, isWorkday, localDay, orderForecast, planningBacklog, scheduleHours, workBetween, workHoursText, workPieces } from '../server/planningRules.js'
+import { DEFAULT_WEEK, scheduleVersions } from '../server/productivityRules.js'
 
 const at = (date, time) => new Date(Date.parse(`${date}T${time}:00-03:00`)).toISOString()
 
@@ -76,15 +77,15 @@ test('planning: blocks per machine on the 15-minute grid, what is left to plan, 
   assert.deepEqual([after.status, after.data.items?.[0].start], [201, at(later, '11:00')], 'the Torno is busy until 11:00 (Tornearia, then Pintura)')
   for (const item of [...accepted.data.items, ...after.data.items]) assert.equal((await fixture.adminRequest(`/planning/blocks/${item.id}`, 'DELETE')).status, 204)
 
-  // With the working hours of the factory (Monday to Friday, 07:30 to 17:30): the 2 hours of Tornearia suggested on a
-  // Friday at 16:30 go 1 hour until 17:30 and 1 hour on Monday from 07:30, and the Pintura after it on Monday. A time
+  // With the Expediente of Produtividade (Friday until 16:30): the 2 hours of Tornearia suggested on a
+  // Friday at 15:30 go 1 hour until 16:30 and 1 hour on Monday from 07:30, and the Pintura after it on Monday. A time
   // set by hand out of the hours is taken as it is.
   await fixture.mutateStore((store) => { store.planningWorkHours = null })
-  assert.deepEqual((await fixture.adminRequest(`/planning?from=${today}`)).data.workHours, WORK_HOURS)
+  assert.deepEqual((await fixture.adminRequest(`/planning?from=${today}`)).data.workHours, scheduleHours(scheduleVersions({})))
   const friday = '2027-03-05', monday = '2027-03-08'
-  const split = await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: [{ ...block({ start: at(friday, '16:30') }), suggested: true }, { ...block({ stageCode: 'painting', start: at(friday, '18:30'), minutes: 60 }), suggested: true }] })
+  const split = await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: [{ ...block({ start: at(friday, '15:30') }), suggested: true }, { ...block({ stageCode: 'painting', start: at(friday, '18:30'), minutes: 60 }), suggested: true }] })
   assert.equal(split.status, 201, split.data?.message)
-  assert.deepEqual(split.data.items.map((item) => [item.stageCode, item.start, item.minutes]), [['turning', at(friday, '16:30'), 60], ['turning', at(monday, '07:30'), 60], ['painting', at(monday, '08:30'), 60]])
+  assert.deepEqual(split.data.items.map((item) => [item.stageCode, item.start, item.minutes]), [['turning', at(friday, '15:30'), 60], ['turning', at(monday, '07:30'), 60], ['painting', at(monday, '08:30'), 60]])
   const night = await fixture.adminRequest('/planning/blocks/batch', 'POST', { items: [block({ start: at(friday, '19:00'), minutes: 120 })] })
   assert.deepEqual([night.status, night.data.items?.map((item) => [item.start, item.minutes])], [201, [[at(friday, '19:00'), 120]]], 'a time set by hand is not limited')
   for (const item of [...split.data.items, ...night.data.items]) assert.equal((await fixture.adminRequest(`/planning/blocks/${item.id}`, 'DELETE')).status, 204)
@@ -140,14 +141,28 @@ test('planning rules: the suggestions keep to the working hours, Monday to Frida
   const busy = [{ start: at('2026-12-02', '09:00'), end: at('2026-12-02', '10:00') }]
   assert.deepEqual(pieces(busy, at('2026-12-02', '08:00'), 120), ['2026-12-02 10:00-12:00'])
   assert.deepEqual(pieces(busy, at('2026-12-02', '08:00'), 60), ['2026-12-02 08:00-09:00'])
+  // The lunch (2026-12-19): the time until it is used and the rest goes on after it, also with another OS in the afternoon.
+  assert.deepEqual(pieces([], at('2026-12-02', '11:00'), 120), ['2026-12-02 11:00-12:00', '2026-12-02 13:00-14:00'])
+  assert.deepEqual(pieces([], at('2026-12-02', '12:15'), 60), ['2026-12-02 13:00-14:00'])
+  const afternoon = [{ start: at('2026-12-02', '13:30'), end: at('2026-12-02', '14:30') }]
+  assert.deepEqual(pieces(afternoon, at('2026-12-02', '07:30'), 300), ['2026-12-02 07:30-12:00', '2026-12-02 13:00-13:30'])
+  assert.deepEqual(pieces(afternoon, at('2026-12-02', '11:00'), 180), ['2026-12-02 11:00-12:00', '2026-12-02 14:30-16:30'])
+  // Planejar OS also uses what is free before another OS (2026-12-19): any time when the stage is already on the machine, an
+  // hour or more to put it there.
+  const gaps = (list, from, minutes) => workPieces(list, at('2026-12-02', from), minutes, WORK_HOURS, true).map(({ start, end }) => `${localDay(start).slice(8)} ${clockTime(start)}-${clockTime(end)}`)
+  assert.deepEqual(gaps(afternoon, '11:00', 180), ['02 11:00-12:00', '02 13:00-13:30', '02 14:30-16:00'])
+  assert.deepEqual(gaps(busy, '08:00', 120), ['02 08:00-09:00', '02 10:00-11:00'])
+  assert.deepEqual(gaps(busy, '08:15', 120), ['02 10:00-12:00'], 'less than an hour to put it on the machine')
+  assert.deepEqual(gaps(busy, '08:15', 45), ['02 08:15-09:00'], 'it fits whole')
+  assert.deepEqual(gaps([...afternoon, ...busy], '08:00', 600), ['02 08:00-09:00', '02 10:00-12:00', '02 13:00-13:30', '02 14:30-17:30', '03 07:30-11:00'])
   assert.deepEqual(pieces([{ start: at('2026-12-02', '07:30'), end: at('2026-12-03', '17:30') }], at('2026-12-02', '08:00'), 60), ['2026-12-04 07:30-08:30'], 'busy until the end of Thursday')
-  // Longer than a day: whole working days in a row (25 hours: Monday to Wednesday, 10 + 10 + 5).
-  assert.deepEqual(pieces([], at('2026-12-07', '07:30'), 25 * 60), ['2026-12-07 07:30-17:30', '2026-12-08 07:30-17:30', '2026-12-09 07:30-12:30'])
+  // Longer than a day: whole working days in a row (25 hours: Monday to Wednesday, 9 + 9 + 7).
+  assert.deepEqual(pieces([], at('2026-12-07', '07:30'), 25 * 60), ['2026-12-07 07:30-12:00', '2026-12-07 13:00-17:30', '2026-12-08 07:30-12:00', '2026-12-08 13:00-17:30', '2026-12-09 07:30-12:00', '2026-12-09 13:00-15:30'])
   // The whole day as working hours: one piece at the first free time, as before.
   assert.deepEqual(pieces(busy, at('2026-12-02', '08:00'), 120, ALL_DAY), ['2026-12-02 10:00-12:00'])
   assert.deepEqual(pieces([], at('2026-12-04', '16:30'), 120, ALL_DAY), ['2026-12-04 16:30-18:30'])
   assert.equal(workPieces([], at('2026-12-04', '16:30'), 120).reduce((sum, item) => sum + item.end - item.start, 0), 2 * hour)
-  assert.equal(workHoursText(WORK_HOURS), 'segunda a sexta, das 07:30 às 17:30')
+  assert.equal(workHoursText(WORK_HOURS), 'segunda a sexta, das 07:30 às 12:00 e das 13:00 às 17:30')
   assert.equal(workHoursText(ALL_DAY), '')
 })
 
@@ -265,4 +280,86 @@ test('planning: a late block keeps its machine busy, a block done early frees it
   assert.deepEqual([forecast.planned, forecast.total, forecast.end], [2, 2, new Date(next + 3600000).toISOString()])
   assert.equal((await fixture.request('/planning/forecasts', 'GET', undefined, operator)).status, 401, 'the forecasts are for the administrative portal')
   assert.ok(live.id)
+})
+
+// 2026-12-19: in Planejar OS the stages of the other OS are moved too, and saved with the stages being planned. What went on
+// from them comes along, and nothing is saved when one of the times is refused.
+test('planning: other OS moved in the same planning, with the preview, and a stage by hand stops for the lunch', async (t) => {
+  const fixture = await createWorkflowFixture()
+  t.after(() => fixture.close())
+  const call = (...args) => fixture.adminRequest(...args)
+  let monday = addDays(localDay(Date.now()), 7)
+  while (new Date(`${monday}T12:00:00Z`).getUTCDay() !== 1) monday = addDays(monday, 1)
+  const at = (time, day = monday) => new Date(`${day}T${time}:00-03:00`).toISOString()
+  await fixture.mutateStore((store) => {
+    store.machines = ['torno', 'freza'].map((id) => ({ id, name: id === 'torno' ? 'Torno 02' : 'Freza 01', sectors: ['Usinagem'], sector: 'Usinagem', hourlyRate: 80 }))
+    store.planningHolidayAnswers = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [addDays(monday, index), { work: true }]))
+  })
+  const order = async (stageTimes, stageResources, deadline = addDays(monday, 10)) => {
+    const offer = (await call('/offers', 'POST', { ...offerDraft, quantity: 1, deadline })).data.item
+    await call(`/offers/${offer.id}/resources`, 'PUT', { materials: [], laborEntries: [], kind: 'service', strictProcess: true, stages: Object.keys(stageTimes), stageTimes, stageResources })
+    await call(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', serviceValue: 100, deadline } })
+    return (await call(`/offers/${offer.id}/accept`, 'POST')).data.item.code
+  }
+  const onTorno = { type: 'machine', id: 'torno' }, onFreza = { type: 'machine', id: 'freza' }
+  const busy = await order({ turning: 60, milling: 60 }, { turning: onTorno, milling: onFreza }), mine = await order({ turning: 600 }, { turning: onTorno })
+  const item = (orderCode, stageCode, resource, start, minutes, extra = {}) => ({ orderCode, stageCode, resourceType: 'machine', resourceId: resource.id, start, minutes, ...extra })
+  const saved = async (code, stageCode) => fixture.mutateStore((store) => store.planningBlocks.filter((block) => block.orderCode === code && block.stageCode === stageCode).sort((left, right) => left.start.localeCompare(right.start)).map((block) => [block.start, block.minutes]))
+  const batch = (body) => call('/planning/blocks/batch', 'POST', body)
+  const [turning] = (await batch({ items: [item(busy, 'turning', onTorno, at('13:30'), 60), item(busy, 'milling', onFreza, at('14:30'), 60)] })).data.items
+
+  // As suggested: until the lunch, half an hour after it, and the rest after the other OS.
+  const plan = { items: [item(mine, 'turning', onTorno, at('07:30'), 600, { suggested: true })] }
+  const first = await batch(plan)
+  assert.deepEqual(first.data.items.map((piece) => [piece.start, piece.minutes]), [[at('07:30'), 270], [at('13:00'), 30], [at('14:30'), 180], [at('07:30', addDays(monday, 1)), 120]])
+  await fixture.mutateStore((store) => { store.planningBlocks = store.planningBlocks.filter((block) => block.orderCode !== mine) })
+
+  // The other OS moved to 16:30: the afternoon is free until then. The preview tells what follows, without saving.
+  const moved = [{ id: turning.id, start: at('16:30') }], together = { items: [{ ...plan.items[0], minutes: 480 }], moved }
+  const preview = await call('/planning-preview', 'POST', together)
+  assert.equal(preview.status, 200, preview.data?.message)
+  const told = preview.data.moves.map((move) => [move.orderCode, move.stageCode, new Date(move.to[0].start).toISOString()])
+  assert.deepEqual(told, [[busy, 'turning', at('16:30')], [busy, 'milling', at('07:30', addDays(monday, 1))]], 'the next stage of the OS moved goes after it')
+  assert.deepEqual(await saved(busy, 'turning'), [[at('13:30'), 60]], 'the preview saves nothing')
+  const result = await batch(together)
+  assert.equal(result.status, 201, result.data?.message)
+  assert.deepEqual([await saved(mine, 'turning'), await saved(busy, 'turning')], [[[at('07:30'), 270], [at('13:00'), 210]], [[at('16:30'), 60]]])
+  assert.equal((await call(`/planning?from=${monday}`)).data.blocks.find((block) => block.id === turning.id).updatedBy, result.data.items[0].createdBy)
+
+  // Onto a time that is taken by the stage planned by hand: refused, and nothing is saved.
+  const clash = await batch({ items: [item(mine, 'turning', onTorno, at('09:00', addDays(monday, 2)), 120)], moved: [{ id: turning.id, start: at('10:00', addDays(monday, 2)) }] })
+  assert.equal(clash.status, 409)
+  assert.deepEqual(await saved(busy, 'turning'), [[at('16:30'), 60]])
+  assert.equal((await batch({ ...plan, moved: [{ id: 'gone', start: at('16:30') }] })).status, 409)
+  assert.equal((await batch({ ...plan, moved: [{ id: turning.id, start: 'x' }] })).status, 400)
+
+  // Dragged on the agenda, the morning piece takes the afternoon with it; by hand it stops for the lunch too.
+  const [morning] = result.data.items, put = (start, minutes) => call(`/planning/blocks/${morning.id}`, 'PUT', item(mine, 'turning', onTorno, start, minutes))
+  assert.equal((await put(at('08:30'), 270)).status, 409, 'it would end at 17:30, over the other OS')
+  assert.equal((await put(at('08:30', addDays(monday, 3)), 270)).status, 200)
+  assert.deepEqual(await saved(mine, 'turning'), [[at('08:30', addDays(monday, 3)), 210], [at('13:00', addDays(monday, 3)), 270]])
+  // Somebody is on the other OS: it no longer moves.
+  await fixture.mutateStore((store) => { const target = store.orders.find((entry) => entry.code === busy); target.operation = { status: 'in_progress', stages: [{ key: 'turning', code: 'turning', name: 'Tornearia' }], stageCounts: {}, stageTimeMs: {}, activeSessions: [{ id: 's', employeeName: 'Ana', stageKey: 'turning', startedAt: new Date().toISOString(), stageSince: new Date().toISOString() }] } })
+  const running = await batch({ items: [item(mine, 'turning', onTorno, at('07:30', addDays(monday, 7)), 60)], moved: [{ id: turning.id, start: at('15:00') }] })
+  assert.equal(running.status, 409)
+  assert.match(running.data.message, /já está em andamento e não pode mudar de horário/)
+})
+
+// O Planejamento segue o Expediente da Produtividade (2026-12-19): each day with its own hours and lunch, from a day on.
+test('the planning keeps to the Expediente of Produtividade, day by day and from the day a change counts', () => {
+  const hours = scheduleHours(scheduleVersions({}))
+  const pieces = (from, minutes, list = hours) => workPieces([], Date.parse(from), minutes, list).map(({ start, end }) => `${localDay(start).slice(8)} ${clockTime(start)}-${clockTime(end)}`)
+  // 2026-12-17 is a Thursday.
+  assert.deepEqual(pieces(at('2026-12-17', '13:00'), 480), ['17 13:00-17:30', '18 07:30-11:00'])
+  assert.deepEqual(pieces(at('2026-12-18', '13:00'), 300), ['18 13:00-16:30', '21 07:30-09:00'], 'Friday until 16:30')
+  assert.equal(workHoursText(hours, '2026-12-18'), 'segunda a quinta, das 07:30 às 12:00 e das 13:00 às 17:30; sexta, das 07:30 às 12:00 e das 13:00 às 16:30')
+  assert.equal(workBetween(Date.parse(at('2026-12-14', '00:00')), Date.parse(at('2026-12-21', '00:00')), hours), 44 * 3600000)
+  // From the 21st on: Monday without lunch, Wednesday off and Saturday in the morning.
+  const day = (start, end) => ({ start, lunchStart: null, lunchEnd: null, end }), week = [null, day('08:00', '14:00'), DEFAULT_WEEK[2], null, DEFAULT_WEEK[4], DEFAULT_WEEK[5], day('07:00', '11:00')]
+  const changed = scheduleHours(scheduleVersions({ productivitySchedule: { versions: [{ from: '2026-12-21', week }] } }))
+  assert.deepEqual(pieces(at('2026-12-18', '16:00'), 60 * 18, changed), ['18 16:00-16:30', '21 08:00-14:00', '22 07:30-12:00', '22 13:00-17:30', '24 07:30-10:00'], 'the days before the change keep the hours they had')
+  assert.deepEqual([isWorkday('2026-12-19', changed), isWorkday('2026-12-23', changed), isWorkday('2026-12-26', changed), isWorkday('2026-12-24', { ...changed, offDays: ['2026-12-24'] })], [false, false, true, false])
+  assert.equal(workHoursText(changed, '2026-12-21'), 'segunda, das 08:00 às 14:00; terça, quinta, das 07:30 às 12:00 e das 13:00 às 17:30; sexta, das 07:30 às 12:00 e das 13:00 às 16:30; sábado, das 07:00 às 11:00')
+  const byHand = (from) => handPieces(Date.parse(from), 300, changed).map(({ start, end }) => `${clockTime(start)}-${clockTime(end)}`)
+  assert.deepEqual([byHand(at('2026-12-21', '10:00')), byHand(at('2026-12-22', '10:00'))], [['10:00-15:00'], ['10:00-12:00', '13:00-16:00']], 'the lunch of the day, if it has one')
 })

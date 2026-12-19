@@ -10,6 +10,7 @@ import { coveredQuantity } from './orderMaterials.js'
 import { invalidUnitMessage, materialUnit, unitPriceLabel, validMaterialUnit, validQuantityFor } from './materialUnits.js'
 import { quantityUnitMessage, quantityUnitOf, validQuantityUnit } from './quantityUnits.js'
 import { upperText } from './workText.js'
+import { hasOwnTitle } from './offerItems.js'
 
 // `logDetails`: what the refusal involved, for the system logs (never shown on the screen).
 const fail = (status, message, logDetails) => { const error = new Error(message); error.status = status; if (logDetails) error.logDetails = logDetails; throw error }
@@ -79,6 +80,12 @@ export function editOrder(order, state, body, catalog = {}) {
   // Peça/serviço and descrição are kept in capitals (server/workText.js): the history only lists real changes.
   fields.service = upperText(fields.service)
   fields.description = upperText(fields.description)
+  // Título da oferta (2026-12-19): corrected here once the offer became an OS, for the offer and every OS of it (the route).
+  // As in the offer: one that has a title cannot be left without it, one from before it may get one. A screen of the previous
+  // version does not send it and keeps it.
+  const title = source.title === undefined ? order.title || '' : upperText(text(source.title, 160)).replace(/\s+/g, ' ')
+  if (!title && hasOwnTitle(order)) fail(400, 'Preencha o título da oferta.')
+  if (title) fields.title = title
   // Descrição do item (2026-12-14), optional: a screen of the previous version does not send it and keeps it.
   const itemDescription = source.itemDescription === undefined ? order.itemDescription || '' : upperText(text(source.itemDescription, 5000))
   if (itemDescription || order.itemDescription) fields.itemDescription = itemDescription

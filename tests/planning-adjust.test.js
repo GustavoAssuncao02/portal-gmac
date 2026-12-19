@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { adjustPlan } from '../server/planningAdjust.js'
-import { ALL_DAY, WORK_HOURS, addWork, causeText, clockTime, localDay, pastDeadline, workBetween } from '../server/planningRules.js'
+import { ALL_DAY, WORK_HOURS, addWork, blockState, causeText, clockTime, goingOn, localDay, pastDeadline, workBetween } from '../server/planningRules.js'
 import { holidaysBetween, nationalHolidays, offDays } from '../server/holidays.js'
 
 const D = '2026-12-02', N = '2026-12-03', T = '2026-12-04' // Wednesday, Thursday, Friday
@@ -26,6 +26,11 @@ test('working time between two moments and after some time, with the holidays ou
   assert.equal(addWork(ms('15:00'), 150 * 60000), ms('17:30'), 'it fits to the end of the day')
   assert.equal(addWork(ms('17:00'), 60 * 60000, { ...WORK_HOURS, offDays: [N] }), ms('08:00', T))
   assert.equal(addWork(ms('17:00'), 60 * 60000, ALL_DAY), ms('18:00'))
+  // The lunch, from 12:00 to 13:00, is no working time (2026-12-19).
+  assert.equal(workBetween(ms('11:00'), ms('14:00')) / 60000, 120)
+  assert.equal(workBetween(ms('12:00'), ms('13:00')), 0)
+  assert.equal(addWork(ms('11:00'), 90 * 60000), ms('13:30'))
+  assert.equal(addWork(ms('11:00'), 60 * 60000), ms('12:00'), 'it fits until the lunch')
 })
 
 test('the example of the request: the torno finishes one hour early and the freza of 5 hours starts one hour earlier', () => {
@@ -138,7 +143,7 @@ test('a stage dragged past the next one of its OS takes it along, and dragged ba
   assert.deepEqual([stage(back, 'milling'), stage(back, 'painting')], ['02 10:00+60', '02 11:00+60'])
   assert.deepEqual(back.changes.map((item) => item.cause.kind), ['back', 'back'])
   // Dragged over the next one (it would end at 11:30): the next one starts when it ends.
-  assert.equal(stage(run(dragged('09:30'), orders, at('07:00')), 'milling'), '02 11:30+60')
+  assert.equal(stage(run(dragged('09:30'), orders, at('07:00')), 'milling'), '02 11:30+30 | 02 13:00+30', 'stopping for the lunch')
   // A stage dragged before the one it comes after goes back after it.
   const early = blocks.map((item) => item.id === 'b' ? { ...item, start: at('07:30'), updatedAt: at('07:00') } : item)
   assert.equal(stage(run(early, orders, at('07:00')), 'milling'), '02 10:00+60')
@@ -184,10 +189,26 @@ test('a stage moved out of its place lets the next OS of the machine come along,
   const away = run(moved({ resourceId: 'torno2' }, {}, [block('e', 'OS-4', 'turning', 'torno', at('07:30'), 60)]), orders, at('07:00'))
   assert.deepEqual(all(away), ['02 10:00+60', '02 11:00+60', '02 11:00+60'])
   // Moved earlier but only a little: the next one starts when it ends.
-  assert.deepEqual(all(run(moved({ start: at('09:30') }), orders, at('07:00'))), ['02 11:30+60', '02 12:30+60', '02 12:30+60'])
+  assert.deepEqual(all(run(moved({ start: at('09:30') }), orders, at('07:00'))), ['02 11:30+30 | 02 13:00+30', '02 13:30+60', '02 13:30+60'])
   // Placed by a person after the move, or with the padlock: it stays.
   assert.equal(run(moved({ start: at('07:30') }, { updatedAt: at('07:05') }), orders, at('07:06')).changes.length, 0)
   assert.equal(run(moved({ start: at('07:30') }, { locked: true }), orders, at('07:00')).changes.length, 0)
+})
+
+// 2026-12-19: a stage stops for the lunch. The piece before it is over, not late, and what was planned across the lunch before
+// that (one block) is still a block of the working hours: it follows the plan, now stopping for the lunch.
+test('the lunch: a stage under way is not late between its pieces, and an old block across the lunch still follows', () => {
+  const session = (stageKey, from) => [{ id: 's', employeeName: 'Ana', stageKey, startedAt: at(from), stageSince: at(from) }]
+  const pieces = [block('a1', 'OS-1', 'turning', 'torno', at('08:00'), 240), block('a2', 'OS-1', 'turning', 'torno', at('13:00'), 60), block('b', 'OS-2', 'turning', 'torno', at('14:00'), 60)]
+  const other = order('OS-2', { turning: 60 }), worked = order('OS-1', { turning: 300 }, { worked: { turning: 240 * 60000 } }), working = order('OS-1', { turning: 300 }, { sessions: session('turning', '08:00') })
+  for (const [when, one] of [['11:59', working], ['12:10', worked], ['12:30', working], ['13:05', working], ['13:40', working]]) assert.equal(run(pieces, [one, other], at(when)).changes.length, 0, `nothing moves at ${when}`)
+  const later = goingOn(pieces)
+  assert.deepEqual([...later], ['a1'])
+  assert.deepEqual([blockState(pieces[0], worked, ms('12:10'), true).status, blockState(pieces[0], worked, ms('12:10')).status, blockState(pieces[0], order('OS-1', { turning: 300 }), ms('12:10'), true).status], ['running', 'late', 'late'], 'late only when nobody started')
+  // Torno done at 09:00: the old block of the freza, from 10:00 to 15:00, comes to 09:00 and stops for the lunch.
+  const old = [block('a', 'OS-1', 'turning', 'torno', at('08:00'), 120), block('b', 'OS-1', 'milling', 'freza', at('10:00'), 300)]
+  const pulled = run(old, [order('OS-1', { turning: 120, milling: 300 }, { done: { turning: at('08:59') } })], at('09:00'))
+  assert.equal(stage(pulled, 'milling'), '02 09:00+180 | 02 13:00+120')
 })
 
 test('holidays: the national ones, the registered ones and the answer for the whole day', () => {
