@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { readStore, mutateStore } from './offers.js'
 import { ordersWithOperations } from './reportData.js'
-import { employeeRecords } from './employeeAccess.js'
+import { employeeRecords, isPanel } from './employeeAccess.js'
 import { validDay } from './holidays.js'
 import { MAX_PERIOD_DAYS, markAbsence, productivityReport, removeVacation, saveSchedule, saveVacation } from './productivityRules.js'
 import { productivityPdf, productivityWorkbook } from './productivityPdf.js'
@@ -32,9 +32,11 @@ export default function createProductivityRouter(requireAdmin, pool) {
     const id = (value) => value == null || value === '' ? null : String(value).slice(0, 80)
     return { start, end, employeeId: id(source.employee), sectorId: id(source.sector) }
   }
+  // The people of the module: the account of the TV (Conta de painel) is nobody.
+  const teamRecords = async () => (await employeeRecords(pool)).filter((item) => !isPanel(item))
   async function report(options) {
     const store = await readStore()
-    const [orders, employees] = await Promise.all([ordersWithOperations(store.orders || [], pool, { workOnly: true }), employeeRecords(pool)])
+    const [orders, employees] = await Promise.all([ordersWithOperations(store.orders || [], pool, { workOnly: true }), teamRecords()])
     return { store, employees, report: productivityReport({ store, orders, employees, ...options }) }
   }
   // The people and sectors to choose from come with the report (the picker lists the whole team, even when one is chosen).
@@ -60,7 +62,7 @@ export default function createProductivityRouter(requireAdmin, pool) {
   }))
   // The person of a vacation, from the registry (the name is kept with it, for a person removed later).
   async function vacationInput(body = {}) {
-    const employee = (await employeeRecords(pool)).find((item) => String(item.id) === String(body.employeeId ?? ''))
+    const employee = (await teamRecords()).find((item) => String(item.id) === String(body.employeeId ?? ''))
     if (!employee) fail('Escolha o colaborador.')
     return { employeeId: String(employee.id), employeeName: employee.name, start: body.start, end: body.end, note: body.note }
   }

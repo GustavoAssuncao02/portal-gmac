@@ -15,7 +15,7 @@ try {
   await admin.query(`CREATE DATABASE \`${database}\``)
   pool = mysql.createPool({ ...options, database, multipleStatements: true })
   const schema = await readFile(new URL('../database/schema.sql', import.meta.url), 'utf8')
-  await pool.query(schema.slice(schema.indexOf('CREATE TABLE IF NOT EXISTS inventory_materials')))
+  await pool.query(schema.slice(schema.indexOf('CREATE TABLE')))
   await pool.execute('INSERT INTO inventory_materials (name, quantity_kg, unit_price) VALUES (?, ?, ?)', ['Inox', 24, 38.4])
   fixture = await createWorkflowFixture({ inventoryPool: pool })
   async function proposed(materials) {
@@ -31,37 +31,27 @@ try {
   assert.deepEqual(results.map((row) => row.status), [201, 201])
   const order = results[0].data.item
   assert.equal(results[1].data.item.code, order.code)
-  assert.equal(await balance(), 0)
-  const [movements] = await pool.execute('SELECT * FROM inventory_movements WHERE order_code=?', [order.code])
-  assert.equal(movements.length, 1)
-  assert.equal(Number(movements[0].quantity_kg), 24)
-  assert.equal(Number(movements[0].balance_after_kg), 0)
+  assert.equal(await balance(), 24, 'Opening an OS takes nothing from the stock')
+  const movements = async () => (await pool.execute('SELECT COUNT(*) AS total FROM inventory_movements'))[0][0].total
+  assert.equal(await movements(), 0)
   assert.deepEqual(order.resources.materials.map((row) => row.purchaseQuantity), [0, 1])
   assert.equal(purchaseMaterialRequests([], [order])[0].quantity, 1)
   assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items.length, 1)
 
-  // Force an insertion failure after updating the balance, then verify both stores roll back.
-  await pool.execute('UPDATE inventory_materials SET quantity_kg=10 WHERE id=1')
-  const failed = await proposed([{ id: 'retry', inventoryId: 1, name: 'Inox', quantity: 3 }])
-  await pool.query("CREATE TRIGGER reject_stock_exit BEFORE INSERT ON inventory_movements FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Isolated rollback test'")
-  assert.equal((await fixture.adminRequest(`/offers/${failed.id}/accept`, 'POST')).status, 500)
-  assert.equal(await balance(), 10)
-  assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items.length, 1)
-  await pool.query('DROP TRIGGER reject_stock_exit')
-  const retry = await fixture.adminRequest(`/offers/${failed.id}/accept`, 'POST')
-  assert.equal(retry.status, 201)
-  assert.equal(await balance(), 7)
+  // Another OS with the same material: the 24 kg are for the first one, so everything it needs is a purchase. When the first
+  // one is finished, what is in the stock counts again.
+  const second = (await fixture.adminRequest(`/offers/${(await proposed([{ id: 'retry', inventoryId: 1, name: 'Inox', quantity: 3 }])).id}/accept`, 'POST')).data.item
+  assert.deepEqual([second.resources.materials[0].stockStatus, second.resources.materials[0].purchaseQuantity], ['missing', 3])
+  await pool.execute('INSERT INTO order_operations (order_code, data) VALUES (?, ?)', [order.code, JSON.stringify({ status: 'completed' })])
+  const third = (await fixture.adminRequest(`/offers/${(await proposed([{ id: 'third', inventoryId: 1, name: 'Inox', quantity: 3 }])).id}/accept`, 'POST')).data.item
+  assert.deepEqual([third.resources.materials[0].stockStatus, third.resources.materials[0].purchaseQuantity], ['available', 0])
+  assert.deepEqual([await balance(), await movements()], [24, 0])
 
-  // Repair an existing OS once without changing its code or operation history.
-  await fixture.mutateStore((store) => { delete store.orders.find((row) => row.code === retry.data.item.code).inventoryConsumption })
-  assert.equal((await fixture.adminRequest(`/offers/${failed.id}/accept`, 'POST')).status, 409, 'Existing exits must never be deducted twice')
-  assert.equal(await balance(), 7)
-  await pool.execute('DELETE FROM inventory_movements WHERE order_code=?', [retry.data.item.code])
-  await pool.execute('UPDATE inventory_materials SET quantity_kg=10 WHERE id=1')
-  assert.equal((await fixture.adminRequest(`/offers/${failed.id}/accept`, 'POST')).data.item.code, retry.data.item.code)
-  assert.equal(await balance(), 7)
-  assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items.length, 2)
-  console.log('Isolated MySQL stock tests passed: deduction only on acceptance, 24/25 kg shortage, concurrent retries, rollback, repair and duplicate-exit protection.')
+  // An acceptance sent again returns the same OS, with its materials as they were checked.
+  const again = await fixture.adminRequest(`/offers/${third.offerId}/accept`, 'POST')
+  assert.deepEqual([again.status, again.data.item.code], [201, third.code])
+  assert.equal((await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items.length, 3)
+  console.log('Isolated MySQL stock tests passed: nothing leaves the stock on acceptance, 24/25 kg shortage, concurrent retries and what other OS count on.')
 } finally {
   await fixture?.close()
   await pool?.end()

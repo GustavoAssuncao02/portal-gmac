@@ -8,7 +8,7 @@ import { invoiceNumbers, workNumbers } from '../server/workNumbers.js'
 import { osValueOf } from '../server/proposalMath.js'
 import { stageGroupLabel } from '../server/serviceStages.js'
 import { pendingOrderMaterials } from '../server/pendingMaterials.js'
-import { billedInParts, billedPieces, isPartialInvoice } from '../server/partialBilling.js'
+import { activeInvoices, billedInParts, billedPieces, isPartialInvoice, onlyCancelledInvoices } from '../server/partialBilling.js'
 import { labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { quantityLabel } from '../server/quantityUnits.js'
 import { offerRequesterNames } from '../server/offerRequesters.js'
@@ -32,8 +32,9 @@ export function serviceExportRow(order, { now = Date.now(), completed = false, b
   const due = panelDeadline({ ...order, operation }, now)
   const progress = currentPieceProgress(operation, order.quantity)
   const current = progress.stages.find((stage) => !stage.filled)
-  const withoutInvoice = Boolean(order.invoiceSkipped) && !(order.invoices || []).length
-  const billedMark = billedInParts(order) && !(order.invoices || []).some((file) => !isPartialInvoice(file, order)) ? `Faturada ${billedPieces(order)} de ${order.quantity}` : ''
+  const withoutInvoice = Boolean(order.invoiceSkipped) && !activeInvoices(order).length
+  const cancelledInvoice = !withoutInvoice && onlyCancelledInvoices(order)
+  const billedMark = billedInParts(order) && !activeInvoices(order).some((file) => !isPartialInvoice(file, order)) ? `Faturada ${billedPieces(order)} de ${order.quantity}` : ''
   const proposal = order.proposal
   const margin = Number(proposal?.margin)
   return {
@@ -45,9 +46,9 @@ export function serviceExportRow(order, { now = Date.now(), completed = false, b
     active: panelDuration(operationElapsed(operation, now)), planned: proposal?.totalTime ? `Previsto: ${proposal.totalTime}` : '',
     remaining: done ? '' : due.remaining, delivery: brDay(/^\d{4}-\d{2}-\d{2}/.test(String(proposal?.deadline || '')) ? proposal.deadline : order.deadline),
     completion: moment(operation.completedAt) || moment(operation.completionAcknowledgedAt), deadlineState: due.label,
-    status: block === 'invoice' ? 'Não faturado' : block === 'invoiced' ? (withoutInvoice ? 'Sem NF-e' : 'Faturado') : completed || done ? 'Concluído' : due.label,
+    status: block === 'invoice' ? 'Não faturado' : block === 'invoiced' ? (withoutInvoice ? 'Sem NF-e' : cancelledInvoice ? 'NF-e cancelada' : 'Faturado') : completed || done ? 'Concluído' : due.label,
     statusNote: completed || block || done ? '' : statusLabels[operation.status] || '',
-    flags: [completed && withoutInvoice && 'Sem NF-e', isEmergency(order) && 'Emergencial', pendingOrderMaterials(order).length > 0 && !completed && 'Material pendente', ...(!completed && !block ? missingPurchaseInfo(order).map((item) => `Sem ${item}`) : []), billedMark].filter(Boolean).join(' · '),
+    flags: [completed && withoutInvoice && 'Sem NF-e', (completed || block === 'invoice') && cancelledInvoice && 'NF-e cancelada', isEmergency(order) && 'Emergencial', pendingOrderMaterials(order).length > 0 && !completed && 'Material pendente', ...(!completed && !block ? missingPurchaseInfo(order).map((item) => `Sem ${item}`) : []), billedMark].filter(Boolean).join(' · '),
     collaborators: upper(collaboratorNames(order)), requesters: offer ? offerRequesterNames(offer).map(upper).join(', ') : '', buyer: upper(offer?.buyer || ''),
     offer: offer?.code || '', numbers: numbersText(workNumbers(order)), invoices: numbersText(invoiceNumbers(order).filter(([label]) => label !== 'Nota de retorno')),
     returnNotes: (order.returnNotes || []).map((note) => note.number).filter(Boolean).join(', '),

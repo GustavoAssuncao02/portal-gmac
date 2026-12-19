@@ -4,7 +4,7 @@ import PieceNameInput from './PieceNameInput.jsx'
 import { QuantityUnitSelect, quantityText } from './OfferQuantityModal.jsx'
 import { PayableModal } from './PayableModal.jsx'
 import { upper } from './displayCase.js'
-import { stagePlanProblem } from '../server/serviceStages.js'
+import { serviceChoicesProblem, stagePlanProblem } from '../server/serviceStages.js'
 import { proposalCosts } from '../server/proposalMath.js'
 import { MAX_OFFER_ITEMS, isMultiItem, itemCount, itemOrderCodes, offerItemList, offerLocked, proposalItemShares, quantityTotalText } from '../server/offerItems.js'
 import './offerItems.css'
@@ -22,10 +22,10 @@ export const itemsCountText = (offer) => `${itemCount(offer)} itens`
 // ... with the whole quantity below it: "5 peças e 1 conjunto".
 export const ItemsQuantity = ({ offer }) => <>{itemsCountText(offer)}<small className="offer-items-total">{quantityTotalText(offerItemList(offer))}</small></>
 
-// Stages, their times and their machines or services: the same rule of "Fazer proposta", item by item.
+// Stages, their times and their machines or services, and the mandatory choices (Tipo...): the same rule of "Fazer proposta", item by item.
 export function itemFilled(item) {
   const stages = item?.resources?.stages || []
-  return stages.length > 0 && !stagePlanProblem(stages, item.resources)
+  return stages.length > 0 && !stagePlanProblem(stages, item.resources) && !serviceChoicesProblem(item.resources)
 }
 
 // The OS of the offer, each one of an item (an older offer: its single OS).

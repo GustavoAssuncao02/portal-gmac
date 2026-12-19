@@ -45,7 +45,7 @@ try {
 
   // The proposal of an offer of this client: model A comes with 45 in "Pagamento (dias)".
   await openSidebarItem(page, 'Ofertas e serviços')
-  await page.locator('.offers-table-row').filter({ hasText: 'Eixo do redutor' }).locator('.offer-review-button').click()
+  await page.locator('.offers-table-row').filter({ hasText: 'Eixo do redutor' }).locator('.offer-review-button, .offer-creating-badge').click()
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
   await page.getByRole('button', { name: 'Gerar proposta em PDF', exact: true }).click()
   const chooser = page.getByRole('dialog', { name: 'Escolha o modelo da proposta', exact: true })

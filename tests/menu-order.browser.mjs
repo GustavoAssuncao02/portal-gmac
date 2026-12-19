@@ -28,7 +28,7 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
   const defaults = await menuItems()
-  assert.deepEqual(defaults.slice(0, 4), ['Início', 'Gestão Operacional', 'Estoque Administrativo', 'Calculadora de pesos e medidas'])
+  assert.deepEqual(defaults.slice(0, 4), ['Início', 'Gestão Operacional', 'Almoxarifado', 'Calculadora de pesos e medidas'])
 
   // Operação starts open: its title is gray; closed, it is not; Gestão Financeira opened is gray too.
   assert.equal(await background('Operação'), 'rgb(236, 239, 243)')
@@ -52,13 +52,13 @@ try {
   assert.equal(await settings.getByRole('button', { name: 'Subir Cadastros', exact: true }).isDisabled(), true, 'first after Início')
 
   // Inside a group: Tesouraria first in Gestão Financeira.
-  await list.getByRole('button', { name: 'Gestão Financeira 11 telas', exact: true }).click()
+  await list.getByRole('button', { name: 'Gestão Financeira 13 telas', exact: true }).click()
   const finance = settings.getByRole('list', { name: 'Telas de Gestão Financeira' })
   for (let index = 0; index < 2; index += 1) { await finance.getByRole('button', { name: 'Subir Tesouraria', exact: true }).click(); await saved() }
   assert.deepEqual((await groupScreens('sidebar-finance-menu')).slice(0, 3), ['Tesouraria', 'Contas a Pagar', 'Contas a Receber'])
 
   // Dragging a line: Ticket onto Cadastros goes before it (the group closed again, the whole list in view).
-  await list.getByRole('button', { name: 'Gestão Financeira 11 telas', exact: true }).click()
+  await list.getByRole('button', { name: 'Gestão Financeira 13 telas', exact: true }).click()
   await list.locator('.menu-order-item').filter({ hasText: 'Ticket' }).locator('.menu-order-row').first().dragTo(list.locator('.menu-order-item').filter({ hasText: 'Cadastros' }).locator('.menu-order-row').first())
   await saved()
   assert.deepEqual((await menuItems()).slice(0, 3), ['Início', 'Ticket', 'Cadastros'])

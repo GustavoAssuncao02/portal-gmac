@@ -59,7 +59,7 @@ try {
     await row.waitFor({ state: 'hidden' })
 
     await navigate('Ofertas e servi\u00e7os')
-    await page.locator('.offers-table-row').filter({ hasText: offer.service }).getByRole('button', { name: 'Em an\u00e1lise', exact: true }).click()
+    await page.locator('.offers-table-row').filter({ hasText: offer.service }).locator('.offer-creating-badge').click()
     // Labor is no longer typed by hand: it comes from the stages (the painting stage uses this service),
     // at the service's hourly rate. Names show in capitals (displayCase.js upper()).
     const labor = page.locator('.offer-labor-list')

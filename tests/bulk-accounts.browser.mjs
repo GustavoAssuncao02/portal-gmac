@@ -39,8 +39,7 @@ try {
   assert.deepEqual(await perPage.locator('option').allTextContents(), ['20', '50', '100', '500'])
   await perPage.selectOption('500')
   assert.equal(await rows.count(), 24, 'every open account on one page')
-  await page.getByRole('button', { name: 'Filtros', exact: true }).click()
-  await page.getByLabel('Status', { exact: true }).selectOption('all')
+  await page.getByRole('button', { name: /^Todas/ }).click()
   assert.equal(await rows.count(), 25)
 
   // Exportar: PDF, Excel completo or Excel resumo.

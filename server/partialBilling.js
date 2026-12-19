@@ -8,6 +8,13 @@ import { round2 } from './proposalMath.js'
 
 const whole = (value) => Math.max(0, Math.floor(Number(value) || 0))
 
+// NF-e cancelada (2026-12-18): a nota nunca sai da OS. Cancelada (`cancelledAt`), continua registrada e disponível para
+// baixar, mas não conta em nada do faturamento (peças, valores, números nos painéis, filtros) até ser reativada. Tudo o que
+// calcula com as notas usa `activeInvoices`; só a lista de Ver OS e a busca olham todas.
+export const activeInvoices = (order) => (order?.invoices || []).filter((invoice) => !invoice.cancelledAt)
+// Todas as notas da OS foram canceladas: os painéis mostram "NF-e cancelada" até entrar outra nota.
+export const onlyCancelledInvoices = (order) => Boolean(order?.invoices?.length) && !activeInvoices(order).length
+
 // Peças prontas: as que passaram por todas as etapas (a menor contagem entre as etapas), nunca mais que a quantidade da OS.
 // Concluída, todas.
 export function readyPieces(order, operation) {
@@ -22,7 +29,7 @@ export function readyPieces(order, operation) {
 // OS-2026-0061: "4 de 4") é a NF-e da OS inteira, não uma parte: aparece e conta como a nota de sempre, e a OS é concluída
 // com ela (src/OrderInvoiceModal.jsx). Decidido pelas peças, então uma nota já gravada assim é lida do mesmo jeito. Sem a
 // quantidade da OS, continua parte, como antes.
-const pieceNotes = (order) => (order?.invoices || []).filter((invoice) => invoice.partial)
+const pieceNotes = (order) => activeInvoices(order).filter((invoice) => invoice.partial)
 const takesEveryPiece = (invoice, order) => whole(order?.quantity) > 0 && whole(invoice?.pieces) >= whole(order?.quantity)
 export const isPartialInvoice = (invoice, order) => Boolean(invoice?.partial) && !takesEveryPiece(invoice, order)
 export const partialInvoices = (order) => pieceNotes(order).filter((invoice) => isPartialInvoice(invoice, order))
@@ -36,6 +43,15 @@ export const piecesToBill = (order, operation) => Math.max(0, readyPieces(order,
 // A nota com estas peças fecha o faturamento: com ela, todas as peças da OS (prontas, já que a nota só leva peças prontas)
 // têm nota, e a OS é concluída na hora. É a NF-e da OS inteira, ou a última parte.
 export const finishesBilling = (order, pieces) => whole(order?.quantity) > 0 && billedPieces(order) + whole(pieces) >= whole(order?.quantity)
+
+// A OS está toda faturada: tem a nota da OS inteira (ou a última, que leva o que faltava), ou as partes somam todas as peças.
+export const fullyBilled = (order) => activeInvoices(order).some((invoice) => !isPartialInvoice(invoice, order)) || finishesBilling(order, 0)
+// Cancelar esta nota devolve a OS concluída para "Não faturado" (2026-12-18): sem ela não sobra nenhuma nota válida, ou as
+// que sobram não faturam mais todas as peças.
+export function returnsToBilling(order, fileId) {
+  const rest = { quantity: order?.quantity, invoices: activeInvoices(order).filter((invoice) => invoice.id !== fileId) }
+  return !rest.invoices.length || (fullyBilled(order) && !fullyBilled(rest))
+}
 
 // "Valor proporcional": o valor da OS ÷ quantidade × peças (em centavos).
 export function proportionalCents(order, valueCents, pieces) {

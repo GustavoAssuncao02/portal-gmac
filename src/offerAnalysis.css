@@ -1,0 +1,31 @@
+/* "Em análise" (OfferAnalysis.jsx): the box of the list, its buttons, the window and the strip of the details. This file may
+   come before styles.css, so each rule that changes one of it is more specific. */
+.offer-table-actions .offer-analyse-button { border: 2px solid #1f6fbf; background: #1f6fbf; color: #ffffff; }
+.offer-table-actions .offer-analyse-button:hover { border-color: #185a9d; background: #185a9d; }
+/* Blue in the dark looks too, also in the black one, where the surfaces are grey. */
+:root[data-theme="dark"] .offer-table-actions button.offer-analyse-button, :root[data-theme="dark"][data-tone="black"] .offer-table-actions button.offer-analyse-button { border-color: #2f7fd0; background: #1c5a9e; color: #ffffff; }
+:root[data-theme="dark"] .offer-table-actions button.offer-analyse-button:hover, :root[data-theme="dark"][data-tone="black"] .offer-table-actions button.offer-analyse-button:hover { background: #2a6fba; }
+
+/* The box "Em aberto" or "Em análise" with its buttons: beside it where there is room, below it otherwise. */
+.offer-table-actions.offer-table-actions--open { container: offer-actions / inline-size; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.offer-table-actions--open .offer-creating-badge, .offer-table-actions--open .offer-label-open { grid-column: 1 / -1; }
+.offer-table-actions--open .offer-creating-badge strong { white-space: nowrap; }
+@container offer-actions (min-width: 245px) {
+  .offer-table-actions--open .offer-creating-badge { grid-column: 1; grid-row: 1 / span 2; }
+}
+
+.offer-table-actions .offer-creating-badge.offer-creating-badge--analysis { border-color: #d3a100; background: #fff5cc; color: #775600; }
+.offer-table-actions .offer-creating-badge.offer-creating-badge--analysis:hover { background: #ffedaa; }
+.offer-creating-badge.offer-creating-badge--analysis span, .offer-creating-badge.offer-creating-badge--analysis small { color: #665018; }
+
+.offer-status-cell .offer-analysis-note { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: #5b6f86; font-size: 12px; font-weight: 400; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+
+.rejection-reason-text.offer-analysis-text { border-left-color: #d3a100; }
+.offer-analysis-modal footer .offer-analysis-end { margin-right: auto; }
+
+.quote-status.offer-analysis-strip { border-color: #ecd9a0; border-left-color: #d3a100; background: #fffaea; color: #5f4a12; }
+.offer-analysis-strip p span { display: block; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .offer-analysis-modal footer .offer-analysis-end { margin-right: 0; }
+  .offer-status-cell .offer-analysis-note { text-align: left; }
+}

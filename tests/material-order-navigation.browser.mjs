@@ -29,7 +29,7 @@ try {
       if (viewport.width < 768) await page.getByRole('button', { name: 'Abrir menu de navega\u00e7\u00e3o', exact: true }).click()
       await openSidebarItem(page, 'Pedidos de material')
       const labels = await page.locator('.sidebar-nav .nav-item').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))
-      assert.equal(labels[labels.indexOf('Estoque') + 1], 'Pedidos de material')
+      assert.equal(labels[labels.indexOf('Etapas') + 1], 'Pedidos de material')
       await page.getByRole('heading', { name: 'Pedidos de material', exact: true }).waitFor()
       assert.equal(await page.locator('.workspace-tab').filter({ hasText: 'Pedidos de material' }).count(), 1)
     }

@@ -68,7 +68,7 @@ function ticketView(ticket, viewer) {
   const history = (ticket.history || []).map(({ emails, ...entry }) => viewer.developer ? { ...entry, emails: emails || [] } : entry)
   const opening = (ticket.attachments || []).length
   const lockedCount = (files ? 0 : opening) + comments.reduce((sum, comment) => sum + (comment.attachmentsLocked ? comment.attachmentCount : 0), 0)
-  // Tickets of modules that became screens of a group (Estoque → Gestão Operacional) come in the group, like new ones.
+  // Tickets of modules that became screens of a group (Estoque → Almoxarifado) come in the group, like new ones.
   return { ...rest, ...ticketPlace(ticket.module, ticket.submodule), own, history, following: followers.some((entry) => sameId(entry.userId, viewer.id)), followers: followers.map(({ userId, userName }) => ({ userId, userName })), comments, attachments: files ? ticket.attachments || [] : [], attachmentCount: opening + comments.reduce((sum, comment) => sum + comment.attachmentCount, 0), attachmentsLocked: lockedCount > 0, lockedCount, ...(viewer.developer ? { email: email || null } : {}) }
 }
 
@@ -318,7 +318,7 @@ export default function createSupportTicketsRouter(accounts, requireAdmin, { mai
     const urgency = clean(req.body.urgency, 20), module = clean(req.body.module, 40)
     if (!ticketUrgencies.some(([key]) => key === urgency)) fail('Escolha o grau de urgência: baixo, médio ou alto.')
     if (!ticketModules.some(([key]) => key === module)) fail('Escolha o módulo do sistema onde está o problema.')
-    // Gestão Operacional, Cadastros, Operação and Gestão Financeira also ask for the screen involved; the others have none.
+    // Gestão Operacional, Almoxarifado, Cadastros, Operação and Gestão Financeira also ask for the screen involved; the others have none.
     const screens = submodulesOf(module), submodule = screens.length ? clean(req.body.submodule, 40) : ''
     if (screens.length && !screens.some(([key]) => key === submodule)) fail(`Escolha o sub-módulo de ${moduleLabel(module)} onde está o problema.`)
     const title = clean(req.body.title, TITLE_MAX).replace(/\s+/g, ' ')

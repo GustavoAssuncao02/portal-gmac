@@ -9,6 +9,7 @@ import { documentDigits, maskClientDocument } from '../server/clientDocument.js'
 import { QuantityUnitSelect } from './OfferQuantityModal.jsx'
 import { quantityUnitOf } from '../server/quantityUnits.js'
 import { ProposalDeadlineField } from './ProposalDeadline.jsx'
+import { ExecutionTermField } from './ExecutionTerm.jsx'
 import { requestDay } from '../server/retroactiveEntry.js'
 import { contractModelFor, contractOf, contractTitles } from '../server/contractTables.js'
 import { serviceDescriptionText } from '../server/serviceStages.js'
@@ -18,8 +19,8 @@ import { currentQuote } from '../server/quoteStatus.js'
 import { systemOnlyLabels } from '../server/systemOnlyChange.js'
 import { useQuoteDiscard, withQuoteChoice } from './QuoteStatus.jsx'
 
-// Informações do serviço of an offer not yet accepted: corrects the client, requester, buyer, piece, description, request date, requested
-// deadline, quantity and label without creating the offer again (PUT /api/offers/:id). What goes printed on the proposal
+// Informações do serviço of an offer not yet accepted: corrects the client, requester, buyer, piece, description, request date, Prazo de
+// execução, quantity and label without creating the offer again (PUT /api/offers/:id). What goes printed on the proposal
 // touches a generated one: the screen says so and, when saving, asks if the change stays only in the system or if another
 // quote is made (src/QuoteStatus.jsx). The description is internal and never does.
 const printed = ['cnpj', 'company', 'requester', 'buyer', 'title', 'service', 'labelNumber', 'deadline', 'quantity', 'quantityUnit']
@@ -89,7 +90,7 @@ export default function OfferInfoEditModal({ offer, itemId = null, onClose, onSa
         <label className="offer-form-field--full">{original.description ? 'Descrição da oferta *' : 'Descrição da oferta'}<textarea className="upper-input" rows={4} maxLength={5000} value={form.description} onChange={(event) => update('description', event.target.value)} required={Boolean(original.description)} /></label>
         <label className="offer-form-field--full">{several ? `Descrição do item ${offer.itemIndex + 1}` : 'Descrição do item'}<textarea className="upper-input" rows={2} maxLength={5000} placeholder="Opcional: só o que é deste item" value={form.itemDescription} onChange={(event) => update('itemDescription', event.target.value)} /></label>
         {/* Optional until the proposal PDF, which asks for it; after the PDF it can be changed but not left empty. */}
-        <label>{offer.proposal ? 'Prazo solicitado *' : 'Prazo solicitado'}<input type="date" value={form.deadline} onChange={(event) => update('deadline', event.target.value)} required={Boolean(offer.proposal)} /></label>
+        <ExecutionTermField value={form.deadline} onChange={(value) => update('deadline', value)} required={Boolean(offer.proposal)} offer={offer} />
         <div className="offer-quantity-cell">
           <div className="offer-quantity-row">
             <label>{form.quantityPending ? 'Quantidade' : 'Quantidade *'}<input type="number" min="1" step="1" value={form.quantityPending ? '' : form.quantity} onChange={(event) => update('quantity', event.target.value)} disabled={form.quantityPending} placeholder={form.quantityPending ? 'A definir' : undefined} required={!form.quantityPending} /></label>

@@ -3,6 +3,7 @@ import { Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import { PayableModal } from './PayableModal.jsx'
 import MoneyInput from './MoneyInput.jsx'
 import { payableRequest } from './payablesApi.js'
+import { taxRegimes } from '../server/taxClassification.js'
 import { CHARGE_SITUATIONS, chargeSituationNames, SURCHARGE_MAX } from '../server/labelQuoteRules.js'
 
 const tabs = [['issuers', 'Empresas'], ['nestle', 'Tabela Nestlé (FS-3055)'], ['etiqueta', 'Tabela Etiqueta'], ['texts', 'Textos padrão'], ['surcharges', 'Acréscimos de hora'], ['catalog', 'Catálogo fiscal']]
@@ -59,7 +60,8 @@ export default function ProposalSettingsModal({ onClose }) {
   return <PayableModal title="Modelos de proposta" className="proposal-doc-modal proposal-settings" wide busy={busy} onClose={onClose} footer={footer}>
     <div className="proposal-settings-tabs" role="tablist" aria-label="Configurações dos modelos">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
     {!settings ? <p className="payable-hint" role="status">{error || 'Carregando...'}</p> : <form id="proposal-settings-form" onSubmit={save}><fieldset disabled={busy}>
-      {tab === 'issuers' && settings.issuers.map((issuer, position) => <section className="proposal-doc-section" key={issuer.id}><h3>{issuer.label} · CNPJ {issuer.cnpj}</h3><div className="proposal-doc-grid">{issuerFields.map(([field, label]) => <label key={field}>{label}<input value={issuer[field] || ''} onChange={(event) => update({ issuers: settings.issuers.map((item, index) => index === position ? { ...item, [field]: event.target.value } : item) })} /></label>)}</div></section>)}
+      {tab === 'issuers' && settings.issuers.map((issuer, position) => <section className="proposal-doc-section" key={issuer.id}><h3>{issuer.label} · CNPJ {issuer.cnpj}</h3><div className="proposal-doc-grid">{issuerFields.map(([field, label]) => <label key={field}>{label}<input value={issuer[field] || ''} onChange={(event) => update({ issuers: settings.issuers.map((item, index) => index === position ? { ...item, [field]: event.target.value } : item) })} /></label>)}
+        <label>Regime tributário (modelos A e B)<select aria-label="Regime tributário (modelos A e B)" value={issuer.taxRegime} onChange={(event) => update({ issuers: settings.issuers.map((item, index) => index === position ? { ...item, taxRegime: event.target.value } : item) })}>{taxRegimes.map((regime) => <option key={regime}>{regime}</option>)}</select></label></div></section>)}
       {(tab === 'nestle' || tab === 'etiqueta') && <PriceTable name={tab} table={settings.tables[tab]} onChange={(table) => update({ tables: { ...settings.tables, [tab]: table } })} />}
       {tab === 'texts' && <section className="proposal-doc-section"><div className="proposal-doc-grid">
         <label className="proposal-doc-full">Seção "6. Importante" dos modelos A e B (um parágrafo por linha; _texto_ fica em itálico)<textarea rows={8} value={settings.important.join('\n')} onChange={(event) => update({ important: event.target.value.split('\n') })} /></label>

@@ -5,10 +5,6 @@
 .payable-status-filters { display:flex; gap:8px; flex-wrap:wrap; padding:0 0 20px; }
 .payable-status-filters button[aria-pressed=true] { border-color:#0c4c91; background:#eaf3fc; }
 .payable-status-filters span { background:#edf3f8; padding:2px 6px; border-radius:4px; }
-.payable-advanced { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding:18px 0 24px; border-top:1px solid #dce5ef; }
-/* Tipo da conta sits next to Classificação when four columns fit; otherwise it goes last so the two due dates stay side by side. */
-.payable-advanced-kind { order:1; }
-@media(min-width:1200px) { .payable-advanced { grid-template-columns:repeat(4,minmax(0,1fr)); }.payable-advanced-kind { order:0; } }
 .payable-table-scroll { overflow:auto; border:1px solid #d8e4ef; border-radius:6px; background:white; }
 /* A hidden screen-reader label in a header cell ("Excluir") is placed outside the scrolling box (its containing block is
    further up), so on a wide table it pushed the whole page sideways (Contas a Pagar at 900px). Pinned to the left it stays
@@ -75,7 +71,7 @@
 .payable-bi-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:30px; margin-top:32px; padding-top:26px; border-top:1px solid #dce6ef; }.payable-chart { min-width:0; }.payable-chart-bar { display:grid; grid-template-columns:minmax(80px,1fr) minmax(40px,1.3fr) minmax(92px,1fr); gap:14px; align-items:center; width:100%; padding:12px 0; border:0; border-bottom:1px solid #e1eaf2; background:none; color:#395a77; text-align:left; cursor:pointer; font:inherit; font-size:12px; }.payable-chart-bar > span { overflow-wrap:anywhere; }.payable-chart-bar > div { height:14px; background:#edf3f8; }.payable-chart-bar i { display:block; height:100%; background:#427fac; }.payable-chart-bar[aria-pressed=true] { background:#e6f1fb; }.payable-chart:nth-child(2) i { background:#36977c; }.payable-chart:nth-child(3) i { background:#ba8843; }.payable-chart-bar strong { text-align:right; font-size:12px; font-variant-numeric:tabular-nums; }
 .payable-bi-lists { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:30px; margin-top:32px; padding-top:26px; border-top:1px solid #dce6ef; }.payable-bi-lists > section > div { max-height:380px; overflow:auto; }.payable-bi-lists button { display:flex; width:100%; flex-direction:column; align-items:flex-start; text-align:left; gap:8px; padding:14px 0; border:0; border-bottom:1px solid #e2ebf3; background:none; color:#345979; cursor:pointer; font:inherit; font-size:12px; }
 @media(max-width:1100px) { .payable-bi-summary > div { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-@media(max-width:760px) { .payable-heading-actions { margin:0 0 24px; justify-content:flex-start; }.payable-advanced { grid-template-columns:minmax(0,1fr); }.payable-bi-summary > div { grid-template-columns:repeat(2,minmax(0,1fr)); }.payable-bi-charts,.payable-bi-lists { grid-template-columns:minmax(0,1fr); }.payable-modal-body { padding:18px; }.payable-modal > header,.payable-modal > footer { padding:14px 18px; }.payable-facts { grid-template-columns:minmax(0,1fr); }.payable-installment { grid-template-columns:30px minmax(0,1fr); }.payable-installment > label:last-child { grid-column:2; }.payable-pagination { gap:8px; }.payable-bi-filters label { min-width:0; width:100%; }.payable-metric { padding:12px; }.payable-metric strong { font-size:17px; }.payable-chart-bar { grid-template-columns:minmax(60px,1fr) minmax(20px,1fr) 90px; gap:8px; } }
+@media(max-width:760px) { .payable-heading-actions { margin:0 0 24px; justify-content:flex-start; }.payable-bi-summary > div { grid-template-columns:repeat(2,minmax(0,1fr)); }.payable-bi-charts,.payable-bi-lists { grid-template-columns:minmax(0,1fr); }.payable-modal-body { padding:18px; }.payable-modal > header,.payable-modal > footer { padding:14px 18px; }.payable-facts { grid-template-columns:minmax(0,1fr); }.payable-installment { grid-template-columns:30px minmax(0,1fr); }.payable-installment > label:last-child { grid-column:2; }.payable-pagination { gap:8px; }.payable-bi-filters label { min-width:0; width:100%; }.payable-metric { padding:12px; }.payable-metric strong { font-size:17px; }.payable-chart-bar { grid-template-columns:minmax(60px,1fr) minmax(20px,1fr) 90px; gap:8px; } }
 .session-restore { display:flex; min-height:100dvh; flex-direction:column; align-items:center; justify-content:center; gap:20px; background:#f8fbfe; color:#24486b; padding:24px; font:14px Arial,sans-serif; }
 .session-restore img { width:140px; height:108px; object-fit:contain; }.session-restore > div { display:flex; flex-wrap:wrap; gap:10px; }.session-restore p { max-width:500px; text-align:center; }
 .payable-modal--form > header { padding:12px 20px; }.payable-modal--form h2 { font-size:17px; }
@@ -103,7 +99,7 @@
 .treasury-type { display:inline-block; padding:4px 8px; border-radius:4px; font-size:11px; font-weight:600; white-space:nowrap; }
 .treasury-type--in { background:#e9f7ee; color:#137b44; }.treasury-type--out { background:#fcecef; color:#b42c3c; }
 .treasury-value--in { color:#137b44; }.treasury-value--out { color:#b42c3c; }
-@media(max-width:760px) { .treasury-intro { margin-top:0; }.treasury-summary { grid-template-columns:minmax(0,1fr); gap:10px; }.treasury-table td.treasury-value { text-align:left; }.treasury-table td[data-label="Descrição"] { grid-column:1 / -1; }.payable-toolbar.treasury-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }.treasury-toolbar > .admin-tool-button { grid-column:1 / -1; }.treasury-date input { flex:1; } }
+@media(max-width:760px) { .treasury-intro { margin-top:0; }.treasury-summary { grid-template-columns:minmax(0,1fr); gap:10px; }.treasury-table td.treasury-value { text-align:left; }.treasury-table td[data-label="Descrição"] { grid-column:1 / -1; }.treasury-date input { flex:1; } }
 .finance-choice-summary { margin:0 0 18px; font-size:14px; line-height:1.6; }
 .finance-choice { display:grid; gap:12px; }.finance-choice--pair { grid-template-columns:repeat(2,minmax(0,1fr)); margin:18px 0 4px; }
 .finance-choice button { display:flex; align-items:flex-start; gap:12px; padding:14px 16px; border:1px solid #c6d9ea; border-radius:6px; background:#fff; color:#0c4c91; font:inherit; text-align:left; cursor:pointer; }
@@ -196,6 +192,9 @@
 .offer-accept-po input[type=file] { font-size:13px; }
 .offer-accept-po-note { margin:0; color:#5b6f82; font-size:12px; }
 .offer-accept-po-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.offer-accept-delivery { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 10px; align-items:end; }
+.offer-accept-delivery p { margin:0; padding-bottom:4px; color:#5b6f82; font-size:12px; line-height:1.4; }
+@media(max-width:560px) { .offer-accept-delivery { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:560px) { .offer-accept-po-row { grid-template-columns:minmax(0,1fr); } }
 .offer-accept-date-note { margin:0; color:#a35a00; font-size:12px; font-weight:600; }
 @media(max-width:560px) { .offer-decision-facts { grid-template-columns:minmax(0,1fr); } }
@@ -244,6 +243,7 @@
 .registry-badge { display:inline-flex; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
 .registry-badge--operator { background:#e8f1fb; color:#0c4c91; }
 .registry-badge--admin { background:#efe9fb; color:#5a3d99; }
+.registry-badge--panel { background:#e6eaef; color:#44505f; }
 .registry-empty { color:#9aabbc; }
 .registry-name .registry-inactive { display:inline-flex; width:fit-content; margin-top:4px; padding:1px 8px; border-radius:999px; background:#fdecee; color:#a3283a; font-size:11px; font-weight:600; }
 :root[data-theme="dark"] .registry-name .registry-inactive { background:#3b1d26; color:#f3a9b4; }
@@ -264,6 +264,7 @@
 :root[data-theme="dark"] .registry-doc-type { background:#203c59; color:#c9d8e8; }
 :root[data-theme="dark"] .registry-badge--operator { background:#173a5e; color:#a9d0ff; }
 :root[data-theme="dark"] .registry-badge--admin { background:#33295a; color:#d4c4ff; }
+:root[data-theme="dark"] .registry-badge--panel { background:#2c3947; color:#c6d2de; }
 :root[data-theme="dark"] .registry-empty { color:#7f93a8; }
 /* Receivables forecast: gross and net series validated against the white workspace (blue / orange, reference palette). */
 .receivable-forecast { margin-top:32px; padding-top:26px; border-top:1px solid #dce6ef; }
@@ -337,11 +338,6 @@
 .order-invoice-unread { border-color:#f0c27a; }
 .order-invoice-unread-note { margin:0; color:#425466; font-size:13px; line-height:1.45; }
 .order-invoice-matches { display:grid; gap:6px; margin:0; padding:0; list-style:none; }.order-invoice-matches li { display:grid; gap:2px; padding:8px 10px; border-left:3px solid #e0a440; background:#fff3d9; color:#5a3c06; font-size:13px; }.order-invoice-matches small { color:#7a5a1f; }
-.payable-modal .order-invoice-remove { display:grid; gap:10px; max-width:none; margin:0; padding:0; border:0; min-width:0; }
-.payable-modal .order-invoice-remove label { display:flex; flex-direction:row; align-items:flex-start; gap:10px; padding:10px 12px; border:1px solid #d7e3ef; border-radius:8px; cursor:pointer; }
-.payable-modal .order-invoice-remove input { flex:none; width:18px; height:18px; min-height:0; margin:1px 0 0; }
-.order-invoice-remove label > span { display:grid; gap:3px; }.order-invoice-remove small { color:#5c7288; font-size:12.5px; font-weight:400; line-height:1.4; }
-.payable-modal .order-invoice-remove label.is-disabled { cursor:default; background:#f7f9fb; }.order-invoice-remove label.is-disabled strong { color:#7d8b99; }
 @media(max-width:760px) { .payable-heading-actions { flex-wrap:wrap; }.invoice-import-card { padding:12px; }.invoice-import-fields { grid-template-columns:minmax(0,1fr); }.invoice-import-installments > div { grid-template-columns:minmax(0,1fr); }.invoice-import-client--missing button { margin-left:0; } }
 /* Cadastros: histórico de alterações (RegistryHistoryModal). */
 .registry-history-note { color:#5f7891; font-style:italic; }.registry-history-before { margin-top:12px; }
@@ -388,6 +384,7 @@
 .payable-form .payable-iss-mode input[type=radio] { flex:0 0 auto; width:16px; height:16px; min-height:0; margin:0; padding:0; }
 /* Exportar (src/ExportMenu.jsx): one button with an arrow, set apart by a thin line, opens the list of formats. */
 .excel-menu { position:relative; display:inline-flex; }
+.payable-bi-filters > .excel-menu { align-self:flex-end; margin-left:auto; }
 .excel-menu > .admin-tool-button { padding-right:9px; }
 .excel-menu-caret { display:inline-flex; align-items:center; align-self:stretch; margin:-2px 0 -2px 2px; padding-left:8px; border-left:1px solid #bfd2e3; }
 .excel-menu-caret svg { transition:transform .15s ease; }

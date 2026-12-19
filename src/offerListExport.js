@@ -8,6 +8,7 @@ import { rejectionDetails } from '../server/offerRejection.js'
 import { workNumbers } from '../server/workNumbers.js'
 import { proposalDeadlineBadge } from '../server/proposalDeadlineRules.js'
 import { requestDay } from '../server/retroactiveEntry.js'
+import { termText } from '../server/executionTerm.js'
 
 // Ofertas de serviços › Exportar (2026-12-15): the offers on the screen, in its order, in PDF completo, PDF simplificado or
 // PNG. The texts are the ones of the list (status, quantity, city, the badge of "Proposta até"); the server lays them out
@@ -31,7 +32,7 @@ export function offerExportRow(offer, { status, order = null, city = '', today }
     // The number of the label is already one of the numbers; only "Sem número" is said apart.
     label: !offer.labelNumber && offer.labelWithoutNumber ? 'Sem número' : '',
     quantity: upper(multi ? `${itemsCountText(offer)} · ${quantityTotalText(offerItemList(offer))}` : quantityText(offer, { short: true })),
-    requested: day(requestDay(offer.requestedAt)), deadline: day(offer.deadline), proposalDeadline: day(offer.proposalDeadline), proposalNote: badge?.label || '',
+    requested: day(requestDay(offer.requestedAt)), deadline: termText(offer.deadline) || (offer.desiredDate ? `Desejado: ${day(offer.desiredDate)}` : ''), proposalDeadline: day(offer.proposalDeadline), proposalNote: badge?.label || '',
     status: status.title, statusDetail: status.details.filter(Boolean).join(' · '), origin: upper(offer.origin || ''),
     requesters: offerRequesterNames(offer).map(upper).join(', '), buyer: upper(offer.buyer || ''),
     numbers: workNumbers(offer, order).map(([label, number]) => `${label}: ${number}`).join(' · '),

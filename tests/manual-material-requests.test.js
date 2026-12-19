@@ -42,14 +42,14 @@ test('manual requests are authenticated, do not create OS/stock, notify administ
   } finally { await fixture.close() }
 })
 
-test('manual stock requests keep complete partial receipt history and never allocate to an OS', async () => {
+test('manual stock requests keep complete partial receipt history and belong to no OS', async () => {
   const fixture = await createWorkflowFixture({ accountsEnv: env })
   try {
     const auth = await login(fixture)
     const material = (await fixture.request('/material-requests', 'POST', { name: 'Inox', detail: 'Chapa', inventoryId: 7, quantity: 10 }, auth)).data.item
     const route = `/material-requests/${material.id}/receive-local`
     const first = { materialId: 7, quantity: 4, receiptId: 'first' }
-    assert.equal((await fixture.request(route, 'POST', first, auth)).data.item.allocatedQuantity, 0)
+    assert.equal((await fixture.request(route, 'POST', first, auth)).status, 200)
     assert.equal((await fixture.request(route, 'POST', first, auth)).data.item.alreadyReceived, true)
     assert.equal((await fixture.request('/material-requests', 'GET', undefined, auth)).data.manualRequests[0].purchaseQuantity, 6)
     assert.equal((await fixture.request(route, 'POST', { materialId: 7, quantity: 6, receiptId: 'second' }, auth)).status, 200)
@@ -57,7 +57,7 @@ test('manual stock requests keep complete partial receipt history and never allo
     assert.deepEqual(history.map((event) => event.type), ['requested', 'received', 'received'])
     assert.deepEqual(history.map((event) => event.userName), ['Gustavo', 'Gustavo', 'Gustavo'])
     assert.deepEqual(history.slice(1).map((event) => event.quantity), [4, 6])
-    assert.ok(history.slice(1).every((event) => !event.orderCode && event.allocatedQuantity === 0))
+    assert.ok(history.slice(1).every((event) => !event.orderCode))
     assert.equal((await fixture.request('/material-requests', 'GET', undefined, auth)).data.manualRequests[0].purchaseQuantity, 0)
   } finally { await fixture.close() }
 })

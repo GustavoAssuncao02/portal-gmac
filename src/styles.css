@@ -583,7 +583,7 @@ button {
   padding: 0 0 16px;
 }
 
-.sidebar-nav-spacer { flex: 0 0 auto; height: 0; margin-top: -5px; pointer-events: none; }
+.sidebar-nav-spacer { flex: 0 0 auto; height: 0; pointer-events: none; }
 
 /* Soft edges show that the menu continues instead of cutting items under the logo. */
 .sidebar-nav--more-above { mask-image: linear-gradient(to bottom, transparent 0, #000 28px); }
@@ -658,6 +658,18 @@ button {
 .sidebar--collapsed .sidebar-group-chevron {
   display: none;
 }
+
+/* "Flyout menu" (SidebarFlyout.jsx): the screens of a group in a panel beside the menu, drawn over the page. The padding on
+   the left is the way of the mouse from the menu to the panel. */
+.sidebar-flyout { position: fixed; z-index: 350; padding-left: 6px; }
+.sidebar-flyout-card { display: flex; box-sizing: border-box; flex-direction: column; gap: 2px; width: max-content; min-width: 216px; max-width: 320px; max-height: calc(100dvh - 16px); padding: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border: 1px solid #d5e0ec; border-radius: 10px; background: #fff; box-shadow: 0 12px 30px rgba(20, 49, 82, .18); animation: sidebar-flyout-in 120ms ease-out; }
+.sidebar-flyout-title { margin: 0; padding: 6px 12px 8px; color: #6b8096; font-size: 12px; font-weight: 600; }
+.sidebar-flyout .nav-item { flex: 0 0 auto; justify-content: flex-start; min-height: 40px; padding: 8px 14px 8px 12px; border-left: 0; border-radius: 7px; font-size: 14px; }
+.sidebar-flyout .nav-item .nav-icon { width: 20px; height: 20px; margin-right: 11px; }
+.sidebar-flyout .nav-item:focus-visible { outline: 2px solid #467ba8; outline-offset: -2px; }
+@keyframes sidebar-flyout-in { from { opacity: 0; transform: translateX(-6px); } }
+@media (max-height: 760px) { .sidebar-flyout .nav-item { min-height: 34px; padding-top: 5px; padding-bottom: 5px; font-size: 13.5px; } }
+@media (prefers-reduced-motion: reduce) { .sidebar-flyout-card { animation: none; } }
 
 @media (max-width: 780px) {
   .sidebar-group-chevron {
@@ -8072,6 +8084,21 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
 .proposal-deadline-shortcuts { display: inline-flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; }
 .proposal-deadline-shortcuts button { min-height: 34px; padding: 0 12px; border: 1px solid #c9d7e6; border-radius: 8px; color: #0c4c91; background: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer; }
 .proposal-deadline-shortcuts button:hover { border-color: #8fb4da; background: #f3f8fd; }
+/* Prazo de execução (src/ExecutionTerm.jsx): the days, the suggestions below and the day the delivery would fall on. */
+.offer-term-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.offer-term-field label { display: flex; flex-direction: column; gap: 7px; }
+.offer-term-input { position: relative; display: block; }
+.offer-term-input input { width: 100%; padding-right: 56px; font-weight: 700; appearance: textfield; -moz-appearance: textfield; }
+.offer-term-input input::-webkit-inner-spin-button, .offer-term-input input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+.offer-term-input > span { position: absolute; top: 50%; right: 14px; color: #5b7189; font-size: 13px; font-weight: 600; transform: translateY(-50%); pointer-events: none; }
+.offer-term-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.offer-term-suggestions button { flex: 1 1 64px; min-height: 34px; padding: 0 8px; border: 1px solid #c9d7e6; border-radius: 8px; color: #0c4c91; background: #ffffff; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.offer-term-suggestions button:hover { border-color: #8fb4da; background: #f3f8fd; }
+.offer-term-suggestions button[aria-pressed="true"] { border-color: #0c4c91; color: #ffffff; background: #0c4c91; }
+.offer-term-note { color: #5b7189; font-size: 12.5px; font-weight: 500; line-height: 1.4; }
+.offer-term-note strong { color: #0c4c91; }
+.offer-term-switch { align-self: flex-start; padding: 2px 0; border: 0; color: #0c4c91; background: none; font-size: 12.5px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.offers-table .offer-desired-date { display: block; color: #5b7189; font-size: 11.5px; line-height: 1.35; }
 
 /* "Aguardando NF-e" (2026-11-27): the OS whose production is finished, in their own block at the end of Serviços em
    andamento (src/InvoiceWaitingBlock.jsx). Compact rows, only what the invoicing needs. */
@@ -8122,6 +8149,7 @@ input.upper-input::placeholder, textarea.upper-input::placeholder { text-transfo
 .admin-invoiced-table th:nth-child(3), .admin-invoiced-table th:nth-child(4) { width: 12%; }
 .admin-invoiced-table th:nth-child(5), .admin-invoiced-table th:nth-child(6) { width: 11%; }
 .admin-invoiced-table th:nth-child(7) { width: 90px; }
+.admin-invoice-cancelled { width: fit-content; padding: 3px 7px; border-radius: 5px; background: #fff3dc; color: #7a4f05; font-size: 11px; font-weight: 700; cursor: help; }
 .admin-invoiced-skipped { display: block; width: fit-content; margin-top: 4px; padding: 2px 7px; border-radius: 5px; background: #fff3dc; color: #7a4f05; font-size: 11px; font-weight: 700; cursor: help; }
 .admin-invoiced-receipt { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .admin-invoiced-receipt--open { background: #eef2f6; color: #4f6377; }

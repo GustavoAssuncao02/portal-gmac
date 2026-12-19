@@ -10,6 +10,7 @@ import { PAYMENT_DAYS_MAX, paymentDaysText } from '../server/clientPaymentTerm.j
 import { upper } from './displayCase.js'
 import { sameWorkText } from '../server/workText.js'
 import { chargeSituationNames } from '../server/labelQuoteRules.js'
+import { taxClassificationOf, taxClassificationOptions } from '../server/taxClassification.js'
 import LabelQuotePricing from './LabelQuotePricing.jsx'
 import './proposalDocuments.css'
 
@@ -51,6 +52,16 @@ function QuantityInput({ value, onChange, label }) {
   return <input className="proposal-qty" inputMode="decimal" aria-label={label} value={text} placeholder="0" onChange={(event) => { setText(event.target.value); const number = parseDecimal(event.target.value); if (number === null || (Number.isFinite(number) && number >= 0)) onChange(number) }} />
 }
 
+// Classificação tributária (IBS/CBS) of an NBS, under its code: filled when the NBS accepts only one, chosen otherwise.
+function TaxClassification({ entry, onChange }) {
+  const options = taxClassificationOptions(entry.code), chosen = taxClassificationOf(entry)
+  if (options.length === 1) return <span className="fiscal-class"><b>Classificação tributária</b><span><strong>{chosen.code}</strong> {chosen.description}</span></span>
+  return <label className={`fiscal-class${chosen ? '' : ' fiscal-class--missing'}`}><b>Classificação tributária *</b><select required aria-label={`Classificação tributária do NBS ${entry.code}`} value={chosen?.code || ''} onChange={(event) => onChange(options.find((option) => option.code === event.target.value) || null)}>
+    <option value="">Selecione a classificação</option>
+    {options.map((option) => <option key={option.code} value={option.code}>{option.code} · {option.description}</option>)}
+  </select>{chosen && <small>{chosen.description}</small>}</label>
+}
+
 // CNAE, NBS and NCM come from the official catalogs synchronized every week. Each one is a list: a contract may have
 // several codes. The first CNAE is the main one.
 function FiscalPicker({ kind, label, values = [], onChange, cnpj, hint }) {
@@ -73,7 +84,7 @@ function FiscalPicker({ kind, label, values = [], onChange, cnpj, hint }) {
       {!items.length && pattern.test(typed) && <li role="option" aria-selected="false"><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => choose({ code: typed, description: '' })}><strong>{typed}</strong><span>Usar o código digitado</span></button></li>}
       {!items.length && !pattern.test(typed) && <li className="fiscal-picker-empty">{error || (query ? 'Nenhum código encontrado.' : 'Digite para buscar.')}</li>}
     </ul>}
-    {values.length ? values.map((value, index) => <p className="fiscal-picker-value" key={value.code}><strong>{value.code}</strong><span>{value.description || 'Descrição não informada'}{kind === 'cnae' && values.length > 1 && (index === 0 ? <em className="fiscal-badge fiscal-badge--main">Principal</em> : <button type="button" className="payable-link fiscal-make-main" onClick={() => makeMain(value.code)}>Tornar principal</button>)}</span>{kind === 'cnae' && value.registered === false && <em className="fiscal-badge fiscal-badge--warn"><AlertTriangle size={13} aria-hidden="true" />Não registrado no CNPJ da emissora</em>}<button type="button" className="payable-link" onClick={() => remove(value.code)}>Remover</button></p>) : hint && <small className="payable-hint">{hint}</small>}
+    {values.length ? values.map((value, index) => <div className="fiscal-picker-value" key={value.code}><strong>{value.code}</strong><span>{value.description || 'Descrição não informada'}{kind === 'cnae' && values.length > 1 && (index === 0 ? <em className="fiscal-badge fiscal-badge--main">Principal</em> : <button type="button" className="payable-link fiscal-make-main" onClick={() => makeMain(value.code)}>Tornar principal</button>)}</span>{kind === 'cnae' && value.registered === false && <em className="fiscal-badge fiscal-badge--warn"><AlertTriangle size={13} aria-hidden="true" />Não registrado no CNPJ da emissora</em>}<button type="button" className="payable-link" onClick={() => remove(value.code)}>Remover</button>{kind === 'nbs' && <TaxClassification entry={value} onChange={(classification) => onChange(values.map((entry) => entry.code === value.code ? { ...entry, classification } : entry))} />}</div>) : hint && <small className="payable-hint">{hint}</small>}
   </div>
 }
 
@@ -120,7 +131,7 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient, 
         <FiscalPicker kind="ncm" label="NCM (produto)" values={fiscalList(draft.fiscal.ncm)} onChange={(values) => set('fiscal', { ...draft.fiscal, ncm: values })} hint="Para peças vendidas como produto." />
       </div>
       {/* The CNAE is mandatory; of NBS and NCM one is enough, both are allowed. Same rule as normalizeDocument. */}
-      <p className={`proposal-fiscal-rule${missingCode ? ' proposal-fiscal-rule--missing' : ''}`}>Obrigatório: o CNAE e <strong>ao menos um</strong> entre NBS (serviço) e NCM (produto). Pode informar os dois.</p>
+      <p className={`proposal-fiscal-rule${missingCode ? ' proposal-fiscal-rule--missing' : ''}`}>Obrigatório: o CNAE e <strong>ao menos um</strong> entre NBS (serviço) e NCM (produto). Pode informar os dois. Com NBS, a classificação tributária também é obrigatória.</p>
     </section>
     <section className="proposal-doc-section"><h3>1. Refere-se e 2. Escopo</h3>
       <label>Objeto da proposta<span className="proposal-doc-prefix">Submetemos à apreciação de V.S.ª a presente proposta para</span><input required maxLength={300} value={draft.subject} onChange={(event) => setSubject(event.target.value)} /></label>
@@ -143,7 +154,7 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient, 
       <p className="proposal-doc-total">Preço global: <strong>{money(total)}</strong></p>
     </section>
     <section className="proposal-doc-section"><h3>4. Prazos e condições</h3><div className="proposal-doc-grid">
-      <label>Prazo de entrega<input maxLength={200} value={draft.deliveryTerm} onChange={(event) => set('deliveryTerm', event.target.value)} placeholder="Ex.: 15 dias úteis" /></label>
+      <label>Prazo de entrega<input maxLength={200} value={draft.deliveryTerm} onChange={(event) => set('deliveryTerm', event.target.value)} placeholder="Ex.: 10 dias após o pedido de compra" /></label>
       <label className="proposal-doc-wide">Pagamento (dias)<input type="number" min={1} max={PAYMENT_DAYS_MAX} step={1} inputMode="numeric" value={draft.paymentDays ?? ''} onChange={(event) => set('paymentDays', event.target.value)} placeholder="Ex.: 45 (no PDF: 45 dias)" /><small className="payable-hint">{paymentHint(paymentClient, draft.paymentDays)}</small></label>
       <label>Validade (dias)<input type="number" min={1} max={365} value={draft.validityDays} onChange={(event) => set('validityDays', event.target.value)} /></label>
     </div></section>

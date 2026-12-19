@@ -76,7 +76,7 @@ test('a material in metres links only to the stock counted in metres', () => {
   const inventory = [{ id: 1, name: 'Cabo', unit: 'kg', quantity: 3 }, { id: 2, name: 'Cabo', unit: 'm', quantity: 5 }]
   assert.equal(findInventoryMaterial({ name: 'Cabo', unit: 'm' }, inventory).id, 2)
   const plan = orderMaterialPlan([{ name: 'Cabo', unit: 'm', quantity: 7.5 }], inventory)
-  assert.deepEqual(plan.map((row) => [row.inventoryId, row.unit, row.consumedQuantity, row.purchaseQuantity]), [[2, 'm', 5, 2.5]])
+  assert.deepEqual(plan.map((row) => [row.inventoryId, row.unit, row.coveredQuantity, row.purchaseQuantity]), [[2, 'm', 5, 2.5]])
   const pending = pendingOrderMaterials({ resources: { materials: [{ name: 'Cabo', unit: 'm', quantity: 2.5, purchaseQuantity: 2.5 }, { name: 'Cabo', quantity: 1, purchaseQuantity: 1 }] } })
   assert.deepEqual(pending.map((row) => formatQuantity(row.quantity, row.unit)), ['2,5 m', '1 kg'], 'metres are not added to kilos')
 })

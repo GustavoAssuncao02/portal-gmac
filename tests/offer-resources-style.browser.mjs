@@ -36,7 +36,7 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-  await page.locator('.offers-table-row').filter({ hasText: 'Eixo com materiais e mão de obra' }).locator('.offer-review-button').click()
+  await page.locator('.offers-table-row').filter({ hasText: 'Eixo com materiais e mão de obra' }).locator('.offer-review-button, .offer-creating-badge').click()
   await page.getByRole('heading', { name: `Detalhes da oferta ${offer.code}`, exact: true }).waitFor()
   const labor = page.locator('.offer-material-row--labor')
   await labor.nth(2).waitFor()

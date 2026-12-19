@@ -2,8 +2,9 @@ import express from 'express'
 import { inventoryAppearance } from './inventoryAppearance.js'
 import { loadStockCategories } from './stockCategories.js'
 import { saveRequestedMaterial } from './materialRequests.js'
-import { allocateReceivedMaterial } from './orderMaterials.js'
 import { invalidUnitMessage, materialUnit, validMaterialUnit, validQuantityFor } from './materialUnits.js'
+import { onTablesMessage, tableTotals, tablesWith } from './separations.js'
+import { readStore } from './store.js'
 
 // Materials and movements of the shared stock (tables inventory_materials and inventory_movements).
 // A stock material has no specification: the measures belong to each offer/OS line (2026-11-14). The old
@@ -38,8 +39,10 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
         if (!historyByMaterial.has(movement.material_id)) historyByMaterial.set(movement.material_id, [])
         historyByMaterial.get(movement.material_id).push(movement)
       }
+      const separated = tableTotals(await readStore(), 'factory')
       const items = materials.map((material) => ({
         ...material,
+        separated: separated.get(Number(material.id)) || 0,
         history: historyByMaterial.get(material.id) || [],
       }))
       return response.json({ items })
@@ -78,8 +81,8 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
            VALUES (?, 'creation', ?, ?, ?, ?, ?)`,
           [result.insertId, initialQuantity, Number(unitPrice) || 0, initialQuantity, order ? 'Entrada de material para a OS' : 'Cadastro inicial', order?.code || null],
         )
-        return { id: result.insertId, movementId: movement?.insertId, receivedQuantity: initialQuantity, purchaseUnitPrice: Number(unitPrice) || 0 }
-      }, { commit: () => connection?.commit(), rollback: () => connection?.rollback(), receiptId: request.body.materialReceiptId, adminName: request.adminName, allocate: (result, context) => allocateReceivedMaterial(connection, result, context) })
+        return { id: result.insertId, movementId: movement?.insertId, receivedQuantity: initialQuantity, purchaseUnitPrice: Number(unitPrice) || 0, ...(order ? { connection } : {}) }
+      }, { commit: () => connection?.commit(), rollback: () => connection?.rollback(), receiptId: request.body.materialReceiptId, adminName: request.adminName })
       if (!receipt.alreadyReceived) await recordInventoryNotification({ id: receipt.id, name: String(name).trim(), quantity: receipt.balance ?? initialQuantity, minimum: Number(minimum) || 0 }, false)
       return response.status(201).json(receipt)
     } catch (error) {
@@ -101,6 +104,8 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
       // The unit changes only while the balance is zero: otherwise the quantities already registered would change meaning.
       const unit = request.body?.unit ?? materialUnit(current.unit)
       if (unit !== materialUnit(current.unit) && Number(current.quantity) !== 0) return response.status(409).json({ message: 'A unidade só pode mudar com o saldo do material zerado.' })
+      const tables = unit !== materialUnit(current.unit) ? tablesWith(await readStore(), 'factory', request.params.materialId) : []
+      if (tables.length) return response.status(409).json({ message: onTablesMessage(tables, 'a unidade não pode mudar') })
       if (!validQuantityFor(Number(minimum) || 0, unit)) return response.status(400).json({ message: 'Material contado por unidade aceita só quantidades inteiras.' })
       const appearance = await inventoryAppearance(request.body, await loadStockCategories(pool, 'factory'))
       const appearanceFields = Object.keys(appearance)
@@ -122,6 +127,8 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
 
   router.delete('/inventory/:materialId', requireAdmin, async (request, response) => {
     try {
+      const tables = tablesWith(await readStore(), 'factory', request.params.materialId)
+      if (tables.length) return response.status(409).json({ message: onTablesMessage(tables, 'o material não pode ser removido') })
       const [result] = await pool.execute('DELETE FROM inventory_materials WHERE id = ?', [request.params.materialId])
       if (!result.affectedRows) return response.status(404).json({ message: 'Material não encontrado.' })
       return response.status(204).end()
@@ -195,8 +202,8 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
           [request.params.materialId, type, quantity, type === 'entry' ? incomingUnitPrice : currentUnitPrice, nextBalance, order ? 'Entrada de material para a OS' : destination || null, order?.code || orderCode || null, notes || null],
         )
         notification = { row: { id: material.id, name: material.name, quantity: nextBalance, minimum: Number(material.minimum_kg) }, previousLow: currentBalance <= Number(material.minimum_kg) }
-        return { materialId: Number(request.params.materialId), movementId: movement?.insertId, balance: nextBalance, unitPrice: nextUnitPrice, receivedQuantity: quantity, ...(type === 'entry' && Number.isFinite(incomingUnitPrice) && incomingUnitPrice >= 0 ? { purchaseUnitPrice: incomingUnitPrice } : {}) }
-      }, { commit: () => connection?.commit(), rollback: () => connection?.rollback(), receiptId: request.body.materialReceiptId, adminName: request.adminName, allocate: (result, context) => allocateReceivedMaterial(connection, result, context) })
+        return { materialId: Number(request.params.materialId), movementId: movement?.insertId, balance: nextBalance, unitPrice: nextUnitPrice, receivedQuantity: quantity, ...(type === 'entry' && Number.isFinite(incomingUnitPrice) && incomingUnitPrice >= 0 ? { purchaseUnitPrice: incomingUnitPrice } : {}), ...(order ? { connection, previousUnitPrice: currentUnitPrice } : {}) }
+      }, { commit: () => connection?.commit(), rollback: () => connection?.rollback(), receiptId: request.body.materialReceiptId, adminName: request.adminName })
       if (notification) await recordInventoryNotification({ ...notification.row, quantity: receipt.balance }, notification.previousLow)
       return response.status(201).json(receipt)
     } catch (error) {

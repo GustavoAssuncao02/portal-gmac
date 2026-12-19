@@ -10,6 +10,7 @@ import { formatQuantity, validQuantityFor } from '../server/materialUnits.js'
 import './labelQuote.css'
 import { quantityLabel } from '../server/quantityUnits.js'
 import { upper } from './displayCase.js'
+import SeparationLeftovers from './SeparationModals.jsx'
 import { CHARGE_SITUATIONS, chargeSituationNames, partsHours, sameParts } from '../server/labelQuoteRules.js'
 
 // "Não faturado" (formerly "Aguardando NF-e") of an etiqueta OS (server/labelQuotes.js): the OS, the hours really worked against the estimate and
@@ -57,7 +58,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
     try {
       const result = await payableRequest(`/orders/${encodeURIComponent(code)}/label-quote/materials`, 'PUT', { materials: changed.map((row) => ({ id: row.id, quantity: parse(typed[row.id]) })) })
       setData(result); setTyped(Object.fromEntries(result.materials.map((row) => [row.id, decimal(row.quantity)])))
-      setMessage(result.discarded ? 'Material salvo. O orçamento gerado antes foi descartado: gere novamente.' : 'Material salvo e estoque atualizado.')
+      setMessage(result.discarded ? 'Material salvo. O orçamento gerado antes foi descartado: gere novamente.' : 'Material salvo.')
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
 
@@ -102,7 +103,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
         </section>
 
         <section className="label-quote-section" aria-labelledby="label-quote-materials"><h3 id="label-quote-materials">Material consumido</h3>
-          <p className="payable-hint">Corrija a quantidade realmente usada antes de gerar o orçamento. O que diminuir volta ao estoque; o que aumentar sai do estoque (o que faltar fica como pedido de material).</p>
+          <p className="payable-hint">Corrija a quantidade realmente usada antes de gerar o orçamento. {data.materials.some((row) => row.fromStock > 0) ? ' O que já tinha saído do estoque e não foi usado volta para ele.' : ''} O aumento não tira material do estoque: o que ele não cobrir fica como pedido de material.</p>
           <div className="payable-table-scroll"><table className="payable-table label-quote-table"><thead><tr><th>Material</th><th>Previsto</th><th>Usado</th></tr></thead>
             <tbody>{data.materials.map((row) => <tr key={row.id}><td><strong>{row.name}</strong>{row.detail && <small>{row.detail}</small>}{row.pending > 0 && <small className="label-quote-pending">{formatQuantity(row.pending, row.unit)} aguardando compra</small>}</td><td data-label="Previsto">{formatQuantity(row.estimated, row.unit)}</td>
               <td data-label="Usado"><span className="label-quote-quantity"><input inputMode="decimal" aria-label={`Quantidade usada de ${row.name}`} value={typed[row.id] ?? ''} disabled={busy || data.concluded} onChange={(event) => { setTyped({ ...typed, [row.id]: event.target.value }); setMessage('') }} /><span>{row.unit}</span></span></td></tr>)}
@@ -110,6 +111,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
           {changed.length > 0 && <div className="label-quote-save">{ready && <p className="payable-hint" role="status">O orçamento já gerado será descartado e precisará ser gerado novamente.</p>}<button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={saveMaterials}><Save size={16} aria-hidden="true" />{busy ? 'Salvando...' : 'Salvar material'}</button></div>}
         </section>
 
+        {!data.concluded && <SeparationLeftovers code={code} disabled={busy} />}
         <section className="label-quote-section" aria-labelledby="label-quote-status"><h3 id="label-quote-status">Orçamento</h3>
           {quote.pending ? <p className="label-quote-state label-quote-state--pending">Orçamento pendente: gere o orçamento com as horas e o material acima.</p>
             : <p className="label-quote-state">{proposalModels.find((item) => item.key === quote.document?.model)?.title || 'Orçamento'}{quote.document?.number ? ` nº ${quote.document.number}` : ''} · <strong>{money(quote.total)}</strong> · gerado em {dateTime(quote.generatedAt)} por {quote.generatedByName}

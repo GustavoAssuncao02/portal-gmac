@@ -166,7 +166,7 @@ export function buildOfferEmail(offer, warnings = []) {
     ['Comprador', offer.buyer],
     ['Peça/Serviço', offer.service],
     ['Quantidade', String(offer.quantity)],
-    ['Prazo solicitado', offer.deadline.split('-').reverse().join('/')],
+    ['Data desejada pelo cliente', offer.desiredDate.split('-').reverse().join('/')],
     ['Número da etiqueta', offer.labelNumber],
     ['E-mail informado', offer.siteContact?.email],
     ['WhatsApp informado', offer.siteContact?.whatsapp],
@@ -393,7 +393,8 @@ export default function createOfferRequestsRouter({ pool = null, accounts, sendM
           id: randomUUID(), code, createdAt: at, createdBy: null, createdByName: SITE_ACTOR.name,
           cnpj: maskClientDocument(fields.document), company: name,
           requester: fields.requester, requesterId: null, buyer: fields.buyer, buyerId: null,
-          deadline: fields.deadline, service: fields.service, quantity: fields.quantity, description: fields.description,
+          // The client picks a date on the site; the Prazo de execução, in days, is filled in by the office (server/executionTerm.js).
+          deadline: '', desiredDate: fields.deadline, service: fields.service, quantity: fields.quantity, description: fields.description,
           labelNumber: fields.labelNumber, contract: contractModelFor({ cnpj: fields.document, labelNumber: fields.labelNumber }), requestedAt: at, origin: 'Site', status: 'creating',
           attachments: state.files.map((file) => ({ id: file.fileId, name: file.name, size: file.size, contentType: 'application/octet-stream' })),
           resources: { materials: [], laborEntries: [] }, proposal: null, orderCode: null,

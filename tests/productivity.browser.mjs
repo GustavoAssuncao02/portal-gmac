@@ -73,11 +73,11 @@ try {
   assert.equal(await screen.getByRole('button', { name: 'Semana', exact: true }).getAttribute('aria-pressed'), 'true')
   assert.equal(await screen.locator('.prod-period-title').innerText(), '6 a 12 de dezembro de 2026')
 
-  // The numbers on top: 27h50 productive out of 44 h of schedule (63%), the four parts and the 4 days without record of
-  // Ana and Bruno plus the 4 of Dani (no record at all; Thursday is a holiday).
+  // The numbers on top: 37h20 productive (27h50 within the schedule and 9h30 outside it) and 16h10 idle (70%), the four
+  // parts and the 4 days without record of Ana and Bruno plus the 4 of Dani (no record at all; Thursday is a holiday).
   const figures = await screen.locator('.prod-figure strong').allInnerTexts()
-  assert.deepEqual(figures, ['27h 50min', '63%'])
-  assert.deepEqual(await screen.locator('.prod-legend li').allInnerTexts().then((items) => items.map((text) => text.replace(/\s+/g, ''))), ['Produtivas27h50min', 'Ociosas16h10min', 'Refeição5h00min', 'Foradoexpediente9h30min', 'Semregistro8dias'])
+  assert.deepEqual(figures, ['37h 20min', '70%'])
+  assert.deepEqual(await screen.locator('.prod-legend li').allInnerTexts().then((items) => items.map((text) => text.replace(/\s+/g, ''))), ['Produtivasnoexpediente27h50min', 'Produtivasforadoexpediente9h30min', 'Ociosas16h10min', 'Refeição5h00min', 'Semregistro8dias'])
   assert.equal(await screen.locator('.prod-column').count(), 7)
   assert.match(await screen.locator('.prod-axis > span').nth(4).innerText(), /Feriado/)
   // The session left open through the night stands out.
@@ -96,7 +96,7 @@ try {
   assert.match(await ranking.locator('.prod-hidden').innerText(), /DANI SEM REGISTRO/)
   assert.match(await screen.locator('#prod-absences').innerText(), /Seg, 07\/12[\s\S]*BRUNO TESTE/)
   const tops = screen.locator('.prod-pair .prod-card')
-  assert.match(await tops.nth(0).innerText(), /Serviço de montagem[\s\S]*12h 30min[\s\S]*Fresadora[\s\S]*10h 30min/)
+  assert.match(await tops.nth(0).innerText(), /Fresadora[\s\S]*19h 00min[\s\S]*Serviço de montagem[\s\S]*13h 30min/)
   assert.match(await tops.nth(1).innerText(), /Sem motivo[\s\S]*Etapa concluída[\s\S]*Troca de atividade/)
   await page.screenshot({ path: `${folder}/week.png`, fullPage: true })
 
@@ -121,6 +121,8 @@ try {
   assert.match(await log.nth(1).innerText(), /OS-1 · EIXO[\s\S]*Torno CNC · Pausa: Troca de atividade/)
   assert.match(await log.nth(5).innerText(), /2 peças · Etapa concluída/)
   assert.match(await log.nth(6).innerText(), /1h 00min fora do expediente/)
+  // All she worked on the day, also after 17:30.
+  assert.equal(await screen.locator('.prod-figure strong').first().innerText(), '9h 20min')
   assert.equal(await screen.locator('.prod-strip-part').count() >= 7, true)
   await page.screenshot({ path: `${folder}/person-day.png`, fullPage: true })
 

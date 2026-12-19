@@ -1,3 +1,6 @@
+import { fold } from './filterValues.js'
+import { asksSettled, financeMatcher } from './financeFilterRules.js'
+
 export const DAY = 86400000
 // Número da nota fiscal (2026-12-04): every import of notes, Pagar and Receber, keeps only its digits, without the zeros
 // on the left ("000.004.955" → "4955"); a number without any digit (as "S/N") stays as typed.
@@ -98,8 +101,11 @@ export function matchesSearch(row, search) {
   return /^[\d.\-/\s]+$/.test(query) && digits.length >= 4 && String(row.supplierDocument || '').includes(digits)
 }
 export const payableStatus = (account, today = todayBahia()) => account.payment ? 'paid' : account.dueDate < today ? 'overdue' : 'pending'
-// Ways the money actually moved. Tesouraria accepts all of them for money in and out.
-export const settlementMethods = { pix: 'Pix', boleto: 'Boleto', transfer: 'Transferência', card: 'Cartão', cash: 'Dinheiro' }
+// Ways the money actually moved. Tesouraria accepts all of them for money in and out. A payment by card is always the debit
+// card (2026-12-18): what goes on a credit card is chosen in the account and paid with its invoice (server/cardRules.js).
+export const settlementMethods = { pix: 'Pix', boleto: 'Boleto', transfer: 'Transferência', card: 'Cartão de débito', cash: 'Dinheiro' }
+// The name of the way for a movement of either side: money received by card is only "Cartão".
+export const methodName = (method, incoming = false) => incoming && method === 'card' ? 'Cartão' : settlementMethods[method] || method || ''
 // The way the money moved, read from the operation the bank wrote in the statement (Conciliação bancária); null when the
 // statement does not say, and then the user chooses it when closing the reconciliation.
 const OPERATION_METHODS = { 'pix-sent': 'pix', 'pix-received': 'pix', 'ted-sent': 'transfer', 'ted-received': 'transfer', 'bill-paid': 'boleto', 'collection-received': 'boleto' }
@@ -122,23 +128,62 @@ export const payableKindLabels = { normal: 'Normal', installment: 'Parcelada', r
 // Tipo do recebimento in Contas a Receber, as chosen when it was created (the installments of an agreement share a group).
 export const receivableKindLabels = { single: 'Parcela única', installment: 'Recebimento parcelado', recurring: 'Contrato recorrente' }
 export const receivableKindOf = (row) => row.kind === 'recurring' ? 'recurring' : row.groupId || row.kind === 'installment' ? 'installment' : 'single'
-// Cliente, Classificação and Tipo do recebimento of the Filtros panel: the same on the screen, in the PDF and in the spreadsheet.
-export const receivableDetailMatch = (row, filters = {}) => (!filters.clientId || String(row.clientId) === String(filters.clientId)) && (!filters.classificationId || row.classificationId === filters.classificationId) && (!filters.kind || receivableKindOf(row) === filters.kind)
+export const receivableStatus = (row, today = todayBahia()) => row.receipt ? 'received' : row.dueDate < today ? 'overdue' : 'pending'
+// Contas a Receber shows the net value: what was received or, while open, the value without the ISS the customer withholds.
+export const receivableNet = (row) => row.receipt ? row.receipt.finalCents : row.valueCents - (row.issCents || 0)
+// Same search as Contas a Pagar: text, the value as typed in Brazil (gross or net of ISS) and the payer CPF/CNPJ.
+export const matchesReceivable = (row, search) => !String(search ?? '').trim() || [row.valueCents, receivableNet(row)].some((valueCents) => matchesSearch({ id: row.id, supplierName: row.customerName, supplierDocument: row.customerDocument, description: row.description, documentNumber: row.documentNumber, orderCode: row.orderCode, valueCents }, search))
+
+// What the window "Filtros avançados" (server/financeFilterRules.js) reads of an account, on the screen and in the file exported.
+// The flags of the settlement (receipt, lot, reconciled) are null while there is none: neither "Com" nor "Sem".
+export const registeredOn = (row) => row.createdAt && !Number.isNaN(Date.parse(row.createdAt)) ? todayBahia(new Date(row.createdAt)) : ''
+const noBank = 'Sem banco informado', noCard = 'Sem cartão'
+export function accountReads(settlementOf, { person, cents, kinds, kindOf, incoming }) {
+  const settled = (read) => (row) => settlementOf(row) ? read(settlementOf(row), row) : null
+  return {
+    dateField: 'due', cents,
+    dates: { due: (row) => row.dueDate, issue: (row) => row.issueDate, created: registeredOn, settled: (row) => settlementOf(row)?.date },
+    lists: {
+      people: (row) => [person(row)],
+      classifications: (row) => classificationParts(row).map((part) => [part.classificationId, part.classificationName]),
+      kinds: (row) => [[kindOf(row), kinds[kindOf(row)]]],
+      banks: (row) => settlementOf(row) ? [[settlementOf(row).bankId || 'none', settlementOf(row).bankName || noBank]] : [],
+      methods: (row) => settlementOf(row)?.method ? [[settlementOf(row).method, methodName(settlementOf(row).method, incoming)]] : [],
+    },
+    order: { kinds: Object.keys(kinds), methods: Object.keys(settlementMethods) },
+    flags: {
+      document: (row) => Boolean(String(row.documentNumber || '').trim()), order: (row) => Boolean(row.orderCode), attachments: (row) => (row.attachments || []).length > 0, partial: (row) => Boolean(row.partialPaidCents || row.partialOf),
+      receipt: settled((settlement) => (settlement.receipts || []).length > 0), lot: settled((_settlement, row) => Boolean(row.lotId)), reconciled: settled((_settlement, row) => row.reconciled === true),
+    },
+  }
+}
+const payableKindOf = (row) => row.kind || 'normal'
+const accountOfPayable = accountReads((row) => row.payment, { person: (row) => [row.supplierId == null ? '' : String(row.supplierId), row.supplierName], cents: (row) => row.valueCents, kinds: payableKindLabels, kindOf: payableKindOf, incoming: false })
+export const payableReads = { ...accountOfPayable, lists: { ...accountOfPayable.lists, cards: (row) => [[row.cardId || 'none', row.cardId ? row.card?.name && `${row.card.name.toLocaleUpperCase('pt-BR')} · final ${row.card.last4}` : noCard]] } }
+// A payer without registration is known by the name.
+const accountOfReceivable = accountReads((row) => row.receipt, { person: (row) => [row.clientId ? String(row.clientId) : row.customerName ? `nome:${fold(row.customerName)}` : '', row.customerName], cents: receivableNet, kinds: receivableKindLabels, kindOf: receivableKindOf, incoming: true })
+export const receivableReads = { ...accountOfReceivable, flags: { ...accountOfReceivable.flags, iss: (row) => (row.receipt?.issCents ?? row.issCents ?? 0) > 0 } }
+
 export function filterPayables(rows, filters = {}, today = todayBahia(), useStatus = true) {
+  const matches = financeMatcher(filters, payableReads), settled = asksSettled(filters)
   return rows.filter((row) => {
-    if (filters.kind && (row.kind || 'normal') !== filters.kind) return false
-    if (filters.supplierId && String(row.supplierId) !== String(filters.supplierId)) return false
-    if (filters.classificationId && !classificationParts(row).some((part) => part.classificationId === filters.classificationId)) return false
     if (filters.orderCode && row.orderCode !== filters.orderCode) return false
-    // Only settled accounts have a bank: filtering by bank lists the payments made from it.
-    if (filters.bankId && row.payment?.bankId !== filters.bankId) return false
-    if (filters.start && row.dueDate < filters.start || filters.end && row.dueDate > filters.end) return false
-    if (!matchesSearch(row, filters.search)) return false
-    if (!useStatus || filters.status === 'all' || filters.bankId && !filters.status) return true
+    if (!matches(row) || !matchesSearch(row, filters.search)) return false
+    // Only settled accounts have a bank, a way of paying or a date of payment: those filters list the payments made.
+    if (!useStatus || filters.status === 'all' || settled && !filters.status) return true
     if (filters.status === 'inactive') return row.inactive
     if (row.inactive) return false
     const status = payableStatus(row, today)
     return filters.status ? status === filters.status : status !== 'paid'
+  })
+}
+export function filterReceivables(rows, filters = {}, today = todayBahia(), useStatus = true) {
+  const matches = financeMatcher(filters, receivableReads), settled = asksSettled(filters)
+  return rows.filter((row) => {
+    if (!matches(row) || !matchesReceivable(row, filters.search)) return false
+    if (!useStatus || filters.status === 'all' || settled && !filters.status) return true
+    const status = receivableStatus(row, today)
+    return filters.status ? status === filters.status : status !== 'received'
   })
 }
 

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { invoicePdf, sampleNfse } from './invoiceSample.js'
-import { billedInParts, billedPieces, finishesBilling, isPartialInvoice, partialInvoices, piecesToBill, proportionalCents, readyPieces, receivedNotesText, remainingBilling } from '../server/partialBilling.js'
+import { billedInParts, billedPieces, finishesBilling, fullyBilled, isPartialInvoice, partialInvoices, piecesToBill, proportionalCents, readyPieces, receivedNotesText, remainingBilling, returnsToBilling } from '../server/partialBilling.js'
 import { invoiceNumbers } from '../server/workNumbers.js'
 import { invoicedAt } from '../src/invoiceWaiting.js'
 
@@ -117,9 +117,44 @@ test('Faturar peças prontas: the note of the ready pieces now, the OS goes on, 
   assert.equal(states.orders[os.code], 'partial')
   assert.equal(states.notes[os.code][0], 'received')
   assert.equal(receivedNotesText(states.notes[os.code]), '1ª nota recebida')
+  // Cancelar (2026-12-18): the pieces of the note are no longer billed; Reativar is refused when another note took them.
+  const billed = async () => { const now = (await f.request(base, 'GET', undefined, admin)).data.order; return [now.billedPieces, now.partialValueCents] }
+  assert.equal((await f.request(`${base}/${partial.id}/cancel`, 'POST', { receivables: false }, admin)).status, 200)
+  assert.deepEqual(await billed(), [0, 0])
+  assert.equal((await receipts()).notes, undefined, 'no note in parts is left')
+  await f.mutateStore((data) => { const target = data.orders.find((item) => item.code === os.code); target.invoices.push({ ...target.invoices[0], id: 'outra', number: '999', pieces: 6, cancelledAt: undefined, receivableIds: [] }) })
+  const refused = await f.request(`${base}/${partial.id}/reactivate`, 'POST', {}, admin)
+  assert.deepEqual([refused.status, refused.data.message], [409, 'Não é possível reativar: as 5 peças desta nota já foram faturadas em outra nota da OS.'])
+  await f.mutateStore((data) => { const target = data.orders.find((item) => item.code === os.code); target.invoices = target.invoices.filter((item) => item.id !== 'outra') })
+  assert.equal((await f.request(`${base}/${partial.id}/reactivate`, 'POST', {}, admin)).status, 200)
+  assert.deepEqual(await billed(), [5, 165440])
+  // The last note cancelled: the OS concluded goes back to "Não faturado" with the part billed; reactivated, to "Faturado".
+  const concluded = async () => (await f.request(base, 'GET', undefined, admin)).data.order.concluded
+  const lastId = final.data.items[0].id
+  assert.equal(await concluded(), true, 'the part cancelled and reactivated changed nothing: the last note was there')
+  const left = await f.request(`${base}/${lastId}/cancel`, 'POST', { receivables: false }, admin)
+  assert.deepEqual([left.status, left.data.returned, await concluded(), await billed()], [200, true, false, [5, 165440]])
+  const complete = await f.request(`${base}/${lastId}/reactivate`, 'POST', {}, admin)
+  assert.deepEqual([complete.status, complete.data.concluded, await concluded()], [200, true, true])
   // Faturado counts from the last note.
   assert.equal(invoicedAt(order), Math.max(...order.invoices.map((file) => Date.parse(file.uploadedAt))))
   assert.equal(invoicedAt({ invoices: [{ uploadedAt: '2026-12-01T10:00:00Z' }, { uploadedAt: '2026-12-03T10:00:00Z' }] }), Date.parse('2026-12-01T10:00:00Z'), 'an OS without notes in parts counts from its first note, as before')
+})
+
+// Cancelar (2026-12-18): which cancellation takes a concluded OS back to "Não faturado".
+test('a concluded OS goes back to "Não faturado" when the note cancelled leaves it without its billing', () => {
+  const whole = (id, extra = {}) => ({ id, ...extra }), part = (id, pieces, extra = {}) => ({ id, partial: true, pieces, ...extra }), cancelledAt = '2026-12-18T12:00:00Z'
+  const returns = (invoices, id, quantity = 10) => returnsToBilling({ quantity, invoices }, id)
+  assert.equal(returns([whole('a')], 'a'), true, 'its only note')
+  assert.equal(returns([whole('a'), whole('b', { cancelledAt })], 'a'), true, 'the other one is already cancelled')
+  assert.equal(returns([whole('a'), whole('b')], 'a'), false, 'another note of the whole OS stays')
+  assert.equal(returns([part('a', 4), whole('b')], 'b'), true, 'the last note, with a part left')
+  assert.equal(returns([part('a', 4), whole('b')], 'a'), false, 'the last note stays')
+  assert.equal(returns([part('a', 4), part('b', 6)], 'a'), true, 'the parts no longer bill every piece')
+  assert.equal(returns([part('a', 4)], 'a', 0), true, 'without the quantity of the OS')
+  assert.equal(fullyBilled({ quantity: 10, invoices: [part('a', 4)] }), false)
+  assert.equal(fullyBilled({ quantity: 10, invoices: [part('a', 4), part('b', 6)] }), true)
+  assert.equal(fullyBilled({ quantity: 10, invoices: [whole('a', { cancelledAt })] }), false)
 })
 
 // 2026-12-11 (OS-2026-0061): "Faturar peças prontas" with every piece of the OS (4 de 4) showed "Faturamento parcial" and

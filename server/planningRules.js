@@ -200,6 +200,47 @@ export function firstFree(busy, from, minutes) {
   return start
 }
 
+// An emergency OS passes in front (2026-12-19). What it may pass on a machine: the stages of the OS that are not an
+// emergency, not started, with nobody on them and without the padlock. `block` is a block of /planning.
+export const canBePassed = (block, orderCode, now) => block.resourceType === 'machine' && block.orderCode !== orderCode && block.urgency !== 'emergency' && !block.locked && block.status === 'planned' && !block.running && blockStart(block) > now
+
+// Where a stage of `minutes` of an emergency OS goes on its machine, from `from` (when it can start) on: the first time
+// the machine is free of what it cannot pass. What starts before `from` is already being made by then, so the stage waits
+// for it (`ahead`: passed all the same); `behind`: the blocks it stays after, by choice. `passes`: the only blocks it may
+// pass (null: any it can). `blocks` are the ones of the machine (of /planning) and `others` the other stages of the OS
+// being planned on it. Returns the pieces, the blocks it passes (they go after it, planningAdjust.js) and the ones it
+// could pass and stays after, both in order.
+// Out of the working hours it is only suggested where the machine already has work: in the place of it or right after it.
+export function placeEmergency({ blocks, others = [], orderCode, from: wanted, minutes, hours = WORK_HOURS, now, behind = [], ahead = [], passes = null }) {
+  const from = Math.ceil(wanted / SLOT_MS) * SLOT_MS
+  const held = blocks.flatMap((block) => { const time = blockOccupancy(block, block, now); return time ? [{ block, ...time }] : [] }).sort((left, right) => left.start - right.start)
+  const free = held.filter(({ block, end }) => end > from && canBePassed(block, orderCode, now) && (!passes || passes.includes(block.id)))
+  const stays = free.filter(({ block, start }) => behind.includes(block.id) || start < from && !ahead.includes(block.id))
+  const passable = free.filter((item) => !stays.includes(item)), fixed = held.filter((item) => !passable.includes(item)), busy = [...fixed, ...others]
+  const first = Math.ceil(Math.max(from, ...stays.filter(({ block }) => behind.includes(block.id)).map((item) => item.end)) / SLOT_MS) * SLOT_MS
+  const inHours = workPieces(busy, first, minutes, hours)
+  const pieces = outOfHours({ busy, fixed, passable, first, before: inHours[0].start, minutes, hours, now }) || inHours
+  return { pieces, passed: passable.filter((item) => pieces.some((piece) => item.start < piece.end && piece.start < item.end)).map(({ block }) => block), stays: stays.map(({ block }) => block) }
+}
+function outOfHours({ busy, fixed, passable, first, before, minutes, hours, now }) {
+  if (noBreaks(hours)) return null
+  const total = minutes * 60000, closed = (time) => workBetween(time, time + 60000, hours) === 0
+  const places = [
+    ...passable.map((item) => ({ at: Math.max(first, item.start), end: item.end })).filter(({ at, end }) => at < end && closed(at)).map(({ at }) => at),
+    // A late stage says nothing about the hours the factory is keeping, unless somebody is on it out of them now.
+    ...fixed.filter(({ block, end }) => end >= first && (block.status !== 'late' || block.running && closed(now)) && closed(end - 60000)).map(({ end }) => Math.ceil(end / SLOT_MS) * SLOT_MS),
+  ].sort((left, right) => left - right)
+  for (const at of places) {
+    if (at >= before) return null
+    // In one piece until the end of the working hours of the day (or of the day, out of them); the rest in the hours.
+    const window = workWindow(at, hours), until = window && localDay(window.start) === localDay(at) ? window.end : dayStart(addDays(localDay(at), 1))
+    const end = Math.min(at + total, until)
+    if (busy.some((item) => item.start < end && at < item.end)) continue
+    return [{ start: at, end }, ...(at + total > end ? workPieces(busy, end, (at + total - end) / 60000, hours) : [])]
+  }
+  return null
+}
+
 // When the work of a block should happen from now on: a late one runs from now for what is left of it.
 function workInterval(block, state, now) {
   if (state.status === 'done' || state.stale) return null
@@ -294,6 +335,7 @@ export function causeText(cause) {
   if (cause?.kind === 'late') return `a etapa ${cause.stageName} da ${cause.orderCode} atrasou`
   if (cause?.kind === 'order') return `a etapa ${cause.stageName} da ${cause.orderCode}, que vem antes, passou para mais tarde`
   if (cause?.kind === 'order-early') return `a etapa ${cause.stageName} da ${cause.orderCode}, que vem antes, passou para mais cedo`
+  if (cause?.kind === 'emergency') return `a ${cause.orderCode}, emergencial, passou na frente (etapa ${cause.stageName})`
   if (cause?.kind === 'machine-moved') return `a etapa ${cause.stageName} da ${cause.orderCode} mudou de lugar e a máquina ficou livre mais cedo`
   if (cause?.kind === 'holiday') return `a fábrica não vai trabalhar em ${cause.date.slice(8, 10)}/${cause.date.slice(5, 7)}`
   return 'não precisa mais sair do horário definido'

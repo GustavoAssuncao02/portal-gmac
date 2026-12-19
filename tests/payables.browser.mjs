@@ -116,7 +116,7 @@ try {
   console.log('Payables: individual payment, locks, reversal, installment, duplicate and recurrence verified')
   for (let i = 0; i < 26; i++) await req('/payables', 'POST', { supplierId: supplier.id, classificationId: category.id, issueDate: todayBahia(), dueDate: todayBahia(), value: String(i + 1), description: `Conta lote ${i}`, kind: 'normal' })
   await nav('Business Intelligence'); await page.getByRole('heading', { name: 'Resumo financeiro', exact: true }).waitFor(); await nav('Contas a Pagar')
-  await page.getByRole('button', { name: 'Filtros', exact: true }).click(); await page.getByLabel('Fornecedor', { exact: true }).selectOption(supplier.id)
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click(); await modal().getByRole('button', { name: /^Fornecedor/ }).click(); await modal().getByRole('checkbox', { name: supplier.name.toLocaleUpperCase('pt-BR') }).check(); await modal().getByRole('button', { name: 'Concluir' }).click(); await modal().getByRole('button', { name: 'Aplicar filtros' }).click()
   await page.getByLabel('Busca rápida', { exact: true }).fill('Conta lote')
   await page.waitForFunction(() => document.querySelectorAll('.payable-table tbody tr').length === 20)
   await page.getByRole('checkbox', { name: 'Selecionar contas da página', exact: true }).check()

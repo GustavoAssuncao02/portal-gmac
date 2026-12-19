@@ -26,7 +26,7 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e servi\u00e7os', exact: true }).click()
-  await page.locator('.offers-table-row').filter({ hasText: offer.service }).getByRole('button', { name: 'Em an\u00e1lise', exact: true }).click()
+  await page.locator('.offers-table-row').filter({ hasText: offer.service }).locator('.offer-creating-badge').click()
   const badges = page.locator('.offer-materials-list .material-stock-status')
   await page.waitForFunction(() => [...document.querySelectorAll('.offer-materials-list .material-stock-status')].every((el) => el.textContent === 'Falta: 1 kg') && document.querySelectorAll('.offer-materials-list .material-stock-status').length === 2)
   await page.getByRole('button', { name: `Remover ${inventory[0].name}`, exact: true }).nth(1).click()

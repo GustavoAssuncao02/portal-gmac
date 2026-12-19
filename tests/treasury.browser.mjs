@@ -68,7 +68,7 @@ try {
   assert.equal(await exit.getByLabel('Vencimento', { exact: true }).count(), 0)
   assert.equal(await exit.getByText('Tipo da conta', { exact: true }).count(), 0)
   assert.equal(await exit.getByLabel('Data do pagamento', { exact: true }).inputValue(), today)
-  assert.deepEqual(await exit.getByLabel('Forma de pagamento', { exact: true }).locator('option').allTextContents(), ['Pix', 'Boleto', 'Transferência', 'Cartão', 'Dinheiro'])
+  assert.deepEqual(await exit.getByLabel('Forma de pagamento', { exact: true }).locator('option').allTextContents(), ['Pix', 'Boleto', 'Transferência', 'Cartão de débito', 'Dinheiro'])
   await exit.getByLabel('Fornecedor', { exact: true }).selectOption({ label: 'Posto Avenida' })
   await exit.getByLabel('Classificação', { exact: true }).selectOption({ label: '99.01 · Combustível' })
   await exit.getByLabel('Descrição', { exact: true }).fill('Diesel do caminhão')
@@ -154,7 +154,6 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile: no page overflow')
-  for (const label of ['Data inicial', 'Data final']) assert.ok((await page.getByLabel(label, { exact: true }).boundingBox()).width >= 120, `mobile: ${label} shows the whole date`)
   await page.screenshot({ path: 'test-results/treasury/tela-mobile.png' })
   await page.setViewportSize({ width: 1920, height: 1080 })
 

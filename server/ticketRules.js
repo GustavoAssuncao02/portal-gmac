@@ -4,31 +4,34 @@ export const ticketModules = [
   ['login', 'Login'],
   ['dashboard', 'Dashboard'],
   ['operational', 'Gestão Operacional'],
-  ['admin-stock', 'Estoque Administrativo'],
+  ['warehouse', 'Almoxarifado'],
   ['calculator', 'Calculadora'],
   ['registrations', 'Cadastros'],
   ['operation', 'Operação'],
   ['finance', 'Gestão Financeira'],
   ['reports', 'Relatórios'],
   ['settings', 'Configurações'],
+  ['fixed-assets', 'Patrimônio'],
   ['operator', 'Painel do operador'],
   ['other', 'Outro'],
 ]
 // The modules that are groups in the menu ask for the screen involved (the sub-module), in the order of the menu.
 export const ticketSubmodules = {
-  operational: [['machines', 'Máquinas'], ['services', 'Serviços'], ['stages', 'Etapas'], ['stock', 'Estoque'], ['material-requests', 'Pedidos de material'], ['productivity', 'Produtividade']],
+  operational: [['machines', 'Máquinas'], ['services', 'Serviços'], ['stages', 'Etapas'], ['material-requests', 'Pedidos de material'], ['productivity', 'Produtividade']],
+  warehouse: [['stock', 'Estoque'], ['separated', 'Separado'], ['admin-stock', 'Estoque Administrativo']],
   registrations: [['suppliers', 'Fornecedores'], ['admins', 'Administradores'], ['employees', 'Funcionários'], ['sectors', 'Setores'], ['clients', 'Clientes'], ['requesters', 'Solicitantes'], ['buyers', 'Compradores'], ['banks', 'Bancos'], ['cfops', 'CFOP'], ['pause-reasons', 'Razões de pausas']],
   operation: [['services-in-progress', 'Serviços em andamento'], ['completed-services', 'Serviços concluídos'], ['offers', 'Ofertas e serviços'], ['nestle-quotes', 'Orçamentos Nestlé'], ['planning', 'Planejamento']],
-  finance: [['payables', 'Contas a Pagar'], ['receivables', 'Contas a Receber'], ['treasury', 'Tesouraria'], ['cash-flow', 'Fluxo de caixa'], ['batch', 'Baixa em Lote'], ['bank', 'Conciliação bancária'], ['bi', 'Business Intelligence'], ['dre', 'DRE'], ['dre-adjustments', 'Ajustes da DRE'], ['account-groups', 'Grupos de contas'], ['classifications', 'Classificações']],
+  finance: [['payables', 'Contas a Pagar'], ['receivables', 'Contas a Receber'], ['treasury', 'Tesouraria'], ['cash-flow', 'Fluxo de caixa'], ['batch', 'Baixa em Lote'], ['cards', 'Cartões'], ['bank', 'Conciliação bancária'], ['bi', 'Business Intelligence'], ['dre', 'DRE'], ['dre-adjustments', 'Ajustes da DRE'], ['received-invoices', 'Notas fiscais recebidas'], ['account-groups', 'Grupos de contas'], ['classifications', 'Classificações']],
 }
 export const ticketUrgencies = [['low', 'Baixo'], ['medium', 'Médio'], ['high', 'Alto']]
 export const ticketStatuses = [['open', 'Aberto'], ['closed', 'Fechado']]
 
-// Estoque and Pedidos de material were modules of their own until the menu grouped them in Gestão Operacional
-// (2026-11-13): their tickets are shown there, with the screen as the sub-module.
-const movedModules = { stock: ['operational', 'stock'], 'material-requests': ['operational', 'material-requests'] }
+// Screens that changed place in the menu: the tickets already open are shown where the screen is now. Pedidos de material
+// went to Gestão Operacional (2026-11-13); Estoque, first a module, then in Gestão Operacional, and Estoque Administrativo, a
+// module until then, went to Almoxarifado (2026-12-18).
+const movedModules = { stock: ['warehouse', 'stock'], 'admin-stock': ['warehouse', 'admin-stock'], 'material-requests': ['operational', 'material-requests'], 'operational/stock': ['warehouse', 'stock'] }
 export function ticketPlace(module, submodule) {
-  const [group, screen] = movedModules[module] || [module, submodule]
+  const [group, screen] = movedModules[module] || movedModules[`${module}/${submodule}`] || [module, submodule]
   return screen ? { module: group, submodule: screen } : { module: group }
 }
 

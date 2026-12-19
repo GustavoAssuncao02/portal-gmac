@@ -1,0 +1,20 @@
+/* Tela de testes das animações do mapa: só no ambiente de desenvolvimento. As mesmas cores nos dois temas. */
+.factory-test { display: grid; gap: 7px; margin-top: 10px; padding: 10px 12px; border: 1px dashed #f5821f; border-radius: 9px; background: #0f2a4a; color: #dbe6f2; font-size: 13px; line-height: 1.35; }
+.factory-test p { margin: 0; }
+.factory-test strong { color: #fff; }
+.factory-test > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.factory-test span { min-width: 82px; color: #a9bdd3; font-size: 12px; font-weight: 600; }
+.factory-test span:not(:first-child) { min-width: 0; margin-left: 14px; }
+.factory-test button { padding: 5px 10px; border: 1px solid rgba(255, 255, 255, .28); border-radius: 7px; background: #17406f; color: #fff; font-size: 13px; line-height: 1.25; text-align: left; cursor: pointer; }
+.factory-test button:hover { background: #1f5aa8; }
+.factory-test button.is-playing { border-color: #f5821f; background: #b4560b; }
+.factory-test small { display: block; color: #dbe6f2; font-size: 11px; }
+.factory-test output { margin-left: 14px; color: #ffb066; font-weight: 700; }
+.factory-test section { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 8px; }
+.factory-test figure { margin: 0; overflow: hidden; border-radius: 7px; background: #17406f; }
+.factory-test figure svg { display: block; width: 100%; background: #c9c7c2; }
+.factory-test figcaption { padding: 5px 9px 6px; color: #fff; font-weight: 600; }
+.factory-test figcaption small { font-weight: 400; }
+/* No modo de exibição, a tela de testes rola e deixa ao menos metade da altura para o mapa. */
+.factory-map--display .factory-test { flex: 0 1 auto; max-height: 48vh; overflow: auto; }
+@media (min-width: 1180px) { .factory-test section { grid-template-columns: repeat(5, minmax(0, 1fr)); } .factory-test figure svg { max-height: 190px; } }

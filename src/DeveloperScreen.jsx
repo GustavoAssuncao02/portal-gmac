@@ -4,6 +4,7 @@ import AdminWorkspace from './AdminWorkspace.jsx'
 import { downloadBlob, downloadFile, payableRequest } from './payablesApi.js'
 import { pollWhileVisible } from './polling.js'
 import UpdateSchedule from './UpdateSchedule.jsx'
+import DeveloperCertificates from './DeveloperCertificates.jsx'
 import ReleaseNotesEditor from './ReleaseNotesEditor.jsx'
 import { PayableModal } from './PayableModal.jsx'
 import { importOutlookFile } from './emailContacts.js'
@@ -495,6 +496,7 @@ export default function DeveloperScreen(props) {
       <DeveloperUsers online={data.online} users={data.users} />
     </>}
     <UpdateSchedule refreshKey={refreshKey} />
+    <DeveloperCertificates refreshKey={refreshKey} />
     <Logs refreshKey={refreshKey} />
     {data && <><Traffic traffic={traffic} /><SystemDetails data={data} /></>}
     {metric && <MetricDialog {...metric} onClose={() => setMetric(null)} />}

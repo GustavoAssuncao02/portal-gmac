@@ -68,7 +68,7 @@ try {
   await dialog.getByRole('button', { name: 'Reabrir OS', exact: true }).click()
   await assertInProgress(plain)
 
-  // An NF-e and an account receivable: two boxes, two answers; unmarked, they stay. Marked, both leave.
+  // An NF-e and an account receivable: two boxes, two answers; unmarked, they stay. Marked, the note is cancelled and the account leaves.
   await fixture.mutateStore((store) => { store.orders.find((item) => item.code === scheduled.code).invoices = [{ id: 'nfe-de-teste', name: 'NFS-e 2026000000999.pdf', size: 10, contentType: 'application/pdf', kind: 'nfse', label: 'NFS-e', number: '2026000000999', valueCents: 100000, uploadedAt: '2026-10-02T11:00:00Z', uploadedBy: 'Gustavo', receivableIds: [], existingReceivableIds: [] }] })
   // Written straight into the store: the page reads it again before opening the OS.
   await page.reload()
@@ -76,10 +76,10 @@ try {
   await openReopenDialog(scheduled)
   const box = dialog.locator('.os-action-receivables')
   await box.waitFor()
-  const invoiceBox = dialog.getByRole('checkbox', { name: /^Remover a NF-e da OS/ }), accountBox = dialog.getByRole('checkbox', { name: /^Excluir a conta a receber/ })
+  const invoiceBox = dialog.getByRole('checkbox', { name: /^Cancelar a NF-e da OS/ }), accountBox = dialog.getByRole('checkbox', { name: /^Excluir a conta a receber/ })
   await accountBox.waitFor()
   assert.match((await box.innerText()).replace(/\s+/g, ' '), new RegExp(`NFS-e 2026000000999.*${scheduledRow.id} · R\\$ 1\\.000,00 · previsto para \\d{2}/\\d{2}/\\d{4}`))
-  assert.deepEqual([await invoiceBox.isChecked(), await accountBox.isChecked(), await accountBox.isDisabled()], [false, false, false], 'nothing is removed unless marked')
+  assert.deepEqual([await invoiceBox.isChecked(), await accountBox.isChecked(), await accountBox.isDisabled()], [false, false, false], 'nothing is cancelled or deleted unless marked')
   const confirm = dialog.getByRole('button', { name: 'Reabrir OS', exact: true })
   await invoiceBox.check()
   await accountBox.check()
@@ -87,12 +87,12 @@ try {
   await confirm.click()
   await assertInProgress(scheduled)
   assert.deepEqual(await linked(scheduled), [])
-  assert.deepEqual((await fixture.mutateStore((store) => store.orders.find((item) => item.code === scheduled.code).invoices)), [])
+  assert.deepEqual((await fixture.mutateStore((store) => store.orders.find((item) => item.code === scheduled.code).invoices)).map((file) => [file.number, Boolean(file.cancelledAt)]), [['2026000000999', true]], 'the note stays, cancelled')
 
   // Unmarked, the account stays as it is.
   await openReopenDialog(kept)
   await dialog.getByRole('checkbox', { name: /^Excluir a conta a receber/ }).waitFor()
-  assert.equal(await dialog.getByRole('checkbox', { name: /^Remover a NF-e/ }).count(), 0, 'no NF-e, no box for it')
+  assert.equal(await dialog.getByRole('checkbox', { name: /^Cancelar a NF-e/ }).count(), 0, 'no NF-e, no box for it')
   await dialog.getByRole('button', { name: 'Reabrir OS', exact: true }).click()
   await assertInProgress(kept)
   assert.deepEqual(await linked(kept), [keptRow.id])

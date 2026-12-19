@@ -9,7 +9,8 @@ import ClientQuickForm from './ClientQuickForm.jsx'
 import './payables.css'
 import './partialBilling.css'
 import { upper } from './displayCase.js'
-import { finishesBilling, isPartialInvoice, partialInvoices, piecesText, proportionalCents, remainingBilling } from '../server/partialBilling.js'
+import SeparationLeftovers from './SeparationModals.jsx'
+import { activeInvoices, finishesBilling, isPartialInvoice, partialInvoices, piecesText, proportionalCents, remainingBilling, returnsToBilling } from '../server/partialBilling.js'
 
 // NF-e da OS (server/orderInvoices.js): "Aguardando NF-e" and Ver OS › NF-e open this window. The PDF of the invoice is read
 // in the layouts Contas a Receber already reads; the user checks each note (as in "Importar notas (PDF)") and "Concluir
@@ -20,9 +21,9 @@ const plainDocument = (value) => String(value || '').replace(/\D/g, '')
 const base = (code) => `/orders/${encodeURIComponent(code)}/invoices`
 export const invoiceNotCompleted = 'A OS não está concluída, não é possível importar a NF-e.'
 const accountLine = (row) => `${row.id} · ${money(row.valueCents)}${row.installments > 1 ? ` em ${row.installments} parcelas` : ''} · vence em ${dateLabel(row.dueDate)}`
-// A possible duplicate (409 of the server): "substitui a nota 57?" when the account is of a note taken out of this OS.
+// A possible duplicate (409 of the server): "substitui a nota 57?" when the account is of a note cancelled on this OS.
 const duplicateAsk = (data, row, list) => data.replace ? { kind: 'replace', row, replace: data.replace, list } : { kind: 'duplicate', row, matches: data.matches || [], list }
-// A note that replaces the one taken out says so on its card until it is saved, with "desfazer".
+// A note that replaces the cancelled one says so on its card until it is saved, with "desfazer".
 const undoReplace = { mode: 'post', replaceId: null, replacing: null, allowDuplicate: false }
 function ReplaceMark({ row, onUndo }) {
   return <em className="order-invoice-mode">No lugar da {row.replacing?.documentNumber ? `nota ${row.replacing.documentNumber}` : 'nota anterior'} ({row.replaceId}) <button type="button" className="payable-link" onClick={onUndo}>desfazer</button></em>
@@ -30,8 +31,8 @@ function ReplaceMark({ row, onUndo }) {
 // The name of an NF-e on the OS: its kind and number or, for a PDF the portal could not read (2026-11-30), the file name.
 export const invoiceTitle = (invoice) => invoice.number ? `${invoice.label} ${invoice.number}` : invoice.name || invoice.label || 'NF-e'
 // An NF-e attached without an account receivable of its own and without one posted before ("Só anexar na OS"): its
-// account is pending and can be generated in Ver OS › NF-e.
-export const receivablePending = (view) => Boolean(view) && !view.accounts?.length && !view.existing?.length
+// account is pending and can be generated in Ver OS › NF-e. A cancelled note asks for none.
+export const receivablePending = (view) => Boolean(view) && !view.cancelledAt && !view.accounts?.length && !view.existing?.length
 
 // `partial`: the note of "Faturar peças prontas", read while the OS is still in progress.
 async function readPdf(code, file, partial = false) {
@@ -53,7 +54,7 @@ async function returnNoteRequest(url, file) {
 // The questions asked before attaching: a possible duplicate, a note of another company, concluding without NF-e.
 // `partial`: "Faturar peças prontas", where nothing concludes the OS.
 function Question({ ask, order, busy, partial = false, onAnswer, onClose }) {
-  // "A NF-e 969 substitui a nota 57?" (2026-12-11): the note matches the open account of a note taken out of this OS, the same
+  // "A NF-e 969 substitui a nota 57?" (2026-12-11): the note matches the open account of a note cancelled on this OS, the same
   // sale. Substituir hands that account to this note (server/receivables.js replaceInvoiceAccount); nothing is created.
   if (ask.kind === 'replace') {
     const previous = ask.replace.documentNumber ? `nota ${ask.replace.documentNumber}` : 'nota anterior', note = `${ask.row.label} ${ask.row.documentNumber}`
@@ -62,7 +63,7 @@ function Question({ ask, order, busy, partial = false, onAnswer, onClose }) {
       <button type="button" className="admin-tool-button" disabled={busy} onClick={() => onAnswer('post')}>Criar outra conta</button>
       <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy} onClick={() => onAnswer('replace')}>{busy ? 'Salvando...' : 'Substituir'}</button>
     </>}>
-      <p>A {previous} foi tirada desta OS, mas a conta a receber dela continua aberta:</p>
+      <p>A {previous} não vale mais nesta OS, mas a conta a receber dela continua aberta:</p>
       <ul className="order-invoice-matches"><li><strong>{accountLine(ask.replace)}</strong></li></ul>
       <p>Ao substituir, a conta passa a ser da <strong>{note}</strong>, com o número, o PDF e a classificação desta nota.</p>
     </PayableModal>
@@ -127,7 +128,8 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
   const input = useRef(null), returnTyped = useRef(false)
   const load = () => payableRequest(base(code)).then((result) => { setInfo(result); return result })
   useEffect(() => { load().then((result) => { if (partial) setPieces(String(Math.max(0, result.order.readyPieces - result.order.billedPieces))) }).catch((caught) => setLoadError(caught.message)) }, [code])
-  const order = info?.order, attached = info?.invoices || []
+  // A cancelled note does not count: the OS is billed as if it were not there.
+  const order = info?.order, attached = activeInvoices(info)
   const allClients = [...(info?.clients || []), ...newClients]
   const clientOf = (row) => row.customerDocument ? allClients.find((item) => plainDocument(item.document) === row.customerDocument) : null
   const update = (key, patch) => setRows((current) => current.map((row) => row.key === key ? { ...row, ...patch } : row))
@@ -169,7 +171,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
       const drafts = invoiceDrafts(results, info.classifications).map((row) => {
         const note = found.get(row.fileId), otherClient = Boolean(order.cnpj && row.customerDocument && row.customerDocument !== order.cnpj)
         const warnings = [...row.warnings,
-          ...(note.replaces ? [`Parece substituir a ${note.replaces.documentNumber ? `nota ${note.replaces.documentNumber}` : 'nota anterior'}, que foi tirada desta OS (conta ${note.replaces.id}). Ao concluir, você escolhe o que fazer.`]
+          ...(note.replaces ? [`Parece substituir a ${note.replaces.documentNumber ? `nota ${note.replaces.documentNumber}` : 'nota anterior'}, que não vale mais nesta OS (conta ${note.replaces.id}). Ao concluir, você escolhe o que fazer.`]
             : note.duplicates?.length ? [`Possível lançamento duplicado: esta nota pode já estar em ${note.duplicates.map((item) => item.id).join(', ')}. Ao concluir, você escolhe o que fazer.`] : []),
           ...(otherClient ? [`A nota é de ${documentLabel(row.customerDocument)}, e a OS é de ${order.company} (${documentLabel(order.cnpj)}).`] : [])]
         return { ...row, selected: true, duplicateOf: null, warnings, duplicates: note.duplicates || [], otherClient, clientConfirmed: false, mode: 'post', allowDuplicate: false }
@@ -323,6 +325,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
         </fieldset>
         {closes ? <p className="payable-hint">Gera a conta a receber {piecesCount === 1 ? 'da peça' : `das ${piecesCount} peças`} agora. {wholeNote ? 'São todas as peças da OS: esta é a NF-e da OS inteira, e a OS é' : 'São as últimas peças da OS: com esta nota, a OS fica toda faturada e é'} <strong>concluída</strong> e vai para <strong>Faturado</strong>.</p>
           : <p className="payable-hint">Gera a conta a receber {piecesValid ? `${piecesCount === 1 ? 'da peça' : `das ${piecesCount} peças`}` : 'destas peças'} agora. A OS continua em andamento{piecesValid && order.quantity - order.billedPieces - piecesCount > 0 ? ` com as outras ${order.quantity - order.billedPieces - piecesCount}` : ''}; quando a produção terminar, a OS vai para <strong>Não faturado</strong> com o que falta.</p>}
+        {closes && <SeparationLeftovers code={code} disabled={busy} />}
         {closes && working.length > 0 && <p className="bank-warning bank-warning--warning" role="note"><TriangleAlert size={16} aria-hidden="true" />Com a OS concluída, {working.length === 1 ? `a sessão de ${working[0]} é encerrada` : `as sessões de ${working.slice(0, -1).join(', ')} e ${working.at(-1)} são encerradas`}.</p>}
       </>}
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
@@ -342,6 +345,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
             {onlyPartial && <p>{remaining.pieces > 0 ? `A nota anexada agora fica com ${remaining.pieces === 1 ? 'a peça que falta' : `as ${remaining.pieces} peças que faltam`}.${order.concluded ? '' : ` Ao concluir, a OS vai para Faturado com ${billedNotes.length + 1 === 2 ? 'as duas notas' : `as ${billedNotes.length + 1} notas`}.`}` : `Todas as peças já foram faturadas${order.concluded ? '.' : ': conclua a OS sem outra nota.'}`}</p>}
           </section>}
           <p className="payable-hint">{order.concluded ? 'Anexe o PDF da NF-e emitida para este serviço: cada nota vira uma conta a receber da OS, com o PDF anexado.' : 'Anexe o PDF da NF-e emitida para este serviço. Cada nota vira uma conta a receber da OS, com o PDF anexado, e a OS é concluída.'} Um PDF que o portal não consegue ler também pode ser anexado, sem gerar conta a receber.</p>
+          {!order.concluded && <SeparationLeftovers code={code} disabled={busy} />}
           {attached.length > 0 && <div className="order-invoice-attached"><span>{attached.length === 1 ? 'NF-e já anexada' : 'NF-e já anexadas'}</span><ul>{attached.map((file) => <li key={file.id}><FileText size={14} aria-hidden="true" /><strong>{invoiceTitle(file)}</strong><small>{file.accounts.length ? file.accounts.map((row) => row.id).join(', ') : file.existing.length ? `já lançada em ${file.existing.map((row) => row.id).join(', ')}` : 'sem conta a receber'}</small></li>)}</ul></div>}
           <div className="order-invoice-pick"><button type="button" className="admin-tool-button" disabled={busy || reading} onClick={() => input.current.click()}><Upload size={16} />{reading ? 'Lendo a nota...' : rows.length || attached.length ? 'Adicionar outra NF-e' : 'Selecionar PDF da NF-e'}</button><input ref={input} type="file" accept="application/pdf,.pdf" multiple hidden aria-label="PDF da NF-e" onChange={(event) => { const list = [...event.target.files]; event.target.value = ''; if (list.length) choose(list) }} /></div>
           {problems.length > 0 && <ul className="invoice-import-problems" aria-label="Páginas não lidas">{problems.map((item, index) => <li key={`${item.source}-${item.page}-${index}`}><TriangleAlert size={14} aria-hidden="true" />{item.source}{item.page ? `, página ${item.page}` : ''}: {item.message}</li>)}</ul>}
@@ -406,25 +410,31 @@ export function OrderInvoiceReceivableModal({ code, file, onClose, onDone }) {
   </PayableModal>
 }
 
-// Taking an NF-e out of the OS: two boxes, two answers. The PDF leaves the OS (marked when the window opens, since the ×
-// was clicked) and, apart, the account receivable it generated is deleted. An account with a receipt or reconciled stays.
-// The account goes with its note by default (2026-12-11, OS-2026-0061: a wrong note taken out left its account behind):
-// marked with "Remover a NF-e" when the window opens and whenever that box is marked again; it can be unmarked.
-export function OrderInvoiceRemoveModal({ code, file, onClose, onDone }) {
-  const [info, setInfo] = useState(null), [removeFile, setRemoveFile] = useState(true), [removeAccounts, setRemoveAccounts] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  useEffect(() => { payableRequest(base(code)).then((result) => setInfo(result.invoices.find((item) => item.id === file.id) || { accounts: [], existing: [] })).catch((caught) => setError(caught.message)) }, [code, file.id])
-  const accounts = info?.accounts || [], blocked = Boolean(info?.deleteBlock)
-  async function confirm() {
-    setBusy(true); setError('')
-    try { await payableRequest(`${base(code)}/${encodeURIComponent(file.id)}/remove`, 'POST', { file: removeFile, receivables: removeAccounts && accounts.length > 0 && !blocked }); await onDone() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+// "Cancelar" (2026-12-18): the note is not valid anymore. It stays on the OS, marked as cancelled and always available to
+// download, and can be reactivated. The window asks whether the account receivable it generated is deleted: each answer
+// cancels the note. Without an account, or with one that cannot be deleted (a receipt, reconciled), there is no question.
+// When the OS is left without a valid note, the window says it goes back to "Não faturado".
+export function OrderInvoiceCancelModal({ code, file, onClose, onDone }) {
+  const [info, setInfo] = useState(null), [busy, setBusy] = useState(''), [error, setError] = useState('')
+  useEffect(() => { payableRequest(base(code)).then((result) => setInfo({ ...(result.invoices.find((item) => item.id === file.id) || { accounts: [], existing: [] }), returns: result.order.concluded && returnsToBilling({ quantity: result.order.quantity, invoices: result.invoices }, file.id) })).catch((caught) => setError(caught.message)) }, [code, file.id])
+  const accounts = info?.accounts || [], existing = info?.existing || [], many = accounts.length > 1, title = invoiceTitle(file)
+  const asks = accounts.length > 0 && !info.deleteBlock
+  async function cancel(receivables) {
+    setBusy(receivables ? 'delete' : 'keep'); setError('')
+    try { await payableRequest(`${base(code)}/${encodeURIComponent(file.id)}/cancel`, 'POST', { receivables }); await onDone() } catch (caught) { setError(caught.message) } finally { setBusy('') }
   }
-  return <PayableModal title={`Remover ${invoiceTitle(file)}`} busy={busy} onClose={onClose} footer={<><button type="button" className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button><button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy || !info || (!removeFile && !(removeAccounts && accounts.length))} onClick={confirm}>{busy ? 'Removendo...' : 'Confirmar'}</button></>}>
-    <p>Marque o que deseja remover:</p>
-    <fieldset className="order-invoice-remove" disabled={busy || !info}>
-      <label><input type="checkbox" checked={removeFile} onChange={(event) => { setRemoveFile(event.target.checked); if (event.target.checked) setRemoveAccounts(true) }} /><span><strong>Remover a NF-e da OS</strong><small>O PDF sai da {code}.</small></span></label>
-      <label className={!accounts.length || blocked ? 'is-disabled' : ''}><input type="checkbox" checked={removeAccounts && accounts.length > 0 && !blocked} disabled={!accounts.length || blocked} onChange={(event) => setRemoveAccounts(event.target.checked)} /><span><strong>{accounts.length > 1 ? 'Excluir as contas a receber geradas por ela' : 'Excluir a conta a receber gerada por ela'}</strong>
-        <small>{!info ? 'Verificando...' : !accounts.length ? 'Esta NF-e não tem conta a receber gerada por ela.' : blocked ? `Não pode ser excluída: ${info.deleteBlock}` : accounts.map((row) => `${row.id} · ${money(row.valueCents)} · vence em ${dateLabel(row.dueDate)}`).join('; ')}</small></span></label>
-    </fieldset>
+  const footer = <><button type="button" className="admin-tool-button" disabled={Boolean(busy)} onClick={onClose}>Voltar</button>
+    {info && (asks ? <><button type="button" className="admin-tool-button" disabled={Boolean(busy)} onClick={() => cancel(false)}>{busy === 'keep' ? 'Cancelando...' : 'Não apagar'}</button><button type="button" className="admin-tool-button admin-tool-button--primary" disabled={Boolean(busy)} onClick={() => cancel(true)}>{busy === 'delete' ? 'Cancelando...' : 'Apagar'}</button></>
+      : <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={Boolean(busy)} onClick={() => cancel(false)}>{busy ? 'Cancelando...' : 'Cancelar NF-e'}</button>)}</>
+  return <PayableModal title={`Cancelar ${title}`} busy={Boolean(busy)} onClose={onClose} footer={footer}>
+    <p>A <strong>{title}</strong> fica registrada como cancelada na {code}, continua disponível para baixar e deixa de contar no faturamento da OS.</p>
+    {!info ? !error && <p role="status">Verificando a conta a receber...</p> : <>
+      {asks && <p><strong>Deseja apagar {many ? 'as contas a receber vinculadas' : 'a conta a receber vinculada'} a esta NF-e?</strong></p>}
+      {accounts.length > 0 && <ul className="order-invoice-matches">{accounts.map((row) => <li key={row.id}><strong>{accountLine(row)}</strong></li>)}</ul>}
+      {info.deleteBlock && <p className="payable-hint">{many ? 'As contas a receber vinculadas a esta NF-e serão mantidas, porque não podem ser apagadas.' : 'A conta a receber vinculada a esta NF-e será mantida, porque não pode ser apagada.'} {info.deleteBlock}</p>}
+      {!accounts.length && <p className="payable-hint">{existing.length ? `A conta a receber ${existing.map((row) => row.id).join(', ')}, lançada separadamente, não será alterada.` : 'Esta NF-e não tem conta a receber vinculada.'}</p>}
+      {info.returns && <p className="payable-hint">A {code} volta para “Não faturado”, para receber a nova NF-e.</p>}
+    </>}
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>
 }

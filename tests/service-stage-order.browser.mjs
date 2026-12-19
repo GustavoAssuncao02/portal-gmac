@@ -37,7 +37,7 @@ try {
   await page.getByLabel('Senha', { exact: true }).fill('teste123')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-  await page.locator('.offer-review-button').click()
+  await page.locator('.offer-review-button, .offer-creating-badge').click()
   assert.equal(await page.locator('.offer-stage-empty').textContent(), 'Nenhuma etapa marcada.')
   // A checked stage enters at the end of the order, whatever its sector.
   for (const name of ['Tornearia', 'Montagem', 'Pintura', 'Corte a plasma']) await checkbox(name.toUpperCase()).check()

@@ -67,7 +67,7 @@ try {
   assert.equal(plain(await row.locator('.offer-items-total').innerText()).toLowerCase(), whole, 'the whole quantity below the number of items')
 
   // --- Details: "Itens da oferta" above the information; each item on its own.
-  await row.locator('.offer-review-button').click()
+  await row.locator('.offer-review-button, .offer-creating-badge').click()
   await page.getByRole('heading', { name: `Detalhes da oferta ${offer.code}` }).waitFor()
   await page.locator('.offer-items-strip').waitFor()
   assert.equal(await page.locator('.offer-item-tab').count(), 3)
@@ -235,7 +235,7 @@ try {
   // The items stay off the row (2026-12-15): only "3 itens" in Quantidade; "A definir" shows in the offer.
   assert.equal(await pendingRow.locator('.offer-item-lines').count(), 0)
   assert.match(plain(await pendingRow.locator('[data-label="Quantidade"]').innerText()), /^3 itens/i)
-  await pendingRow.locator('.offer-review-button').click()
+  await pendingRow.locator('.offer-review-button, .offer-creating-badge').click()
   await page.getByRole('heading', { name: `Detalhes da oferta ${pending.code}` }).waitFor()
   assert.match(plain(await page.locator('.offer-item-tab').nth(1).innerText()), /A definir/i)
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()

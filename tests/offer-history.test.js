@@ -30,10 +30,11 @@ test('the life of an offer, from the creation to the acceptance undone, by two p
   await nilson(`${path}/resources`, 'PUT', plan({ materials: [{ ...tube, quantity: 5 }] }))
   let { items, partial, quotes } = await history()
   assert.deepEqual([partial, quotes], [false, 0])
-  assert.deepEqual(items.map((item) => [item.title, item.byName]), [['Oferta alterada: materiais e etapas', 'Carlos'], ['Oferta assumida', 'Carlos'], ['Oferta inserida', 'Lola']])
+  assert.deepEqual(items.map((item) => [item.title, item.byName]), [['Oferta alterada: materiais, etapas e características do serviço', 'Carlos'], ['Oferta assumida', 'Carlos'], ['Oferta inserida', 'Lola']])
   assert.match(text(items[0].lines[0]), /^Material incluído: TUBO 110MM · 5 m · R\$ 35,00\/m$/)
   assert.match(text(items[0].lines[1]), /^Etapa incluída: TORNEARIA · 1h/)
-  assert.equal(items[0].lines.length, 2)
+  // Tipo, Tipo de proposta and Tipo de serviço come unchecked: choosing them is a change of the offer.
+  assert.deepEqual(items[0].lines.slice(2).map(text), ['Tipo: não informado → SERVIÇO', 'Tipo de proposta: não informado → NORMAL', 'Tipo de serviço: não informado → INTERNO'])
   assert.ok(items[0].until, 'the sequence has its end')
 
   // Another person: another line, with what was and what is. What is put back as it was leaves no trace.

@@ -237,7 +237,7 @@
 .home-productivity-bar { display: flex; flex-direction: column-reverse; width: min(16px, 60%); height: 80px; }
 .home-productivity-bar i { display: block; flex: none; }
 .home-productivity-bar i:last-child { border-radius: 3px 3px 0 0; }
-.home-productivity--productive { background: var(--home-productive); }
+.home-productivity--within { background: var(--home-productive); }
 .home-productivity--idle { background: var(--home-idle); }
 .home-productivity--lunch { background: var(--home-lunch); }
 .home-productivity--outside { background: var(--home-outside); }

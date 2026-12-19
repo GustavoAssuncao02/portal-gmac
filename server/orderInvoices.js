@@ -12,7 +12,7 @@ import { operationStates } from './reportData.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
 import { recordOrderEvent } from './orderHistory.js'
 import { cents, invoiceNumber } from './payableRules.js'
-import { billedPieces, isPartialInvoice, partialValueCents, piecesText, piecesToBill, readyPieces } from './partialBilling.js'
+import { activeInvoices, billedPieces, fullyBilled, isPartialInvoice, partialValueCents, piecesText, piecesToBill, readyPieces, returnsToBilling } from './partialBilling.js'
 import { activeSessions } from './operationSessions.js'
 
 // NF-e da OS (2026-11-28): the third kind of attachment of an OS, after "Anexos da OS" and "Anexos administrativos". It is
@@ -28,12 +28,16 @@ const filesDirectory = path.join(dataDirectory, 'files')
 const accountFilesDirectory = path.join(dataDirectory, 'receivable-files')
 const IMPORT_LIMIT = 50 * 1024 * 1024
 export const invoiceNotCompleted = 'A OS não está concluída, não é possível importar a NF-e.'
+const invoiceIsCancelled = 'Esta NF-e está cancelada. Reative a nota para gerar a conta a receber.'
 export const invoiceNotRead = 'Não foi possível ler uma nota fiscal neste PDF. O portal lê a NFS-e de Feira de Santana (modelo antigo e novo), a DANFSe da NFS-e nacional e o DANFE da NF-e: confira se o arquivo é o PDF da nota emitida.'
 
 // A PDF the portal cannot read (2026-11-30): it is still attached to the OS, without an account receivable, which can be
 // generated later ("Gerar conta a receber" in Ver OS › NF-e, or by hand in Contas a Receber). Until then it shows by its
 // file name.
 export const invoiceTitle = (invoice) => invoice.number ? `${invoice.label} ${invoice.number}` : invoice.name || invoice.label || 'NF-e'
+// Cancelled (2026-12-18), the note stays on the OS with who cancelled it and when; nothing of the billing counts it
+// (server/partialBilling.js activeInvoices) until it is reactivated.
+export const cancelInvoice = (invoice, by, at = new Date().toISOString()) => Object.assign(invoice, { cancelledAt: at, cancelledBy: by })
 
 // "Faturado" (2026-12-04): how the accounts receivable of the NF-e of an OS are going. Without any account, '' (nothing to
 // show); every one received, 'received'; some received (or partly), 'partial'; otherwise 'overdue' or 'open'.
@@ -58,9 +62,13 @@ const invoiceView = (store, invoice) => {
   return { ...invoice, accounts, existing: receivableSummaries(store, invoice.existingReceivableIds || []), deleteBlock: accounts.length ? receivablesDeleteBlock(store, accounts.map((row) => row.id)) : null }
 }
 
-// "A NF-e 969 substitui a nota 57?" (2026-12-11): among the possible duplicates of a note, the open account of a note taken
-// out of this OS that is the same sale (server/receivables.js replaceableInvoiceAccount). The window offers "Substituir".
-const ownedAccounts = (order) => new Set((order.invoices || []).flatMap((invoice) => invoice.receivableIds || []))
+// "A NF-e 969 substitui a nota 57?" (2026-12-11): among the possible duplicates of a note, the open account of a note
+// cancelled on this OS that is the same sale (server/receivables.js replaceableInvoiceAccount). The window offers "Substituir".
+const ownedAccounts = (order) => new Set(activeInvoices(order).flatMap((invoice) => invoice.receivableIds || []))
+// The account handed to the new note is not of the cancelled one anymore: reactivated, it has its account pending.
+function leaveAccounts(order, ids) {
+  for (const invoice of order.invoices || []) if (invoice.cancelledAt && invoice.receivableIds?.length) invoice.receivableIds = invoice.receivableIds.filter((id) => !ids.includes(id))
+}
 function replaceableOf(store, order, duplicates, note) {
   const owned = ownedAccounts(order)
   for (const match of duplicates) { const rows = replaceableInvoiceAccount(store, order, match.id, note, owned); if (rows) return rows }
@@ -90,6 +98,26 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
       if (row) return typeof row.data === 'string' ? JSON.parse(row.data) : row.data
     }
     return order.operation || null
+  }
+  // A change of the order that may also change the state of its operation: both are saved together, or none.
+  // `change(store, order, operation)`: `operation` is null for an OS without a recorded operation.
+  async function changeWithOperation(code, change) {
+    if (!pool) return mutateStore((store) => { init(store); const order = orderOf(store, code); return change(store, order, order.operation || null) })
+    const connection = await pool.getConnection()
+    try {
+      return await mutateStore(async (store) => {
+        init(store)
+        const order = orderOf(store, code)
+        await connection.beginTransaction()
+        const [rows] = await connection.execute('SELECT data FROM order_operations WHERE order_code = ? FOR UPDATE', [code])
+        const saved = rows.length ? (typeof rows[0].data === 'string' ? rows[0].data : JSON.stringify(rows[0].data)) : null
+        const operation = saved ? JSON.parse(saved) : null
+        const result = await change(store, order, operation)
+        const next = operation && JSON.stringify(operation)
+        if (next && next !== saved) await connection.execute('UPDATE order_operations SET data = ? WHERE order_code = ?', [next, code])
+        return result
+      }, { commit: () => connection.commit(), rollback: () => connection.rollback() })
+    } finally { connection.release() }
   }
   async function assertReady(order) {
     const operation = await operationOf(order)
@@ -260,6 +288,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
           const number = invoiceNumber(clean(note.documentNumber, 160)), previous = replaced ? replacedText(replaced) : ''
           const receivableIds = note.mode === 'attach' ? [] : replaced ? replaceInvoiceAccount(store, request.actor, replaced, note, copies.get(upload.id), { label: `${invoiceLabel[kind]} ${number}`, orderCode: order.code }) : await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copies.get(upload.id))
           const invoice = { id: upload.id, name: upload.name, size: upload.size, contentType: 'application/pdf', kind, label: invoiceLabel[kind], number, valueCents, uploadedAt: new Date().toISOString(), uploadedBy: actorName, receivableIds, existingReceivableIds: note.mode === 'attach' ? duplicates.map((row) => row.id) : [], ...partialFields }
+          if (replaced) leaveAccounts(order, receivableIds)
           order.invoices = [...(order.invoices || []), invoice]
           store.orderInvoiceUploads = store.orderInvoiceUploads.filter((file) => file.id !== upload.id)
           recordOrderEvent(order, 'invoice_added', actorName, `${invoice.label} ${invoice.number} anexada${partialText}${replaced ? ` no lugar da ${previous}: a conta a receber ${receivableIds.join(', ')} passou para esta nota` : receivableIds.length ? `: conta a receber ${receivableIds.join(', ')}` : invoice.existingReceivableIds.length ? `, sem gerar conta a receber (já lançada em ${invoice.existingReceivableIds.join(', ')})` : ', sem gerar conta a receber'}.`)
@@ -287,6 +316,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const before = await readStore(); init(before)
     const known = orderOf(before, request.params.code).invoices?.find((item) => item.id === request.params.fileId)
     if (!known) fail('NF-e não encontrada.', 404)
+    if (known.cancelledAt) fail(invoiceIsCancelled, 409)
     // A note of the billing in parts has its account while the OS is still in progress.
     if (!known.partial) await assertReady(orderOf(before, request.params.code))
     const clients = await clientsList()
@@ -300,6 +330,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         const order = orderOf(store, request.params.code)
         const invoice = order.invoices?.find((item) => item.id === request.params.fileId)
         if (!invoice) fail('NF-e não encontrada.', 404)
+        if (invoice.cancelledAt) fail(invoiceIsCancelled, 409)
         const live = receivableSummaries(store, invoice.receivableIds || [])
         if (live.length) fail(`Esta NF-e já tem a conta a receber ${live.map((row) => row.id).join(', ')}.`, 409)
         const client = clients.find((item) => item.id === String(note.clientId))
@@ -316,6 +347,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
         const kind = ['nfe', 'nfse'].includes(invoice.kind) ? invoice.kind : 'nfe'
         const number = invoice.number || invoiceNumber(clean(note.documentNumber, 160)), previous = replaced ? replacedText(replaced) : ''
         const receivableIds = replaced ? replaceInvoiceAccount(store, request.actor, replaced, note, copy, { label: `${invoiceLabel[kind]} ${number}`, orderCode: order.code }) : await postInvoiceAccount(store, request.actor, accounts, order, { ...note, kind, duplicateOf: duplicates.map((row) => row.id) }, copy)
+        if (replaced) leaveAccounts(order, receivableIds)
         Object.assign(invoice, { receivableIds, existingReceivableIds: [], valueCents, number })
         recordOrderEvent(order, 'invoice_receivable', actorName, replaced ? `${invoiceTitle(invoice)}: a conta a receber ${receivableIds.join(', ')} da ${previous} passou para esta nota.` : `${invoiceTitle(invoice)}: conta a receber ${receivableIds.join(', ')} gerada.`)
         order.updatedAt = new Date().toISOString()
@@ -337,26 +369,52 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     await sendStoredFile(response, path.join(filesDirectory, file.id))
   }))
 
-  // Taking an NF-e out: the user chooses, with two boxes, whether the PDF leaves the OS and whether the accounts it
-  // generated are deleted (an account with a receipt or reconciled stays, as everywhere in Contas a Receber).
-  router.post('/orders/:code/invoices/:fileId/remove', handle(async (request, response) => {
-    const removeFile = request.body?.file === true, removeAccounts = request.body?.receivables === true
-    if (!removeFile && !removeAccounts) fail('Marque o que deseja remover: a NF-e, a conta a receber ou as duas.')
-    const result = await mutateStore((store) => {
-      init(store)
-      const order = orderOf(store, request.params.code)
+  // "Cancelar" (2026-12-18, until then a × that removed the note): the note is not valid anymore, but stays on the OS,
+  // marked as cancelled, and its PDF can always be downloaded. `receivables: true` also deletes the accounts it generated
+  // (one with a receipt or reconciled stays, as everywhere in Contas a Receber). An OS already in "Faturado" that is left
+  // without a valid note goes back to "Não faturado", to receive the new one.
+  router.post('/orders/:code/invoices/:fileId/cancel', handle(async (request, response) => {
+    const removeAccounts = request.body?.receivables === true
+    response.json(await changeWithOperation(request.params.code, (store, order, operation) => {
       const invoice = order.invoices?.find((item) => item.id === request.params.fileId)
       if (!invoice) fail('NF-e não encontrada.', 404)
+      if (invoice.cancelledAt) fail('Esta NF-e já está cancelada.', 409)
       const actorName = request.actor.name || request.adminName || 'Administrador'
-      const deleted = removeAccounts && invoice.receivableIds?.length ? removeReceivables(store, request.actor, invoice.receivableIds, `Excluída com a ${invoiceTitle(invoice)} da ${order.code}`) : []
+      const deleted = removeAccounts && invoice.receivableIds?.length ? removeReceivables(store, request.actor, invoice.receivableIds, `Excluída com o cancelamento da ${invoiceTitle(invoice)} da ${order.code}`) : []
       if (removeAccounts) invoice.receivableIds = []
-      if (removeFile) order.invoices = order.invoices.filter((item) => item !== invoice)
-      recordOrderEvent(order, 'invoice_removed', actorName, [removeFile ? `${invoiceTitle(invoice)} removida da OS` : `${invoiceTitle(invoice)} mantida na OS`, deleted.length ? `conta a receber excluída: ${deleted.join(', ')}` : removeAccounts ? 'nenhuma conta a receber para excluir' : 'conta a receber mantida'].join('; ') + '.')
-      order.updatedAt = new Date().toISOString()
-      return { deleted, invoices: (order.invoices || []).map((item) => invoiceView(store, item)) }
-    })
-    if (removeFile) await fs.rm(path.join(filesDirectory, request.params.fileId), { force: true }).catch(() => {})
-    response.json(result)
+      const kept = receivableSummaries(store, invoice.receivableIds || []).map((row) => row.id)
+      const returned = operation?.status === 'completed' && Boolean(operation.completionAcknowledgedAt) && returnsToBilling(order, invoice.id)
+      if (returned) operation.completionAcknowledgedAt = null
+      cancelInvoice(invoice, actorName)
+      recordOrderEvent(order, 'invoice_cancelled', actorName, `${invoiceTitle(invoice)} cancelada; ${deleted.length ? `conta a receber apagada: ${deleted.join(', ')}` : kept.length ? `conta a receber mantida: ${kept.join(', ')}` : 'sem conta a receber gerada por ela'}.${returned ? ' A OS voltou para “Não faturado”.' : ''}`)
+      order.updatedAt = invoice.cancelledAt
+      return { deleted, returned, invoices: order.invoices.map((item) => invoiceView(store, item)) }
+    }))
+  }))
+  // "Reativar": the note counts again, with the account kept in the cancellation; without one, it shows "Conta a receber
+  // pendente" and "Gerar conta a receber". The pieces of a note of the billing in parts may have been billed meanwhile.
+  // When the note completes the billing again, the OS finished goes back to "Faturado".
+  router.post('/orders/:code/invoices/:fileId/reactivate', handle(async (request, response) => {
+    response.json(await changeWithOperation(request.params.code, (store, order, operation) => {
+      const invoice = order.invoices?.find((item) => item.id === request.params.fileId)
+      if (!invoice) fail('NF-e não encontrada.', 404)
+      if (!invoice.cancelledAt) fail('Esta NF-e não está cancelada.', 409)
+      const pieces = invoice.partial ? Number(invoice.pieces) || 0 : 0, quantity = Number(order.quantity) || 0
+      if (pieces && quantity && billedPieces(order) + pieces > quantity) fail(`Não é possível reativar: ${pieces === 1 ? 'a peça desta nota já foi faturada' : `as ${pieces} peças desta nota já foram faturadas`} em outra nota da OS.`, 409)
+      const actorName = request.actor.name || request.adminName || 'Administrador'
+      const billedBefore = fullyBilled(order)
+      delete invoice.cancelledAt
+      delete invoice.cancelledBy
+      const concluded = operation?.status === 'completed' && !operation.completionAcknowledgedAt && !order.labelQuote?.pending && !billedBefore && fullyBilled(order)
+      const at = new Date().toISOString()
+      if (concluded) operation.completionAcknowledgedAt = at
+      // With a valid note again, an OS concluded without one is not "Sem NF-e" anymore.
+      delete order.invoiceSkipped
+      const accounts = receivableSummaries(store, invoice.receivableIds || []).map((row) => row.id)
+      recordOrderEvent(order, 'invoice_reactivated', actorName, `${invoiceTitle(invoice)} reativada${accounts.length ? `, com a conta a receber ${accounts.join(', ')}` : ', sem conta a receber gerada por ela'}.${concluded ? ' A OS voltou para “Faturado”.' : ''}`)
+      order.updatedAt = at
+      return { concluded, invoices: order.invoices.map((item) => invoiceView(store, item)) }
+    }))
   }))
   // The block "Faturado" of Serviços em andamento asks, for the OS it lists, how their accounts receivable are going.
   router.get('/invoiced-orders/receipts', requireAdmin, handle(async (request, response) => {
@@ -366,11 +424,11 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const listed = (store.orders || []).filter((order) => codes.has(order.code))
     const idsOf = (invoice) => new Set([...(invoice.receivableIds || []), ...(invoice.existingReceivableIds || [])])
     const orders = Object.fromEntries(listed.map((order) => {
-      const ids = new Set((order.invoices || []).flatMap((invoice) => [...idsOf(invoice)]))
+      const ids = new Set(activeInvoices(order).flatMap((invoice) => [...idsOf(invoice)]))
       return [order.code, receiptState(receivables.filter((row) => ids.has(row.id)))]
     }))
     // Billed in parts (server/partialBilling.js): the state of each note, in the order they were attached ("1ª nota recebida").
-    const notes = Object.fromEntries(listed.filter((order) => (order.invoices || []).some((invoice) => isPartialInvoice(invoice, order))).map((order) => [order.code, order.invoices.map((invoice) => { const ids = idsOf(invoice); return receiptState(receivables.filter((row) => ids.has(row.id))) })]))
+    const notes = Object.fromEntries(listed.filter((order) => activeInvoices(order).some((invoice) => isPartialInvoice(invoice, order))).map((order) => [order.code, activeInvoices(order).map((invoice) => { const ids = idsOf(invoice); return receiptState(receivables.filter((row) => ids.has(row.id))) })]))
     response.set('Cache-Control', 'no-store').json({ orders, ...(Object.keys(notes).length ? { notes } : {}) })
   }))
 
@@ -434,9 +492,4 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     response.json({ ok: true })
   }))
   return router
-}
-
-// Reopening an OS may take its NF-e along (the user chooses): the files are removed after the change is saved.
-export async function removeInvoiceFiles(files = []) {
-  for (const file of files) await fs.rm(path.join(filesDirectory, file.id), { force: true }).catch(() => {})
 }

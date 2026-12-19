@@ -29,7 +29,7 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-  await page.locator('.offers-table-row').filter({ hasText: 'Eixo da proposta' }).locator('.offer-review-button').click()
+  await page.locator('.offers-table-row').filter({ hasText: 'Eixo da proposta' }).locator('.offer-review-button, .offer-creating-badge').click()
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
   await page.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()
   const card = page.locator('.proposal-card').first()
@@ -65,7 +65,7 @@ try {
   await edit('margin', '15')
   assert.equal(await price(), 'R$ 2.107,26')
   await edit('deadline', '2027-01-01')
-  assert.equal(await value('Prazo de entrega'), '2027-01-01')
+  assert.equal(await value('Prazo de entrega'), '01/01/2027')
   // Every option has its own gross profit; the cost and the hours are the same in all of them.
   const prices = await page.locator('.proposal-price b').allTextContents()
   assert.deepEqual(prices.map(plain), ['R$ 2.107,26', 'R$ 2.198,88', 'R$ 2.290,50', 'R$ 2.382,12'])

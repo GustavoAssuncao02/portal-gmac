@@ -3,6 +3,8 @@
 // recusadas, on by default for the CPFs of OPEN_OFFER_DEFAULT_CPFS) and read it in "Ver motivo" on the list. The
 // client's refusal of a proposal ("Cliente recusou") has the same optional justification and "Ver motivo", but notifies
 // nobody. Shared by the server and the screens (no Node imports here).
+import { inAnalysis, offerStage } from './offerAnalysis.js'
+
 export const REJECTION_TEXT_MAX = 2000
 export const rejectionHint = 'Esta justificativa será usada para avisar o cliente.'
 
@@ -34,5 +36,5 @@ export const justificationExcerpt = (text) => {
 }
 const offerLine = (offer) => [offer.code, offer.company].filter(Boolean).join(' · ')
 export const rejectedNotice = (offer, name, text) => `${offerLine(offer)} · recusada por ${name}${text ? `: ${justificationExcerpt(text)}` : ' · sem justificativa'}`
-export const unrejectedNotice = (offer, name, status) => `${offerLine(offer)} · recusa desfeita por ${name}: a oferta voltou para ${status === 'creating' ? 'a criação' : 'Em análise'}`
+export const unrejectedNotice = (offer, name, status) => `${offerLine(offer)} · recusa desfeita por ${name}: a oferta voltou para ${status === 'creating' && !inAnalysis(offer) ? 'a criação' : offerStage(offer)}`
 export const justificationNotice = (offer, name, text) => `${offerLine(offer)} · por ${name}: ${justificationExcerpt(text)}`

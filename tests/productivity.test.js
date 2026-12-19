@@ -9,8 +9,8 @@ import { describeActivity } from '../server/developerActivities.js'
 import { MENU_GROUPS, pageAllowed } from '../server/menuOrder.js'
 import { normalizeHomeLayout } from '../server/homeWidgets.js'
 
-// Produtividade (2026-12-15): the hours of the schedule of each employee split into produtivas, ociosas and refeição, plus
-// "fora do expediente" and the days without record. The people, machines and OS here are made up. The week of 06/12/2026
+// Produtividade (2026-12-15): the hours of each employee split into produtivas (since 2026-12-18 also the ones outside the
+// schedule), ociosas and refeição, and the days without record. The people, machines and OS here are made up. The week of 06/12/2026
 // (Sunday) to 12/12/2026 (Saturday); Thursday 10/12 is a holiday nobody answered (no work).
 const at = (day, hour, minute = 0) => `2026-12-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00-03:00`
 const H = 3600000, M = 60000
@@ -77,17 +77,20 @@ test('the default schedule is the one given on 2026-12-15 and reads in one line'
   assert.equal(dayPlan('2026-12-07', DEFAULT_WEEK, { name: 'Feriado', work: true }).work.length, 2)
 })
 
-test('each person: productive, idle, lunch and outside the schedule; lunch is never idle', () => {
+test('each person: productive (within and outside the schedule), idle and lunch; lunch is never idle', () => {
   const result = report()
   // Monday: 9 h of schedule; 8h20 working, 10 min late and 30 min of "Troca de atividade" idle, the lunch, 1 h after 17:30.
-  // Saturday: 2 h outside the schedule.
-  assert.deepEqual(parts(person(result, 1)), [540, 500, 40, 60, 180])
+  // Saturday: 2 h outside the schedule. Productive: 8h20 + 1h + 2h; the aproveitamento over those and the 40 min idle.
+  assert.deepEqual(parts(person(result, 1)), [720, 680, 40, 60, 180])
+  assert.equal(person(result, 1).within / M, 500)
   assert.equal(person(result, 1).presentDays, 1)
   assert.equal(person(result, 1).absentDays, 3)
-  assert.equal(Math.round(person(result, 1).rate * 1000), 926)
+  assert.equal(Math.round(person(result, 1).rate * 1000), 944)
   // Bruno: Tuesday whole (a session running through the lunch still leaves the lunch as lunch), Wednesday from 16:00
-  // (7h30 idle, 6h30 outside until midnight), Thursday 2 h on a holiday, Friday entered by hand.
-  assert.deepEqual(parts(person(result, 2)), [26 * 60, 18.5 * 60, 7.5 * 60, 180, 8.5 * 60])
+  // (7h30 idle, 6h30 outside until midnight), Thursday 2 h on a holiday, Friday entered by hand. The session of 10 hours
+  // through midnight counts (and is shown to be checked).
+  assert.deepEqual(parts(person(result, 2)), [34.5 * 60, 27 * 60, 7.5 * 60, 180, 8.5 * 60])
+  assert.equal(person(result, 2).uncounted, 0)
   assert.equal(person(result, 2).absentDays, 1)
   // Removed from the registry: the name the sessions recorded, never "sem registro".
   const removed = person(result, 9)
@@ -98,23 +101,23 @@ test('each person: productive, idle, lunch and outside the schedule; lunch is ne
   // Administrative and inactive employees without work are not listed.
   assert.deepEqual(result.people.map((row) => row.id).sort(), ['1', '2', '9'])
   assert.deepEqual(person(result, 1).sectors, ['Usinagem'])
-  assert.deepEqual(person(result, 1).top.map((item) => [item.name, item.ms / M]), [['Serviço de montagem', 270], ['Torno CNC', 230]])
+  assert.deepEqual(person(result, 1).top.map((item) => [item.name, item.ms / M]), [['Serviço de montagem', 450], ['Torno CNC', 230]])
 })
 
 test('team totals, days, idle reasons, most used machines and the days without record', () => {
   const result = report()
-  assert.deepEqual(parts(result.totals), [44 * 60, 27 * 60 + 50, 16 * 60 + 10, 300, 11.5 * 60])
+  assert.deepEqual(parts(result.totals), [55.5 * 60, 39 * 60 + 20, 16 * 60 + 10, 300, 11.5 * 60])
   assert.equal(result.totals.absentDays, 4)
   assert.equal(result.totals.people, 3)
-  assert.equal(Math.round(result.totals.rate * 1000), Math.round((27 * 60 + 50) / (44 * 60) * 1000))
+  assert.equal(Math.round(result.totals.rate * 1000), Math.round((39 * 60 + 20) / (55.5 * 60) * 1000))
   assert.deepEqual(result.buckets.map((bucket) => [bucket.start, bucket.status, bucket.present, bucket.absent]), [
     ['2026-12-06', 'off', 0, 0], ['2026-12-07', 'work', 1, 1], ['2026-12-08', 'work', 1, 1], ['2026-12-09', 'work', 2, 1],
     ['2026-12-10', 'off', 0, 0], ['2026-12-11', 'work', 1, 1], ['2026-12-12', 'off', 0, 0],
   ])
   assert.equal(result.buckets[4].holiday, 'Feriado de teste')
-  assert.equal(result.buckets[4].outside / H, 2)
+  assert.deepEqual([result.buckets[4].outside / H, result.buckets[4].productive / H], [2, 2])
   assert.deepEqual(result.idleReasons.map((item) => [item.reason, item.ms / M]), [['Sem motivo', 490], ['Etapa concluída', 450], ['Troca de atividade', 30]])
-  assert.deepEqual(result.resources.map((item) => [item.name, item.kind, item.ms / M, item.people]), [['Serviço de montagem', 'service', 750, 2], ['Fresadora', 'machine', 630, 1], ['Torno CNC', 'machine', 290, 2]])
+  assert.deepEqual(result.resources.map((item) => [item.name, item.kind, item.ms / M, item.people]), [['Fresadora', 'machine', 1140, 1], ['Serviço de montagem', 'service', 930, 2], ['Torno CNC', 'machine', 290, 2]])
   assert.deepEqual(result.absences.map((day) => [day.date, day.people.map((item) => item.name)]), [['2026-12-07', ['Bruno Teste']], ['2026-12-08', ['Ana Teste']], ['2026-12-09', ['Ana Teste']], ['2026-12-11', ['Ana Teste']]])
   assert.deepEqual(result.openSessions.map((item) => [item.name, item.orderCode, item.durationMs / H]), [['Bruno Teste', 'OS-3', 10]])
   assert.equal(result.previous.start, '2026-11-29')
@@ -147,9 +150,48 @@ test('the record of one day, in order, with the pieces, the reasons and the lunc
   assert.equal(after.outsideMs, after.durationMs)
   assert.equal(day.hours[12].lunch, H)
   assert.equal(day.hours[18].outside, H)
+  assert.equal(day.hours[18].productive, H)
   // The team view of the day lists everyone with the status of the day.
   const team = report({ start: '2026-12-07', end: '2026-12-07' }).day
   assert.deepEqual(team.people.map((row) => [row.name, row.status]), [['Ana Teste', 'present'], ['Bruno Teste', 'absent']])
+})
+
+// A made-up person with the records given as [session, day and hour, day and hour], all on the same OS and machine.
+const worked = (periods, options = {}) => productivityReport({
+  store: store(), employees: employees.slice(0, 1), start: '2026-12-06', end: '2026-12-12', now: Date.parse(at(14, 12)), employeeId: '1', ...options,
+  orders: [{ code: 'OS-7', service: 'Flange', operation: { activeSessions: [] }, operationEvents: periods.flatMap(([from, to], index) => [
+    { type: 'started', sessionId: `w${index}`, ...ana, ...torno, at: from }, { type: 'paused', sessionId: `w${index}`, ...ana, ...torno, reason: 'Descanso', at: to },
+  ]) }],
+})
+
+test('all the time worked on the day is productive, also at night: the case of 2026-12-18 (3h55 + 3h43), always with the hour of lunch', () => {
+  const day = { start: '2026-12-09', end: '2026-12-09' }
+  const result = worked([[at(9, 8, 5), at(9, 12)], [at(9, 17, 25), at(9, 21, 8)]], day)
+  // 3h50 within the schedule plus 5 min until 17:30 and 3h38 after it.
+  assert.deepEqual(parts(result.totals), [7 * 60 + 38 + 5 * 60, 7 * 60 + 38, 5 * 60, 60, 3 * 60 + 38])
+  assert.equal(Math.round(result.totals.rate * 100), 60)
+  assert.deepEqual(result.resources.map((item) => [item.name, item.ms / M]), [['Torno CNC', 7 * 60 + 38]])
+  // Without a pause for the lunch, that hour is still refeição.
+  assert.deepEqual(parts(worked([[at(9, 7, 30), at(9, 19)]], day).totals), [10.5 * 60, 10.5 * 60, 0, 60, 90])
+})
+
+test('a long day without schedule also has the hour of lunch; a short one, or one already stopped for an hour, does not lose it', () => {
+  const day = { start: '2026-12-12', end: '2026-12-12' }
+  assert.deepEqual(parts(worked([[at(12, 7), at(12, 15)]], day).totals), [420, 420, 0, 60, 420])
+  assert.deepEqual(worked([[at(12, 7), at(12, 15)]], day).day.log.map((entry) => [entry.kind, entry.durationMs / M]), [['work', 480], ['lunch', 60]])
+  assert.deepEqual(parts(worked([[at(12, 11, 30), at(12, 13, 30)]], day).totals), [120, 120, 0, 0, 120])
+  assert.deepEqual(parts(worked([[at(12, 7), at(12, 11)], [at(12, 12), at(12, 16)]], day).totals), [480, 480, 0, 0, 480])
+})
+
+test('a session forgotten running for more than 12 hours does not add its time outside the schedule', () => {
+  // Wednesday 16:00 until Friday 08:00: 1h30 within the schedule on Wednesday and 30 min on Friday.
+  const result = worked([[at(9, 16), at(11, 8)]])
+  const of = (date) => result.days.find((day) => day.date === date)
+  assert.deepEqual(['2026-12-09', '2026-12-10', '2026-12-11'].map((date) => [of(date).productive / M, of(date).outside / M, of(date).uncounted / M]), [[90, 0, 390], [0, 0, 1440], [30, 0, 450]])
+  assert.equal(result.openSessions.length, 1)
+  assert.equal(result.resources[0].ms / M, 120)
+  const [entry] = worked([[at(9, 16), at(11, 8)]], { start: '2026-12-10', end: '2026-12-10' }).day.log
+  assert.deepEqual([entry.outsideMs, entry.uncountedMs / H, entry.openLong], [0, 24, true])
 })
 
 test('today: counted only up to now, someone working, someone late without record, the rest of the week still to come', () => {
@@ -168,8 +210,8 @@ test('a new schedule counts from its day on; the days before keep the old one', 
   saveSchedule(changed, { from: '2026-12-11', week }, { name: 'Gerente' }, Date.parse(at(10, 9)))
   const result = productivityReport({ store: changed, orders: orders(), employees, start: '2026-12-06', end: '2026-12-12', now: Date.parse(at(14, 12)), employeeId: '2' })
   const friday = result.days.find((day) => day.date === '2026-12-11')
-  // Friday 07:00–16:00 without lunch: 07:30–16:00 productive, 30 min late, 30 min after 16:00.
-  assert.deepEqual([friday.expected, friday.productive, friday.idle, friday.lunch, friday.outside].map((ms) => ms / M), [540, 510, 30, 0, 30])
+  // Friday 07:00–16:00 without lunch: 07:30–16:00 productive, 30 min late, 30 min after 16:00 (productive as well).
+  assert.deepEqual([friday.expected, friday.productive, friday.idle, friday.lunch, friday.outside].map((ms) => ms / M), [570, 540, 30, 0, 30])
   assert.equal(result.days.find((day) => day.date === '2026-12-08').expected, 9 * H)
   assert.equal(result.schedule.text, 'Seg a qui 07:30–12:00 e 13:00–17:30 · Sex 07:00–16:00')
   assert.deepEqual(result.schedule.versions, [{ from: '2026-12-11', by: 'Gerente', at: new Date(Date.parse(at(10, 9))).toISOString() }])
@@ -260,7 +302,7 @@ test('the API: administrators only, the period checked, the reasons, the schedul
   const query = '/productivity?start=2026-12-06&end=2026-12-12'
   const result = await f.adminRequest(query)
   assert.equal(result.status, 200, JSON.stringify(result.data))
-  assert.ok(result.data.totals.productive >= (27 * 60 + 50) * M)
+  assert.ok(result.data.totals.productive >= (39 * 60 + 20) * M)
   assert.ok(result.data.employees.some((item) => item.name === 'Zé Antigo' && item.removed))
   assert.deepEqual(result.data.sectors.map((item) => item.name), ['Montagem', 'Usinagem'])
   // One person: the picker still lists the whole team.
@@ -318,9 +360,10 @@ test('the API: administrators only, the period checked, the reasons, the schedul
       await workbook.xlsx.load(file)
       const summary = workbook.worksheets[0]
       assert.equal(summary.name, '1 Resumo por colaborador')
-      assert.deepEqual(summary.getRow(1).values.slice(1), ['Colaborador', 'Produtivas', 'Ociosas', 'Refeição', 'Fora do expediente', 'Aproveitamento', 'Dias sem registro', 'Dias de férias'])
+      assert.deepEqual(summary.getRow(1).values.slice(1), ['Colaborador', 'Produtivas', 'Das quais fora do expediente', 'Ociosas', 'Refeição', 'Aproveitamento', 'Dias sem registro', 'Dias de férias'])
       const bruno = summary.getRows(2, summary.rowCount - 1).find((row) => row.getCell(1).value === 'Bruno Teste')
       assert.equal(bruno.getCell(2).numFmt, '[h]:mm')
+      assert.equal(bruno.getCell(3).numFmt, '[h]:mm')
       // Excel keeps a time as a fraction of a day (read back as a date of 1899).
       const minutes = (cell) => Math.round(cell.value instanceof Date ? (cell.value - Date.UTC(1899, 11, 30)) / M : cell.value * 24 * 60)
       assert.equal(minutes(bruno.getCell(2)), Math.round(shown.people.find((row) => row.name === 'Bruno Teste').productive / M))

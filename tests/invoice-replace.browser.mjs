@@ -6,7 +6,7 @@ import { openSidebarItem } from './sidebarNavigation.js'
 import { invoiceFor } from './orderInvoiceSteps.js'
 import { todayBahia, shiftMonth } from '../server/payableRules.js'
 
-// The wrong note of an OS swapped for the right one (2026-12-11, OS-2026-0061). Reabrir OS: marking "Remover a NF-e" marks
+// The wrong note of an OS swapped for the right one (2026-12-11, OS-2026-0061). Reabrir OS: marking "Cancelar a NF-e" marks
 // "Excluir a conta a receber" too; unmarked on purpose (as Lola did), the account stays. The right note, the same sale, asks
 // "A NFS-e … substitui a nota …?" and Substituir hands it the account (number and PDF), with no second account. The × of an
 // NF-e opens with both boxes marked.
@@ -57,7 +57,7 @@ try {
   await page.locator('.admin-os-table tbody tr').filter({ hasText: os.code }).getByRole('button', { name: 'Ver OS', exact: true }).click()
   await page.locator('.os-detail').getByRole('button', { name: 'Reabrir OS', exact: true }).click()
   const reopen = page.getByRole('dialog')
-  const invoiceBox = reopen.getByRole('checkbox', { name: /^Remover a NF-e da OS/ }), accountBox = reopen.getByRole('checkbox', { name: /^Excluir a conta a receber/ })
+  const invoiceBox = reopen.getByRole('checkbox', { name: /^Cancelar a NF-e da OS/ }), accountBox = reopen.getByRole('checkbox', { name: /^Excluir a conta a receber/ })
   await accountBox.waitFor()
   assert.deepEqual([await invoiceBox.isChecked(), await accountBox.isChecked()], [false, false], 'nothing marked when it opens')
   await invoiceBox.check()
@@ -67,7 +67,7 @@ try {
   await reopen.getByRole('button', { name: 'Reabrir OS', exact: true }).click()
   await reopen.waitFor({ state: 'detached' })
   let data = await fixture.mutateStore((store) => structuredClone(store))
-  assert.deepEqual([data.orders.find((row) => row.code === os.code).invoices.length, data.receivables.filter((row) => !row.inactive).map((row) => row.id)], [0, [accountId]])
+  assert.deepEqual([data.orders.find((row) => row.code === os.code).invoices.filter((file) => !file.cancelledAt).length, data.receivables.filter((row) => !row.inactive).map((row) => row.id)], [0, [accountId]])
 
   // --- Concluded again: the right note, the same sale, asks whether it replaces the wrong one.
   await api(`${route}/admin-complete`, 'POST', {})
@@ -79,14 +79,14 @@ try {
   await modal.locator('input[type="file"]').setInputFiles({ name: 'NFS 452.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf('2026000000452')) })
   const card = modal.getByRole('article', { name: 'NFS-e 2026000000452', exact: true })
   await card.waitFor()
-  assert.match(plain(await card.innerText()), new RegExp(`Parece substituir a nota 2026000000451, que foi tirada desta OS \\(conta ${accountId}\\)\\. Ao concluir, você escolhe o que fazer\\.`))
+  assert.match(plain(await card.innerText()), new RegExp(`Parece substituir a nota 2026000000451, que não vale mais nesta OS \\(conta ${accountId}\\)\\. Ao concluir, você escolhe o que fazer\\.`))
   assert.doesNotMatch(plain(await card.innerText()), /Possível lançamento duplicado/)
   await card.getByLabel('Classificação de NFS-e 2026000000452', { exact: true }).selectOption({ label: '98.01 · Receita de teste' })
   await modal.getByRole('button', { name: 'Concluir OS', exact: true }).click()
   const ask = page.getByRole('dialog', { name: 'A NFS-e 2026000000452 substitui a nota 2026000000451?', exact: true })
   await ask.waitFor()
   const text = plain(await ask.innerText())
-  assert.match(text, /A nota 2026000000451 foi tirada desta OS, mas a conta a receber dela continua aberta:/)
+  assert.match(text, /A nota 2026000000451 não vale mais nesta OS, mas a conta a receber dela continua aberta:/)
   assert.match(text, new RegExp(`${accountId} · R\\$ 1\\.000,00 · vence em \\d{2}/\\d{2}/\\d{4}`))
   assert.match(text, /Ao substituir, a conta passa a ser da NFS-e 2026000000452, com o número, o PDF e a classificação desta nota\./)
   for (const name of ['Cancelar', 'Criar outra conta', 'Substituir']) await ask.getByRole('button', { name, exact: true }).waitFor()
@@ -97,26 +97,24 @@ try {
   const account = data.receivables.find((row) => row.id === accountId)
   assert.deepEqual([data.receivables.filter((row) => !row.inactive).length, account.documentNumber, account.attachments.map((file) => file.name)], [1, '2026000000452', ['NFS 452.pdf']], 'no second account: the same one, with the right note')
   const order = data.orders.find((row) => row.code === os.code)
-  assert.deepEqual(order.invoices.map((file) => [file.number, file.receivableIds]), [['2026000000452', [accountId]]])
+  assert.deepEqual(order.invoices.map((file) => [file.number, Boolean(file.cancelledAt), file.receivableIds]), [['2026000000451', true, []], ['2026000000452', false, [accountId]]])
   const operation = (await api('/operations/orders', 'GET')).data.items.find((item) => item.code === os.code).operation
   assert.ok(operation.completionAcknowledgedAt, 'the OS is concluded')
 
-  // --- The × of the NF-e: the account box comes marked with the NF-e box.
+  // --- Cancelar in Ver OS › NF-e: the window asks about the account of the note; Voltar changes nothing.
   await openSidebarItem(page, 'Serviços concluídos')
   await page.locator('.admin-os-table tbody tr').filter({ hasText: os.code }).getByRole('button', { name: 'Ver OS', exact: true }).click()
-  await page.locator('.os-invoices').getByRole('button', { name: 'Remover NFS-e 2026000000452', exact: true }).click()
-  const remove = page.getByRole('dialog', { name: 'Remover NFS-e 2026000000452', exact: true })
-  const fileBox = remove.getByRole('checkbox', { name: /^Remover a NF-e da OS/ }), ownAccount = remove.getByRole('checkbox', { name: /^Excluir a conta a receber/ })
-  await remove.getByText(new RegExp(`${accountId} · R\\$\\s1\\.000,00`)).waitFor()
-  assert.deepEqual([await fileBox.isChecked(), await ownAccount.isChecked()], [true, true])
-  await ownAccount.uncheck()
-  await fileBox.uncheck()
-  await fileBox.check()
-  assert.equal(await ownAccount.isChecked(), true, 'marked again with the NF-e box')
-  await shot(page, '3-remove')
-  await remove.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  const notes = page.locator('.os-invoices')
+  await notes.getByRole('button', { name: 'Reativar NFS-e 2026000000451', exact: true }).waitFor()
+  await notes.getByRole('button', { name: 'Cancelar NFS-e 2026000000452', exact: true }).click()
+  const cancel = page.getByRole('dialog', { name: 'Cancelar NFS-e 2026000000452', exact: true })
+  await cancel.getByText('Deseja apagar a conta a receber vinculada a esta NF-e?', { exact: true }).waitFor()
+  await cancel.getByText(new RegExp(`${accountId} · R\\$\\s1\\.000,00`)).waitFor()
+  await shot(page, '3-cancel')
+  await cancel.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await cancel.waitFor({ state: 'detached' })
   assert.deepEqual(errors, [])
-  console.log('Invoice replace passed: Reabrir OS and the × mark the account with the NF-e; the right note asks "substitui a nota?" and Substituir hands it the account (number and PDF), no second account. Screens in test-results/invoice-replace')
+  console.log('Invoice replace passed: Reabrir OS marks the account with the NF-e and cancels the note; the right note asks "substitui a nota?" and Substituir hands it the account (number and PDF), no second account. Screens in test-results/invoice-replace')
 } finally {
   await browser.close()
   await fixture.close()

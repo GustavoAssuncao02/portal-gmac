@@ -44,7 +44,7 @@ try {
   const sidebar = page.locator('.sidebar')
   const group = sidebar.getByRole('button', { name: 'Gestão Financeira', exact: true })
   if (await group.getAttribute('aria-expanded') === 'false') await group.click()
-  assert.deepEqual(await sidebar.locator('#sidebar-finance-menu .nav-item').allTextContents(), ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Grupos de contas', 'Classificações'])
+  assert.deepEqual(await sidebar.locator('#sidebar-finance-menu .nav-item').allTextContents(), ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Cartões', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Notas fiscais recebidas', 'Grupos de contas', 'Classificações'])
   const navigate = (name) => sidebar.getByRole('button', { name, exact: true }).click()
 
   // DRE of the current month, compared with the previous one.

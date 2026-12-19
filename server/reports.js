@@ -7,7 +7,7 @@ import { stageLabel } from './serviceStages.js'
 import { activeEmployeeNames, activeSessions, operationElapsed } from './operationSessions.js'
 import { duration, hourReport, machineUtilization, ordersWithOperations, reportRange, workIntervals } from './reportData.js'
 import { exportPdf, exportWorkbook } from './documentExports.js'
-import { publicEmployee } from './employeeAccess.js'
+import { isPanel, publicEmployee } from './employeeAccess.js'
 import { materialUnit } from './materialUnits.js'
 export { exportPdf, exportWorkbook } from './documentExports.js'
 
@@ -22,8 +22,8 @@ export default function createReportsRouter(pool, accounts, requireAdmin) {
   const router = express.Router()
   router.use('/reports', requireAdmin)
   async function employees() {
-    if (!pool) return ((await readStore()).employees || []).map((item) => publicEmployee(item))
-    const [rows] = await pool.execute("SELECT id, name, DATE_FORMAT(birth_date, '%Y-%m-%d') AS birthDate, cpf, email, i_identificacao AS identification, created_at AS createdAt FROM employees ORDER BY name")
+    if (!pool) return ((await readStore()).employees || []).filter((item) => !isPanel(item)).map((item) => publicEmployee(item))
+    const [rows] = await pool.execute("SELECT id, name, DATE_FORMAT(birth_date, '%Y-%m-%d') AS birthDate, cpf, email, i_identificacao AS identification, created_at AS createdAt FROM employees WHERE panel_account = 0 ORDER BY name")
     return rows
   }
   async function ordersWithEvents() {

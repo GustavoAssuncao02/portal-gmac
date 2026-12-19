@@ -385,8 +385,9 @@ export function exportPdf(report, { layout = 'classic', orientation, picture = f
 
     function columnWidths(part) {
       const sample = part.rows.slice(0, 200)
-      const textWidth = (text, weight, size) => doc.font(fonts[weight]).fontSize(size).widthOfString(String(text))
-      const longestWord = (text, weight, size) => Math.max(0, ...String(text).split(/\s+/).map((word) => textWidth(word, weight, size)))
+      // Measured as the numbers are drawn (digits of one width), and "R$ 1.290,00" is one word: its space does not break.
+      const textWidth = (text, weight, size) => doc.font(fonts[weight]).fontSize(size).widthOfString(String(text), { features: ['tnum'] })
+      const longestWord = (text, weight, size) => Math.max(0, ...String(text).split(/[ \t\r\n]+/).map((word) => textWidth(word, weight, size)))
       const columns = part.columns.map((label, column) => {
         const values = sample.map((row) => cellText(row[column], label))
         const extra = 2 * pad.x + 2 + (statusColumn(label) ? 18 : 0)

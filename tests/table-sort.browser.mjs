@@ -55,7 +55,7 @@ try {
   assert.deepEqual(await bankRows.allTextContents(), ['Banco Beta', 'Banco Alfa'])
 
   // Every other list that gained titles opens without breaking.
-  for (const [name, group, title] of [['Estoque', 'Gestão Operacional', 'Disponível'], ['Ofertas e serviços', null, 'Peça / Serviço'], ['Serviços em andamento', null, 'Status'], ['Serviços', 'Gestão Operacional', 'Valor/hora']]) {
+  for (const [name, group, title] of [['Estoque', 'Almoxarifado', 'Disponível'], ['Ofertas e serviços', null, 'Peça / Serviço'], ['Serviços em andamento', null, 'Status'], ['Serviços', 'Gestão Operacional', 'Valor/hora']]) {
     await nav(name, group)
     await page.getByRole('button', { name: title, exact: true }).first().click()
   }

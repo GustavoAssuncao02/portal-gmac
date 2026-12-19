@@ -35,6 +35,12 @@
 :root[data-theme="dark"] :is(input, select, textarea) { caret-color: #e7f2ff; }
 /* Trend series are validated per mode against the workspace surface; the generated palette would wash them out. */
 :root[data-theme="dark"] .finance-trend { --trend-receivable: #2aaf60; --trend-payable: #c83636; --trend-surface: #0d1c2e; --trend-grid: #1f344b; --trend-axis: #8ea5bd; --trend-ink: #d3e0ee; --trend-crosshair: #5b7a9a; --trend-today: #2b4560; }
+:root[data-theme="dark"] .cards-layout { --card-spend: #7db4ec; --card-spend-future: #3d6fa3; --card-grid: #1f344b; --card-axis: #8ea5bd; --card-ink: #d3e0ee; --card-track: #22374d; --card-others: #6f8296; }
+:root[data-theme="dark"] :is(.cards-layout, .cards-list) .card-meter:not(.card-meter--high, .card-meter--over) i { background: #5b9fe6; }
+/* The field is the one border; the input inside it has none. */
+:root[data-theme="dark"] .payable-modal .card-purchases .card-purchases-search input { border: 0; background: none; }
+:root[data-theme="dark"] .card-column--selected .card-column-area { fill: #7db4ec1f; }
+:root[data-theme="dark"] .card-column--active .card-column-area { fill: #7db4ec33; }
 :root[data-theme="dark"] .availability-donut { --donut-working: #47ae73; --donut-idle: #36516f; }
 :root[data-theme="dark"] :is(input, select, textarea):focus-visible { outline-color: #80b7f0; }
 :root[data-theme="dark"] ::selection { background: #366b9d; color: #fff; }
@@ -59,6 +65,7 @@
 :root[data-theme="dark"][data-tone="black"] :is(.sidebar, .workspace-tabs, .operator-sidebar) { background-color: #141414; }
 :root[data-theme="dark"][data-tone="black"] :is(.sidebar-logo img, .operator-logo img) { content: url("/images/gmac-logo-light.png"); background: none; padding: 0; }
 :root[data-theme="dark"][data-tone="black"] .finance-trend { --trend-surface: #0b0b0b; }
+:root[data-theme="dark"][data-tone="black"] .cards-layout { --card-spend: #7db4ec; --card-spend-future: #3d6fa3; --card-grid: #2b2b2e; --card-track: #2b2b2e; }
 :root[data-theme="dark"][data-tone="black"] .pause-reasons-chart { --pause-surface: #0b0b0b; }
 :root[data-theme="dark"][data-tone="black"] .account-theme-option.selected { background: #1f1f22; border-color: #80b7f0; color: #f2f2f2; }
 /* Pause reasons pie: the same eight hues stepped for the dark workspace (validated against #0d1c2e). */

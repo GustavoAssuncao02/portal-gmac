@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createTestDatabase, createWorkflowFixture, offerDraft } from './workflowFixture.js'
-import { materialCostDeltaCents } from '../server/orderMaterials.js'
+import { materialCostDeltaCents } from '../server/separationRules.js'
 
-// Real margin of an OS (Custo real e margem): the material counts at what it really cost — the stock price when it left
-// for the OS, the price paid when it was bought for it — while the Valor da OS and the proposal stay as they were. The
+// Real margin of an OS (Custo real e margem): the material counts at what it really cost — the stock price when the OS
+// was opened, the price paid when it was bought for it — while the Valor da OS and the proposal stay as they were. The
 // purchase posted from the receipt of the material request ("Lançar esta compra no financeiro?") is not counted again.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 
@@ -64,9 +64,11 @@ test('the OS real cost follows the price paid for its material and the stock pri
   const unlinked = (await api(`/payables/${purchase.id}`, 'PUT', { ...bill, orderCode: '' })).items[0]
   assert.equal(unlinked.materialRequestId, null)
 
-  // Material already in stock: the OS pays the stock price when it left (R$ 5/kg), not the R$ 6/kg typed in the offer.
+  // Material already in stock: the OS pays the stock price of the opening (R$ 5/kg), not the R$ 6/kg typed in the offer.
   await api('/inventory', 'POST', { name: 'Bronze TM-23', unit: 'kg', minimum: 0, unitPrice: 5, icon: 'sheet', quantity: 30 })
   const second = (await openOrder('Bucha', { id: 'bronze', name: 'Bronze TM-23', unit: 'kg', quantity: 10, unitPrice: 6 }, 60)).order
   item = await costs(second.code)
   assert.deepEqual([item.materialEstimatedCents, item.materialCostCents, item.costCents], [6000, 5000, 25000])
+  const balances = Object.fromEntries((await api('/inventory')).items.map((row) => [row.name, Number(row.quantity)]))
+  assert.deepEqual(balances, { 'Aço SAE 1020': 0, 'Bronze TM-23': 30 }, 'the purchase goes to the table of its OS, and opening an OS takes nothing from the stock')
 })

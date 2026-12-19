@@ -18,7 +18,7 @@ import { normalizeHomeLayout, validHomeLayout } from './homeWidgets.js'
 import { isDefaultMenu, menuOrder, validMenuOrder } from './menuOrder.js'
 
 const sessions = new Map()
-const safe = ({ id, name, birthDate, cpf, email, createdAt, role }) => ({ id, name, birthDate, cpf, email, createdAt, role: role || 'admin' })
+const safe = ({ id, name, birthDate, cpf, email, createdAt, role, panelAccount }) => ({ id, name, birthDate, cpf, email, createdAt, role: role || 'admin', ...(panelAccount ? { panelAccount: true } : {}) })
 const digits = (value) => String(value || '').replace(/\D/g, '')
 const fail = (status, message) => { const error = new Error(message); error.status = status; throw error }
 // Notices that come off for everybody and on for the CPFs of a list in the server environment (comma separated: the
@@ -70,7 +70,7 @@ function proposalSettings(preference, defaults) {
 export const wantsEmail = (store, userId) => notificationSettings(store, userId).emailNotifications
 export function appearanceSettings(store, userId) {
   const preference = store.adminAppearancePreferences?.find((item) => String(item.userId) === String(userId))
-  return { theme: ['dark', 'black'].includes(preference?.theme) ? preference.theme : 'light', fontSize: ['small', 'large'].includes(preference?.fontSize) ? preference.fontSize : 'default', fontFamily: ['system', 'verdana', 'tahoma', 'inter', 'roboto', 'open-sans', 'montserrat', 'source-sans-3'].includes(preference?.fontFamily) ? preference.fontFamily : 'default' }
+  return { theme: ['dark', 'black'].includes(preference?.theme) ? preference.theme : 'light', fontSize: ['small', 'large'].includes(preference?.fontSize) ? preference.fontSize : 'default', fontFamily: ['system', 'verdana', 'tahoma', 'inter', 'roboto', 'open-sans', 'montserrat', 'source-sans-3'].includes(preference?.fontFamily) ? preference.fontFamily : 'default', menuStyle: preference?.menuStyle === 'flyout' ? 'flyout' : 'classic' }
 }
 // A ordem do menu lateral of the account (Configurações › Menu lateral), or the default one (see menuOrder.js).
 export function menuOrderSettings(store, userId) {
@@ -159,8 +159,8 @@ export function requireAdmin(request, response, next) {
 // Administrative employees keep the finance steps embedded in other screens (OS costs and completion, stock purchases),
 // but not the Gestão Financeira screens themselves. Express matches routes without regard to case (/api/DRE reaches
 // /dre), so these patterns ignore case too: otherwise an upper-case letter in the address would skip the block.
-const financeArea = /^\/(payables|receivables|classifications|account-groups|dre|dre-adjustments|bank-statements|ai-reconciliations)(\/|$)/i
-const staffFinanceRoutes = [['GET', /^\/payables$/i], ['POST', /^\/payables(\/uploads)?$/i], ['GET', /^\/payables\/order-costs\/[^/]+$/i], ['GET', /^\/receivables\/order\/[^/]+$/i], ['POST', /^\/receivables$/i]]
+const financeArea = /^\/(payables|receivables|classifications|account-groups|dre|dre-adjustments|bank-statements|ai-reconciliations|finance-export|received-invoices|settlement-lots|credit-cards)(\/|$)/i
+const staffFinanceRoutes = [['GET', /^\/payables(\/cards)?$/i], ['POST', /^\/payables(\/uploads)?$/i], ['GET', /^\/payables\/order-costs\/[^/]+$/i], ['GET', /^\/receivables\/order\/[^/]+$/i], ['POST', /^\/receivables$/i]]
 export function restrictStaffFinance(request, response, next) {
   if (!financeArea.test(request.path) || adminIdentity(request)?.role !== 'staff') return next()
   if (staffFinanceRoutes.some(([method, route]) => request.method === method && route.test(request.path))) return next()
@@ -449,10 +449,11 @@ export function createAccountService(pool, env = process.env) {
     return appearanceSettings(await readStore(), id)
   }
   async function updateAppearanceSettings(id, fields) {
-    if (fields?.theme === undefined && fields?.fontSize === undefined && fields?.fontFamily === undefined) fail(400, 'Informe uma preferência de aparência.')
+    if (fields?.theme === undefined && fields?.fontSize === undefined && fields?.fontFamily === undefined && fields?.menuStyle === undefined) fail(400, 'Informe uma preferência de aparência.')
     if (fields.theme !== undefined && !['light', 'dark', 'black'].includes(fields.theme)) fail(400, 'Escolha o modo claro, escuro ou escuro intenso.')
     if (fields.fontSize !== undefined && !['small', 'default', 'large'].includes(fields.fontSize)) fail(400, 'Escolha a fonte pequena, padrão ou grande.')
     if (fields.fontFamily !== undefined && !['default', 'system', 'verdana', 'tahoma', 'inter', 'roboto', 'open-sans', 'montserrat', 'source-sans-3'].includes(fields.fontFamily)) fail(400, 'Escolha uma das fontes disponíveis.')
+    if (fields.menuStyle !== undefined && !['classic', 'flyout'].includes(fields.menuStyle)) fail(400, 'Escolha o menu lateral Clássico ou Flyout menu.')
     await getAppearanceSettings(id)
     return mutateStore((store) => {
       store.adminAppearancePreferences ||= []
@@ -461,6 +462,7 @@ export function createAccountService(pool, env = process.env) {
       if (fields.theme !== undefined) preference.theme = fields.theme
       if (fields.fontSize !== undefined) preference.fontSize = fields.fontSize
       if (fields.fontFamily !== undefined) preference.fontFamily = fields.fontFamily
+      if (fields.menuStyle !== undefined) preference.menuStyle = fields.menuStyle
       return appearanceSettings(store, id)
     })
   }

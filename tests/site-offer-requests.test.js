@@ -132,6 +132,8 @@ test('Ofertar Serviço do site: origem, captcha, validações e anexos', async (
     assert.equal(offer.origin, 'Site')
     assert.equal(offer.status, 'creating')
     assert.equal(offer.createdByName, 'Site')
+    // A data do site é o que o cliente deseja; o prazo de execução, em dias, é preenchido pela empresa.
+    assert.deepEqual([offer.desiredDate, offer.deadline], [futureDay(), ''])
     assert.equal(offer.createdBy, null)
     assert.equal(offer.editingBy, undefined)
     assert.match(offer.code, /^OF-\d{4}-\d{4}$/)

@@ -344,13 +344,15 @@
   .payable-toolbar .admin-tool-button { min-height: 44px; padding: 6px 4px; gap: 4px; font-size: 12px; line-height: 1.15; white-space: normal; justify-content: center; text-align: center; }
   .admin-tools-main .payable-search { grid-column: 1 / -1; min-width: 0; max-width: none; width: 100%; }
   .payable-toolbar > .excel-menu { grid-column: span 2; }
-  :is(.payable-toolbar, .payable-heading-actions, .reports-actions) > .excel-menu > .admin-tool-button { width: 100%; }
+  :is(.payable-toolbar, .payable-heading-actions, .reports-actions, .cash-flow-controls, .payable-bi-filters) > .excel-menu > .admin-tool-button { width: 100%; }
+  :is(.cash-flow-controls, .payable-bi-filters) > .excel-menu { width: 100%; }
+  .payable-heading-actions > .excel-menu .excel-menu-list { left: 0; right: auto; }
+  :is(.cash-flow-controls, .payable-bi-filters) > .excel-menu > .admin-tool-button { min-height: 44px; justify-content: center; }
   .payable-status-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .payable-status-filters button { justify-content: space-between; }
   .payable-quick-filters { flex-wrap: nowrap; gap: 6px; margin: 0 -16px; padding: 0 16px 14px; overflow-x: auto; scrollbar-width: none; }
   .payable-quick-filters .payable-status-filters { display: flex; flex: 0 0 auto; gap: 6px; }
   .payable-quick-filters .payable-status-filters button { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
-  .payable-advanced { gap: 14px; }
   .payable-mobile-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 16px; }
   .payable-mobile-controls > label:first-child { flex: 1; min-width: 0; }
   .admin-tools-main .payable-mobile-select { flex-direction: row; align-items: center; min-height: 44px; width: 100%; }

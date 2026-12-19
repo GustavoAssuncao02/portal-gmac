@@ -27,6 +27,11 @@ export function storedFileInventory(store, dataDirectory) {
     { label: 'Contas a Receber', files: withPath(folder('receivable-files'), accountFiles(store.receivables, store.receivableEvents, 'receipt')) },
     { label: 'Ajustes da DRE', files: withPath(folder('dre-adjustment-files'), (store.dreAdjustments || []).flatMap((row) => (row.attachments || []).map((file) => ({ id: file.id, name: file.name, where: row.id, at: null })))) },
     { label: 'Ofertas e OS', files: withPath(folder('files'), [...offerFiles.values()]) },
+    // Assets registered together share their photo and their attachments.
+    { label: 'Patrimônio', files: withPath(folder('fixed-asset-files'), [...new Map((store.fixedAssets || []).flatMap((asset) => [
+      ...(asset.photoId ? [[asset.photoId, { id: asset.photoId, name: 'Foto', where: asset.number, at: asset.createdAt || null }]] : []),
+      ...(asset.files || []).map((file) => [file.id, { id: file.id, name: file.name, where: asset.number, at: file.at || asset.createdAt || null }]),
+    ])).values()]) },
     { label: 'Tickets de suporte', files: withPath(folder('support-ticket-files'), (store.supportTickets || []).flatMap((row) => [
       ...(row.attachments || []).map((file) => ({ id: file.id, name: file.name, where: row.id, at: file.uploadedAt || row.createdAt || null })),
       ...(row.comments || []).flatMap((comment) => (comment.attachments || []).map((file) => ({ id: file.id, name: file.name, where: `${row.id} (conversa)`, at: file.uploadedAt || comment.at || null }))),

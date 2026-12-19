@@ -30,7 +30,9 @@ test('low inventory prioritizes empty and scarce materials without counting heal
 test('management counts include the material requests of accepted offers and respect manual completion acknowledgement', () => {
   const missing = { materials: [{ id: 'new', name: 'Novo metal', quantity: 10, purchaseQuantity: 10, stockStatus: 'unknown' }] }
   // The offer still in review requests nothing yet; the accepted one (with its OS) does.
-  const offers = [{ id: 'offer', code: 'OF-1', status: 'review', resources: missing }, { id: 'accepted', status: 'review', orderCode: 'OS-1', resources: missing }, { id: 'proposed', status: 'proposed' }]
+  const analysis = { note: '', at: '2026-10-02T12:00:00.000Z', byName: 'Nilson' }
+  // "Em análise" is only what somebody put there (2026-12-19): the other offer without a quote is "Em aberto".
+  const offers = [{ id: 'offer', code: 'OF-1', status: 'review', analysis, resources: missing }, { id: 'open', code: 'OF-2', status: 'review' }, { id: 'accepted', status: 'review', orderCode: 'OS-1', resources: missing }, { id: 'proposed', status: 'proposed' }]
   const orders = [order('OS-1', '2026-10-05', 'completed'), order('OS-2', '2026-10-05', 'completed', { operation: { status: 'completed', completionAcknowledgedAt: '2026-10-02' } })]
   const summary = adminOverview(orders, offers, [], now)
   assert.equal(summary.reviewing, 1)

@@ -26,7 +26,7 @@ for (let i = 1; i <= 4; i++) {
   const offer = (await request('/offers', { company: 'Cliente da rede', cnpj: '12345678000190', service: 'Ordem da rede ' + i,
     deadline, description: 'Ordem de serviço para verificar o histórico', quantity: 1 })).item
   const prefix = '/offers/' + offer.id
-  await request(prefix + '/resources', { entryMode: 'total', kind: 'service', stages: ['painting'], materials: [], laborEntries: [],
+  await request(prefix + '/resources', { entryMode: 'total', kind: 'service', urgency: 'normal', serviceLocation: 'internal', stages: ['painting'], materials: [], laborEntries: [],
     stageTimes: { painting: 60 }, stageResources: { painting: { type: 'labor-service', id: labor.id } } }, 'PUT')
   await request(prefix + '/finish', {})
   await request(prefix + '/proposal', { layout: 'classic', proposal: { key: 'A', serviceValue: 100, deadline } })

@@ -22,7 +22,7 @@ try {
   await page.getByLabel('Senha', { exact: true }).fill('teste123')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-  await page.locator('.offer-review-button').first().click()
+  await page.locator('.offer-review-button, .offer-creating-badge').first().click()
 
   // Only the lines of the Etiqueta sheet, with the normal rate.
   await page.locator('.offer-stage-sheet').waitFor()
@@ -57,7 +57,7 @@ try {
   await page.reload()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
   // The newest offer comes first in the list.
-  await page.locator('.offer-review-button').first().click()
+  await page.locator('.offer-review-button, .offer-creating-badge').first().click()
   await page.getByRole('heading', { name: `Detalhes da oferta ${normal.code}` }).waitFor()
   await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).waitFor()
   assert.equal(await page.locator('.offer-stage-sheet').count(), 0)
@@ -73,7 +73,7 @@ try {
   await fixture.adminRequest(`/offers/${nestleOffer.id}/finish`, 'POST', {}, fixture.admin)
   await page.reload()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-  await page.locator('.offer-review-button').first().click()
+  await page.locator('.offer-review-button, .offer-creating-badge').first().click()
   await page.getByRole('heading', { name: `Detalhes da oferta ${nestleOffer.code}` }).waitFor()
   await page.locator('.offer-material-row--labor', { hasText: 'R$ 515,48' }).waitFor()
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()

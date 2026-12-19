@@ -30,6 +30,8 @@ import { createSiteQuotes } from './siteQuotes/index.js'
 import createPlanningRouter from './planning.js'
 import createReportsRouter from './reports.js'
 import createPayablesRouter from './payables.js'
+import createSeparationsRouter from './separations.js'
+import createReceivedInvoicesRouter, { ensureReceivedInvoices } from './receivedInvoices.js'
 import createReceivablesRouter from './receivables.js'
 import createOrderInvoicesRouter from './orderInvoices.js'
 import createAccountPlanRouter, { ensureAccountPlan } from './accountPlan.js'
@@ -47,11 +49,15 @@ import createNotificationsRouter from './notifications.js'
 import createSupportTicketsRouter from './supportTickets.js'
 import createNotesRouter from './notes.js'
 import createProposalDeadlineNotices from './proposalDeadlineNotices.js'
+import createCardNotices from './cardNotices.js'
+import createCreditCardsRouter from './creditCards.js'
+import createFixedAssetsRouter from './fixedAssets.js'
 import createOfferRequestsRouter from './offerRequests.js'
 import createNestleQuotesRouter from './nestleQuotes.js'
 import createProductivityRouter from './productivity.js'
 import createOfferListExportRouter from './offerListExport.js'
 import createServiceListExportRouter from './serviceListExport.js'
+import createFinanceExportRouter from './financeExport.js'
 import { inventorySignal } from './notificationEvents.js'
 import { createApiRateLimiter } from './rateLimit.js'
 import { ensureInventoryAppearance } from './inventoryAppearance.js'
@@ -68,6 +74,8 @@ import { developerCpfs } from './developers.js'
 import { dataDirectory } from './dataDirectory.js'
 import { enabled, flag, isProduction } from './envFlags.js'
 import { createUserActivity } from './userActivity.js'
+import createSettlementLotsRouter from './settlementLotRoutes.js'
+import { ensureSettlementLots } from './settlementLots.js'
 
 const app = express()
 const port = Number(process.env.PORT || 3002)
@@ -130,9 +138,11 @@ if (await importJsonFiscalCatalog(path.join(dataDirectory, 'fiscal-catalog.json'
 await ensureInventoryAppearance(pool)
 await ensureAdminInventory(pool)
 await ensureStockCategories(pool)
+await ensureReceivedInvoices(pool)
 
 await ensureEmployeeAccess(pool)
 await ensureLaborServices()
+await ensureSettlementLots()
 await ensureSectors()
 // The stages come from "Etapas": the first start saves the stages the system always had.
 await ensureStageCatalog()
@@ -184,7 +194,7 @@ app.use('/api', planningRouter)
 app.use('/api', createReportsRouter(pool, accounts, requireAdmin))
 app.use('/api', createInventoryImportRouter(pool, requireAdmin))
 app.use('/api', createMaterialRequestsRouter(requireAdmin, pool, accounts))
-const payablesRouter = createPayablesRouter(accounts, requireAdmin)
+const payablesRouter = createPayablesRouter(accounts, requireAdmin, pool)
 app.use('/api', payablesRouter)
 const receivablesRouter = createReceivablesRouter(accounts, requireAdmin, pool)
 app.use('/api', receivablesRouter)
@@ -193,6 +203,12 @@ app.use('/api', createOrderInvoicesRouter({ pool, requireAdmin, accounts }))
 app.use('/api', createAccountPlanRouter(accounts, requireAdmin))
 app.use('/api', createDreRouter(accounts, requireAdmin))
 app.use('/api', createBankStatementsRouter(accounts, requireAdmin))
+app.use('/api', createSettlementLotsRouter(accounts, requireAdmin))
+app.use('/api', createCreditCardsRouter(accounts, requireAdmin))
+app.use('/api', createFixedAssetsRouter(accounts, pool, requireAdmin))
+// Cartões: the notices of the cards and of their invoices, from 07:30 on (checked every minute).
+const cardNotices = createCardNotices({ people: () => accounts.people() })
+setInterval(() => cardNotices.sweep().catch((error) => console.error('Falha ao verificar os avisos dos cartões:', error.message)), 60000).unref()
 app.use('/api', createFiscalRouter(requireAdmin))
 app.use('/api', createProposalDocumentsRouter(requireAdmin, accounts))
 app.use('/api', createNestleQuotesRouter(requireAdmin))
@@ -200,6 +216,11 @@ app.use('/api', createProductivityRouter(requireAdmin, pool))
 // Ofertas de serviços › Exportar: the list on the screen, with its own type and limit of JSON (larger than the 100 KB above).
 app.use('/api', createOfferListExportRouter(requireAdmin))
 app.use('/api', createServiceListExportRouter(requireAdmin))
+app.use('/api', createFinanceExportRouter(requireAdmin))
+// Notas fiscais recebidas: the notes issued to the companies, asked to the tax authority when its hour comes (checked every minute).
+const receivedInvoicesRouter = createReceivedInvoicesRouter(pool, requireAdmin, { accounts, publish: live.publish })
+app.use('/api', receivedInvoicesRouter)
+setInterval(() => receivedInvoicesRouter.sweep().catch((error) => console.error('Falha ao consultar as notas recebidas:', error.message)), 60000).unref()
 app.use('/api', createSupportTicketsRouter(accounts, requireAdmin))
 // Anotações e Tarefas: the reminders and the notices of a task near its day are checked every minute.
 const notesRouter = createNotesRouter(accounts, requireAdmin)
@@ -255,6 +276,7 @@ app.use('/api', createInventoryRouter(pool, requireAdmin, { recordInventoryNotif
 app.use('/api', createAdminInventoryRouter(pool, requireAdmin, { recordInventoryNotification }))
 app.use('/api', createStockEntriesRouter(pool, requireAdmin, accounts, { recordInventoryNotification }))
 app.use('/api', createStockCategoriesRouter(pool, requireAdmin))
+app.use('/api', createSeparationsRouter(pool, requireAdmin, accounts, { recordInventoryNotification }))
 
 const interfacePublished = serveInterface(app, path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist'))
 

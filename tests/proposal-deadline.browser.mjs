@@ -72,10 +72,10 @@ try {
   await signIn(page)
   await openOffers(page)
 
-  // The filters: Em aberto first (the site offer counted), no "Site", Prazo vencendo last (2 days before to late).
+  // The filters: Em aberto first (the site offer counted, and since 2026-12-19 every one without a quote), no "Site", Prazo vencendo last (2 days before to late).
   const chips = page.locator('.offer-filter')
   assert.deepEqual(await chips.locator('span').allInnerTexts(), ['Em aberto', 'Em análise', 'Proposta salva', 'Propostas geradas', 'Aceitas', 'Recusadas', 'Prazo vencendo'])
-  assert.equal(await page.locator('.offer-filter--new strong').innerText(), '1')
+  assert.equal(await page.locator('.offer-filter--new strong').innerText(), '7')
   assert.equal(await page.locator('.offer-filter--late strong').innerText(), '3')
 
   // The default order: late, today, tomorrow first; then the others as before. Highlight and badge on each.
@@ -103,11 +103,11 @@ try {
   await header.getByRole('button').click()
   await header.getByRole('button').click()
 
-  // Prazo vencendo: from 2 days before to late (not the ones 3 and 10 days away); Em aberto: the site offer.
+  // Prazo vencendo: from 2 days before to late (not the ones 3 and 10 days away); Em aberto: all but the one with a proposal.
   await page.locator('.offer-filter--late').click()
   assert.deepEqual((await pieces(page)).sort(), ['eixo prazo amanhã', 'eixo prazo atrasado', 'eixo prazo hoje'])
   await page.locator('.offer-filter--new').click()
-  assert.deepEqual(await pieces(page), ['eixo prazo do site'])
+  assert.deepEqual((await pieces(page)).sort(), ['eixo prazo amanhã', 'eixo prazo atrasado', 'eixo prazo aviso', 'eixo prazo do site', 'eixo prazo hoje', 'eixo prazo longe', 'eixo prazo sem data'])
   await page.locator('.offer-filter--new').click()
 
   // The form: shortcuts from today, Limpar, a day before the request says so.

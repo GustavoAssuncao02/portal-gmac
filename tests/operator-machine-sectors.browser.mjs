@@ -25,7 +25,7 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-  await page.locator('.offers-table-row').filter({ hasText: offer.code }).getByRole('button', { name: 'Em análise', exact: true }).click()
+  await page.locator('.offers-table-row').filter({ hasText: offer.code }).locator('.offer-creating-badge').click()
   const select = page.getByLabel('Máquina ou serviço de Tornearia', { exact: true })
   await select.waitFor()
   const groups = await select.locator('optgroup').evaluateAll((items) => items.map((group) => [group.label, [...group.querySelectorAll('option')].map((option) => `${option.textContent}=${option.value}`)]))

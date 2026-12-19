@@ -8,7 +8,8 @@ import { activeSessions, stageElapsedMs } from './operationSessions.js'
 // adjustment moved it, else where it is) and each run starts again from there, so the plan never drifts and comes back by
 // itself when a delay gets smaller. What already started never moves, nothing goes before now, a stage never goes before the
 // previous one of its OS (`strictProcess`), the order of the agenda decides who goes first, and a block with the padlock
-// (`locked`) stays. A block set on purpose out of the hours is never pulled, only pushed when something hits it.
+// (`locked`) stays. An emergency OS passes in front of the blocks that name it (`passedBy`, 2026-12-19): its stages are
+// placed first and those blocks go after them. A block set on purpose out of the hours is never pulled, only pushed when something hits it.
 const MINUTE = 60000
 export const GAP_LIMIT = 60 * MINUTE // a block that starts up to this (working time) after the one before it on the machine waits for it
 const ceilSlot = (time) => Math.ceil(time / SLOT_MS) * SLOT_MS
@@ -172,7 +173,12 @@ export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
   // where they really end.
   const sequence = [], waiting = new Set(items), byOrder = new Map()
   for (const item of items) byOrder.set(item.order, [...byOrder.get(item.order) || [], item])
-  const ready = (item) => !item.strict || item.index < 0 || !byOrder.get(item.order).some((other) => other !== item && waiting.has(other) && other.index >= 0 && other.index < item.index)
+  // Passed by an emergency OS (planning.js): it waits for every stage of that OS to be placed, and what comes after it on the
+  // machine waits with it, so the order of the agenda goes on behind the emergency.
+  const passedItems = items.filter((item) => item.kind === 'move' && item.blocks[0].passedBy?.some((code) => orderOf.has(code)))
+  const passing = (item) => item.blocks[0].passedBy.some((code) => code !== item.order.code && byOrder.get(orderOf.get(code))?.some((other) => waiting.has(other)))
+  const ready = (item) => (!item.strict || item.index < 0 || !byOrder.get(item.order).some((other) => other !== item && waiting.has(other) && other.index >= 0 && other.index < item.index))
+    && !passedItems.some((other) => waiting.has(other) && (other === item || item.kind === 'move' && other.machine === item.machine && other.from < item.from && !other.blocks[0].passedBy.includes(item.order.code)) && passing(other))
   while (waiting.size) {
     const next = [...waiting].find(ready) || waiting.values().next().value
     waiting.delete(next)
@@ -249,7 +255,9 @@ export function adjustPlan({ blocks, orders, now, hours = WORK_HOURS }) {
       const by = byBound ? boundCause : clash?.item || (bound > item.from ? boundCause : null)
       // Pushed by the stage before it, which is not late: a person put that one later.
       const followed = byBound && boundCause.stageEnd <= boundCause.until
-      item.cause = leaves ? { kind: 'holiday', date: localDay(item.baseline.find((piece) => refused.has(localDay(piece.start))).start) } : by ? by.cause || { kind: followed ? 'order' : 'late', ...self(by) } : item.blocks[0].plan?.cause || { kind: 'late', ...self(item) }
+      // The emergency that stands between the time of the block and where it goes now.
+      const passer = item.blocks[0].passedBy && busy.find((other) => item.blocks[0].passedBy.includes(other.item.order.code) && other.start < pieces.at(-1).end && item.from < other.end)
+      item.cause = leaves ? { kind: 'holiday', date: localDay(item.baseline.find((piece) => refused.has(localDay(piece.start))).start) } : passer ? { kind: 'emergency', ...self(passer.item) } : by ? by.cause || { kind: followed ? 'order' : 'late', ...self(by) } : item.blocks[0].plan?.cause || { kind: 'late', ...self(item) }
     }
     if (samePieces(pieces, item.pieces)) continue
     changes.push({ item, pieces, cause: samePieces(pieces, item.baseline) ? { kind: 'back' } : item.cause || { kind: 'back' } })

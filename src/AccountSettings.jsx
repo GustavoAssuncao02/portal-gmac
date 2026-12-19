@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Save, Eye, EyeOff, Sun, Moon, MoonStar, Type, Volume2, Pencil, UserRound, Palette, Bell, NotebookPen, TabletSmartphone, Mail, Banknote, Factory, Tag, LifeBuoy, PenLine, KeyRound, ListOrdered } from 'lucide-react'
+import { Save, Eye, EyeOff, Sun, Moon, MoonStar, Type, Volume2, Pencil, UserRound, Palette, Bell, NotebookPen, TabletSmartphone, Mail, Banknote, Factory, Tag, LifeBuoy, PenLine, KeyRound, ListOrdered, PanelLeft } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import { payableRequest } from './payablesApi.js'
 import { useAccountAppearance } from './accountTheme.js'
 import { playNotificationSound } from './notificationSounds.js'
-import { notificationOptions, notificationSounds, emailNotificationsLabel } from '../server/notificationRules.js'
+import { cardNoticePreferences, notificationOptions, notificationSounds, emailNotificationsLabel } from '../server/notificationRules.js'
 import { dueNoticeDays } from '../server/noteRules.js'
 import { PROPOSAL_NOTICE_DAYS_MAX } from '../server/proposalDeadlineRules.js'
 import ReleaseNotesModal from './ReleaseNotesModal.jsx'
@@ -28,6 +28,8 @@ const groups = [
   ['commercial', 'Comercial', Tag, ['proposalSaved', 'siteOffers', 'openOffers', 'rejectedOffers']],
   ['support', 'Suporte', LifeBuoy, ['supportTickets']],
 ]
+// Cartões: in Financeiro, with the bills; administrative employees do not see them.
+const cardNotices = Object.values(cardNoticePreferences)
 const emailed = new Set(['supportTickets'])
 
 export function Switch({ checked, label, disabled = false, onChange }) {
@@ -110,11 +112,36 @@ function AccountSection({ user, onEdit, passwordChangedAt, message }) {
   </>
 }
 
-// Menu lateral (2026-12-04): the order of the side menu of the account.
-function MenuSection({ user, menu }) {
+// How each style of the side menu looks (2026-12-18, SidebarFlyout.jsx): the screens of a group inside the menu or beside it.
+const menuStyles = [['classic', 'Clássico', 'As telas de cada grupo abrem dentro do próprio menu.'], ['flyout', 'Flyout menu', 'As telas de cada grupo abrem em um painel ao lado do menu.']]
+function MenuStylePreview({ flyout }) {
+  const lines = (rows) => rows.map(([x, y, width]) => <rect key={y} className="menu-style-line" x={x} y={y} width={width} height="4" rx="2" />)
+  return <svg className="menu-style-preview" viewBox="0 0 96 62" width="96" height="62" aria-hidden="true">
+    <rect className="menu-style-frame" x=".5" y=".5" width="95" height="61" rx="5" /><path className="menu-style-menu" d="M5.5 1H35v60H5.5A4.5 4.5 0 0 1 1 56.5v-51A4.5 4.5 0 0 1 5.5 1z" />
+    <rect className="menu-style-group" x="7" y="18" width="22" height="4" rx="2" />
+    {lines(flyout ? [[7, 9, 22], [7, 27, 22], [7, 36, 22], [7, 45, 22]] : [[7, 9, 22], [12, 27, 17], [12, 35, 17], [12, 43, 17], [7, 52, 22]])}
+    {flyout && <><rect className="menu-style-panel" x="39.5" y="13.5" width="36" height="36" rx="3" />{lines([[45, 20, 25], [45, 29, 20], [45, 38, 25]].map(([x, y, width]) => [x, y + .01, width]))}</>}
+  </svg>
+}
+
+// Menu lateral (2026-12-04): the style and the order of the side menu of the account.
+function MenuSection({ user, menu, appearance }) {
+  // The appearance has one state for everything it saves: shown here only after the style is changed here.
+  const [changed, setChanged] = useState(false)
+  const style = appearance?.menuStyle || 'classic'
   return <>
-    <header className="account-section-heading"><h2>Menu lateral</h2><p>Coloque o menu na ordem que preferir. Vale só para a sua conta, em qualquer computador. O Início fica sempre em primeiro.</p></header>
-    <Card icon={ListOrdered} title="Ordem do menu" description="Use as setas ou arraste a linha. Clique em um grupo para ordenar as telas de dentro dele.">
+    <header className="account-section-heading"><h2>Menu lateral</h2><p>Escolha o estilo do menu e a ordem dos itens. Vale só para a sua conta, em qualquer computador.</p></header>
+    <Card icon={PanelLeft} title="Estilo do menu">
+      <div className="account-theme-options menu-style-options account-card-body" role="radiogroup" aria-label="Estilo do menu lateral">{menuStyles.map(([value, label, help]) => <label key={value} className={`account-theme-option${style === value ? ' selected' : ''}`}>
+        <input type="radio" name="account-menu-style" value={value} checked={style === value} disabled={appearance?.busy || appearance?.loading} onChange={() => { setChanged(true); appearance?.changeMenuStyle(value) }} />
+        <MenuStylePreview flyout={value === 'flyout'} /><span className="menu-style-text"><strong>{label}</strong><small>{help}</small></span>
+      </label>)}</div>
+      <p className="account-card-description account-card-description--last">No celular, o menu usa sempre o estilo Clássico.</p>
+    </Card>
+    {changed && appearance?.busy && <p className="account-saved" role="status">Salvando estilo do menu...</p>}
+    {changed && !appearance?.busy && !appearance?.error && <p className="account-saved" role="status">Estilo do menu salvo.</p>}
+    {changed && appearance?.error && <p className="admin-tool-error" role="alert">{appearance.error}</p>}
+    <Card icon={ListOrdered} title="Ordem do menu" description="Use as setas ou arraste a linha. Clique em um grupo para ordenar as telas de dentro dele. O Início fica sempre em primeiro.">
       <MenuOrderSettings user={user} menu={menu} />
     </Card>
     {menu?.busy && <p className="account-saved" role="status">Salvando ordem do menu...</p>}
@@ -165,7 +192,7 @@ function ProposalNoticeRows({ settings, save }) {
 function NotificationsSection({ user, preferences, onOpenNotes }) {
   const { settings, state, save } = preferences
   const labels = Object.fromEntries(notificationOptions)
-  const grouped = new Set(groups.flatMap(([, , , keys]) => keys))
+  const grouped = new Set([...cardNotices, ...groups.flatMap(([, , , keys]) => keys)])
   const others = notificationOptions.map(([key]) => key).filter((key) => !grouped.has(key))
   const toggle = (key) => <Row key={key} title={labels[key]} tag={emailed.has(key) ? 'E-mail' : null}><Switch checked={Boolean(settings[key])} label={labels[key]} onChange={(value) => save({ [key]: value })} /></Row>
   return <>
@@ -180,6 +207,7 @@ function NotificationsSection({ user, preferences, onOpenNotes }) {
       {user?.role !== 'staff' && <Card icon={Banknote} title="Financeiro">
         <Row title="Contas a pagar a vencer"><select aria-label="Contas a pagar a vencer" value={String(settings.payableReminderDays)} onChange={(event) => save({ payableReminderDays: event.target.value === 'never' ? 'never' : Number(event.target.value) })}><option value="3">3 dias antes do vencimento</option><option value="5">5 dias antes do vencimento</option><option value="7">7 dias antes do vencimento</option><option value="never">Nunca</option></select></Row>
         <Row title="Contas a receber a vencer"><select aria-label="Contas a receber a vencer" value={String(settings.receivableReminderDays ?? 3)} onChange={(event) => save({ receivableReminderDays: event.target.value === 'never' ? 'never' : Number(event.target.value) })}><option value="3">3 dias antes e quando vencer</option><option value="5">5 dias antes e quando vencer</option><option value="7">7 dias antes e quando vencer</option><option value="never">Nunca</option></select></Row>
+        {cardNotices.map(toggle)}
       </Card>}
       {groups.map(([key, title, icon, keys]) => <Card key={key} icon={icon} title={title}>{keys.filter((option) => labels[option]).map(toggle)}{key === 'commercial' && <ProposalNoticeRows settings={settings} save={save} />}</Card>)}
       {others.length > 0 && <Card icon={Bell} title="Outros avisos">{others.map(toggle)}</Card>}
@@ -211,7 +239,7 @@ export default function AccountSettings({ user, onUpdateUser, ...props }) {
   const sections = [
     ['account', 'Minha conta', 'Nome, CPF, senha e assinatura', UserRound],
     ['appearance', 'Aparência', 'Tema, fonte e tamanho', Palette],
-    ['menu', 'Menu lateral', 'Ordem dos itens do menu', ListOrdered],
+    ['menu', 'Menu lateral', 'Estilo e ordem dos itens', PanelLeft],
     ['notifications', 'Notificações', 'O que avisa, som e e-mail', Bell],
     ['notes', 'Anotações e Tarefas', 'Ícone, lembretes e prazos', NotebookPen],
     ...(user?.role !== 'staff' ? [['operator', 'Acesso do operador', 'Login dos tablets da fábrica', TabletSmartphone]] : []),
@@ -267,7 +295,7 @@ export default function AccountSettings({ user, onUpdateUser, ...props }) {
       <div className="account-settings-section">
         {active === 'account' && <AccountSection user={user} onEdit={openAccount} passwordChangedAt={passwordChangedAt} message={message} />}
         {active === 'appearance' && <AppearanceSection appearance={appearance} />}
-        {active === 'menu' && <MenuSection user={user} menu={appearance?.menu} />}
+        {active === 'menu' && <MenuSection user={user} menu={appearance?.menu} appearance={appearance} />}
         {active === 'notifications' && <NotificationsSection user={user} preferences={preferences} onOpenNotes={() => choose('notes')} />}
         {active === 'notes' && <NotesSection preferences={preferences} />}
         {active === 'operator' && <>

@@ -7,6 +7,7 @@ import { formatQuantity } from '../server/materialUnits.js'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import { upper } from './displayCase.js'
 import { quantityWord } from '../server/quantityUnits.js'
+import { termOf } from '../server/executionTerm.js'
 
 const date = (value) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '\u2014'
 const moment = (value) => value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }) : '\u2014'
@@ -30,7 +31,7 @@ export default function OperatorProjectInformation({ order, token, events, now, 
     ['OS', order.code], ['Etiqueta', order.labelNumber || 'Não informada'], ['Tipo', order.kind === 'product' ? 'Produto' : 'Servi\u00e7o'],
     ['Cliente', order.company], [documentKind(order.cnpj), order.cnpj], ['Quantidade', `${number(order.quantity)} ${quantityWord(order.quantity, order.quantityUnit)}`],
     ['Solicita\u00e7\u00e3o recebida', moment(order.requestedAt)], ['OS criada em', moment(order.createdAt)],
-    ['Prazo solicitado', date(order.deadline)], ['Entrega prevista', delivery(order.deliveryDeadline || order.deadline)],
+    order.executionDays ? ['Prazo de execução', termOf(order.executionDays)] : ['Prazo solicitado', date(order.deadline)], ['Entrega prevista', delivery(order.deliveryDeadline || order.deadline)],
     ['Processo', order.resources?.strictProcess === false ? 'Etapas livres' : 'Sequência obrigatória'],
     ['Fabricado a partir de', order.resources?.manufacturedFrom === 'sample' ? 'Amostra' : order.resources?.manufacturedFrom === 'drawing' ? 'Desenho' : '\u2014'], ['Têmpera', order.resources?.tempering === true ? 'Sim' : order.resources?.tempering === false ? 'Não' : '\u2014'], ['Cor/Tipo', order.resources?.paintColor || '\u2014'], ['Máquina atual', unique(sessions.map((session) => session.machineName)) || '\u2014'], ['Servi\u00e7o atual', unique(sessions.map((session) => session.laborServiceName)) || '\u2014'],
   ]

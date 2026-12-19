@@ -12,7 +12,7 @@ const errors = []
 const contrasts = []
 page.on('pageerror', (error) => errors.push(error.message))
 await mkdir('test-results/theme', { recursive: true })
-const screens = ['Início', 'Máquinas', 'Estoque', 'Calculadora de pesos e medidas', 'Fornecedores', 'Administradores', 'Funcionários', 'Clientes', 'Serviços em andamento', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Pedidos de material', 'Contas a Pagar', 'Contas a Receber', 'Conciliação bancária', 'Business Intelligence', 'Classificações', 'Relatórios', 'Ferramentas PDF', 'Configurações']
+const screens = ['Início', 'Máquinas', 'Estoque', 'Calculadora de pesos e medidas', 'Fornecedores', 'Administradores', 'Funcionários', 'Clientes', 'Serviços em andamento', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Pedidos de material', 'Contas a Pagar', 'Contas a Receber', 'Conciliação bancária', 'Business Intelligence', 'Classificações', 'Relatórios', 'Ferramentas PDF', 'Patrimônio', 'Configurações']
 const slug = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
 async function login(cpf = '12345678901') {
   await page.getByLabel('CPF', { exact: true }).fill(cpf)
@@ -67,6 +67,7 @@ try {
   await post('/machines', { name: 'Torno CNC 01', type: 'Torno CNC', sector: 'Usinagem', hourlyRate: 80 })
   const supplier = (await post('/suppliers', { name: 'Acos Teste', document: offerDraft.cnpj, email: 'acos@example.invalid', phone: '71999999999' })).data.item
   const classification = (await post('/classifications', { name: 'Materiais' })).data.item
+  assert.equal((await post('/fixed-assets', { name: 'Furadeira de impacto', category: 'ferramentas', situation: 'maintenance', quantity: 2, brand: 'Bosch', place: 'Almoxarifado', value: '689.90' })).status, 201)
   await post('/payables', { supplierId: supplier.id, classificationId: classification.id, description: 'Chapas de aco', documentNumber: 'NF-001', issueDate: todayBahia(), dueDate: todayBahia(), value: '1450.50', kind: 'normal' })
   const offer = (await post('/offers', offerDraft)).data.item
   await fixture.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { materials: [{ id: 'm1', name: 'Ferro', quantity: 10, unitPrice: 20 }], laborEntries: [], stages: ['turning', 'painting'], kind: 'service' })

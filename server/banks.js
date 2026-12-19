@@ -16,12 +16,8 @@ export function settlementBank(store, bankId) {
   return { bankId: bank.id, bankName: bankLabel(bank) }
 }
 
-// The bank filter of a list, written in the notes of its PDF and Excel export.
-export function bankFilterNote(store, bankId) {
-  if (!bankId) return []
-  const bank = (store.banks || []).find((row) => row.id === String(bankId))
-  return [`Banco da baixa: ${bank ? bankLabel(bank) : bankId}`]
-}
+// The name of each bank, for the notes of the PDF and of the spreadsheet of a list filtered by bank.
+export const bankNames = (store) => new Map((store.banks || []).map((bank) => [bank.id, bankLabel(bank)]))
 
 // Settlements made with a bank: a bank in use cannot be deleted.
 const settlementsByBank = (rows, settlementOf) => {
@@ -30,4 +26,4 @@ const settlementsByBank = (rows, settlementOf) => {
   return counts
 }
 const paidByBank = (rows) => settlementsByBank(rows, (row) => row.payment), receivedByBank = (rows) => settlementsByBank(rows, (row) => row.receipt)
-export const bankInUse = (store, bankId) => (derive(store, 'payables', paidByBank).get(bankId) || 0) + (derive(store, 'receivables', receivedByBank).get(bankId) || 0)
+export const bankInUse = (store, bankId) => (derive(store, 'payables', paidByBank).get(bankId) || 0) + (derive(store, 'receivables', receivedByBank).get(bankId) || 0) + (store.creditCards || []).filter((card) => card.bankId === bankId).length

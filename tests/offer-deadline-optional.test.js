@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 
-// The requested deadline is optional when the offer is created and analysed, but the proposal PDF is only generated with
+// The term (a date in the offers from before, days since 2026-12-18: execution-term.test.js) is optional when the offer is created and analysed, but the proposal PDF is only generated with
 // it (asked on the proposal screen): the OS comes from the accepted proposal, so every OS still has a deadline.
-test('an offer without the requested deadline goes on normally, but the proposal PDF asks for it', async (t) => {
+test('an offer without the term goes on normally, but the proposal PDF asks for it', async (t) => {
   const f = await createWorkflowFixture()
   t.after(() => f.close())
   const { deadline: _ignored, ...withoutDeadline } = offerDraft
@@ -32,12 +32,12 @@ test('an offer without the requested deadline goes on normally, but the proposal
   const generate = () => f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'etiqueta', document, option: { key: 'A', deadline: '' } })
   let generated = await generate()
   assert.equal(generated.status, 400)
-  assert.equal(generated.data.message, 'Informe o prazo solicitado pelo cliente antes de gerar o PDF da proposta.')
+  assert.equal(generated.data.message, 'Informe o prazo de execução antes de gerar o PDF da proposta.')
   assert.equal((await f.adminRequest(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', serviceValue: 100, deadline: '' } })).status, 400, 'the older route asks for it too')
   // An etiqueta opens its OS without the PDF (label-quotes.test.js), but never without the deadline.
   const accept = await f.adminRequest(`/offers/${offer.id}/accept`, 'POST')
   assert.equal(accept.status, 400)
-  assert.match(accept.data.message, /prazo solicitado/)
+  assert.match(accept.data.message, /prazo de execução/)
 
   // The date asked on the proposal screen goes to the offer and to the options with no delivery term.
   assert.equal((await f.adminRequest(`/offers/${offer.id}/deadline`, 'PUT', { deadline: '' })).status, 400)

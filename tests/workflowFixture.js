@@ -13,13 +13,13 @@ import { createUserActivity } from '../server/userActivity.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-export async function createWorkflowFixture({ pool, inventoryPool = pool, accountsEnv, notificationInventory, fillStageTimes = true, fillClassifications = true, ticketDevelopers, ticketEmails, siteOffers = {}, developerRoutes = false, clientCityLookup = null } = {}) {
+export async function createWorkflowFixture({ pool, inventoryPool = pool, accountsEnv, notificationInventory, fillStageTimes = true, fillClassifications = true, ticketDevelopers, ticketEmails, siteOffers = {}, developerRoutes = false, clientCityLookup = null, invoiceServices, invoiceClock } = {}) {
   const results = path.join(root, 'test-results')
   await mkdir(results, { recursive: true })
   const directory = await mkdtemp(path.join(results, 'workflow-'))
   // The copied modules keep their data next to them; a DATA_DIR from the shell would point them at real data.
   delete process.env.DATA_DIR
-  for (const name of ['offerListExport.js', 'serviceListExport.js', 'releaseNoteGroups.js', 'productivity.js', 'productivityRules.js', 'productivityPdf.js', 'nestleSheet.js', 'nestleSheetPdf.js', 'nestleQuotes.js', 'offerHistory.js', 'quoteHistory.js', 'quoteStatus.js', 'systemOnlyChange.js', 'quoteData.js', 'quoteChoice.js', 'offerItems.js', 'partialBilling.js', 'stockCategories.js', 'menuOrder.js', 'clientCities.js', 'stockEntries.js', 'supplierInvoice.js', 'cfops.js', 'holidays.js', 'planningAdjust.js', 'workNumbers.js', 'operatorResources.js', 'orderInvoices.js', 'quantityUnits.js', 'contractTables.js', 'developers.js', 'systemLog.js', 'developerActivities.js', 'proposalDeadlineRules.js', 'proposalDeadlineNotices.js', 'offerRejection.js', 'zipFile.js', 'adminInventory.js', 'labelQuotes.js', 'labelQuoteRules.js', 'clientPaymentTerm.js', 'offerRequesters.js', 'retroactiveEntry.js', 'offerPresence.js', 'emailTemplates.js', 'emailContacts.js', 'emailSignature.js', 'entryMode.js', 'registryHistory.js', 'materialStock.js', 'invoiceImport.js', 'loginThrottle.js', 'liveUpdates.js','planning.js','planningRules.js', 'byName.js', 'byId.js', 'offers.js', 'stageLabor.js', 'proposalEmails.js', 'stageCatalog.js', 'orderHistory.js', 'pieces.js', 'access.js', 'orderMaterials.js', 'pendingMaterials.js', 'operations.js', 'orderEditing.js', 'operatorAuth.js', 'employeeAccess.js', 'employeeActivity.js', 'serviceStages.js', 'machines.js', 'laborServices.js', 'accounts.js', 'reports.js', 'reportData.js', 'documentExports.js', 'payables.js', 'payableRules.js', 'receivables.js', 'bankStatements.js', 'ofx.js', 'materialRequests.js', 'notificationRules.js', 'notificationEvents.js', 'operationSessions.js', 'operationEventTime.js', 'operationManualEvents.js', 'materialRequestCodes.js', 'notifications.js', 'fiscalCatalog.js', 'dataDirectory.js', 'proposalDocuments.js', 'clientDocument.js', 'proposalDefaults.js', 'proposalPdf.js', 'proposalBrand.js', 'proposalMath.js', 'moneyWords.js', 'store.js', 'materialUnits.js', 'banks.js', 'operatorAccount.js', 'registries.js', 'requesters.js','serviceLocation.js', 'materialRequestSources.js', 'inventory.js', 'inventoryAppearance.js', 'materialIcons.js', 'uploads.js', 'machineUsage.js', 'accountPlan.js', 'accountPlanRules.js', 'dre.js', 'dreRules.js', 'dreExport.js', 'passwordReset.js', 'supportTickets.js', 'ticketRules.js', 'sitePreRegistration.js', 'offerRequests.js', 'homeWidgets.js', 'notes.js', 'noteRules.js', 'bulkAccounts.js', 'workText.js']) {
+  for (const name of ['taxClassification.js', 'taxClassificationTable.js', 'fixedAssetRules.js', 'fixedAssetLabels.js', 'fixedAssets.js', 'offerAnalysis.js', 'filterValues.js', 'financeFilterRules.js', 'cardRules.js', 'cardAccounts.js', 'creditCards.js', 'cardNotices.js', 'settlementLotRules.js', 'settlementLots.js', 'settlementLotRoutes.js', 'executionTerm.js', 'xml.js', 'code128.js', 'digitalCertificate.js', 'fiscalServices.js', 'receivedInvoiceXml.js', 'receivedInvoicePdf.js', 'receivedInvoices.js', 'separations.js', 'separationRules.js', 'stockMovements.js', 'stationActivities.js', 'offerListExport.js', 'serviceListExport.js', 'financeExport.js', 'releaseNoteGroups.js', 'productivity.js', 'productivityRules.js', 'productivityPdf.js', 'nestleSheet.js', 'nestleSheetPdf.js', 'nestleQuotes.js', 'offerHistory.js', 'quoteHistory.js', 'quoteStatus.js', 'systemOnlyChange.js', 'quoteData.js', 'quoteChoice.js', 'offerItems.js', 'partialBilling.js', 'stockCategories.js', 'menuOrder.js', 'clientCities.js', 'stockEntries.js', 'supplierInvoice.js', 'cfops.js', 'holidays.js', 'planningAdjust.js', 'workNumbers.js', 'operatorResources.js', 'orderInvoices.js', 'quantityUnits.js', 'contractTables.js', 'developers.js', 'systemLog.js', 'developerActivities.js', 'proposalDeadlineRules.js', 'proposalDeadlineNotices.js', 'offerRejection.js', 'zipFile.js', 'adminInventory.js', 'labelQuotes.js', 'labelQuoteRules.js', 'clientPaymentTerm.js', 'offerRequesters.js', 'retroactiveEntry.js', 'offerPresence.js', 'emailTemplates.js', 'emailContacts.js', 'emailSignature.js', 'entryMode.js', 'registryHistory.js', 'materialStock.js', 'invoiceImport.js', 'loginThrottle.js', 'liveUpdates.js','planning.js','planningRules.js', 'byName.js', 'byId.js', 'offers.js', 'stageLabor.js', 'proposalEmails.js', 'stageCatalog.js', 'orderHistory.js', 'pieces.js', 'access.js', 'orderMaterials.js', 'pendingMaterials.js', 'operations.js', 'orderEditing.js', 'operatorAuth.js', 'employeeAccess.js', 'employeeActivity.js', 'serviceStages.js', 'machines.js', 'laborServices.js', 'accounts.js', 'reports.js', 'reportData.js', 'documentExports.js', 'payables.js', 'payableRules.js', 'receivables.js', 'bankStatements.js', 'ofx.js', 'materialRequests.js', 'notificationRules.js', 'notificationEvents.js', 'operationSessions.js', 'operationEventTime.js', 'operationManualEvents.js', 'materialRequestCodes.js', 'notifications.js', 'fiscalCatalog.js', 'dataDirectory.js', 'proposalDocuments.js', 'clientDocument.js', 'proposalDefaults.js', 'proposalPdf.js', 'proposalBrand.js', 'proposalMath.js', 'moneyWords.js', 'store.js', 'materialUnits.js', 'banks.js', 'operatorAccount.js', 'registries.js', 'requesters.js','serviceLocation.js', 'materialRequestSources.js', 'inventory.js', 'inventoryAppearance.js', 'materialIcons.js', 'uploads.js', 'machineUsage.js', 'accountPlan.js', 'accountPlanRules.js', 'dre.js', 'dreRules.js', 'dreExport.js', 'passwordReset.js', 'supportTickets.js', 'ticketRules.js', 'sitePreRegistration.js', 'offerRequests.js', 'homeWidgets.js', 'notes.js', 'noteRules.js', 'bulkAccounts.js', 'workText.js']) {
     await copyFile(path.join(root, 'server', name), path.join(directory, name))
   }
   // PDFs use the bundled logo and fonts.
@@ -40,6 +40,10 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   const { default: receivablesRouter } = await import(pathToFileURL(path.join(directory, 'receivables.js')))
   const { default: orderInvoicesRouter } = await import(pathToFileURL(path.join(directory, 'orderInvoices.js')))
   const { default: bankStatementsRouter } = await import(pathToFileURL(path.join(directory, 'bankStatements.js')))
+  const { default: creditCardsRouter } = await import(pathToFileURL(path.join(directory, 'creditCards.js')))
+  const { default: fixedAssetsRouter } = await import(pathToFileURL(path.join(directory, 'fixedAssets.js')))
+  const { default: createCardNotices } = await import(pathToFileURL(path.join(directory, 'cardNotices.js')))
+  const { default: settlementLotsRouter } = await import(pathToFileURL(path.join(directory, 'settlementLotRoutes.js')))
   const { default: materialRequestsRouter, saveRequestedMaterial } = await import(pathToFileURL(path.join(directory, 'materialRequests.js')))
   const { default: notificationsRouter } = await import(pathToFileURL(path.join(directory, 'notifications.js')))
   const { default: fiscalRouter } = await import(pathToFileURL(path.join(directory, 'fiscalCatalog.js')))
@@ -48,6 +52,7 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   const { default: productivityRouter } = await import(pathToFileURL(path.join(directory, 'productivity.js')))
   const { default: offerListExportRouter } = await import(pathToFileURL(path.join(directory, 'offerListExport.js')))
   const { default: serviceListExportRouter } = await import(pathToFileURL(path.join(directory, 'serviceListExport.js')))
+  const { default: financeExportRouter } = await import(pathToFileURL(path.join(directory, 'financeExport.js')))
   const { default: operatorAccountRouter } = await import(pathToFileURL(path.join(directory, 'operatorAccount.js')))
   const { default: registriesRouter } = await import(pathToFileURL(path.join(directory, 'registries.js')))
   const { default: stageCatalogRouter } = await import(pathToFileURL(path.join(directory, 'stageCatalog.js')))
@@ -57,6 +62,8 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   const { default: planningRouter } = await import(pathToFileURL(path.join(directory, 'planning.js')))
   const { default: inventoryRouter } = await import(pathToFileURL(path.join(directory, 'inventory.js')))
   const { default: stockEntriesRouter } = await import(pathToFileURL(path.join(directory, 'stockEntries.js')))
+  const { default: separationsRouter } = await import(pathToFileURL(path.join(directory, 'separations.js')))
+  const { default: receivedInvoicesRouter, ensureReceivedInvoices } = await import(pathToFileURL(path.join(directory, 'receivedInvoices.js')))
   const { default: adminInventoryRouter, ensureAdminInventory } = await import(pathToFileURL(path.join(directory, 'adminInventory.js')))
   const { default: stockCategoriesRouter, ensureStockCategories } = await import(pathToFileURL(path.join(directory, 'stockCategories.js')))
   const { default: labelQuotesRouter } = await import(pathToFileURL(path.join(directory, 'labelQuotes.js')))
@@ -70,6 +77,7 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   const stockPool = typeof inventoryPool?.query === 'function' ? inventoryPool : storeDatabase.pool
   for (const statement of await inventorySchema()) await stockPool.query(statement)
   await ensureAdminInventory(stockPool)
+  await ensureReceivedInvoices(storeDatabase.pool)
   await ensureStockCategories(stockPool)
   const accounts = createAccountService(pool, accountsEnv || {})
   // Cidade / UF by the CNPJ: only with a lookup given by the test (never the public service).
@@ -129,6 +137,8 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
       const offer = request.method === 'PUT' && request.path.match(/^\/offers\/([^/]+)\/resources$/)
       const resources = offer ? request.body : request.method === 'PUT' && /^\/operations\/orders\/[^/]+$/.test(request.path) ? request.body?.order?.resources : null
       if (!Array.isArray(resources?.stages)) return next()
+      // Tipo, Tipo de proposta and Tipo de serviço, chosen for the tests that are not about them.
+      if (offer) for (const [key, value] of [['kind', 'service'], ['urgency', 'normal'], ['serviceLocation', 'internal']]) resources[key] ??= value
       resources.stageTimes = { ...Object.fromEntries(resources.stages.map((code) => [code, 60])), ...Object.fromEntries(Object.entries(resources.stageTimes || {}).filter(([, minutes]) => minutes)) }
       const store = await readStore()
       const service = sortedByName(store.laborServices)[0]
@@ -193,7 +203,7 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   app.use('/api', planning)
   app.use('/api', operatorAccountRouter(requireAdmin))
   app.use('/api', reportsRouter(pool, accounts, requireAdmin))
-  const payables = payablesRouter(accounts, requireAdmin)
+  const payables = payablesRouter(accounts, requireAdmin, pool)
   app.use('/api', payables)
   const receivables = receivablesRouter(accounts, requireAdmin, pool)
   app.use('/api', receivables)
@@ -247,6 +257,11 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   })
   app.use('/gmac/api/offer-requests', siteOfferControl.router)
   app.use('/api', bankStatementsRouter(accounts, requireAdmin))
+  app.use('/api', settlementLotsRouter(accounts, requireAdmin))
+  app.use('/api', creditCardsRouter(accounts, requireAdmin))
+  app.use('/api', fixedAssetsRouter(accounts, pool ?? null, requireAdmin))
+  // Cartões: `cardNoticesSweep(at)` gives the notices due at that moment.
+  const cardNotices = createCardNotices({ people: () => accounts.people() })
   // Tests never reach the Anthropic API; they pass a fake analysis.
   app.use('/api', fiscalRouter(requireAdmin))
   app.use('/api', proposalDocumentsRouter(requireAdmin, accounts))
@@ -254,11 +269,17 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   app.use('/api', productivityRouter(requireAdmin, pool))
   app.use('/api', offerListExportRouter(requireAdmin))
   app.use('/api', serviceListExportRouter(requireAdmin))
+  app.use('/api', financeExportRouter(requireAdmin))
+  // The tax authority is never asked by a test: the services are the ones the test gives, or refuse.
+  const nobody = async () => { throw Object.assign(new Error('Sem serviço nos testes.'), { offline: true }) }
+  const receivedInvoices = receivedInvoicesRouter(storeDatabase.pool, requireAdmin, { accounts, publish: live.publish, services: invoiceServices || { nfe: nobody, nfeByKey: nobody, nfse: nobody, awareness: nobody }, env: { SESSION_SECRET: 'segredo-dos-testes' }, ...(invoiceClock ? { now: invoiceClock } : {}) })
+  app.use('/api', receivedInvoices)
   app.use('/api', notificationsRouter({ requireAdmin, payables, receivables, loadInventory: notificationInventory }))
   app.use('/api', materialRequestsRouter(requireAdmin, inventoryPool, accounts))
   app.use('/api', inventoryRouter(stockPool, requireAdmin))
   app.use('/api', adminInventoryRouter(stockPool, requireAdmin))
   app.use('/api', stockEntriesRouter(stockPool, requireAdmin, accounts))
+  app.use('/api', separationsRouter(stockPool, requireAdmin, accounts, { operationsPool: pool ?? null }))
   app.use('/api', stockCategoriesRouter(stockPool, requireAdmin))
   app.post('/api/auth/login', async (request, response, next) => {
     if (!accountsEnv) return response.status(503).json({ message: 'O banco de dados ainda não está configurado.' })
@@ -292,7 +313,10 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
     notesClock,
     notesSweep: () => notes.sweep(),
     proposalDeadlineSweep: (at) => proposalDeadline.sweep(at),
+    cardNoticesSweep: (at) => cardNotices.sweep(at),
     planningSweep: (at) => planning.sweep(at),
+    receivedInvoicesSweep: () => receivedInvoices.sweep(),
+    storePool: storeDatabase.pool,
     siteOffers: siteOfferControl,
     failNextMail: () => { mailControl.failNext = true },
     // A server module of this fixture (same database), for start-up tasks the HTTP routes do not run.
@@ -336,7 +360,7 @@ export async function createWorkflowFixture({ pool, inventoryPool = pool, accoun
   }
 }
 
-const inventorySchema = async () => (await readFile(path.join(root, 'database', 'schema.sql'), 'utf8')).match(/CREATE TABLE IF NOT EXISTS inventory_\w+ \([\s\S]*?\n\);/g)
+const inventorySchema = async () => (await readFile(path.join(root, 'database', 'schema.sql'), 'utf8')).match(/CREATE TABLE IF NOT EXISTS (?:inventory_\w+|order_operations) \([\s\S]*?\n\);/g)
 
 const databaseOptions = () => ({ host: process.env.DB_HOST || '127.0.0.1', port: Number(process.env.DB_PORT || 3306), user: process.env.DB_USER || 'root', password: process.env.DB_PASSWORD || '' })
 

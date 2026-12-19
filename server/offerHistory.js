@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { serviceDetails, stageLabel } from './serviceStages.js'
+import { serviceChoices, serviceDetails, stageLabel } from './serviceStages.js'
 import { serviceLocationLabel } from './serviceLocation.js'
 import { quantityLabel, quantityUnitOf } from './quantityUnits.js'
+import { termLabel } from './executionTerm.js'
 import { upperText } from './workText.js'
 import { requestDay } from './retroactiveEntry.js'
 import { MAIN_ITEM, isMultiItem, itemOrderCodes, offerItemList, offerLocked } from './offerItems.js'
 import { osValueOf } from './proposalMath.js'
 import { quotesOf } from './quoteHistory.js'
 import { materialText, minutesText } from './quoteData.js'
+import { inAnalysis } from './offerAnalysis.js'
 
 // Histórico da oferta (2026-12-12, "Ver oferta"): what happened to an offer until it became an OS: created, filled in,
 // changed, quoted, sent by e-mail, accepted, refused. Every route that changes an offer goes through changeOffer
@@ -23,6 +25,7 @@ const TEXT_MAX = 300
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ')
 const percent = (value) => `${Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 const day = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value).split('-').reverse().join('/') : String(value || '')
+const moment = (at) => new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' })
 const excerpt = (value) => { const text = String(value ?? '').trim(); return text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX - 1).trimEnd()}…` : text }
 const modelNames = { 'model-a': 'Modelo A', 'model-b': 'Modelo B', nestle: 'Nestlé FS-3055', etiqueta: 'Etiqueta' }
 
@@ -39,7 +42,7 @@ function picture(offer) {
     title: offer.title || '', company: offer.company || '', cnpj: offer.cnpj || '', requester: offer.requester || '', buyer: offer.buyer || '', labelNumber: String(offer.labelNumber ?? ''),
     requestedAt: requestDay(offer.requestedAt), deadline: String(offer.deadline || ''), proposalDeadline: offer.proposalDeadline || '', notes: offer.notes || '', purchaseOrderNumber: offer.purchaseOrderNumber || '',
     items: offerItemList(offer).map((item) => {
-      const resources = item.resources || {}, details = serviceDetails(resources)
+      const resources = item.resources || {}, details = serviceDetails(resources), choices = serviceChoices(resources)
       return {
         id: item.id, service: item.service || '', description: item.description || '', quantity: quantityOf(item),
         materials: (resources.materials || []).map((row) => ({ id: row.id, text: materialText(row) })),
@@ -48,9 +51,9 @@ function picture(offer) {
         times: Object.fromEntries((resources.stages || []).map((code) => [code, Number(resources.stageTimes?.[code]) || 0])),
         machines: Object.fromEntries((resources.stages || []).map((code) => [code, resources.stageResources?.[code]?.name || ''])),
         details: {
-          'Forma de lançamento': resources.entryMode === 'piece' ? 'Por peça' : 'Total do pedido', Tipo: resources.kind === 'product' ? 'Produto' : 'Serviço',
+          'Forma de lançamento': resources.entryMode === 'piece' ? 'Por peça' : 'Total do pedido', Tipo: { service: 'Serviço', product: 'Produto' }[choices.kind] || '',
           'Fabricado a partir de': { sample: 'Amostra', drawing: 'Desenho' }[details.manufacturedFrom] || '', 'Têmpera': details.tempering == null ? '' : details.tempering ? 'Sim' : 'Não',
-          'Tipo de proposta': details.urgency === 'emergency' ? 'Emergencial' : 'Normal', 'Tipo de serviço': serviceLocationLabel(details.serviceLocation),
+          'Tipo de proposta': { normal: 'Normal', emergency: 'Emergencial' }[choices.urgency] || '', 'Tipo de serviço': choices.serviceLocation ? serviceLocationLabel(choices.serviceLocation) : '',
           Processo: details.strictProcess ? 'Sequência obrigatória' : 'Etapas livres', 'Cor/Tipo': details.paintColor,
         },
       }
@@ -61,7 +64,7 @@ function picture(offer) {
   }
 }
 
-const offerFields = { title: 'Título da oferta', company: 'Cliente', cnpj: 'CNPJ/CPF', requester: 'Solicitante', buyer: 'Comprador', labelNumber: 'Número da etiqueta', requestedAt: 'Data da solicitação', deadline: 'Prazo solicitado', proposalDeadline: 'Prazo para enviar a proposta', notes: 'Observação', purchaseOrderNumber: 'Nº do pedido de compra' }
+const offerFields = { title: 'Título da oferta', company: 'Cliente', cnpj: 'CNPJ/CPF', requester: 'Solicitante', buyer: 'Comprador', labelNumber: 'Número da etiqueta', requestedAt: 'Data da solicitação', deadline: 'Prazo de execução', proposalDeadline: 'Prazo para enviar a proposta', notes: 'Observação', purchaseOrderNumber: 'Nº do pedido de compra' }
 const namedFields = ['title', 'company', 'requester', 'buyer', 'notes']
 const dayFields = ['requestedAt', 'deadline', 'proposalDeadline']
 const fieldText = (key, value) => dayFields.includes(key) ? day(value) : excerpt(namedFields.includes(key) ? upperText(value) : value)
@@ -119,7 +122,7 @@ const readPicture = (picture) => picture.description !== undefined ? picture : {
 export function pictureChanges(older, newer) {
   const lines = [], before = readPicture(older), after = readPicture(newer)
   if (upperText(before.description).trim() !== upperText(after.description).trim()) lines.push({ area: 'info', label: 'Descrição da oferta', from: excerpt(upperText(before.description)) || 'vazio', to: excerpt(upperText(after.description)) || 'vazio' })
-  for (const [key, label] of Object.entries(offerFields)) if (before[key] !== after[key] && fieldText(key, before[key]) !== fieldText(key, after[key])) lines.push({ area: 'info', label, from: fieldText(key, before[key]) || 'vazio', to: fieldText(key, after[key]) || 'vazio' })
+  for (const [key, label] of Object.entries(offerFields)) if (before[key] !== after[key] && fieldText(key, before[key]) !== fieldText(key, after[key])) lines.push({ area: 'info', label: key === 'deadline' ? termLabel(after[key] || before[key]) : label, from: fieldText(key, before[key]) || 'vazio', to: fieldText(key, after[key]) || 'vazio' })
   const { pairs, removed } = pairItems(before.items, after.items)
   const several = before.items.length > 1 || after.items.length > 1
   for (const [index, pair] of pairs.entries()) {
@@ -197,8 +200,13 @@ const undoAcceptEvent = (rows) => event('unaccepted', rows[0].undoneAt, rows[0].
 // What changed of state between the offer before and after: the steps with a name of their own.
 function steps(store, before, after, at, name) {
   const events = []
-  if (before.status === 'creating' && after.status !== 'creating' && after.creationFinishedAt && after.creationFinishedAt !== before.creationFinishedAt) events.push(event('finished', at, name, 'Cadastro da oferta concluído', { lines: [{ label: 'Situação', from: 'Criando oferta', to: 'Em análise' }] }))
+  if (before.status === 'creating' && after.status !== 'creating' && after.creationFinishedAt && after.creationFinishedAt !== before.creationFinishedAt) events.push(event('finished', at, name, 'Cadastro da oferta concluído', { lines: before.analysis ? [] : [{ label: 'Situação', from: 'Criando oferta', to: 'Em aberto' }] }))
   if (before.status === 'creating' && after.status === 'creating' && after.editingBy && String(after.editingBy.id ?? '') !== String(before.editingBy?.id ?? '')) events.push(event('taken', at, name, 'Oferta assumida', { lines: before.editingBy?.name ? [{ label: 'Antes com', to: upperText(before.editingBy.name) }] : [] }))
+  // "Colocar em análise" (server/offerAnalysis.js). Ended by the proposal or by the OS, the event is the one of that step.
+  const note = (offer) => offer.analysis?.note || ''
+  if (!before.analysis && after.analysis) events.push(event('analysis', at, name, 'Oferta colocada em análise', { lines: note(after) ? [{ label: 'Observação', to: excerpt(note(after)) }] : [] }))
+  else if (inAnalysis(after) && note(before) !== note(after)) events.push(event('analysis-note', at, name, 'Observação da análise alterada', { lines: [{ label: 'Observação', from: excerpt(note(before)) || 'vazio', to: excerpt(note(after)) || 'vazio' }] }))
+  else if (inAnalysis(before) && !after.analysis && before.status === after.status && !after.proposalDraft) events.push(event('analysis-ended', at, name, 'Oferta de volta para em aberto', { lines: [{ label: 'Em análise desde', to: `${moment(before.analysis.at)}, por ${upperText(before.analysis.byName)}` }] }))
   if (after.proposal?.chosenAt && after.proposal.chosenAt !== before.proposal?.chosenAt) events.push(chosenEvent(after.proposal, at, name, before.proposal))
   else if (after.proposal && after.proposal.generatedAt !== before.proposal?.generatedAt) events.push(quoteEvent(after.proposal, at, name, quoteNumber(before.proposal?.document)))
   if (before.proposal && !after.proposal && offerLocked(before)) events.push(event('quote-discarded', at, name, 'Orçamento da etiqueta descartado', { lines: [{ label: 'Por quê', to: 'O material ou as horas a cobrar foram alterados em Não faturado' }] }))

@@ -85,7 +85,7 @@ try {
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 1366, height: 900 })
   for (const screen of ['Serviços em andamento', 'Estoque', 'Funcionários', 'Início']) {
-    // Estoque and Funcionários are inside groups of the side menu (Gestão Operacional, Cadastros).
+    // Estoque and Funcionários are inside groups of the side menu (Almoxarifado, Cadastros).
     await openSidebarItem(page, screen)
     await bell.click()
     await popup.waitFor()

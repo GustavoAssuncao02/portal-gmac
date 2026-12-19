@@ -6,7 +6,7 @@ import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 // "Inserir oferta" opens the details of the new offer right away. On the list it shows only a blue box with
 // who is creating it and for how long, in real time: once the person leaves the details it is "Em aberto · editado há"
 // (2026-11-25). Someone else is asked before editing it ("editar mesmo assim" / "Continuar a oferta") and becomes the one
-// creating it. "Fazer proposta" puts it in analysis; "Descartar oferta" erases it.
+// creating it. "Fazer proposta" finishes its data (still "Em aberto", offer-analysis.browser.mjs); "Descartar oferta" erases it.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 fixture.finishCreatedOffers = false
@@ -36,7 +36,7 @@ try {
     const form = page.getByRole('dialog', { name: 'Inserir oferta' })
     await form.getByLabel('CNPJ/CPF *', { exact: true }).fill('12345678000190')
     await form.getByLabel('Empresa *', { exact: true }).fill('Cliente teste')
-    await form.getByLabel('Prazo solicitado', { exact: true }).fill('2026-12-20')
+    await form.getByLabel('Prazo de execução', { exact: true }).fill('10')
     await form.getByLabel('Peça/Serviço *', { exact: true }).fill(service)
     await form.getByLabel('Quantidade *', { exact: true }).fill('3')
     await form.getByLabel('Título da oferta *', { exact: true }).fill(service)
@@ -74,11 +74,9 @@ try {
     const badge = row.locator('.offer-creating-badge')
     await badge.getByText('Em aberto').waitFor()
     assert.equal(await row.locator('.offer-table-status').innerText(), 'Em aberto')
-    // While it is being created only "Recusar" (since 2026-11-29) sits beside the box.
-    assert.equal(await row.getByRole('button').count(), 2, 'no other action while it is being created')
-    assert.equal(await row.getByRole('button', { name: 'Recusar', exact: true }).count(), 1)
-    const reviewing = (await fixture.adminRequest('/offers')).data.items.filter((item) => item.status === 'review' && !item.proposalDraft).length
-    assert.equal(await page.locator('.offer-filter--review strong').innerText(), String(reviewing), 'it is not counted in "Em análise"')
+    // Beside the box, "Colocar em análise" (2026-12-19) and "Recusar" (since 2026-11-29).
+    assert.deepEqual((await row.getByRole('button').allInnerTexts()).slice(1), ['Colocar em análise', 'Recusar'])
+    assert.equal(await page.locator('.offer-filter--review strong').innerText(), '0', 'it is not counted in "Em análise"')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
     await row.scrollIntoViewIfNeeded()
     await page.screenshot({ path: `test-results/offer-creating-stopped-${viewport.width}.png` })
@@ -113,14 +111,15 @@ try {
     await page.getByRole('heading', { name: `Detalhes da oferta ${offer.code}`, exact: true }).waitFor()
     await page.locator('.offer-details-creating').getByText('Criando oferta · Gustavo').waitFor()
 
-    // "Fazer proposta" with the stages planned: the offer goes to analysis and the proposal screen opens.
+    // "Fazer proposta" with the stages planned: its data are finished and the proposal screen opens.
     await fixture.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { materials: [], laborEntries: [], kind: 'service', stages: ['turning'], stageTimes: { turning: 60 }, stageResources: { turning: { type: 'machine', id: 'torno' } } })
     await page.reload()
     await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
     await page.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()
     assert.equal((await fixture.adminRequest('/offers')).data.items.find((item) => item.id === offer.id).status, 'review')
     await toOffers()
-    await row.getByRole('button', { name: 'Em análise', exact: true }).waitFor()
+    await badge.getByText('Em aberto').waitFor()
+    assert.equal(await row.locator('.offer-table-status').innerText(), 'Em aberto', 'without a quote it goes on open')
     await row.getByRole('button', { name: 'Recusar', exact: true }).waitFor()
 
     // Given up: "Descartar oferta" asks, erases it and goes back to the list.
@@ -139,5 +138,5 @@ try {
     assert.deepEqual(errors, [])
     await page.close()
   }
-  console.log('Offer being created passed at 1440 and iPhone 15: details open at once, blue box with name and time, "Em aberto · editado" in real time when the person leaves, take-over asked, Fazer proposta puts it in analysis, discard erases it.')
+  console.log('Offer being created passed at 1440 and iPhone 15: details open at once, blue box with name and time, "Em aberto · editado" in real time when the person leaves, take-over asked, Fazer proposta finishes it, still open, discard erases it.')
 } finally { await browser.close(); await fixture.close() }

@@ -15,6 +15,8 @@ import { backdropClose } from './dialogBackdrop.js'
 import { QuantityUnitSelect } from './OfferQuantityModal.jsx'
 import { contractOf } from '../server/contractTables.js'
 import { lockPageScroll } from './scrollLock.js'
+import { activeInvoices } from '../server/partialBilling.js'
+import { invoiceTitle } from './OrderInvoiceModal.jsx'
 
 function useDialog(dialog) {
   useEffect(() => {
@@ -36,13 +38,13 @@ export function OrderActionModal({ order, action, onConfirm, onClose }) {
   const [error, setError] = useState('')
   const reopen = action === 'reopen'
   // Reopening an OS with its NF-e or an account receivable asks, with two boxes, what leaves with the reopening: the
-  // NF-e and, apart, the accounts. Unmarked, they stay; an account with a receipt or reconciled cannot be marked.
-  // Marking "Remover a NF-e" marks the accounts too (2026-12-11, OS-2026-0061: the account of a wrong note stayed behind);
+  // NF-e (cancelled: it stays on the OS, server/orderInvoices.js) and, apart, the accounts. Unmarked, they stay as they are;
+  // an account with a receipt or reconciled cannot be marked. Marking "Cancelar a NF-e" marks the accounts too (2026-12-11, OS-2026-0061: the account of a wrong note stayed behind);
   // they can be unmarked.
   const [linked, setLinked] = useState(null)
-  const [removeInvoices, setRemoveInvoices] = useState(false)
+  const [cancelInvoices, setCancelInvoices] = useState(false)
   const [deleteAccounts, setDeleteAccounts] = useState(false)
-  const invoices = order.invoices || []
+  const invoices = activeInvoices(order)
   useDialog(dialog)
   useEffect(() => {
     if (!reopen) return undefined
@@ -56,14 +58,14 @@ export function OrderActionModal({ order, action, onConfirm, onClose }) {
     if (pending.current) return
     pending.current = true
     setBusy(true)
-    try { await onConfirm(reopen ? { receivables: deletable && deleteAccounts ? 'delete' : 'keep', invoices: invoices.length && removeInvoices ? 'remove' : 'keep' } : undefined); onClose() } catch (caught) { setError(caught.message) } finally { pending.current = false; setBusy(false) }
+    try { await onConfirm(reopen ? { receivables: deletable && deleteAccounts ? 'delete' : 'keep', invoices: invoices.length && cancelInvoices ? 'cancel' : 'keep' } : undefined); onClose() } catch (caught) { setError(caught.message) } finally { pending.current = false; setBusy(false) }
   }
   return <dialog ref={dialog} className="os-history-modal os-action-modal" aria-labelledby="os-action-title" onCancel={(event) => { event.preventDefault(); close() }} {...backdropClose(close)}>
     <header className="os-history-heading"><div><h2 id="os-action-title">{reopen ? 'Reabrir OS' : 'Editar OS finalizada?'}</h2><p>{order.code} · {upper(order.service)}</p></div><button className="os-icon-button" type="button" onClick={close} disabled={busy} aria-label="Fechar confirmação" title="Fechar confirmação"><X size={18} /></button></header>
     <div className="os-action-content"><p>{reopen ? 'Deseja reabrir esta ordem de serviço? As quantidades produzidas e o histórico serão mantidos, e a OS voltará ao painel de serviços em andamento.' : 'Esta ordem de serviço já foi finalizada. Tem certeza de que deseja editar seus dados?'}</p>
       {reopen && (invoices.length > 0 || items.length > 0) && <div className="os-action-receivables">
-        <fieldset className="os-action-choice" disabled={busy}><legend>Ao reabrir, marque o que deve ser removido:</legend>
-          {invoices.length > 0 && <label><input type="checkbox" checked={removeInvoices} onChange={(event) => { setRemoveInvoices(event.target.checked); if (event.target.checked) setDeleteAccounts(true) }} /><span><strong>{invoices.length > 1 ? 'Remover as NF-e da OS' : 'Remover a NF-e da OS'}</strong><small>{invoices.map((file) => `${file.label} ${file.number}`).join(', ')}. Desmarcada, fica anexada na OS.</small></span></label>}
+        <fieldset className="os-action-choice" disabled={busy}><legend>{invoices.length > 0 ? 'Ao reabrir, marque o que deve ser cancelado ou excluído:' : 'Ao reabrir, marque o que deve ser excluído:'}</legend>
+          {invoices.length > 0 && <label><input type="checkbox" checked={cancelInvoices} onChange={(event) => { setCancelInvoices(event.target.checked); if (event.target.checked) setDeleteAccounts(true) }} /><span><strong>{invoices.length > 1 ? 'Cancelar as NF-e da OS' : 'Cancelar a NF-e da OS'}</strong><small>{invoices.map((file) => invoiceTitle(file)).join(', ')}. {invoices.length > 1 ? 'Canceladas, continuam na OS para baixar e podem ser reativadas. Desmarcadas, continuam valendo.' : 'Cancelada, continua na OS para baixar e pode ser reativada. Desmarcada, continua valendo.'}</small></span></label>}
           {items.length > 0 && <label className={deletable ? '' : 'is-disabled'}><input type="checkbox" checked={deletable && deleteAccounts} disabled={!deletable} onChange={(event) => setDeleteAccounts(event.target.checked)} /><span><strong>{items.length > 1 ? 'Excluir as contas a receber' : 'Excluir a conta a receber'}</strong><small>{items.map(receivableLine).join('; ')}</small><small>{deletable ? 'Marcada, os lançamentos saem do financeiro e o histórico registra a exclusão. Desmarcada, continuam como estão.' : `Não é possível excluir: ${linked.deleteBlock} ${items.length > 1 ? 'Elas serão mantidas.' : 'Ela será mantida.'}`}</small></span></label>}
         </fieldset>
       </div>}
@@ -160,7 +162,7 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
     setBusy(true)
     setError('')
     try {
-      if (deadlineChanged && deadlineReason.trim().length < 10) { setTab('data'); throw new Error('Justifique a alteração do prazo solicitado (pelo menos 10 caracteres).') }
+      if (deadlineChanged && deadlineReason.trim().length < 10) { setTab('data'); throw new Error(`Justifique a alteração do prazo ${order.executionDays ? 'de entrega' : 'solicitado'} (pelo menos 10 caracteres).`) }
       if (!saved.current) { await onSave({ ...draft, deadlineReason: deadlineChanged ? deadlineReason.trim() : '', stageCounts: Object.fromEntries(resources.stages.map((code) => [code, draft.stageCounts[code] ?? 0])), confirmCompleted, ...(activeSessionsConfirmation ? { activeSessionsConfirmation } : {}) }); saved.current = true }
       for (const file of files) {
         await onUpload(file)
@@ -193,7 +195,7 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
           {tab === 'data' && <div className="os-edit-grid">
             {field('Peça / Serviço', 'service', { required: true, maxLength: 160, className: 'upper-input' })}{field('Cliente', 'company', { required: true, maxLength: 160 })}
             {field('CNPJ/CPF', 'cnpj', { required: true, maxLength: 18, inputMode: 'numeric' })}{field('Número da etiqueta', 'labelNumber', { maxLength: 80 })}
-            {field('Quantidade de peças', 'quantity', { type: 'number', min: 1, step: 1, required: true })}<label className="os-edit-field">Medida da quantidade<QuantityUnitSelect value={data.quantityUnit} onChange={(value) => update('quantityUnit', value)} /></label>{field('Prazo solicitado', 'deadline', { type: 'date', required: true })}{recalculated && <div className="os-edit-wide os-quantity-notice" role="status"><strong>Lançado por peça: ao salvar, materiais e tempos serão recalculados para {pieces} {pieces === 1 ? 'peça' : 'peças'}.</strong><ul>{recalculated.materials.map((row) => <li key={row.id}>{upper(row.name)}: {formatQuantity(row.before, row.unit)} → {formatQuantity(row.after, row.unit)}{row.consumed > row.after ? ` · ${formatQuantity(row.consumed - row.after, row.unit)} a mais já baixados do estoque` : ''}</li>)}{recalculated.stages.map((row) => <li key={row.code}>{upper(stageLabel(row.code))}: {minutesLabel(row.before)} → {minutesLabel(row.after)}</li>)}</ul><small>Ao aumentar, a diferença sai do estoque ao salvar e o que faltar vira pedido de material. Ao diminuir, nada retorna automaticamente ao estoque. O valor da OS não muda: se precisar, ajuste em Proposta e anexos.</small></div>}{deadlineChanged && <label className="os-edit-field os-edit-wide os-deadline-reason">Justificativa da alteração do prazo<textarea required minLength={10} maxLength={1000} rows={3} value={deadlineReason} onChange={(event) => setDeadlineReason(event.target.value)} placeholder="Explique por que o prazo de entrega desta OS foi alterado" /></label>}
+            {field('Quantidade de peças', 'quantity', { type: 'number', min: 1, step: 1, required: true })}<label className="os-edit-field">Medida da quantidade<QuantityUnitSelect value={data.quantityUnit} onChange={(value) => update('quantityUnit', value)} /></label>{order.executionDays ? <label className="os-edit-field">Prazo de entrega<input type="date" value={data.deadline || ''} onChange={(event) => { update('deadline', event.target.value); proposal('deadline', event.target.value) }} required /></label> : field('Prazo solicitado', 'deadline', { type: 'date', required: true })}{recalculated && <div className="os-edit-wide os-quantity-notice" role="status"><strong>Lançado por peça: ao salvar, materiais e tempos serão recalculados para {pieces} {pieces === 1 ? 'peça' : 'peças'}.</strong><ul>{recalculated.materials.map((row) => <li key={row.id}>{upper(row.name)}: {formatQuantity(row.before, row.unit)} → {formatQuantity(row.after, row.unit)}{row.consumed > row.after ? ` · ${formatQuantity(row.consumed - row.after, row.unit)} a mais já baixados do estoque` : ''}</li>)}{recalculated.stages.map((row) => <li key={row.code}>{upper(stageLabel(row.code))}: {minutesLabel(row.before)} → {minutesLabel(row.after)}</li>)}</ul><small>O saldo do estoque não muda: ao aumentar, o que ele não cobrir vira pedido de material. O valor da OS não muda: se precisar, ajuste em Proposta e anexos.</small></div>}{deadlineChanged && <label className="os-edit-field os-edit-wide os-deadline-reason">Justificativa da alteração do prazo<textarea required minLength={10} maxLength={1000} rows={3} value={deadlineReason} onChange={(event) => setDeadlineReason(event.target.value)} placeholder="Explique por que o prazo de entrega desta OS foi alterado" /></label>}
             <label className="os-edit-field">Data da solicitação<input type="date" value={requestDay(data.requestedAt)} onChange={(event) => update('requestedAt', event.target.value ? `${event.target.value}T03:00:00.000Z` : '')} required /></label>
             <label className="os-edit-field os-edit-wide">Descrição da OS<textarea className="upper-input" aria-label="Descrição da OS" rows={3} maxLength={5000} value={data.description} onChange={(event) => update('description', event.target.value)} required /></label>
             <label className="os-edit-field os-edit-wide">Descrição do item<textarea className="upper-input" aria-label="Descrição do item" rows={2} maxLength={5000} placeholder="Opcional" value={data.itemDescription || ''} onChange={(event) => update('itemDescription', event.target.value)} /></label>
@@ -238,7 +240,8 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
             <h3>Proposta aceita</h3><div className="os-edit-grid">
               <label className="os-edit-field">Opção da proposta<select aria-label="Opção da proposta" value={data.proposal.key} onChange={(event) => proposal('key', event.target.value)}>{['A', 'B', 'C', 'D'].map((key) => <option key={key} value={key}>Opção {key}</option>)}</select></label>
               <label className="os-edit-field">Título da proposta<input value={data.proposal.title || ''} maxLength={160} onChange={(event) => proposal('title', event.target.value)} /></label>
-              <label className="os-edit-field">Prazo acordado<input type="date" value={data.proposal.deadline?.slice(0, 10) || ''} onChange={(event) => proposal('deadline', event.target.value)} required /></label>
+              {/* Opened with a Prazo de execução, the OS has one date, the Prazo de entrega of its data. */}
+              {!order.executionDays && <label className="os-edit-field">Prazo acordado<input type="date" value={data.proposal.deadline?.slice(0, 10) || ''} onChange={(event) => proposal('deadline', event.target.value)} required /></label>}
               {data.proposal.osValue != null && numberField('Valor da OS (R$)', 'osValue')}{numberField('Valor do serviço (R$)', 'serviceValue')}{numberField('Materiais (R$)', 'materials')}{numberField('Mão de obra (R$)', 'labor')}{numberField('Margem (%)', 'margin')}{numberField('Desconto (%)', 'discount')}
               <label className="os-edit-field">Tempo de máquina<input value={data.proposal.machine || ''} maxLength={160} onChange={(event) => proposal('machine', event.target.value)} /></label><label className="os-edit-field">Tempo de serviço<input value={data.proposal.serviceTime || ''} maxLength={160} onChange={(event) => proposal('serviceTime', event.target.value)} /></label>{data.proposal.totalTime != null && <label className="os-edit-field">Horas totais<input value={data.proposal.totalTime} maxLength={160} onChange={(event) => proposal('totalTime', event.target.value)} /></label>}
             </div><h3>Anexos</h3><ul className="os-edit-attachments">{(order.attachments || []).filter((item) => data.attachmentIds.includes(item.id)).map((item) => <li key={item.id}><span>{item.name}</span><button className="os-icon-button" type="button" aria-label={`Remover anexo ${item.name}`} title="Remover anexo" onClick={() => update('attachmentIds', data.attachmentIds.filter((id) => id !== item.id))}><Trash2 size={16} /></button></li>)}</ul>

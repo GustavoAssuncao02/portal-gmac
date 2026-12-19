@@ -171,7 +171,7 @@ test('a material request of an OS is received by the same entry and comes back w
   const created = (await api('/stock-entries', 'POST', entry({ freightCents: 0, totalCents: 16250, installments: [{ dueDate: '2026-12-24', value: '162.50' }], lines: [line] }))).item
   assert.equal(created.lines[0].orderCode, order.code)
   const bronze = async () => (await api('/inventory')).items.find((row) => row.name === 'Bronze TM23')
-  assert.equal(Number((await bronze()).quantity), 5, '20 of 25 went to the OS')
+  assert.equal(Number((await bronze()).quantity), 5, '20 of the 25 kg went straight to the table of the OS (Separado)')
   const account = (await api('/payables')).items[0]
   assert.deepEqual([account.orderCode, account.materialRequestId], [order.code, requestId], 'a purchase made only for the OS stays on it')
   const costs = async () => (await api(`/payables/order-costs/${order.code}`)).item
@@ -189,6 +189,35 @@ test('a material request of an OS is received by the same entry and comes back w
   await f.mutateStore((store) => { const row = store.orders.find((item) => item.code === order.code); row.operation = { ...(row.operation || {}), status: 'completed' } })
   assert.equal((await raw(`/stock-entries/${again.id}/undo`, 'POST', {})).status, 409, 'not after the OS is concluded')
   assert.ok(await factory())
+})
+
+test('a purchase that had gone straight to its OS (until 2026-12-18) still comes back when the entry is undone', async (t) => {
+  const { f, api, steel, entry } = await setup(t)
+  const offer = (await api('/offers', 'POST', { ...offerDraft, service: 'Eixo' })).item
+  await api(`/offers/${offer.id}/resources`, 'PUT', { materials: [{ id: 'bronze', name: 'Bronze TM23', unit: 'kg', quantity: 20, unitPrice: 6, stockStatus: 'missing', stockAvailable: 0, purchaseQuantity: 20 }], laborEntries: [], kind: 'service', stages: ['turning'] })
+  await api(`/offers/${offer.id}/finish`, 'POST', {})
+  await api(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', deadline: offer.deadline, materials: 120, labor: 200, serviceValue: 320, margin: 50, discount: 0, osValue: 480 } })
+  const order = (await api(`/offers/${offer.id}/accept`, 'POST')).item
+  const line = { stock: 'factory', name: 'Bronze TM23', icon: 'bar', unit: 'kg', quantity: 20, totalCents: 13000, classificationId: steel.id, materialRequestId: `${offer.id}-bronze`, receiptId: 'r1' }
+  const created = (await api('/stock-entries', 'POST', entry({ freightCents: 0, totalCents: 13000, finance: 'none', lines: [line] }))).item
+  const bronze = async () => (await api('/inventory')).items.find((row) => row.name === 'Bronze TM23')
+  // As the previous version left it: the 20 kg out of the stock, with the OS, and no table.
+  assert.equal(Number((await bronze()).quantity), 0)
+  await f.mutateStore((store) => {
+    store.separations = []
+    for (const source of [...store.offers, ...store.orders]) for (const material of source.resources?.materials || []) {
+      delete material.pricedQuantity; delete material.pricedCost
+      Object.assign(material, { inventoryConsumedQuantity: 20, inventoryConsumedCost: 130, stockAvailable: 20 })
+      for (const receipt of [...material.requestReceipts, material.requestReceipt]) { delete receipt.paidUnitPrice; delete receipt.tableQuantity; receipt.allocatedQuantity = 20; receipt.result = { ...receipt.result, allocatedQuantity: 20, allocatedUnitPrice: 6.5 } }
+    }
+  })
+  const costs = async () => (await api(`/payables/order-costs/${order.code}`)).item
+  assert.equal((await costs()).materialCostCents, 13000)
+  await api(`/stock-entries/${created.id}/undo`, 'POST', {})
+  assert.equal(Number((await bronze()).quantity), 0)
+  assert.equal((await costs()).materialCostCents, 12000, 'back to the estimate')
+  const saved = (await api('/operations/orders')).items.find((row) => row.code === order.code).resources.materials[0]
+  assert.deepEqual([saved.purchaseQuantity, saved.inventoryConsumedQuantity, saved.stockStatus, saved.requestReceipt], [20, 0, 'missing', undefined])
 })
 
 test('administrative staff generate the account from the stock, but do not link, unlink or undo', async (t) => {

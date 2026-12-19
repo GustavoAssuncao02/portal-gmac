@@ -46,7 +46,7 @@ test('Da oferta ao financeiro, com duas sessões administrativas e o tablet', as
   assert.equal(offer.status, 'creating')
   const proposal = { layout: 'classic', proposal: { key: 'A', deadline: due, serviceValue: 960, osValue: 960 } }
   await first(prefix + '/proposal', 'POST', proposal, 409)
-  await first(prefix + '/resources', 'PUT', { entryMode: 'total', kind: 'service', stages: ['turning'], stageTimes: { turning: 60 },
+  await first(prefix + '/resources', 'PUT', { entryMode: 'total', kind: 'service', urgency: 'normal', serviceLocation: 'internal', stages: ['turning'], stageTimes: { turning: 60 },
     stageResources: { turning: { type: 'labor-service', id: labor.id } }, laborEntries: [],
     materials: [{ id: 'steel', inventoryId: material.id, name: 'Aço da suíte', quantity: 4, unit: 'kg', unitPrice: 10 }] })
   assert.equal((await first(prefix + '/finish', 'POST', {})).item.status, 'review')
@@ -56,8 +56,9 @@ test('Da oferta ao financeiro, com duas sessões administrativas e o tablet', as
   assert.equal(orders[1].item.code, code)
   assert.equal((await second('/orders')).items.filter((row) => row.offerId === offer.id).length, 1)
   const steel = (await second('/inventory')).items.find((row) => row.id === material.id)
-  assert.equal(Number(steel.quantity), 16)
-  assert.equal(steel.history.filter((row) => row.type === 'exit' && row.order === code).length, 1)
+  // Opening the OS takes nothing from the stock: the material leaves it when somebody separates it in Separado.
+  assert.equal(Number(steel.quantity), 20)
+  assert.equal(steel.history.filter((row) => row.type === 'exit').length, 0)
   const classification = (await second('/classifications')).items.find((item) => item.code === '7.02')
   assert.ok(classification)
   const bill = { orderCode: code, value: '960', dueDate: due, classificationId: classification.id }

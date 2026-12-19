@@ -640,6 +640,8 @@ export async function renderLetter(document) {
     [[`${document.city || issuer.city}, ${longDate(document.date)}`, f.calibri]],
     [['Validade: ', f.calibri, INK.muted], [`${document.validityDays} dias corridos · até ${until}`, f.calibri]],
     [['Emitente: ', f.calibri, INK.muted], [issuer.letterName, f.berlin, INK.navy]],
+    // A proposal made before 2026-12-19 does not carry the regime and stays as the client received it.
+    ...(issuer.taxRegime ? [[['Regime tributário da empresa: ', f.calibri, INK.muted], [issuer.taxRegime, f.calibriBold]]] : []),
     [[`CNPJ ${issuer.cnpj}`, f.calibri, INK.muted]],
   ]
   const cardHeight = 44 + cardLines.length * 14 + 6
@@ -662,22 +664,27 @@ export async function renderLetter(document) {
   const fiscal = document.fiscal || {}
   const list = (value) => (Array.isArray(value) ? value : value ? [value] : []).filter((entry) => entry?.code)
   const cnaes = list(fiscal.cnae)
-  const codes = [...cnaes.map((entry, index) => [cnaes.length === 1 ? 'CNAE – Código de atividade' : index === 0 ? 'CNAE principal' : 'CNAE secundário', entry]), ...list(fiscal.nbs).map((entry) => ['NBS', entry]), ...list(fiscal.ncm).map((entry) => ['NCM', entry])]
+  const codes = [...cnaes.map((entry, index) => [cnaes.length === 1 ? 'CNAE – Código de atividade' : index === 0 ? 'CNAE principal' : 'CNAE secundário', entry]), ...list(fiscal.nbs).flatMap((entry) => [['NBS', entry], ...(entry.classification?.code ? [['Classificação tributária', entry.classification, true]] : [])]), ...list(fiscal.ncm).map((entry) => ['NCM', entry])]
   if (codes.length) {
-    const boxHeight = 20 + codes.length * 12.5
+    // One line per code; only the classificação tributária is never cut, so a long name takes another line.
+    const rows = codes.map(([name, entry, whole]) => {
+      const label = `${name}: ${entry.code}`, used = doc.font(f.calibriBold).fontSize(9.5).widthOfString(label), room = width - 24 - used
+      doc.font(f.calibri).fontSize(9)
+      const description = !entry.description ? '' : whole ? ` · ${entry.description}` : fitLine(doc, ` · ${entry.description}`, room)
+      return { label, used, room, description, whole, height: whole && description ? Math.max(12.5, doc.heightOfString(description, { width: room }) + 1.5) : 12.5 }
+    })
+    const boxHeight = 20 + rows.reduce((sum, row) => sum + row.height, 0)
     ensure(boxHeight)
     doc.save().roundedRect(LETTER.left, y, width, boxHeight, 5).fill(INK.fiscal).restore()
     doc.save().rect(LETTER.left, y, 3.5, boxHeight).fill(INK.orange).restore()
     doc.font(f.calibriBold).fontSize(7.8).fillColor('#9a4f00').text('IDENTIFICAÇÃO FISCAL', LETTER.left + 12, y + 6, { lineBreak: false, characterSpacing: 0.8 })
-    codes.forEach(([name, entry], index) => {
-      const lineY = y + 18 + index * 12.5
-      doc.font(f.calibriBold).fontSize(9.5).fillColor(INK.text)
-      const label = `${name}: ${entry.code}`
-      doc.text(label, LETTER.left + 12, lineY, { lineBreak: false })
-      const used = doc.widthOfString(label)
+    let lineY = y + 18
+    for (const { label, used, room, description, whole, height } of rows) {
+      doc.font(f.calibriBold).fontSize(9.5).fillColor(INK.text).text(label, LETTER.left + 12, lineY, { lineBreak: false })
       doc.font(f.calibri).fontSize(9).fillColor(INK.muted)
-      if (entry.description) doc.text(fitLine(doc, ` · ${entry.description}`, width - 24 - used), LETTER.left + 12 + used, lineY + 0.4, { lineBreak: false })
-    })
+      if (description) doc.text(description, LETTER.left + 12 + used, lineY + 0.4, whole ? { width: room } : { lineBreak: false })
+      lineY += height
+    }
     y += boxHeight
   }
 

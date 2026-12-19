@@ -66,7 +66,7 @@ try {
   await card.locator('.os-cost-facts').waitFor()
   const fact = async (label) => (await card.locator('.os-cost-facts > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd').innerText()).replace(/\s+/g, ' ')
   assert.match(await fact('Valor da OS'), /R\$ 480,00/)
-  assert.match(await fact('Material'), /R\$ 130,00 real Previsto R\$ 120,00 · \+ R\$ 10,00 pelo preço real do material/)
+  assert.match(await fact('Material'), /R\$ 130,00 real Previsto R\$ 120,00 · \+ R\$ 10,00 pela quantidade e pelo preço reais/)
   assert.match(await fact('Custos lançados'), /R\$ 330,00 Previsto \+ R\$ 10,00 no material/)
   assert.match(await fact('Margem real'), /R\$ 150,00 · 45,5%/)
   assert.match(await card.locator('.os-section-heading span').innerText(), /^0 custos adicionais$/)

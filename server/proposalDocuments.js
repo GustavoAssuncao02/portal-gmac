@@ -1,6 +1,7 @@
 import express from 'express'
 import { randomUUID } from 'node:crypto'
-import { readStore, mutateStore, changeOffer, stillCreating, deadlineRequired, quantityRequired, isDay } from './offers.js'
+import { readStore, mutateStore, changeOffer, stillCreating, deadlineRequired, quantityRequired } from './offers.js'
+import { isTerm, printedTerm, termDays, termOf, writtenDays } from './executionTerm.js'
 import { adminIdentity } from './accounts.js'
 import { readFiscalCatalog, plain } from './fiscalCatalog.js'
 import { defaultIssuers, nestleLabor, nestleMaterials, etiquetaLabor, etiquetaMaterials } from './proposalDefaults.js'
@@ -8,7 +9,7 @@ import { renderProposalDocument, tableTotals, letterTotal, round2 } from './prop
 import { todayBahia } from './payableRules.js'
 import { materialUnit } from './materialUnits.js'
 import { quantityUnitPdf } from './quantityUnits.js'
-import { stagePlanPlace, stagePlanProblem, stageContractRow, stageLabel } from './serviceStages.js'
+import { serviceChoicesPlace, serviceChoicesProblem, stagePlanPlace, stagePlanProblem, stageContractRow, stageLabel } from './serviceStages.js'
 import { refreshStageCatalog, syncContractStages } from './stageCatalog.js'
 import { documentDigits } from './clientDocument.js'
 import { actorOf } from './registryHistory.js'
@@ -20,6 +21,7 @@ import { quoteFileName, replaceProposal } from './quoteHistory.js'
 import { currentQuote, lastQuote, sentQuoteOf } from './quoteStatus.js'
 import { withSystemOnly } from './systemOnlyChange.js'
 import { changesPrice, quoteBasis, quoteDifferences } from './quoteData.js'
+import { taxClassificationOf, taxRegimes } from './taxClassification.js'
 import { documentProposal, quoteChoices, quoteStages, withItemShares } from './quoteChoice.js'
 
 export { documentProposal, withItemShares }
@@ -95,12 +97,14 @@ const formatDocument = (value) => { const digits = String(value || '').replace(/
 export const issuerTechnician = (issuer) => ({ name: issuer?.technician || '', registry: issuer?.technicianRegistry || '', phone: issuer?.technicianPhone || '' })
 const isoDate = (value) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) || Number.isNaN(Date.parse(value))) fail('Data inválida.'); return value }
 
+const regimeOf = (value) => taxRegimes.includes(value) ? value : fail('Selecione o regime tributário da empresa.')
+
 // ---------- Validation of the settings edited in "Modelos de proposta".
 export function validateSettings(input, current) {
   const issuers = (input.issuers || current.issuers).map((issuer) => {
     const base = current.issuers.find((item) => item.id === issuer.id) || fail('Empresa emissora desconhecida.')
     const fields = ['letterName', 'tradeName', 'legalName', 'address', 'zip', 'city', 'state', 'phone', 'email', 'website', 'whatsapp', 'contact', 'technician', 'technicianRegistry', 'technicianPhone']
-    return { ...base, ...Object.fromEntries(fields.map((field) => [field, text(issuer[field] ?? base[field], 160, `campo ${field} da empresa`)])) }
+    return { ...base, ...Object.fromEntries(fields.map((field) => [field, text(issuer[field] ?? base[field], 160, `campo ${field} da empresa`)])), taxRegime: regimeOf(issuer.taxRegime ?? base.taxRegime) }
   })
   const rows = (list, kind, key) => {
     if (!Array.isArray(list) || list.length > 60) fail('Tabela de preços inválida.')
@@ -279,7 +283,7 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
       scope: typedScope ? typedScope.split('\n') : titleScope(source),
       items: [{ description: sentenceText(source?.service) || 'Serviço', quantity: quantityValue, unit: quantityUnitPdf(source?.quantityUnit), unitPrice: round2(total / quantityValue) }],
       ...(isMultiItem(source) ? severalItemsDraft(source, model, total) : {}),
-      deliveryTerm: /^\d{4}-\d{2}-\d{2}$/.test(String(deadline || '').trim()) ? String(deadline).trim().split('-').reverse().join('/') : String(deadline || '').trim(), paymentDays: client?.paymentDays || null, validityDays: settings.validityDays, important: settings.important,
+      deliveryTerm: printedTerm(deadline), paymentDays: client?.paymentDays || null, validityDays: settings.validityDays, important: settings.important,
       fiscal: { cnae: asList(previous?.cnae).length ? asList(previous.cnae) : asList(suggestedActivity(source, catalog, issuer.cnpj)), nbs: asList(previous?.nbs), ncm: asList(previous?.ncm) },
       technician: issuerTechnician(issuer),
     }
@@ -383,7 +387,9 @@ export async function normalizeDocument(model, input, store, { labelOptional = f
   if (!cnae.length) fail('Informe o CNAE (código de atividade) da proposta.')
   const activities = catalog.companies?.[issuer.cnpj.replace(/\D/g, '')]?.activities
   for (const entry of cnae) entry.registered = activities ? activities.some((row) => row.code === entry.code) : Object.hasOwn(knownActivities, entry.code)
-  const nbs = fiscalList(input.fiscal?.nbs, 'nbs', /^\d\.\d{4}\.\d{2}\.\d{2}$/, 'NBS')
+  // Each NBS goes with its classificação tributária (server/taxClassification.js): the only one it accepts, or the one chosen.
+  const chosenClass = new Map(asList(input.fiscal?.nbs).map((entry) => [String(entry.code).trim(), entry.classification]))
+  const nbs = fiscalList(input.fiscal?.nbs, 'nbs', /^\d\.\d{4}\.\d{2}\.\d{2}$/, 'NBS').map((entry) => ({ ...entry, classification: taxClassificationOf({ code: entry.code, classification: chosenClass.get(entry.code) }) || fail(`Selecione a classificação tributária do NBS ${entry.code}.`) }))
   const ncm = fiscalList(input.fiscal?.ncm, 'ncm', /^\d{4}\.\d{2}\.\d{2}$/, 'NCM')
   if (!nbs.length && !ncm.length) fail('Informe o NBS (serviço) ou o NCM (produto) da proposta.')
   const scope = (Array.isArray(input.scope) ? input.scope : []).map((line) => text(line, 600, 'linha do escopo')).filter(Boolean)
@@ -551,7 +557,9 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     if (kept) Object.assign(fresh, model === 'nestle' ? { number: kept } : { quoteNumber: kept })
     const reopened = offer.proposal?.document?.model === model && !request.query.fresh
     const saved = reopened && withSystemOnly({ ...fromSaved(offer.proposal.document, proposalSettings(store)), ...savedTitle(offer.proposal.document, offer) }, offer, fresh)
-    const draft = reopened ? { ...saved, ...(changesPrice(quoteDifferences(offer)) ? systemPart(fresh) : {}), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
+    // Another term chosen in the option since that document: the form comes with it.
+    const anotherTerm = reopened && saved.deliveryTerm !== undefined && request.query.deadline && String(request.query.deadline) !== String(offer.proposal.deadline || '')
+    const draft = reopened ? { ...saved, ...(anotherTerm ? { deliveryTerm: fresh.deliveryTerm } : {}), ...(changesPrice(quoteDifferences(offer)) ? systemPart(fresh) : {}), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
     response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(own ? { ownNumber: own } : {}), ...(usedNumbers ? { usedNumbers, ...(kept && !own && kept !== nextNumber ? { keptNumber: kept, nextNumber } : {}) } : {}) })
   }))
 
@@ -562,7 +570,7 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     if (!offer || offerLocked(offer) || offer.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
     if (offer.status === 'creating') fail(stillCreating, 409)
     if (hasPendingQuantity(offer)) fail(quantityRequired, 409)
-    if (!isDay(offer.deadline)) fail(deadlineRequired)
+    if (!isTerm(offer.deadline)) fail(deadlineRequired)
     // Every item planned (one item: the offer itself, as before).
     for (const [index, entry] of offerItemList(offer).entries()) {
       const view = itemView(offer, entry.id)
@@ -571,6 +579,8 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       if (!itemStages.length) fail(`${label}Defina as etapas nos detalhes da oferta antes de gerar a proposta.`)
       const problem = stagePlanProblem(itemStages, view.resources)
       if (problem) fail(`${label}${problem} ${stagePlanPlace}`)
+      const choice = serviceChoicesProblem(view.resources)
+      if (choice) fail(`${label}${choice} ${serviceChoicesPlace}`)
     }
     const stages = quoteStages(offer)
     const document = await normalizeDocument(model, input, before)
@@ -579,14 +589,15 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
       const item = store.offers.find((entry) => entry.id === request.params.id)
       if (!item || offerLocked(item) || item.status === 'rejected') fail('Oferta não encontrada, já aceita ou recusada.', 404)
       if (item.status === 'creating') fail(stillCreating, 409)
-      if (!isDay(item.deadline)) fail(deadlineRequired)
+      if (!isTerm(item.deadline)) fail(deadlineRequired)
       if (keepNumber !== true || numberOf(document) !== ownQuoteNumber(item, model)) {
         claimQuoteNumber(store, document)
         claimNestleNumber(store, document, item.id, repeatNumber)
       }
-      // An option with no delivery term takes the requested deadline: it is the "Prazo acordado" of the OS.
-      const chosen = option && typeof option === 'object' ? option : {}
-      const agreed = chosen.deadline == null || String(chosen.deadline).trim() === '' ? { ...chosen, deadline: item.deadline } : chosen
+      // An option with no term takes the one of the offer: it is the one of the OS. Days typed in the document itself ("15 dias
+      // após o pedido de compra") are what the client receives, so they are the ones that count on the acceptance.
+      const chosen = option && typeof option === 'object' ? option : {}, typed = termDays(item.deadline) === null ? null : writtenDays(document.deliveryTerm)
+      const agreed = typed !== null ? { ...chosen, deadline: termOf(typed) } : chosen.deadline == null || String(chosen.deadline).trim() === '' ? { ...chosen, deadline: item.deadline } : chosen
       replaceProposal(item, withItemShares(item, documentProposal({ item, option: agreed, document, model, stages, generatedBy: request.adminName || null })), request.adminName)
       item.status = 'proposed'
       // Generated together with the proposal, the correction does not discard it (as a change in Informações would). With

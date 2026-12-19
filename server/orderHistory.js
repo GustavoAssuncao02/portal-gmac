@@ -43,10 +43,13 @@ function listChange(label, before, after) {
 }
 
 // Turns the before/after snapshot of an OS edition into readable lines: "Campo: antes → depois".
-export function describeOrderChanges(changes) {
+// `oneDeadline`: an OS opened with a Prazo de execução has one date, kept in its two deadlines: it is said once.
+export function describeOrderChanges(changes, { oneDeadline = false } = {}) {
   if (!changes?.changed) return []
   const { before = {}, after = {} } = changes
+  const said = oneDeadline && before.deadline !== after.deadline && before.deadline === before.proposal?.deadline && after.deadline === after.proposal?.deadline
   return realChangedFields(changes).flatMap((key) => {
+    if (key === 'deadline' && oneDeadline) return [`Prazo de entrega: ${shown(before.deadline)} → ${shown(after.deadline)}`]
     const left = key === 'resources' ? { ...before[key], ...serviceDetails(before[key] || {}) } : before[key], right = key === 'resources' ? { ...after[key], ...serviceDetails(after[key] || {}) } : after[key]
     if (key === 'attachments') return listChange('Anexo', names(left, (row) => row.name), names(right, (row) => row.name))
     if (key === 'stages') return [`Etapas: ${(left || []).map(stageLabel).join(' > ') || 'nenhuma'} → ${(right || []).map(stageLabel).join(' > ') || 'nenhuma'}`]
@@ -58,7 +61,7 @@ export function describeOrderChanges(changes) {
         ...Object.keys(resourceLabels).filter((field) => JSON.stringify(left?.[field] ?? null) !== JSON.stringify(right?.[field] ?? null)).map((field) => `${resourceLabels[field]}: ${shown(left?.[field])} → ${shown(right?.[field])}`),
         ...Object.keys({ ...left?.stageTimes, ...right?.stageTimes }).filter((code) => (left?.stageTimes?.[code] ?? null) !== (right?.stageTimes?.[code] ?? null)).map((code) => `Tempo previsto de ${stageLabel(code)}: ${minutesText(left?.stageTimes?.[code])} → ${minutesText(right?.stageTimes?.[code])}`)]
     }
-    if (key === 'proposal') return Object.keys(proposalLabels).filter((field) => JSON.stringify(left?.[field] ?? null) !== JSON.stringify(right?.[field] ?? null)).map((field) => `${proposalLabels[field]}: ${shown(left?.[field])} → ${shown(right?.[field])}`)
+    if (key === 'proposal') return Object.keys(proposalLabels).filter((field) => !(said && field === 'deadline') && JSON.stringify(left?.[field] ?? null) !== JSON.stringify(right?.[field] ?? null)).map((field) => `${proposalLabels[field]}: ${shown(left?.[field])} → ${shown(right?.[field])}`)
     if (key === 'quantityUnit') return [`Medida da quantidade: ${unitName(left)} → ${unitName(right)}`]
     return [`${fieldLabels[key] || key}: ${shown(left)} → ${shown(right)}`]
   })
@@ -81,8 +84,9 @@ export function orderHistory(store, order, operationEvents, admin) {
     if (event.type !== 'order_edited' || !event.changes) return event
     // The summary is rebuilt from the real differences, so editions saved before this check also read correctly.
     const justification = String(event.details || '').match(/Justificativa do novo prazo: .*/)?.[0]
-    const fields = realChangedFields(event.changes).map((key) => fieldLabels[key] || key)
-    return { ...event, lines: describeOrderChanges(event.changes), details: `Campos atualizados: ${fields.join(', ') || 'nenhuma alteração'}.${liveWorkText(event.liveWork)}${justification ? ` ${justification}` : ''}` }
+    const oneDeadline = Boolean(order.executionDays), lines = describeOrderChanges(event.changes, { oneDeadline })
+    const fields = realChangedFields(event.changes).map((key) => key === 'deadline' && oneDeadline ? 'Prazo de entrega' : fieldLabels[key] || key)
+    return { ...event, lines, details: `Campos atualizados: ${fields.join(', ') || 'nenhuma alteração'}.${liveWorkText(event.liveWork)}${justification ? ` ${justification}` : ''}` }
   })
   if (!admin) return operation
   const audit = [...(order.auditEvents || [])]

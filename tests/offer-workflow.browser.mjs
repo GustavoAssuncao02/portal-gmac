@@ -7,7 +7,8 @@ import { openSidebarItem } from './sidebarNavigation.js'
 const modulePath = process.env.PLAYWRIGHT_MODULE
 const { chromium } = await import(modulePath ? pathToFileURL(modulePath).href : 'playwright')
 // Accepting the offer takes its material out of the stock: a simulated stock database for that moment.
-const inventoryPool = { async getConnection() {
+// The pool answers too, like the real one (the check of the stock items of an offer reads without a transaction).
+const inventoryPool = { async execute(...args) { return (await this.getConnection()).execute(...args) }, async getConnection() {
   return {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql) {
@@ -66,7 +67,7 @@ try {
   await inventoryDialog.getByRole('button', { name: 'Salvar entrada', exact: true }).click()
   await inventoryDialog.waitFor({ state: 'detached' })
   await navigate('Ofertas e serviços')
-  await page.locator('.offer-review-button').click()
+  await page.locator('.offer-review-button, .offer-creating-badge').click()
   // Quantities and times of the whole order (the per-piece way has tests of its own).
   await page.getByRole('radio', { name: 'Total do pedido', exact: true }).check()
   await waitSaved()
@@ -95,7 +96,7 @@ try {
   const requestRow = page.locator('.material-orders-table tbody tr').filter({ hasText: 'Titanio novo teste' })
   assert.equal(await requestRow.count(), 0)
   await navigate('Ofertas e serviços')
-  await page.locator('.offer-review-button').click()
+  await page.locator('.offer-review-button, .offer-creating-badge').click()
   // Labor comes from the stages: the time and the machine of each checked stage, at the machine's rate.
   await page.getByRole('checkbox', { name: 'TORNEARIA', exact: true }).check()
   await waitSaved()
@@ -119,7 +120,7 @@ try {
   const row = page.locator('.material-orders-table tbody tr')
   assert.equal(await row.count(), 0, 'still nothing requested before the acceptance')
   await navigate('Ofertas e serviços')
-  await page.locator('.offer-review-button').click()
+  await page.locator('.offer-review-button, .offer-creating-badge').click()
   assert.equal(await page.getByRole('checkbox', { name: 'PINTURA', exact: true }).isChecked(), true)
   assert.equal(await page.getByRole('radio', { name: 'Produto', exact: true }).isChecked(), true)
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()

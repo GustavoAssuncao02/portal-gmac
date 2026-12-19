@@ -1,4 +1,5 @@
 import { exportPdf, exportWorkbook } from './documentExports.js'
+import { hasWork } from './productivityRules.js'
 
 // Produtividade › Exportar (2026-12-15). What the screen shows (period, team or one person, sector) as:
 // - PDF completo: the numbers, the charts (hours per day or per hour, ranking, machines and services, where the idle time
@@ -8,8 +9,10 @@ import { exportPdf, exportWorkbook } from './documentExports.js'
 //   aproveitamento as a percentage.
 // Same header, cards and footer as the other PDFs of the portal (documentExports.js). Hours as 77:50 in the tables.
 const HOUR = 3600000, DAY = 86400000
-const colors = { productive: '#2563eb', idle: '#b6c2d1', lunch: '#f59e0b', outside: '#8b5cf6' }
-const kinds = [['productive', 'Produtivas'], ['idle', 'Ociosas'], ['lunch', 'Refeição'], ['outside', 'Fora do expediente']]
+// The productive hours are drawn in two parts, within and outside the schedule; their sum is the "Produtivas" of the tables.
+const colors = { productive: '#2563eb', within: '#2563eb', outside: '#8b5cf6', idle: '#b6c2d1', lunch: '#f59e0b' }
+const kinds = [['within', 'Produtivas no expediente'], ['outside', 'Produtivas fora do expediente'], ['idle', 'Ociosas'], ['lunch', 'Refeição']]
+const OUTSIDE = 'Das quais fora do expediente'
 const clock = (ms) => { const minutes = Math.round(Math.max(0, ms || 0) / 60000); return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}` }
 const hoursText = (ms) => { const minutes = Math.round(Math.max(0, ms || 0) / 60000); return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}min` }
 const percent = (rate) => rate == null ? '—' : `${Math.round(rate * 100)}%`
@@ -141,7 +144,7 @@ function personChart(row, days, top) {
       }
       if (days.length <= 16 || index % 2 === 0) text(day.date.slice(8, 10), x + slot * index - 3, y + plotHeight + 3, slot + 6, { size: 6.5, color: '#6b7280', align: 'center' })
     })
-    const lines = [['Produtivas', clock(row.productive)], ['Ociosas', clock(row.idle)], ['Refeição', clock(row.lunch)], ['Fora do expediente', clock(row.outside)], ['Dias sem registro', String(row.absentDays)], ...(row.vacationDays ? [['Dias de férias', String(row.vacationDays)]] : [])]
+    const lines = [['Produtivas', clock(row.productive)], [OUTSIDE, clock(row.outside)], ['Ociosas', clock(row.idle)], ['Refeição', clock(row.lunch)], ['Dias sem registro', String(row.absentDays)], ...(row.vacationDays ? [['Dias de férias', String(row.vacationDays)]] : [])]
     const step = lines.length > 5 ? 12.5 : 15
     lines.forEach(([label, value], index) => {
       text(label, x + width - side, y + index * step, side - 60, { size: 8, color: '#6b7280' })
@@ -153,7 +156,7 @@ function personChart(row, days, top) {
 // A period of work in the record of the day: how it ended, the pieces, who entered it in the office.
 export const workText = (entry) => ['Trabalho', entry.ending === 'Pausa' ? `pausa: ${entry.reason || 'sem motivo'}` : entry.ending.toLowerCase(), entry.pieces ? `${entry.pieces} ${entry.pieces === 1 ? 'peça' : 'peças'}` : '', entry.manualBy ? `lançado por ${entry.manualBy}` : ''].filter(Boolean).join(' · ')
 
-const ranked = (people) => people.filter((row) => row.presentDays || row.outside).sort((left, right) => right.productive - left.productive || left.name.localeCompare(right.name, 'pt-BR'))
+const ranked = (people) => people.filter(hasWork).sort((left, right) => right.productive - left.productive || left.name.localeCompare(right.name, 'pt-BR'))
 
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`
 
@@ -163,12 +166,14 @@ function notesOf(report, person) {
   const previousText = report.previous?.rate != null && totals.rate != null ? `Aproveitamento de ${percent(report.previous.rate)} no período anterior (${dateText(report.previous.start)} a ${dateText(report.previous.end)}).` : null
   return [
     `Expediente: ${report.schedule.text}.`,
-    'Aproveitamento = horas produtivas ÷ horas de trabalho, sem o almoço. Os dias sem nenhum registro ficam fora da conta e aparecem em "Sem registro"; os dias de férias também ficam fora, em "Férias".',
+    'Horas produtivas = todo o tempo trabalhado em OS, dentro e fora do expediente, sem a refeição. O tempo "Fora do expediente" já está somado nelas.',
+    'Aproveitamento = horas produtivas ÷ (horas produtivas + ociosas). Os dias sem nenhum registro ficam fora da conta e aparecem em "Sem registro"; os dias de férias também ficam fora, em "Férias".',
     totals.absentDays ? (person ? `${plural(totals.absentDays, 'dia', 'dias')} de trabalho sem registro no período.` : `${plural(totals.absentDays, 'dia', 'dias')} de trabalho sem registro, somando os colaboradores (lista por dia em "Sem registro por dia").`) : null,
     totals.vacationDays ? (person ? `${plural(totals.vacationDays, 'dia', 'dias')} de trabalho de férias no período.` : `${plural(totals.vacationDays, 'dia', 'dias')} de trabalho de férias, somando os colaboradores (períodos em "Férias").`) : null,
     previousText,
     report.until < new Date(Date.parse(`${report.end}T03:00:00Z`) + DAY).toISOString() ? `Contado até ${moment(report.until)}.` : null,
-    report.openSessions.length ? `${report.openSessions.length === 1 ? 'Uma sessão pode ter ficado aberta' : `${report.openSessions.length} sessões podem ter ficado abertas`} (mais de 12 horas ou passando da meia-noite): corrija o horário na OS.` : null,
+    report.openSessions.length ? `${report.openSessions.length === 1 ? 'Uma sessão pode ter ficado aberta' : `${report.openSessions.length} sessões podem ter ficado abertas`} (mais de 12 horas ou passando da meia-noite): confira o horário na OS.` : null,
+    totals.uncounted ? `Não entraram nas horas produtivas ${hoursText(totals.uncounted)} fora do expediente de sessões com mais de 12 horas seguidas, até a correção do horário na OS.` : null,
   ].filter(Boolean)
 }
 
@@ -182,15 +187,15 @@ function tables(report, { full, person, single, excel = false }) {
   const situation = (day) => day.status === 'absent' && day.reason ? `Sem registro (${day.reason})` : statusText[day.status] || day.status
   const byProductive = (left, right) => right.productive - left.productive || left.name.localeCompare(right.name, 'pt-BR')
   const sections = []
-  if (!person) sections.push({ name: 'Resumo por colaborador', columns: ['Colaborador', 'Produtivas', 'Ociosas', 'Refeição', 'Fora do expediente', 'Aproveitamento', 'Dias sem registro', ...(excel ? ['Dias de férias'] : [])], rows: [...report.people].sort(byProductive).map((row) => [row.name, hours(row.productive), hours(row.idle), hours(row.lunch), hours(row.outside), share(row.rate), count(row.absentDays), ...(excel ? [count(row.vacationDays)] : [])]) })
-  if (single && !person) sections.push({ name: 'Colaboradores no dia', columns: ['Colaborador', 'Situação', 'Primeiro registro', 'Último registro', 'Produtivas', 'Ociosas', 'Aproveitamento'], rows: report.day.people.filter((row) => row.status !== 'future' || row.outside).map((row) => [row.name, situation(row), time(row.first), row.working ? 'Trabalhando' : time(row.last), hours(row.productive), hours(row.idle), share(row.rate)]) })
+  if (!person) sections.push({ name: 'Resumo por colaborador', columns: ['Colaborador', 'Produtivas', OUTSIDE, 'Ociosas', 'Refeição', 'Aproveitamento', 'Dias sem registro', ...(excel ? ['Dias de férias'] : [])], rows: [...report.people].sort(byProductive).map((row) => [row.name, hours(row.productive), hours(row.outside), hours(row.idle), hours(row.lunch), share(row.rate), count(row.absentDays), ...(excel ? [count(row.vacationDays)] : [])]) })
+  if (single && !person) sections.push({ name: 'Colaboradores no dia', columns: ['Colaborador', 'Situação', 'Primeiro registro', 'Último registro', 'Produtivas', 'Ociosas', 'Aproveitamento'], rows: report.day.people.filter((row) => row.status !== 'future').map((row) => [row.name, situation(row), time(row.first), row.working ? 'Trabalhando' : time(row.last), hours(row.productive), hours(row.idle), share(row.rate)]) })
   if (single && person && report.day.log) sections.push({ name: 'Registro do dia', columns: ['Horário', 'O que aconteceu', 'OS', 'Máquina ou serviço', 'Duração'], rows: report.day.log.map((entry) => [`${time(entry.start)} às ${entry.end ? time(entry.end) : 'agora'}`, entry.kind === 'work' ? workText(entry) : entry.kind === 'lunch' ? 'Almoço' : `Ocioso (${entry.reason})`, entry.kind === 'work' ? [entry.orderCode, entry.stage].filter(Boolean).join(' · ') : '', entry.kind === 'work' ? entry.resource : '', hours(entry.durationMs)]) })
   if (!single) {
     const days = person ? report.days : report.buckets
     const team = !person && excel
-    sections.push({ name: person || report.buckets.length <= 31 ? 'Por dia' : 'Por semana', columns: ['Dia', 'Produtivas', 'Ociosas', 'Refeição', 'Fora do expediente', 'Aproveitamento', person ? 'Situação' : 'Sem registro', ...(team ? ['De férias'] : [])], rows: days.filter((day) => day.expected || day.outside || day.absent || day.status === 'absent' || day.status === 'vacation' || (!person && day.vacation)).map((day) => [day.date ? dayText(day.date) : day.start === day.end ? dayText(day.start) : day.label, hours(day.productive), hours(day.idle), hours(day.lunch), hours(day.outside), share(day.expected ? day.productive / day.expected : null), person ? situation(day) : count(day.absent), ...(team ? [count(day.vacation)] : [])]) })
+    sections.push({ name: person || report.buckets.length <= 31 ? 'Por dia' : 'Por semana', columns: ['Dia', 'Produtivas', OUTSIDE, 'Ociosas', 'Refeição', 'Aproveitamento', person ? 'Situação' : 'Sem registro', ...(team ? ['De férias'] : [])], rows: days.filter((day) => day.expected || day.uncounted || day.absent || day.status === 'absent' || day.status === 'vacation' || (!person && day.vacation)).map((day) => [day.date ? dayText(day.date) : day.start === day.end ? dayText(day.start) : day.label, hours(day.productive), hours(day.outside), hours(day.idle), hours(day.lunch), share(day.expected ? day.productive / day.expected : null), person ? situation(day) : count(day.absent), ...(team ? [count(day.vacation)] : [])]) })
     // Each person day by day (only in the Excel: filter by name or by day there).
-    if (team && report.people.some((row) => row.days)) sections.push({ name: 'Dia a dia', columns: ['Colaborador', 'Dia', 'Situação', 'Primeiro registro', 'Último registro', 'Produtivas', 'Ociosas', 'Refeição', 'Fora do expediente', 'Aproveitamento'], rows: [...report.people].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR')).flatMap((row) => (row.days || []).filter((day) => day.status === 'present' || day.status === 'absent' || day.status === 'vacation' || day.outside).map((day) => [row.name, dayText(day.date), situation(day), time(day.first), day.working ? 'Trabalhando' : time(day.last), hours(day.productive), hours(day.idle), hours(day.lunch), hours(day.outside), share(day.expected ? day.productive / day.expected : null)])) })
+    if (team && report.people.some((row) => row.days)) sections.push({ name: 'Dia a dia', columns: ['Colaborador', 'Dia', 'Situação', 'Primeiro registro', 'Último registro', 'Produtivas', OUTSIDE, 'Ociosas', 'Refeição', 'Aproveitamento'], rows: [...report.people].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR')).flatMap((row) => (row.days || []).filter((day) => day.status === 'present' || day.status === 'absent' || day.status === 'vacation' || day.status === 'extra' || day.outside).map((day) => [row.name, dayText(day.date), situation(day), time(day.first), day.working ? 'Trabalhando' : time(day.last), hours(day.productive), hours(day.outside), hours(day.idle), hours(day.lunch), share(day.expected ? day.productive / day.expected : null)])) })
   }
   // Who had no record on each day, one line per day (the reason marked on the screen beside the name).
   if (!person && report.absences.length) sections.push({ name: 'Sem registro por dia', columns: ['Dia', 'Quantos', 'Colaboradores'], rows: report.absences.map((day) => [dayText(day.date), count(day.people.length), day.people.map((item) => item.reason ? `${item.name} (${item.reason})` : item.name).join(', ')]) })
@@ -205,7 +210,7 @@ function tables(report, { full, person, single, excel = false }) {
 
 const headerOf = (report, { kind, sector, person }) => ({
   title: `Produtividade · ${person ? person.name : 'Equipe toda'}${sector ? ` · ${sector}` : ''}`, eyebrow: `Produtividade · ${{ full: 'completo', simple: 'simplificado', excel: 'Excel' }[kind]}`, generatedAt: report.generatedAt, start: report.start, end: report.end,
-  summary: [['Horas produtivas', hoursText(report.totals.productive)], ['Aproveitamento', percent(report.totals.rate)], ['Ociosas', hoursText(report.totals.idle)], ['Refeição', hoursText(report.totals.lunch)], ['Fora do expediente', hoursText(report.totals.outside)]],
+  summary: [['Horas produtivas', hoursText(report.totals.productive)], ['Fora do expediente', hoursText(report.totals.outside)], ['Aproveitamento', percent(report.totals.rate)], ['Ociosas', hoursText(report.totals.idle)], ['Refeição', hoursText(report.totals.lunch)]],
   notes: notesOf(report, person),
 })
 
@@ -213,7 +218,7 @@ export function productivityPdf(report, { kind = 'full', sector = '', employee =
   const full = kind === 'full', single = report.start === report.end
   const person = employee ? report.people[0] : null
   const sections = []
-  const workBuckets = report.buckets.filter((bucket) => bucket.expected > 0)
+  const workBuckets = report.buckets.filter((bucket) => bucket.expected > 0 && bucket.status !== 'off')
   const average = workBuckets.length && !single ? workBuckets.reduce((sum, bucket) => sum + bucket.productive, 0) / workBuckets.length : null
 
   if (full) {
@@ -240,7 +245,7 @@ export function productivityPdf(report, { kind = 'full', sector = '', employee =
 }
 
 // The hours as times ([h]:mm adds past 24 hours), the aproveitamento as a percentage, the counts as whole numbers.
-const HOUR_COLUMNS = new Set(['Produtivas', 'Ociosas', 'Refeição', 'Fora do expediente', 'Horas produtivas', 'Horas', 'Duração'])
+const HOUR_COLUMNS = new Set(['Produtivas', OUTSIDE, 'Ociosas', 'Refeição', 'Horas produtivas', 'Horas', 'Duração'])
 export function productivityWorkbook(report, { sector = '', employee = false } = {}) {
   const person = employee ? report.people[0] : null
   const sections = tables(report, { full: false, person, single: report.start === report.end, excel: true })

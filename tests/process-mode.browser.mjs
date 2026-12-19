@@ -24,7 +24,7 @@ try {
   await admin.getByRole('button', { name: 'Entrar', exact: true }).click()
   const offersNav = admin.locator('.sidebar').getByRole('button', { name: 'Ofertas e servi\u00e7os', exact: true })
   await offersNav.click()
-  await admin.locator('.offer-review-button').click()
+  await admin.locator('.offer-review-button, .offer-creating-badge').click()
   const checkbox = admin.getByRole('checkbox', { name: 'Processo Injessado', exact: true })
   assert.equal(await checkbox.isChecked(), true)
   const description = admin.getByLabel('Descri\u00e7\u00e3o da oferta', { exact: true })

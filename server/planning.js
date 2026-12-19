@@ -11,7 +11,7 @@ import { activeSessions } from './operationSessions.js'
 import { addNotification } from './notificationEvents.js'
 import { dayLabel, holidaysBetween, offDays, validDay } from './holidays.js'
 import { GAP_LIMIT, adjustPlan } from './planningAdjust.js'
-import { DAY_MS, SLOT_MS, STALE_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, blockState, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderDeadline, orderForecast, orderStages, pastDeadline, planningBacklog, plannedStart, workBetween, workPieces } from './planningRules.js'
+import { DAY_MS, SLOT_MS, STALE_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, blockState, canBePassed, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, orderDeadline, orderForecast, orderStages, pastDeadline, planningBacklog, placeEmergency, plannedStart, resourceKey, workBetween, workPieces } from './planningRules.js'
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(dayStart(value)) && localDay(dayStart(value)) === value
@@ -66,7 +66,16 @@ function recordMoves(store, changes, at) {
 // kept of the stages before it, noteDragged).
 function forgetAutomaticMove(blocks, block) {
   const job = block.plan?.job
-  for (const item of blocks) if (item === block || job && item.plan?.job === job) { delete item.plan; delete item.after; delete item.afterMachine }
+  for (const item of blocks) if (item === block || job && item.plan?.job === job) { delete item.plan; delete item.after; delete item.afterMachine; delete item.passedBy }
+}
+// An emergency OS no longer planned on a machine (its blocks were removed or went to another one) passes nothing there.
+function forgetPassing(blocks, orderCode, machineId) {
+  const onMachine = blocks.filter((item) => item.resourceType === 'machine' && String(item.resourceId) === String(machineId))
+  if (onMachine.some((item) => item.orderCode === orderCode)) return
+  for (const item of onMachine) if (item.passedBy?.includes(orderCode)) {
+    item.passedBy = item.passedBy.filter((code) => code !== orderCode)
+    if (!item.passedBy.length) delete item.passedBy
+  }
 }
 // Where a block was planned to end (plannedStart, planningRules.js, for the start): its planned place, not where the
 // automatic adjustment had moved it.
@@ -211,6 +220,73 @@ export default function createPlanningRouter(requireAdmin, pool, { adjustOnChang
     await adjustAfterChange()
     response.status(201).json({ item })
   }))
+  // Puts the stages of Planejar OS in `blocks` (the plan, or a copy of it for the preview) and returns the new ones.
+  // A stage of an emergency OS may pass in front of the blocks it names (`passing`, the ones the screen showed, 2026-12-19),
+  // while they can still be passed: they are marked (`passedBy`) and the automatic adjustment puts them after it. Any other
+  // block is respected, so nothing the person did not see changes place.
+  function placeStages(blocks, items, prepared, { orders, resources }, { now, hours, stamp }) {
+    const orderOf = new Map(orders.map((order) => [order.code, order]))
+    let previousEnd = 0
+    return prepared.flatMap(({ block, resource }, index) => {
+      const onMachine = block.resourceType === 'machine', suggested = items[index]?.suggested === true, from = Math.max(blockStart(block), previousEnd)
+      const emergency = onMachine && orderOf.get(block.orderCode)?.resources?.urgency === 'emergency'
+      const machine = emergency ? decorate(blocks.filter((item) => item.resourceType === 'machine' && String(item.resourceId) === String(block.resourceId)), orders, resources, now) : []
+      const named = Array.isArray(items[index]?.passing) ? items[index].passing : []
+      const passes = machine.filter((item) => named.includes(item.id) && canBePassed(item, block.orderCode, now))
+      const pieces = !suggested ? [{ start: blockStart(block), end: blockEnd(block) }]
+        : emergency ? placeEmergency({ blocks: machine, orderCode: block.orderCode, from, minutes: block.minutes, hours, now, ahead: named, passes: passes.map((item) => item.id) }).pieces
+          : workPieces(onMachine ? holdsOn(blocks, block.resourceId, orderOf, now) : [], from, block.minutes, hours)
+      const passed = passes.filter((item) => pieces.some((piece) => blockStart(item) < piece.end && piece.start < blockEnd(item)))
+      for (const item of blocks) {
+        if (!passed.some((other) => other.orderCode === item.orderCode && other.stageCode === item.stageCode) || item.resourceType !== 'machine' || String(item.resourceId) !== String(block.resourceId) || blockStart(item) <= now) continue
+        item.passedBy = [...new Set([...(item.passedBy || []), block.orderCode])]
+      }
+      return pieces.map((piece) => {
+        const part = { ...block, start: new Date(piece.start).toISOString(), minutes: Math.round((piece.end - piece.start) / 60000) }
+        assertFree(blocks.filter((item) => !passed.some((other) => other.id === item.id)), part, resource, null, { orders, resources }, now)
+        const item = { id: randomUUID(), ...part, ...stamp }
+        blocks.push(item)
+        previousEnd = blockEnd(item)
+        return item
+      })
+    })
+  }
+  const stagesOf = (request) => {
+    const items = request.body?.items
+    if (!Array.isArray(items) || !items.length || items.length > 30) fail(400, 'Escolha as etapas para planejar.')
+    return items
+  }
+  // What Planejar OS would change in the other OS (2026-12-19), without saving: the plan adjusted with the new stages
+  // against the plan adjusted without them. `moves`: each stage that changes time, with the stage of the new OS that
+  // causes it; `late`: the OS that go past their delivery day because of it.
+  // A route of its own: asking changes nothing, so it tells no other screen (liveUpdates.js) and is no activity
+  // (developerActivities.js).
+  router.post('/planning-preview', requireAdmin, handle(async (request, response) => {
+    const items = stagesOf(request), loaded = await load(), { store, orders, resources } = loaded
+    const prepared = items.map((body) => blockFrom(body, loaded)), now = Date.now()
+    const blocks = (store.planningBlocks || []).map((block) => ({ ...block })), planned = blocks.map((block) => ({ ...block }))
+    placeStages(blocks, items, prepared, loaded, { now, hours: hoursWithHolidays(store, now, { unanswered: false }), stamp: {} })
+    const adjusted = (list) => adjustPlan({ blocks: list, orders, now, hours: hoursWithHolidays(store, now, { unanswered: true }) }).blocks
+    const planning = new Set(prepared.map(({ block }) => block.orderCode)), orderOf = new Map(orders.map((order) => [order.code, order]))
+    const byStage = (list) => {
+      const stages = new Map()
+      for (const block of [...list].sort((left, right) => blockStart(left) - blockStart(right))) {
+        if (planning.has(block.orderCode) || !orderOf.has(block.orderCode)) continue
+        const key = [block.orderCode, block.stageCode, resourceKey(block.resourceType, block.resourceId)].join('|')
+        stages.set(key, [...stages.get(key) || [], block])
+      }
+      return stages
+    }
+    const before = byStage(adjusted(planned)), after = byStage(adjusted(blocks)), pieces = (list) => list.map((block) => ({ start: blockStart(block), end: blockEnd(block) }))
+    const endOf = (stages, code) => Math.max(0, ...[...stages.values()].flat().filter((block) => block.orderCode === code && blockState(block, orderOf.get(code), now).status !== 'done').map(blockEnd))
+    const moves = [...after].filter(([key, list]) => JSON.stringify(pieces(list)) !== JSON.stringify(pieces(before.get(key) || []))).map(([key, list]) => {
+      const [first] = list, order = orderOf.get(first.orderCode), moved = list.find((block) => block.plan?.cause?.kind === 'emergency' && planning.has(block.plan.cause.orderCode))
+      return { orderCode: order.code, service: order.service, company: order.company, stageCode: first.stageCode, stageName: orderStages(order).find((stage) => stage.code === first.stageCode)?.name || first.stageCode,
+        resourceKey: key.split('|')[2], resourceName: resources.find((item) => resourceKey(item.type, item.id) === key.split('|')[2])?.name || 'Fora do cadastro', from: pieces(before.get(key) || []), to: pieces(list), causedBy: moved?.plan.cause.stageCode || null }
+    }).sort((left, right) => left.to[0].start - right.to[0].start)
+    const late = [...new Set(moves.map((move) => move.orderCode))].filter((code) => pastDeadline(orderOf.get(code), endOf(after, code)) && !pastDeadline(orderOf.get(code), endOf(before, code))).map((code) => ({ orderCode: code, deadline: orderDeadline(orderOf.get(code)), end: endOf(after, code) }))
+    response.set('Cache-Control', 'no-store').json({ moves, late })
+  }))
   // Several stages of an OS at once (Planejar OS): all are saved or none, each one also checked against the others.
   // A stage at the time Planejar OS suggested (`suggested`, not changed by hand) goes to the first free time of its
   // machine from there, and after the stage before it: accepting the suggestion always works, even when the agenda
@@ -218,28 +294,13 @@ export default function createPlanningRouter(requireAdmin, pool, { adjustOnChang
   // day is another block on the next working day (workPieces). A time set by hand is checked as it is, and refused with
   // the reason.
   router.post('/planning/blocks/batch', requireAdmin, handle(async (request, response) => {
-    const items = request.body?.items
-    if (!Array.isArray(items) || !items.length || items.length > 30) fail(400, 'Escolha as etapas para planejar.')
-    const loaded = await load()
+    const items = stagesOf(request), loaded = await load()
     const prepared = items.map((body) => blockFrom(body, loaded))
     const at = new Date().toISOString(), by = request.adminName || 'Administrador'
     const created = await mutateStore((store) => {
       store.planningBlocks ||= []
-      const orderOf = new Map(loaded.orders.map((order) => [order.code, order])), now = Date.now(), hours = hoursWithHolidays(store, now, { unanswered: false })
-      let previousEnd = 0
-      return prepared.flatMap(({ block, resource }, index) => {
-        const pieces = items[index]?.suggested === true
-          ? workPieces(block.resourceType === 'machine' ? holdsOn(store.planningBlocks, block.resourceId, orderOf, now) : [], Math.max(blockStart(block), previousEnd), block.minutes, hours)
-          : [{ start: blockStart(block), end: blockEnd(block) }]
-        return pieces.map((piece) => {
-          const part = { ...block, start: new Date(piece.start).toISOString(), minutes: Math.round((piece.end - piece.start) / 60000) }
-          assertFree(store.planningBlocks, part, resource, null, loaded, now)
-          const item = { id: randomUUID(), ...part, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by }
-          store.planningBlocks.push(item)
-          previousEnd = blockEnd(item)
-          return item
-        })
-      })
+      const now = Date.now()
+      return placeStages(store.planningBlocks, items, prepared, loaded, { now, hours: hoursWithHolidays(store, now, { unanswered: false }), stamp: { createdAt: at, createdBy: by, updatedAt: at, updatedBy: by } })
     })
     await adjustAfterChange()
     response.status(201).json({ items: created })
@@ -262,7 +323,9 @@ export default function createPlanningRouter(requireAdmin, pool, { adjustOnChang
       }
       const { locked: _locked, placedAt: _placedAt, ...kept } = current
       for (const key of Object.keys(current)) delete current[key]
-      return Object.assign(current, kept, block, locked ? { locked: true } : {}, placedAt ? { placedAt } : {}, { updatedAt: new Date().toISOString(), updatedBy: request.adminName || 'Administrador' })
+      Object.assign(current, kept, block, locked ? { locked: true } : {}, placedAt ? { placedAt } : {}, { updatedAt: new Date().toISOString(), updatedBy: request.adminName || 'Administrador' })
+      if (kept.resourceType === 'machine') forgetPassing(store.planningBlocks, kept.orderCode, kept.resourceId)
+      return current
     })
     await adjustAfterChange()
     response.json({ item })
@@ -273,6 +336,7 @@ export default function createPlanningRouter(requireAdmin, pool, { adjustOnChang
       const gone = (store.planningBlocks || []).find((entry) => entry.id === request.params.id)
       if (gone) forgetAutomaticMove(store.planningBlocks, gone)
       store.planningBlocks = (store.planningBlocks || []).filter((entry) => entry.id !== request.params.id)
+      if (gone?.resourceType === 'machine') forgetPassing(store.planningBlocks, gone.orderCode, gone.resourceId)
       return store.planningBlocks.length < before
     })
     if (!removed) fail(404, 'Bloco do planejamento não encontrado.')

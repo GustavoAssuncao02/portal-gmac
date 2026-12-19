@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS employees (
   sector_ids TEXT NULL,
   -- Machines and services the operator may start on; empty while all are allowed. Added by the API when missing.
   allowed_resources TEXT NULL,
+  -- Account used only to show the screens on the TV: out of every list of people. Added by the API when missing.
+  panel_account TINYINT(1) NOT NULL DEFAULT 0,
   active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id)

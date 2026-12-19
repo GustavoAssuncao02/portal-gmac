@@ -1,6 +1,7 @@
 import { offerRequesterNames } from '../server/offerRequesters.js'
 import { extraItems, isMultiItem, itemView } from '../server/offerItems.js'
 import { requestDay } from '../server/retroactiveEntry.js'
+import { termText } from '../server/executionTerm.js'
 
 // The magnifier of Ofertas e serviços, Serviços em andamento and Serviços concluídos: one rule for the three screens.
 // It finds service, the description of the offer and of each item (2026-12-16: the office searched by the description and
@@ -33,7 +34,7 @@ function offerTerms(offer, withItems = true) {
 }
 
 const shownDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? value.split('-').reverse().join('/') : ''
-const offerDays = (offer) => [shownDay(requestDay(offer?.requestedAt)), shownDay(offer?.deadline), shownDay(offer?.proposalDeadline)]
+const offerDays = (offer) => [shownDay(requestDay(offer?.requestedAt)), termText(offer?.deadline), shownDay(offer?.desiredDate), shownDay(offer?.proposalDeadline)]
 
 function orderTerms(order) {
   if (!order) return []

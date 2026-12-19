@@ -39,7 +39,7 @@ try {
   // The offer list marks it and opens the OS straight away, without proposal.
   await openSidebarItem(page, 'Ofertas e serviços')
   const offerRow = page.locator('.offers-table-row').filter({ hasText: 'Etiqueta: 4521' })
-  await offerRow.locator('.offer-review-button').click()
+  await offerRow.locator('.offer-review-button, .offer-creating-badge').click()
   await page.getByRole('button', { name: 'Abrir OS da etiqueta', exact: true }).click()
   const opening = page.getByRole('dialog', { name: 'Abrir a OS da etiqueta?', exact: true })
   await opening.getByText('Orçamento pendente').first().waitFor()
@@ -49,7 +49,7 @@ try {
   await opening.waitFor({ state: 'hidden' })
   const order = (await api('/operations/orders')).data.items.find((item) => item.offerId === offer.id)
   assert.ok(order, 'the OS was opened')
-  assert.equal(await balance(steel.id), 7, 'the estimate leaves the stock as in any OS')
+  assert.equal(await balance(steel.id), 10, 'nothing leaves the stock by itself')
 
   // The operators finish every piece (1 h estimated, 1,5 h real).
   await fixture.mutateStore((store) => { const row = store.orders.find((item) => item.code === order.code); row.operation = { ...order.operation, status: 'completed', startedAt: '2026-11-10T10:00:00Z', completedAt: '2026-11-10T12:00:00Z', completionAcknowledgedAt: null, activeSession: null, stageTimeMs: { [order.operation.stages[0].key]: 90 * 60000 } } })
@@ -68,12 +68,12 @@ try {
   assert.equal(await modal.getByRole('button', { name: 'Concluir OS', exact: true }).isDisabled(), true, 'blocked until the quote exists')
   assert.equal(await modal.getByRole('button', { name: 'Enviar por e-mail', exact: true }).isDisabled(), true)
 
-  // Less material than estimated: the difference returns to the stock.
+  // Less material than estimated: the quote follows what was really used.
   await modal.getByLabel('Quantidade usada de Aço SAE 1045', { exact: true }).fill('2')
   assert.equal(await modal.getByRole('button', { name: 'Gerar orçamento', exact: true }).isDisabled(), true, 'save the material first')
   await modal.getByRole('button', { name: 'Salvar material', exact: true }).click()
-  await modal.getByText('Material salvo e estoque atualizado.').waitFor()
-  assert.equal(await balance(steel.id), 8)
+  await modal.getByText('Material salvo.', { exact: true }).waitFor()
+  assert.equal(await balance(steel.id), 10, 'nothing had left it')
 
   // The quote: the model is chosen (2026-12-07: A, B or Etiqueta; Nestlé only for a Nestlé client), with the real hours.
   await modal.getByRole('button', { name: 'Gerar orçamento', exact: true }).click()
@@ -176,7 +176,7 @@ try {
   await page.screenshot({ path: 'test-results/email-templates.png' })
 
   assert.deepEqual(errors, [])
-  console.log('Etiqueta: OS without proposal, real hours, material back to the stock, quote before concluding, e-mail template and signature, Modelos de e-mail passed.')
+  console.log('Etiqueta: OS without proposal, real hours, real material, quote before concluding, e-mail template and signature, Modelos de e-mail passed.')
 } finally {
   await browser.close()
   await fixture.close()

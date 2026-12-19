@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react'
 import { Layers, Minus, Cylinder, Columns3, Disc3, Box, Cog, Bolt, Hexagon, Link, Flame, PaintBucket, Disc, Wrench, PenLine, SprayCan, Coffee, SoapDispenserDroplet, CupSoda, Keyboard, Lightbulb, HardHat, BriefcaseMedical, Package, Hammer, Archive, Upload, Trash2, LayoutGrid,
-  Spline, Plug, Cable, Gauge, Zap, Filter, Magnet, Tag, Ruler, Droplet, Fan, Shield, Star, Circle, Square, Triangle, Pipette, Anchor, Drill, Scissors, Battery, Truck, Recycle, Thermometer, Paintbrush, Waves, Shirt, Printer, Paperclip, Construction, Cuboid, Shapes, Spool, Nut, Unplug, Pickaxe, Brush, Container, Fuel, Wind } from 'lucide-react'
+  Spline, Plug, Cable, Gauge, Zap, Filter, Magnet, Tag, Ruler, Droplet, Fan, Shield, Star, Circle, Square, Triangle, Pipette, Anchor, Drill, Scissors, Battery, Truck, Recycle, Thermometer, Paintbrush, Waves, Shirt, Printer, Paperclip, Construction, Cuboid, Shapes, Spool, Nut, Unplug, Pickaxe, Brush, Container, Fuel, Wind,
+  Laptop, Monitor, Smartphone, Tablet, Server, Router, Headphones, Camera, Tv, Projector, AirVent, Refrigerator, Microwave, Armchair, Lamp, BookOpen, Car, Forklift, Bike, FireExtinguisher, Building2 } from 'lucide-react'
 import { iconIn, materialIcons } from '../server/materialIcons.js'
 
 // Factory stock icons and Estoque Administrativo icons (server/materialIcons.js names them).
 const icons = { Layers, Minus, Cylinder, Columns3, Disc3, Box, Cog, Bolt, Hexagon, Link, Flame, PaintBucket, Disc, Wrench, PenLine, SprayCan, Coffee, SoapDispenserDroplet, CupSoda, Keyboard, Lightbulb, HardHat, BriefcaseMedical, Package, Hammer, Archive,
   // The gallery of the categories created on the stock screen (server/stockCategories.js categoryIcons).
-  Spline, Plug, Cable, Gauge, Zap, Filter, Magnet, Tag, Ruler, Droplet, Fan, Shield, Star, Circle, Square, Triangle, Pipette, Anchor, Drill, Scissors, Battery, Truck, Recycle, Thermometer, Paintbrush, Waves, Shirt, Printer, Paperclip, Trash2, Construction, Cuboid, Shapes, Spool, Nut, Unplug, Pickaxe, Brush, Container, Fuel, Wind }
+  Spline, Plug, Cable, Gauge, Zap, Filter, Magnet, Tag, Ruler, Droplet, Fan, Shield, Star, Circle, Square, Triangle, Pipette, Anchor, Drill, Scissors, Battery, Truck, Recycle, Thermometer, Paintbrush, Waves, Shirt, Printer, Paperclip, Trash2, Construction, Cuboid, Shapes, Spool, Nut, Unplug, Pickaxe, Brush, Container, Fuel, Wind,
+  // The gallery of Patrimônio (server/fixedAssetRules.js assetCategoryIcons).
+  Laptop, Monitor, Smartphone, Tablet, Server, Router, Headphones, Camera, Tv, Projector, AirVent, Refrigerator, Microwave, Armchair, Lamp, BookOpen, Car, Forklift, Bike, FireExtinguisher, Building2 }
 // The icon of a category by its name (an unknown one is drawn as Archive).
 export function CategorySymbol({ icon, size = 18, label }) {
   const Symbol = icons[icon] || Archive

@@ -3,11 +3,13 @@ import { inventoryAppearance } from './inventoryAppearance.js'
 import { loadStockCategories } from './stockCategories.js'
 import { defaultAdminMaterialIcon } from './materialIcons.js'
 import { invalidUnitMessage, materialUnit, validMaterialUnit, validQuantityFor } from './materialUnits.js'
+import { onTablesMessage, tableTotals, tablesWith } from './separations.js'
+import { readStore } from './store.js'
 
 // Estoque Administrativo: office, cleaning and pantry supplies (papel higiênico, lápis, caneta...). It works like the
 // factory stock (materials, entries, average price, history, low-stock notice) but in its own tables, so these items
-// never show up in offers or OS. Nothing consumes it automatically: what is used leaves by a "baixa" typed on the screen,
-// with who registered it.
+// never show up in offers. Nothing consumes it automatically: what is used leaves by a "baixa" typed on the screen, with who
+// registered it, or is separated for an OS (Almoxarifado › Separado).
 export const adminInventoryTables = [
   `CREATE TABLE IF NOT EXISTS admin_inventory_materials (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -86,7 +88,8 @@ export default function createAdminInventoryRouter(pool, requireAdmin, { recordI
       const [movements] = materials.length ? await pool.execute(`SELECT material_id, ${movementColumns} FROM admin_inventory_movements ORDER BY created_at ASC, id ASC`) : [[]]
       const history = new Map()
       for (const { material_id: id, ...movement } of movements) history.set(id, [...(history.get(id) || []), movement])
-      return response.json({ items: materials.map((material) => ({ ...material, history: history.get(material.id) || [] })) })
+      const separated = tableTotals(await readStore(), 'admin')
+      return response.json({ items: materials.map((material) => ({ ...material, separated: separated.get(Number(material.id)) || 0, history: history.get(material.id) || [] })) })
     } catch (error) { return answer(response, error, 'Não foi possível consultar o estoque administrativo') }
   })
 
@@ -121,6 +124,8 @@ export default function createAdminInventoryRouter(pool, requireAdmin, { recordI
       // As in the factory stock: the unit changes only with the balance at zero.
       const unit = body.unit ?? materialUnit(current.unit)
       if (unit !== materialUnit(current.unit) && Number(current.quantity) !== 0) fail('A unidade só pode mudar com o saldo do material zerado.', 409)
+      const tables = unit !== materialUnit(current.unit) ? tablesWith(await readStore(), 'admin', request.params.materialId) : []
+      if (tables.length) fail(onTablesMessage(tables, 'a unidade não pode mudar'), 409)
       if (!validQuantityFor(minimum, unit)) fail('Material contado por unidade aceita só quantidades inteiras.')
       const look = await appearance(body), fields = Object.keys(look)
       await pool.execute(`UPDATE admin_inventory_materials SET name = ?, unit = ?, minimum = ?, unit_price = ?${fields.map((field) => `, ${field} = ?`).join('')} WHERE id = ?`,
@@ -132,6 +137,8 @@ export default function createAdminInventoryRouter(pool, requireAdmin, { recordI
 
   router.delete('/admin-inventory/:materialId', async (request, response) => {
     try {
+      const tables = tablesWith(await readStore(), 'admin', request.params.materialId)
+      if (tables.length) fail(onTablesMessage(tables, 'o material não pode ser removido'), 409)
       const [result] = await pool.execute('DELETE FROM admin_inventory_materials WHERE id = ?', [request.params.materialId])
       if (!result.affectedRows) fail('Material não encontrado.', 404)
       return response.status(204).end()

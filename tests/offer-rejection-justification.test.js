@@ -77,8 +77,8 @@ test('refusing with a justification tells Ofertas recusadas, the text can be edi
     assert.deepEqual(await notices(fixture, paulo, 'offer-unrejected', offer.id), [])
     assert.equal((await fixture.request(`/offers/${offer.id}/rejection`, 'PUT', { justification: 'x' }, gustavo)).status, 409, 'not refused any more')
 
-    // In analysis: refused without a justification, Marina refusing is not told of her own refusal, Paulo who turned the
-    // option on is; undone, it goes back to "Em análise".
+    // With its data finished: refused without a justification, Marina refusing is not told of her own refusal, Paulo who turned the
+    // option on is; undone, it goes back to "Em aberto".
     assert.equal((await fixture.request('/account/notifications', 'PATCH', { rejectedOffers: true }, paulo)).status, 200)
     const review = (await fixture.request('/offers', 'POST', offerDraft, gustavo)).data.item
     await fixture.mutateStore((store) => { const entry = store.offers.find((candidate) => candidate.id === review.id); entry.status = 'review'; delete entry.editingBy })
@@ -88,7 +88,7 @@ test('refusing with a justification tells Ofertas recusadas, the text can be edi
     assert.match((await notices(fixture, paulo, 'offer-rejected', review.id))[0]?.description || '', /recusada por Marina · sem justificativa$/)
     const reviewBack = (await fixture.request(`/offers/${review.id}/unreject`, 'POST', {}, gustavo)).data.item
     assert.deepEqual([reviewBack.status, reviewBack.editingBy], ['review', undefined])
-    assert.match((await notices(fixture, marina, 'offer-unrejected', review.id))[0]?.description || '', /voltou para Em análise/)
+    assert.match((await notices(fixture, marina, 'offer-unrejected', review.id))[0]?.description || '', /voltou para Em aberto/)
   } finally {
     await fixture.close()
     if (previous === undefined) delete process.env.OPEN_OFFER_DEFAULT_CPFS; else process.env.OPEN_OFFER_DEFAULT_CPFS = previous

@@ -10,10 +10,14 @@ import { uploadPurchaseOrders } from './purchaseOrders.js'
 import { REJECTION_TEXT_MAX } from '../server/offerRejection.js'
 import { isMultiItem, itemCount, offerItemList, offerLocked, pendingOfferItems, workTitle } from '../server/offerItems.js'
 import { changesItems } from '../server/quoteData.js'
+import { acceptedDays } from '../server/executionTerm.js'
+import { DeliveryDayField } from './ExecutionTerm.jsx'
 import { payableRequest } from './payablesApi.js'
 import { ChoiceList, DataChoice, QuoteDifferences, labelsOf, moment } from './quoteParts.jsx'
 import { ApprovedItemsPicker, acceptedItemOrders } from './OfferItems.jsx'
 import { quantityText } from './OfferQuantityModal.jsx'
+import { offerStage } from '../server/offerAnalysis.js'
+import { rejectedFrom } from '../server/offerRejection.js'
 
 // The customer said no to the proposal sent. The offer is closed as declined and the option counts in its acceptance rate.
 export default function DeclineProposalModal({ offer, onConfirm, onClose }) {
@@ -48,14 +52,14 @@ export function UndoDeclineModal({ offer, onConfirm, onClose }) {
   </PayableModal>
 }
 
-// TCK-0006: undoes a "Recusar" clicked by mistake (an offer refused before any proposal): it goes back to "Em análise".
+// TCK-0006: undoes a "Recusar" clicked by mistake (an offer refused before any proposal): it goes back to where it was.
 export function UndoRejectModal({ offer, onConfirm, onClose }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   async function confirm() {
     setBusy(true); setError('')
     try { await onConfirm(); onClose() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
-  const back = offer.origin === 'Site' && !offer.creationFinishedAt ? 'Criando oferta' : 'Em análise'
+  const back = offerStage({ ...offer, status: rejectedFrom(offer), editingBy: offer.rejection?.editingBy && { ...offer.rejection.editingBy, active: false } })
   return <PayableModal title={`Desfazer a recusa da ${offer.code}?`} busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy} onClick={confirm}>{busy ? 'Desfazendo...' : 'Sim, desfazer'}</button></>}>
     <p><strong>{offer.code} · {upper(workTitle(offer))}</strong></p>
     <p>A oferta sai de "Recusadas" e volta para "{back}", com tudo o que já tinha: anexos, materiais, mão de obra e a proposta salva. A recusa desfeita fica registrada na oferta.</p>
@@ -76,6 +80,8 @@ const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'curr
 // the same purchase order, nota de entrada and files; the others stay "Não aprovado" and can be accepted later here.
 // With more than one quote that may be valid (2026-12-14, server/quoteChoice.js), it asks which one the client approved: the
 // main one comes chosen; another one becomes the main one together with the acceptance.
+// Prazo de execução (server/executionTerm.js): the date of the delivery comes worked out from today and may be corrected here;
+// the offers from before, with a fixed date, show nothing.
 // `onOnlySave`: opened by the PDC typed in Orçamentos Nestlé, which is already saved: "Só salvar o PDC" closes it.
 export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnlySave = null }) {
   const formId = useId(), [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -100,12 +106,15 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnly
   const pickQuote = (id) => { setQuoteId(id); setTakeData(null); setError('') }
   const materials = (several ? chosen.flatMap((item) => item.resources?.materials || []) : offer.resources?.materials || []).filter((material) => Number(material.quantity) > 0)
   const retroDay = retroactiveOrderDay(offer)
+  // The days of the quote the client approved, or of the offer. `delivery`: null while nobody touches the date.
+  const [delivery, setDelivery] = useState(null)
+  const days = another ? another.executionDays?.[dataAsked && takeData ? 'quote' : 'system'] ?? null : acceptedDays(offer)
   async function accept() {
     if (several && !chosen.length) { setError('Marque pelo menos um item aprovado pelo cliente.'); return }
     if (dataAsked && takeData === null) { setError(`Escolha com quais dados o sistema fica: os da cotação nº ${another.number} ou os de hoje.`); return }
     setBusy(true); setError('')
     try {
-      const created = await onConfirm({ purchaseOrderNumber: purchaseOrder.trim(), entryInvoiceNumber: entryInvoice.trim(), ...(several ? { items: chosen.map((item) => item.id) } : {}), ...(another ? { quote: { id: another.id, takeData: dataAsked ? takeData : false } } : {}) })
+      const created = await onConfirm({ purchaseOrderNumber: purchaseOrder.trim(), entryInvoiceNumber: entryInvoice.trim(), ...(days !== null && delivery ? { deliveryDay: delivery } : {}), ...(several ? { items: chosen.map((item) => item.id) } : {}), ...(another ? { quote: { id: another.id, takeData: dataAsked ? takeData : false } } : {}) })
       const orders = Array.isArray(created?.items) ? created.items : [created?.item ?? created]
       const order = orders[0]
       if (files.length) {
@@ -144,13 +153,14 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnly
         <label>Nº do pedido de compra<input value={purchaseOrder} maxLength={80} onChange={(event) => setPurchaseOrder(event.target.value)} placeholder="Número enviado pelo cliente" required /></label>
         <label>Nota de entrada<input value={entryInvoice} maxLength={80} onChange={(event) => setEntryInvoice(event.target.value)} placeholder="Número da nota de entrada" required /></label>
       </div>
+      {days !== null && <DeliveryDayField days={days} value={delivery} onChange={setDelivery} min={retroDay} />}
       <label>Anexos (opcional)<input type="file" multiple aria-label="Anexos do pedido de compra e da nota de entrada" onChange={(event) => setFiles([...event.target.files])} /></label>
       <p className="offer-accept-po-note">Os anexos vão para os Anexos administrativos da OS. Sem algum destes dados agora? Use “{pendingLabel}”: o que faltar pode ser informado depois em Ver OS.</p>
     </fieldset></form>
     {several && <p className="offer-accept-items-note">{chosen.length ? <>Serão geradas <strong>{chosen.length} OS</strong> agora, uma para cada item aprovado, com o mesmo pedido de compra.</> : 'Marque pelo menos um item aprovado pelo cliente.'}{chosen.length < pendingOfferItems(offer).length ? ` ${pendingOfferItems(offer).length - chosen.length === 1 ? 'O item não marcado fica' : 'Os itens não marcados ficam'} como “Não aprovado” e ${pendingOfferItems(offer).length - chosen.length === 1 ? 'pode' : 'podem'} ser aceito${pendingOfferItems(offer).length - chosen.length === 1 ? '' : 's'} depois.` : ''}</p>}
     {retroDay && <p className="offer-accept-date-note">Lançamento retroativo: a OS fica com a data da solicitação, {retroDay.split('-').reverse().join('/')}.</p>}
     {label && <p>A OS da etiqueta abre sem proposta, com a estimativa de material e horas. Quando os operadores concluírem todas as peças, o orçamento é gerado com as horas trabalhadas e o material realmente usado, no botão <strong>Não faturado</strong>.</p>}
-    <p>A OS será gerada agora e aparecerá para os operadores.{takeData ? ' O material previsto nesta cotação sai do estoque neste momento.' : materials.length ? ' O material disponível sai do estoque neste momento:' : ''}</p>
+    <p>A OS será gerada agora e aparecerá para os operadores.{takeData || !materials.length ? '' : ' Material previsto, que continua no estoque até a saída ser registrada:'}</p>
     {!takeData && materials.length > 0 && <ul className="offer-decision-list">{materials.map((material) => <li key={material.id}>{material.name}{material.detail ? ` (${material.detail})` : ''}: {formatQuantity(material.quantity, material.unit)}</li>)}</ul>}
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>
@@ -184,13 +194,13 @@ export function UndoAcceptModal({ offer, orderCode, several = false, initial = [
         </div>
       </div>
       <ul className="offer-decision-list">
-        <li>O material que saiu do estoque para as OS marcadas volta para o estoque.</li>
+        <li>O material que já tiver saído do estoque para as OS marcadas volta para o estoque.</li>
         <li>Os pedidos de compra abertos por essas OS deixam de valer.</li>
         <li>Os itens marcados voltam a ficar sem OS e podem ser aceitos novamente; as outras OS continuam. Sem nenhuma OS, a oferta volta para "Proposta gerada".</li>
         <li>As OS não são apagadas: ficam registradas como canceladas, e os números não serão usados novamente.</li>
       </ul>
     </> : <ul className="offer-decision-list">
-      <li>O material que saiu do estoque para a {orderCode} volta para o estoque.</li>
+      <li>O material que já tiver saído do estoque para a {orderCode} volta para o estoque.</li>
       <li>Os pedidos de compra abertos por essa OS deixam de valer.</li>
       <li>A oferta volta para "Proposta gerada" e pode ser aceita novamente ou recusada.</li>
       <li>A OS não é apagada: fica registrada como cancelada, e o número {orderCode} não será usado novamente.</li>

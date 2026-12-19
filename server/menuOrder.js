@@ -2,10 +2,13 @@
 // chose in Configurações › Menu lateral, the items of the menu and also the screens inside each group. The default is the
 // order the menu always had. Shared by the server (what is saved) and the screens (the menu and the settings).
 export const MENU_GROUPS = {
-  operational: { label: 'Gestão Operacional', pages: ['Máquinas', 'Serviços', 'Etapas', 'Estoque', 'Pedidos', 'Produtividade'] },
+  operational: { label: 'Gestão Operacional', pages: ['Máquinas', 'Serviços', 'Etapas', 'Pedidos', 'Produtividade'] },
+  // Almoxarifado (2026-12-18): the two stocks, until then Estoque in Gestão Operacional and Estoque Administrativo alone, and
+  // Separado, the material taken from them for each OS.
+  warehouse: { label: 'Almoxarifado', pages: ['Estoque', 'Separado', 'Estoque Administrativo'] },
   cadastros: { label: 'Cadastros', pages: ['Fornecedores', 'Administradores', 'Funcionários', 'Setores', 'Clientes', 'Solicitantes', 'Compradores', 'Modelos de e-mail', 'Bancos', 'CFOP', 'Razões de pausas'] },
   operation: { label: 'Operação', pages: ['Serviços em andamento', 'Serviços concluídos', 'Ofertas e serviços', 'Orçamentos Nestlé', 'Planejamento'] },
-  finance: { label: 'Gestão Financeira', pages: ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Grupos de contas', 'Classificações'] },
+  finance: { label: 'Gestão Financeira', pages: ['Contas a Pagar', 'Contas a Receber', 'Tesouraria', 'Fluxo de caixa', 'Baixa em Lote', 'Cartões', 'Conciliação bancária', 'Business Intelligence', 'DRE', 'Ajustes da DRE', 'Notas fiscais recebidas', 'Grupos de contas', 'Classificações'] },
 }
 // Screens only the administrators see (not the administrative employees, role "staff"): Produtividade (2026-12-15).
 export const ADMIN_ONLY_PAGES = ['Produtividade']
@@ -13,7 +16,7 @@ export const pageAllowed = (name, role) => role !== 'staff' || !ADMIN_ONLY_PAGES
 // A group is `group:<key>` in the order of the menu; a screen is its name.
 export const groupKey = (key) => `group:${key}`
 export const groupOf = (item) => String(item).startsWith('group:') ? String(item).slice(6) : null
-export const MENU_TOP = [groupKey('operational'), 'Estoque Administrativo', 'Calculadora de pesos e medidas', groupKey('cadastros'), groupKey('operation'), groupKey('finance'), 'Relatórios', 'Ticket', 'Configurações', 'Ferramentas PDF', 'Anotações e Tarefas', 'Desenvolvedor']
+export const MENU_TOP = [groupKey('operational'), groupKey('warehouse'), 'Calculadora de pesos e medidas', groupKey('cadastros'), groupKey('operation'), groupKey('finance'), 'Relatórios', 'Ticket', 'Configurações', 'Patrimônio', 'Ferramentas PDF', 'Anotações e Tarefas', 'Desenvolvedor']
 // The name shown for a screen.
 export const pageLabel = (name) => ({ Dashboard: 'Início', Pedidos: 'Pedidos de material' }[name] || name)
 export const menuItemLabel = (item) => groupOf(item) ? MENU_GROUPS[groupOf(item)]?.label || item : pageLabel(item)

@@ -13,6 +13,12 @@ test('the order of the menu: what is gone leaves, a new screen comes after the o
   assert.deepEqual(moveItem(['a', 'b', 'c'], 'c', 'a'), ['c', 'a', 'b'])
   assert.deepEqual(moveItem(['a', 'b', 'c'], 'a', 'b', true), ['b', 'a', 'c'])
   assert.deepEqual(moveItem(['a', 'b'], 'a', 'z'), ['a', 'b'])
+  // An order saved before Almoxarifado (2026-12-18): the rest stays as the person left it and the group comes right after
+  // Gestão Operacional, with the two stocks, which leave the places they had.
+  const before = menuOrder({ top: ['Ticket', groupKey('finance'), groupKey('operational'), 'Estoque Administrativo', groupKey('cadastros')], groups: { operational: ['Estoque', 'Etapas', 'Máquinas'] } })
+  assert.deepEqual(before.top.filter((item) => ['Ticket', groupKey('finance'), groupKey('operational'), groupKey('warehouse'), 'Estoque Administrativo', groupKey('cadastros')].includes(item)), ['Ticket', groupKey('finance'), groupKey('operational'), groupKey('warehouse'), groupKey('cadastros')])
+  assert.ok(!before.groups.operational.includes('Estoque') && before.groups.operational.indexOf('Etapas') < before.groups.operational.indexOf('Máquinas'))
+  assert.deepEqual(before.groups.warehouse, ['Estoque', 'Separado', 'Estoque Administrativo'])
   for (const wrong of [null, {}, { top: 'Ticket' }, { top: [1] }, { top: [], groups: [] }, { top: [], groups: { finance: 'DRE' } }, { top: ['x'.repeat(81)] }]) assert.equal(validMenuOrder(wrong), null)
 })
 

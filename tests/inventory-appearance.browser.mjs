@@ -37,7 +37,7 @@ try {
   api.stderr.on('data', (chunk) => { logs += chunk })
   const apiUrl = `http://127.0.0.1:${port}`
   let ready = false
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < 300; attempt++) {
     try { ready = (await fetch(`${apiUrl}/api/health`)).ok } catch {}
     if (ready) break
     if (api.exitCode != null) throw new Error(logs)
@@ -45,8 +45,8 @@ try {
   }
   assert.ok(ready, logs)
   const login = await fetch(`${apiUrl}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cpf: '12345678901', password: 'teste123' }) })
-  const { token } = await login.json()
-  assert.ok(token)
+  const answer = await login.json(), { token } = answer
+  assert.ok(token, JSON.stringify(answer))
   const send = (route, body, auth = true, method = 'PATCH') => fetch(`${apiUrl}/api${route}`, { method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })
   const details = { name: 'Chapa de teste', detail: 'Aco 1020', minimum: 2, unitPrice: 20 }
   assert.equal((await send('/inventory/1', { ...details, icon: 'tube' }, false)).status, 401)

@@ -17,7 +17,7 @@ const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DE
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 const browser = await chromium.launch()
 const results = [], errors = []
-const screens = ['Início', 'Máquinas', 'Estoque', 'Calculadora de pesos e medidas', 'Fornecedores', 'Administradores', 'Funcionários', 'Clientes', 'Serviços em andamento', 'Ofertas e serviços', 'Pedidos de material', 'Contas a Pagar', 'Business Intelligence', 'Classificações', 'Relatórios', 'Configurações']
+const screens = ['Início', 'Máquinas', 'Estoque', 'Calculadora de pesos e medidas', 'Fornecedores', 'Administradores', 'Funcionários', 'Clientes', 'Serviços em andamento', 'Ofertas e serviços', 'Pedidos de material', 'Contas a Pagar', 'Business Intelligence', 'Classificações', 'Relatórios', 'Patrimônio', 'Configurações']
 const slug = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
 await mkdir(directory, { recursive: true })
 try {
@@ -34,6 +34,7 @@ try {
   const machine = (await request('/machines', { name: 'Centro de Usinagem CNC 01', type: 'Centro de Usinagem', sector: 'Usinagem', hourlyRate: 80 })).item
   const supplier = (await request('/suppliers', { name: 'Fornecedor de Materiais Metalurgicos Teste', document: offerDraft.cnpj, email: 'financeiro@example.invalid', phone: '71999999999' })).item
   const classification = (await request('/classifications', { name: 'Materiais e insumos de producao' })).item
+  await request('/fixed-assets', { name: 'Furadeira de impacto industrial', category: 'ferramentas', situation: 'maintenance', quantity: 2, brand: 'Bosch', model: 'GSB 16 RE', place: 'Almoxarifado central', responsible: 'Ana Operadora Teste', value: '1689.90' })
   await request('/payables', { supplierId: supplier.id, classificationId: classification.id, description: 'Compra de chapas de aco para estrutura metalica', documentNumber: 'NF-001', issueDate: todayBahia(), dueDate: todayBahia(), value: '1450.50', kind: 'normal' })
   const material = { id: 'material-audit', name: 'Chapa de aco galvanizado', detail: 'Espessura 3 mm', quantity: 12, unitPrice: 20 }
   const stages = ['turning', 'milling', 'cnc-turning', 'painting', 'cut-bend', 'torch-cut', 'structural-assembly']
@@ -124,7 +125,7 @@ try {
       if (name === 'Funcionários') await modal('Historico do funcionario', `Ver histórico de ${employee.name}`, 'Fechar histórico')
       if (name === 'Ofertas e serviços') {
         await modal('Cadastro de oferta', 'Inserir oferta', 'Fechar formulário')
-        await page.locator('.offers-table-row').filter({ hasText: review.service }).getByRole('button', { name: 'Em análise', exact: true }).click()
+        await page.locator('.offers-table-row').filter({ hasText: review.service }).locator('.offer-creating-badge').click()
         await page.locator('.offer-details-grid').waitFor()
         await capture('Detalhes da oferta')
         await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()

@@ -32,7 +32,7 @@ try {
     if (!await item.isVisible()) await page.locator('.sidebar').getByRole('button', { name: 'Operação', exact: true }).click()
     await item.click()
   }
-  const openOffer = async (name) => { await navigate('Ofertas e serviços'); await page.locator('.offers-table-row').filter({ hasText: name }).getByRole('button', { name: 'Em análise', exact: true }).click(); await page.locator('.offer-entry-mode').waitFor() }
+  const openOffer = async (name) => { await navigate('Ofertas e serviços'); await page.locator('.offers-table-row').filter({ hasText: name }).locator('.offer-creating-badge').click(); await page.locator('.offer-entry-mode').waitFor() }
   const mode = (name) => page.locator('.offer-entry-mode').getByRole('radio', { name, exact: true })
 
   // O que já estava lançado continua no total do pedido.
@@ -95,6 +95,13 @@ try {
   await page.reload()
   await page.locator('.offer-entry-mode').waitFor()
   assert.equal(await mode('Por peça').isChecked(), true)
+
+  // Tipo, Tipo de proposta e Tipo de serviço são escolhidos antes da proposta.
+  for (const name of ['Serviço', 'Normal', 'Interno']) {
+    const answer = page.waitForResponse((response) => response.url().endsWith(`/offers/${offer.id}/resources`) && response.request().method() === 'PUT')
+    await page.locator('.offer-process-settings').getByRole('radio', { name, exact: true }).check()
+    assert.equal((await answer).status(), 200)
+  }
 
   // OS: mudar a quantidade avisa o que muda e salva recalculado.
   await api(`/offers/${offer.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', title: 'A', deadline: offerDraft.deadline, serviceValue: 900, materials: 300, labor: 600, margin: 15, discount: 0, machine: '5 horas', serviceTime: '0 horas' } })

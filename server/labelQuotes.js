@@ -7,7 +7,8 @@ import { osValueOf, proposalCosts, proposalMargins, round2 } from './proposalMat
 import { stageMinutes } from './pieces.js'
 import { stageLabel } from './serviceStages.js'
 import { recordOrderEvent } from './orderHistory.js'
-import { consumeOrderIncrease, consumedCost } from './orderMaterials.js'
+import { coveredQuantity, coverOrderIncrease, trimPriced, updateMaterialGroups } from './orderMaterials.js'
+import { consumedCost } from './separationRules.js'
 import { formatQuantity, materialUnit, validQuantityFor } from './materialUnits.js'
 import { CHARGE_SITUATIONS, chargedParts, chargeSituationNames, labelLetterPricing, labelPlaceholderProposal, partsText, sameParts, sheetSituationOf, tidyParts } from './labelQuoteRules.js'
 import { contractModelFor } from './contractTables.js'
@@ -15,8 +16,8 @@ import { sheetHourlyRate } from './stageLabor.js'
 import { replaceProposal } from './quoteHistory.js'
 
 // "Aguardando NF-e" of an etiqueta OS (labelQuoteRules.js): once the operators finish every piece, the window of the OS
-// shows the hours really worked and the material used. The material is corrected there (less returns to the stock, more
-// leaves it, as in Editar OS); then the quote is generated in one of the proposal models with those numbers, sent by
+// shows the hours really worked and the material used. The material is corrected there (nothing leaves the stock, as in
+// Editar OS; what had left it by itself until 2026-12-18 and was not used returns); then the quote is generated in one of the proposal models with those numbers, sent by
 // e-mail (proposalEmails.js, "Medição de etiqueta") and the OS is concluded with the receivable of the quote's value.
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }) }
 const kg = (value) => Number(Number(value).toFixed(3))
@@ -30,8 +31,8 @@ function labelOrder(store, code) {
   return order
 }
 
-// What left the stock for the OS (the rest of the quantity is still pending purchase). A material not linked to the stock
-// never had anything taken from it.
+// What left the stock for the OS when it was opened, until 2026-12-18 (nothing in a new OS). A material not linked to the
+// stock never had anything taken from it.
 const fromStock = (material) => material.inventoryId == null ? 0 : Number(material.inventoryConsumedQuantity ?? (Number(material.quantity) - (Number(material.purchaseQuantity) || 0))) || 0
 
 // Real hours of each stage, from the time the operators spent on it, with the machine or service planned for the stage
@@ -134,8 +135,8 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     response.set('Cache-Control', 'no-store').json(labelQuoteView(order, await operationOf(order), store.offers.find((item) => item.id === order.offerId)))
   }))
 
-  // The material really used. Less than what left the stock returns to it ("Devolução da OS"); more takes it from the
-  // stock (what the stock lacks stays pending purchase, as in Editar OS). A quote already generated is discarded: it was
+  // The material really used. Less than what had left the stock returns to it ("Devolução da OS"); more takes nothing from
+  // the stock (what it lacks stays pending purchase, as in Editar OS). A quote already generated is discarded: it was
   // made with the old quantities.
   router.put('/orders/:code/label-quote/materials', handle(async (request, response) => {
     const sent = Array.isArray(request.body?.materials) ? request.body.materials : fail('Informe o material consumido.')
@@ -163,8 +164,10 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
           }
           lines.push(`${material.name}: ${formatQuantity(material.quantity, unit)} → ${formatQuantity(quantity, unit)}`)
           if (quantity >= taken) {
-            Object.assign(material, { quantity: kg(quantity), purchaseQuantity: kg(quantity - taken) })
-            if (material.inventoryId != null) material.stockStatus = quantity - taken > 0 ? taken > 0 ? 'partial' : 'missing' : 'available'
+            const pending = kg(Math.max(0, quantity - coveredQuantity(material)))
+            Object.assign(material, { quantity: kg(quantity), purchaseQuantity: pending })
+            if (material.inventoryId != null) material.stockStatus = pending > 0 ? quantity > pending ? 'partial' : 'missing' : 'available'
+            trimPriced(material)
             continue
           }
           // Less than what the stock gave: the difference goes back to it.
@@ -180,17 +183,11 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
           }
           // What goes back leaves the real cost of the OS at the average price of what it had taken.
           Object.assign(material, { quantity: kg(quantity), inventoryConsumedQuantity: kg(quantity), inventoryConsumedCost: Number((consumedCost(material) * quantity / taken).toFixed(4)), stockAvailable: kg(quantity), purchaseQuantity: 0, stockStatus: 'available' })
+          trimPriced(material)
         }
         if (!lines.length) return { order, changed: false }
-        if (connection) await consumeOrderIncrease(connection, order, previous)
-        // The totals of each stock item of the OS follow its lines.
-        for (const material of materials.filter((item) => item.inventoryId != null)) {
-          const group = materials.filter((item) => item.inventoryId === material.inventoryId)
-          const pending = kg(group.reduce((total, item) => total + (Number(item.purchaseQuantity) || 0), 0))
-          Object.assign(material, { groupPurchaseQuantity: pending, groupStockStatus: pending > 0 ? 'partial' : 'available' })
-          const summary = order.inventoryConsumption?.materials?.find((row) => row.inventoryId === material.inventoryId)
-          if (summary) Object.assign(summary, { quantity: kg(group.reduce((total, item) => total + Number(item.quantity), 0)), consumedQuantity: kg(group.reduce((total, item) => total + fromStock(item), 0)), purchaseQuantity: pending })
-        }
+        await coverOrderIncrease(connection, order, previous, store)
+        updateMaterialGroups(order)
         const discarded = discardQuote(store, order, request.adminName)
         recordOrderEvent(order, 'label_materials_adjusted', request.adminName, `Material consumido corrigido para o orçamento da etiqueta: ${lines.join('; ')}.${discarded ? ' O orçamento gerado antes foi descartado.' : ''}`)
         return { order, changed: true, discarded }

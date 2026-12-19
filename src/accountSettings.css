@@ -51,6 +51,19 @@
 .account-card .account-summary { margin: 16px 22px 18px; }
 .account-card .account-summary + .admin-tool-success { margin-top: 0; }
 
+/* Menu lateral › Estilo do menu: the drawing of each style takes the color of its option, so it follows the theme. */
+.account-theme-options.menu-style-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); margin-bottom: 0; }
+.menu-style-options .account-theme-option { flex-direction: row; justify-content: flex-start; gap: 14px; padding: 14px 16px; text-align: left; }
+.menu-style-options .account-theme-option input { flex: 0 0 auto; }
+.menu-style-options + .account-card-description { margin-top: 12px; }
+.menu-style-text { display: grid; gap: 3px; min-width: 0; }
+.menu-style-text small { font-size: 12.5px; line-height: 1.35; }
+.menu-style-preview { color: inherit; }
+.menu-style-preview * { fill: currentColor; }
+.menu-style-preview .menu-style-frame, .menu-style-preview .menu-style-panel { fill: none; stroke: currentColor; stroke-opacity: .45; }
+.menu-style-preview .menu-style-menu { fill-opacity: .1; }
+.menu-style-preview .menu-style-line { fill-opacity: .35; }
+
 /* The on/off switches (role="switch"): the knob takes the color of the text, so the dark modes keep it light. */
 .account-switch { position: relative; flex: 0 0 auto; width: 44px; height: 24px; padding: 0; border: 0; border-radius: 12px; color: #fff; cursor: pointer; transition: background-color 120ms ease; }
 .account-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: currentColor; transition: left 120ms ease; }

@@ -162,7 +162,7 @@ test('proposal models: drafts from the system, fiscal codes, Nestlé and etiquet
 
     // Model A: fiscal codes are mandatory; the quotation number follows the last one.
     const letter = (await request(`/offers/${offer.id}/proposal-draft?model=model-a&value=5170&deadline=15 dias`)).data.draft
-    assert.deepEqual([letter.quoteNumber, letter.customer, letter.items[0].unitPrice * letter.items[0].quantity, letter.deliveryTerm, letter.fiscal.cnae[0].code], ['13483', 'Nestlé Brasil Ltda', 5170, '15 dias', '2539-0/01'])
+    assert.deepEqual([letter.quoteNumber, letter.customer, letter.items[0].unitPrice * letter.items[0].quantity, letter.deliveryTerm, letter.fiscal.cnae[0].code], ['13483', 'Nestlé Brasil Ltda', 5170, '15 dias após o pedido de compra', '2539-0/01'])
     const withoutCodes = await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...letter, fiscal: { cnae: letter.fiscal.cnae } } })
     assert.equal(withoutCodes.status, 400); assert.match(withoutCodes.data.message, /NBS/)
     assert.equal((await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...letter, items: [{ ...letter.items[0], unit: 'H/h' }], fiscal: { ...letter.fiscal, nbs: { code: '1.2001.50.00' } } } })).status, 400, 'Units are unit or kg')

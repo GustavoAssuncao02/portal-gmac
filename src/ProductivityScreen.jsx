@@ -8,11 +8,11 @@ import { useSavedState } from './savedListState.js'
 import { upper } from './displayCase.js'
 import { backdropClose } from './dialogBackdrop.js'
 import { lockPageScroll } from './scrollLock.js'
-import { ABSENCE_REASONS, DEFAULT_WEEK, MAX_VACATION_DAYS, WEEKDAYS, addDays, calendarDays, weekdayOf } from '../server/productivityRules.js'
+import { ABSENCE_REASONS, DEFAULT_WEEK, MAX_VACATION_DAYS, WEEKDAYS, addDays, calendarDays, hasWork, weekdayOf } from '../server/productivityRules.js'
 import './productivity.css'
 
-// Gestão Operacional › Produtividade (2026-12-15): how each employee used the hours of the work schedule, in the manner of
-// the "Tempo de Uso" of the iPhone. Opens on this week (Sunday to Saturday); Dia, Mês and Período from the buttons above.
+// Gestão Operacional › Produtividade (2026-12-15): how each employee used the hours of the day, within and outside the work
+// schedule, in the manner of the "Tempo de Uso" of the iPhone. Opens on this week (Sunday to Saturday); Dia, Mês and Período from the buttons above.
 // The rules are in server/productivityRules.js; only the administrators see it.
 const SCREEN = 'productivity'
 const zone = 'America/Bahia'
@@ -64,8 +64,9 @@ function periodTitle(mode, range, today) {
 const previousName = { day: 'Dia anterior', week: 'Semana anterior' }
 
 // ——— charts ———
-const PARTS = [['productive', 'Produtivas'], ['idle', 'Ociosas'], ['lunch', 'Refeição'], ['outside', 'Fora do expediente']]
-const sumOf = (item) => item.productive + item.idle + item.lunch + item.outside
+// The productive hours in two parts, within and outside the schedule: "Horas produtivas" is always their sum.
+const PARTS = [['within', 'Produtivas no expediente'], ['outside', 'Produtivas fora do expediente'], ['idle', 'Ociosas'], ['lunch', 'Refeição']]
+const sumOf = (item) => item.productive + item.idle + item.lunch
 function niceTop(ms) {
   const value = ms / HOUR
   if (value <= 0) return HOUR
@@ -73,7 +74,8 @@ function niceTop(ms) {
   return [1, 2, 2.5, 5, 10].find((factor) => value <= factor * magnitude + 1e-9) * magnitude * HOUR
 }
 const axis = (ms) => `${(ms / HOUR).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}h`
-const partLines = (item) => PARTS.filter(([key]) => item[key] > 0).map(([key, label]) => `${label}: ${hours(item[key])}`)
+// With work on both sides of the schedule, also the sum of the two.
+const partLines = (item) => [item.within > 0 && item.outside > 0 && `Horas produtivas: ${hours(item.productive)}`, ...PARTS.filter(([key]) => item[key] > 0).map(([key, label]) => `${label}: ${hours(item[key])}`)]
 
 // One tooltip per chart, over the pointer (or the focused mark), kept inside the chart box.
 function useTip() {
@@ -96,11 +98,11 @@ function Stack({ item, scale }) {
 }
 
 // Stacked columns per day (or week, or hour of the day), with the average line of the productive hours.
-function Columns({ items, labelOf, noteOf, tipOf, onPick, average, ariaLabel, dense }) {
+function Columns({ items, labelOf, noteOf, tipOf, onPick, average, ariaLabel, dense, hourly }) {
   const [tip, show, hide] = useTip()
   const top = niceTop(Math.max(0, average || 0, ...items.map(sumOf)))
   const grid = { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }
-  return <div className={`prod-chart${dense ? ' prod-chart--dense' : ''}`} role="group" aria-label={ariaLabel}>
+  return <div className={`prod-chart${dense ? ' prod-chart--dense' : ''}${hourly ? ' prod-chart--hourly' : ''}`} role="group" aria-label={ariaLabel}>
     <div className="prod-plot">
       {[1, 0.5, 0].map((share) => <div key={share} className="prod-gridline" style={{ bottom: `${share * 100}%` }}><span>{axis(top * share)}</span></div>)}
       {average > 0 && <div className="prod-average" style={{ bottom: `${average / top * 100}%` }}><span>méd.</span></div>}
@@ -130,7 +132,8 @@ function Bar({ item, scale }) {
 }
 
 // ——— the day of one person: a strip of the day and the record, in order ———
-const DAY_KINDS = { work: 'productive', idle: 'idle', lunch: 'lunch' }
+const DAY_KINDS = { work: 'within', idle: 'idle', lunch: 'lunch' }
+const STRIP_TEXTS = { within: 'Produtiva', outside: 'Produtiva, fora do expediente', uncounted: 'Não contada: o registro pode ter ficado aberto', lunch: 'Refeição', idle: 'Ociosa' }
 function cutBy(piece, windows) {
   const inside = [], outside = []
   let cursor = piece.start
@@ -147,15 +150,16 @@ function DayStrip({ day, log, until }) {
   const [tip, show, hide] = useTip()
   const time = (value) => value ? Date.parse(value) : Date.parse(until)
   const work = (day.schedule?.work || []).map((item) => ({ start: Date.parse(item.start), end: Date.parse(item.end) }))
-  const lunch = (day.schedule?.lunch || []).map((item) => ({ start: Date.parse(item.start), end: Date.parse(item.end) }))
+  const lunch = log.filter((entry) => entry.kind === 'lunch').map((entry) => ({ start: Date.parse(entry.start), end: Date.parse(entry.end) }))
   const segments = []
   for (const entry of log) {
     const piece = { start: Date.parse(entry.start), end: time(entry.end) }
     if (entry.kind !== 'work') { segments.push({ ...piece, kind: DAY_KINDS[entry.kind], entry }); continue }
     const { inside, outside } = cutBy(piece, work)
-    inside.forEach((part) => segments.push({ ...part, kind: 'productive', entry }))
-    // Work during the lunch stays lunch (the amber of the lunch entry); the rest outside the schedule is "fora do expediente".
-    outside.forEach((part) => cutBy(part, lunch).outside.forEach((rest) => segments.push({ ...rest, kind: 'outside', entry })))
+    inside.forEach((part) => segments.push({ ...part, kind: 'within', entry }))
+    // Work during the lunch stays lunch (the amber of the lunch entry); the rest is productive outside the schedule, unless
+    // the session was forgotten running.
+    outside.forEach((part) => cutBy(part, lunch).outside.forEach((rest) => segments.push({ ...rest, kind: entry.uncountedMs > 0 ? 'uncounted' : 'outside', entry })))
   }
   const edges = [...work, ...segments]
   if (!edges.length) return null
@@ -168,7 +172,7 @@ function DayStrip({ day, log, until }) {
     <div className="prod-strip-track">
       {work.map((item) => <span key={`w${item.start}`} className="prod-strip-schedule" style={{ left: at(item.start), width: `${(item.end - item.start) / span * 100}%` }} />)}
       {segments.filter((item) => item.end > item.start).map((item, index) => {
-        const lines = [`${clock(item.start)}–${clock(item.end)} · ${hours(item.end - item.start)}`, item.kind === 'productive' ? 'Produtiva' : item.kind === 'outside' ? 'Fora do expediente' : item.kind === 'lunch' ? 'Refeição' : 'Ociosa', item.entry.orderCode && `${item.entry.orderCode} · ${upper(item.entry.service)}`, item.entry.resource, item.kind === 'idle' && `Motivo: ${item.entry.reason}`]
+        const lines = [`${clock(item.start)}–${clock(item.end)} · ${hours(item.end - item.start)}`, STRIP_TEXTS[item.kind], item.entry.orderCode && `${item.entry.orderCode} · ${upper(item.entry.service)}`, item.entry.resource, item.kind === 'idle' && `Motivo: ${item.entry.reason}`]
         return <button key={index} type="button" className={`prod-strip-part prod-part--${item.kind}`} style={{ left: at(item.start), width: `max(2px, ${(item.end - item.start) / span * 100}%)` }} aria-label={lines.filter(Boolean).join('. ')} {...tipHandlers(show, hide, lines)} />
       })}
     </div>
@@ -191,9 +195,9 @@ function DayLog({ log, onSelectOrder }) {
       <span className="prod-log-text"><strong>{entry.kind === 'lunch' ? 'Refeição' : 'Ocioso'}</strong>{entry.kind === 'idle' && <small>Motivo: {entry.reason}</small>}</span>
       <span className="prod-log-duration">{hours(entry.durationMs)}</span>
     </li>
-    const details = [entry.stage && `Etapa ${entry.stage}`, entry.resource, entry.pieces > 0 && plural(entry.pieces, 'peça', 'peças'), endingText(entry), entry.manualBy && `lançado no escritório por ${entry.manualBy}`, entry.startedBefore && 'começou no dia anterior', entry.endsAfter && 'continuou no dia seguinte', entry.outsideMs > 0 && `${hours(entry.outsideMs)} fora do expediente`].filter(Boolean)
+    const details = [entry.stage && `Etapa ${entry.stage}`, entry.resource, entry.pieces > 0 && plural(entry.pieces, 'peça', 'peças'), endingText(entry), entry.manualBy && `lançado no escritório por ${entry.manualBy}`, entry.startedBefore && 'começou no dia anterior', entry.endsAfter && 'continuou no dia seguinte', entry.outsideMs > 0 && `${hours(entry.outsideMs)} fora do expediente`, entry.uncountedMs > 0 && `${hours(entry.uncountedMs)} fora do expediente não contadas`].filter(Boolean)
     return <li key={index} className={`prod-log-item prod-log-item--work${entry.openLong ? ' prod-log-item--warning' : ''}`}>
-      <span className="prod-log-time">{clock(entry.start)}–{end}</span><i className={`prod-swatch prod-part--${entry.outsideMs >= entry.durationMs ? 'outside' : 'productive'}`} aria-hidden="true" />
+      <span className="prod-log-time">{clock(entry.start)}–{end}</span><i className={`prod-swatch prod-part--${entry.outsideMs > entry.durationMs / 2 ? 'outside' : entry.uncountedMs > entry.durationMs / 2 ? 'uncounted' : 'within'}`} aria-hidden="true" />
       <span className="prod-log-text"><strong><button type="button" className="prod-link" onClick={() => onSelectOrder?.(entry.orderCode)}>{entry.orderCode}</button>{entry.service && ` · ${upper(entry.service)}`}</strong><small>{details.join(' · ')}</small>{entry.openLong && <small className="prod-log-warning"><TriangleAlert size={13} aria-hidden="true" />Pode ter ficado aberta: confira o horário na OS.</small>}</span>
       <span className="prod-log-duration">{hours(entry.durationMs)}</span>
     </li>
@@ -220,7 +224,7 @@ function Ranking({ rows, single, sort, onSort, onPick, hidden }) {
     : [row.sectors?.join(', '), row.top?.[0] && `mais em ${row.top[0].name}`, row.absentDays > 0 && `${plural(row.absentDays, 'dia', 'dias')} sem registro`, row.vacationDays > 0 && `${plural(row.vacationDays, 'dia', 'dias')} de férias`].filter(Boolean).join(' · ')
   return <section className="prod-card prod-ranking">
     <header className="prod-card-heading">
-      <div><h2>{single ? 'Ranking do dia' : 'Ranking'}</h2><p>Quem mais aproveitou o expediente. Clique em um nome para ver só essa pessoa.</p></div>
+      <div><h2>{single ? 'Ranking do dia' : 'Ranking'}</h2><p>Horas trabalhadas dentro e fora do expediente. Clique em um nome para ver só essa pessoa.</p></div>
       <div className="prod-sort"><span aria-hidden="true">Ordenar por</span><div className="prod-toggle" role="group" aria-label="Ordenar o ranking por">{[['productive', 'Horas produtivas'], ['rate', 'Aproveitamento']].map(([key, label]) => <button key={key} type="button" aria-pressed={sort === key} onClick={() => onSort(key)}>{label}</button>)}</div></div>
     </header>
     {sorted.length ? <ol className="prod-ranking-list">{sorted.map((row, index) => <li key={row.id}>
@@ -283,7 +287,7 @@ function PersonDays({ days, onPickDay }) {
         <strong className="prod-day-date">{dayText(day.date)}</strong>
         <span className="prod-day-status">{statusText(day)}</span>
         <Bar item={day} scale={scale} />
-        <span className="prod-day-value"><strong>{day.status === 'present' ? hours(day.productive) : day.status === 'extra' ? hours(day.outside) : ''}</strong><small>{day.status === 'present' ? percent(day.expected ? day.productive / day.expected : null) : ''}</small></span>
+        <span className="prod-day-value"><strong>{day.status === 'present' || day.status === 'extra' || day.productive > 0 ? hours(day.productive) : ''}</strong><small>{day.status === 'present' ? percent(day.expected ? day.productive / day.expected : null) : ''}</small></span>
       </button>
     </li>)}</ol>
   </section>
@@ -314,7 +318,7 @@ function ScheduleModal({ schedule, onClose, onSaved }) {
   }
   return <dialog ref={dialog} className="prod-modal" aria-labelledby="prod-schedule-title" onCancel={(event) => { event.preventDefault(); close() }} {...backdropClose(close)}>
     <form onSubmit={save}>
-      <header className="prod-modal-heading"><div><h2 id="prod-schedule-title">Expediente</h2><p>As horas de trabalho e o almoço de cada dia da semana. O almoço conta sempre como refeição, nunca como tempo ocioso.</p></div><button type="button" className="prod-modal-close" onClick={close} aria-label="Fechar" title="Fechar">×</button></header>
+      <header className="prod-modal-heading"><div><h2 id="prod-schedule-title">Expediente</h2><p>As horas de trabalho e o almoço de cada dia da semana. O almoço conta sempre como refeição, nunca como tempo ocioso. O trabalho fora desses horários também conta como hora produtiva.</p></div><button type="button" className="prod-modal-close" onClick={close} aria-label="Fechar" title="Fechar">×</button></header>
       <div className="prod-modal-body">
         <table className="prod-schedule">
           <thead><tr><th>Dia</th><th>Trabalha</th><th>Entrada</th><th>Saída para o almoço</th><th>Volta do almoço</th><th>Saída</th></tr></thead>
@@ -529,7 +533,7 @@ export default function ProductivityScreen({ Sidebar, WorkspaceTabs, navigationP
         {shown.openSessions.length > 0 && <section className="prod-alert" role="alert">
           <TriangleAlert size={22} aria-hidden="true" />
           <div><strong>{shown.openSessions.length === 1 ? 'Uma sessão pode ter ficado aberta' : `${shown.openSessions.length} sessões podem ter ficado abertas`}</strong>
-            <p>Passou de 12 horas seguidas ou da meia-noite. Abra a OS e corrija o horário: até lá, essas horas contam como trabalho.</p>
+            <p>Passou de 12 horas seguidas ou da meia-noite. Abra a OS e confira o horário. Com mais de 12 horas seguidas, o tempo fora do expediente só entra nas horas produtivas depois da correção.</p>
             <ul>{shown.openSessions.map((item, index) => <li key={index}><b>{upper(item.name)}</b><button type="button" className="prod-link" onClick={() => onSelectOrder?.(item.orderCode)}>{item.orderCode}</button><span>{[item.resource, `${moment(item.start)} → ${item.end ? moment(item.end) : 'ainda aberta'}`, hours(item.durationMs)].filter(Boolean).join(' · ')}</span></li>)}</ul>
           </div>
         </section>}
@@ -543,7 +547,7 @@ export default function ProductivityScreen({ Sidebar, WorkspaceTabs, navigationP
         {(!employee || person) && <Overview report={shown} person={person} mode={mode} single={single} today={today} onPickDay={openDay} onPickWeek={openWeek} />}
 
         {!employee && <>
-          <Ranking key={`${mode}|${range.start}`} rows={single ? (shown.day?.people || []).filter((row) => row.status === 'present' || row.status === 'extra').map((row) => ({ ...row, ...shown.people.find((other) => other.id === row.id), ...row })) : shown.people.filter((row) => row.presentDays || row.outside)} hidden={single ? [] : shown.people.filter((row) => !row.presentDays && !row.outside)} single={single} sort={sort} onSort={setSort} onPick={pick} />
+          <Ranking key={`${mode}|${range.start}`} rows={single ? (shown.day?.people || []).filter((row) => row.status === 'present' || row.status === 'extra').map((row) => ({ ...row, ...shown.people.find((other) => other.id === row.id), ...row })) : shown.people.filter(hasWork)} hidden={single ? [] : shown.people.filter((row) => !hasWork(row))} single={single} sort={sort} onSort={setSort} onPick={pick} />
           <Absences report={shown} single={single} onSave={saveReason} onPickDay={openDay} />
         </>}
 
@@ -551,7 +555,7 @@ export default function ProductivityScreen({ Sidebar, WorkspaceTabs, navigationP
         {person && !single && <PersonDays days={shown.days || []} onPickDay={openDay} />}
 
         {(!employee || person) && <div className="prod-pair">
-          <TopList title="Máquinas e serviços mais usados" note="Tempo produtivo em cada máquina ou serviço, dentro do expediente." rows={shown.resources} nameOf={(row) => row.name || 'Sem nome'} detailOf={(row) => [row.kind === 'machine' ? 'Máquina' : 'Serviço', !employee && plural(row.people, 'pessoa', 'pessoas')].filter(Boolean).join(' · ')} kind="productive" empty="Nenhum uso neste período." />
+          <TopList title="Máquinas e serviços mais usados" note="Tempo produtivo em cada máquina ou serviço." rows={shown.resources} nameOf={(row) => row.name || 'Sem nome'} detailOf={(row) => [row.kind === 'machine' ? 'Máquina' : 'Serviço', !employee && plural(row.people, 'pessoa', 'pessoas')].filter(Boolean).join(' · ')} kind="within" empty="Nenhum uso neste período." />
           <TopList title="De onde veio o tempo ocioso" note="O motivo da pausa (ou como terminou o trabalho) antes de cada intervalo parado no expediente." rows={shown.idleReasons.map((row) => ({ ...row, name: row.reason }))} nameOf={(row) => row.reason} detailOf={(row) => row.reason === 'Sem motivo' ? 'Nenhuma pausa registrada antes' : ''} kind="idle" empty="Nenhum tempo ocioso neste período." />
         </div>}
 
@@ -571,7 +575,9 @@ function Overview({ report, person, mode, single, today, onPickDay, onPickWeek }
   const previous = report.previous
   const absentDays = person ? person.absentDays : report.totals.absentDays
   const vacationDays = (person ? person.vacationDays : report.totals.vacationDays) || 0
-  const workBuckets = report.buckets.filter((bucket) => bucket.expected > 0)
+  // The average of the days of schedule (a Saturday worked is not one of them) or, in a long period, of the weeks.
+  const weeks = report.buckets.length > 0 && report.buckets[0].start !== report.buckets[0].end
+  const workBuckets = report.buckets.filter((bucket) => bucket.expected > 0 && bucket.status !== 'off')
   const average = !single && workBuckets.length ? workBuckets.reduce((sum, bucket) => sum + bucket.productive, 0) / workBuckets.length : 0
   const dayOf = new Map((report.days || []).map((day) => [day.date, day]))
   let chart
@@ -579,9 +585,8 @@ function Overview({ report, person, mode, single, today, onPickDay, onPickWeek }
     const hoursOfDay = report.day.hours
     const used = hoursOfDay.filter((hour) => sumOf(hour) > 0).map((hour) => hour.hour)
     const from = Math.min(6, ...used), to = Math.max(18, ...used)
-    chart = <Columns items={hoursOfDay.slice(from, to + 1)} ariaLabel="Horas do dia" labelOf={(hour) => `${String(hour.hour).padStart(2, '0')}h`} tipOf={(hour) => [`${String(hour.hour).padStart(2, '0')}h–${String(hour.hour + 1).padStart(2, '0')}h`, ...partLines(hour)]} />
+    chart = <Columns hourly items={hoursOfDay.slice(from, to + 1)} ariaLabel="Horas do dia" labelOf={(hour) => `${String(hour.hour).padStart(2, '0')}h`} tipOf={(hour) => [`${String(hour.hour).padStart(2, '0')}h–${String(hour.hour + 1).padStart(2, '0')}h`, ...partLines(hour)]} />
   } else {
-    const weeks = report.buckets.length && report.buckets[0].start !== report.buckets[0].end
     const items = report.buckets.map((bucket) => ({ ...bucket, muted: bucket.status === 'future' }))
     chart = <Columns items={items} average={average} dense={items.length > 16} ariaLabel={weeks ? 'Horas por semana' : 'Horas por dia'} onPick={(bucket) => weeks ? onPickWeek(bucket.start) : onPickDay(bucket.start)}
       labelOf={(bucket) => weeks ? dm(bucket.start) : mode === 'week' || items.length <= 10 ? <><b>{shortWeekdays[weekdayOf(bucket.start)]}</b>{dm(bucket.start)}</> : <><b>{shortWeekdays[weekdayOf(bucket.start)].charAt(0)}</b>{dayNumber(bucket.start)}</>}
@@ -608,7 +613,7 @@ function Overview({ report, person, mode, single, today, onPickDay, onPickWeek }
   const personDay = person && single ? report.days?.[0] : null
   return <section className="prod-card prod-overview">
     <div className="prod-overview-numbers">
-      <div className="prod-figure"><span>Horas produtivas</span><strong>{hours(totals.productive)}</strong>{average > 0 && <small>média de {hours(average)} por dia de expediente</small>}</div>
+      <div className="prod-figure"><span>Horas produtivas</span><strong>{hours(totals.productive)}</strong>{average > 0 && <small>média de {hours(average)} por {weeks ? 'semana' : 'dia de expediente'}</small>}</div>
       <div className="prod-figure prod-figure--rate"><span>Aproveitamento</span><strong>{percent(rate)}</strong>
         {change != null && <small className={`prod-change prod-change--${change > 0 ? 'up' : change < 0 ? 'down' : 'same'}`}>{change > 0 ? <ArrowUp size={14} aria-hidden="true" /> : change < 0 ? <ArrowDown size={14} aria-hidden="true" /> : null}{previousLabel}: {percent(previous.rate)}</small>}
       </div>

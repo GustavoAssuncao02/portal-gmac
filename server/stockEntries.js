@@ -6,8 +6,8 @@ import { dataDirectory } from './dataDirectory.js'
 import { readStore, mutateStore } from './store.js'
 import { receiveFile, sendStoredFile, uploadLimits } from './uploads.js'
 import { adminNoticeRow } from './adminInventory.js'
-import { allocateReceivedMaterial } from './orderMaterials.js'
 import { receiveRequestedMaterial, undoRequestedReceipt } from './materialRequests.js'
+import { RETURNS, materialColumns, stocks, writeMovement } from './stockMovements.js'
 import { formatQuantity, invalidUnitMessage, materialUnit, validMaterialUnit, validQuantityFor } from './materialUnits.js'
 import { categoryIcons, loadStockCategories } from './stockCategories.js'
 import { inventoryAppearance } from './inventoryAppearance.js'
@@ -28,13 +28,6 @@ import { sortedByName } from './byName.js'
 const payableFiles = path.join(dataDirectory, 'payable-files'), readingFolder = path.join(payableFiles, 'leitura')
 const READ_LIMIT = 30 * 1024 * 1024
 const MAX_LINES = 100
-// What came back to the stock by a correction of an OS is not a purchase.
-const RETURNS = ['Devolução da OS', 'Estorno de OS']
-
-const stocks = {
-  factory: { label: 'Estoque', materials: 'inventory_materials', movements: 'inventory_movements', quantity: 'quantity_kg', minimum: 'minimum_kg', moved: 'quantity_kg', price: 'unit_price_kg', balance: 'balance_after_kg', author: false, unit: 'kg' },
-  admin: { label: 'Estoque Administrativo', materials: 'admin_inventory_materials', movements: 'admin_inventory_movements', quantity: 'quantity', minimum: 'minimum', moved: 'quantity', price: 'unit_price', balance: 'balance_after', author: true, unit: 'un' },
-}
 
 const fail = (message, status = 400, extra) => { throw Object.assign(new Error(message), { status, ...(extra ? { extra } : {}) }) }
 const clean = (value, limit = 200) => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, limit)
@@ -49,13 +42,6 @@ function centsOf(value, label) {
 }
 
 // ——— What the stock does ———
-
-const materialColumns = (stock) => `id, name, unit, ${stock.quantity} AS quantity, ${stock.minimum} AS minimum, unit_price AS unitPrice`
-async function writeMovement(connection, stock, { materialId, type, quantity, unitPrice, balance, destination, notes, orderCode = null, actorName = null }) {
-  const columns = ['material_id', 'movement_type', stock.moved, stock.price, stock.balance, 'destination', 'notes', stock.author ? 'user_name' : 'order_code']
-  const [result] = await connection.execute(`INSERT INTO ${stock.movements} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, [materialId, type, quantity, unitPrice, balance, destination, notes, stock.author ? actorName : orderCode])
-  return result.insertId
-}
 
 // One material of the entry goes into its stock at the cost it had in the note (average price, as every entry).
 async function enterMaterial(connection, line, { order = null, actorName = null, entryId }) {
@@ -86,15 +72,16 @@ async function enterMaterial(connection, line, { order = null, actorName = null,
 }
 
 // "Desfazer entrada" of one material: it leaves the stock and the average price goes back to what it was without it. What
-// had gone straight to an OS (a material request) comes back first. A material removed from the stock has nothing to undo.
-async function removeMaterial(connection, line, { entryId, returned = 0, orderCode = null, actorName = null }) {
+// had gone straight to an OS (a material request) comes back first, at the price it left with. A material removed from the stock has nothing to undo.
+async function removeMaterial(connection, line, { entryId, returned = 0, returnedPrice = null, orderCode = null, actorName = null }) {
   const stock = stocks[line.stock]
   const [[material]] = await connection.execute(`SELECT ${materialColumns(stock)} FROM ${stock.materials} WHERE id = ? FOR UPDATE`, [line.materialId])
   if (!material) return null
-  const price = Number(material.unitPrice), start = Number(material.quantity), available = round(start + returned)
+  const start = Number(material.quantity), available = round(start + returned)
+  const price = returned > 0 && returnedPrice != null && available > 0 ? (start * Number(material.unitPrice) + returned * returnedPrice) / available : Number(material.unitPrice)
   if (available + 1e-6 < line.quantity) fail(`Não é possível desfazer: ${material.name} tem ${formatQuantity(available, material.unit)} no estoque e esta entrada foi de ${formatQuantity(line.quantity, material.unit)}. Parte do material já saiu.`, 409)
   const common = { materialId: material.id, notes: `Entrada ${entryId} desfeita`, actorName }
-  if (returned > 0) await writeMovement(connection, stock, { ...common, type: 'entry', quantity: returned, unitPrice: price, balance: available, destination: RETURNS[0], orderCode })
+  if (returned > 0) await writeMovement(connection, stock, { ...common, type: 'entry', quantity: returned, unitPrice: returnedPrice ?? price, balance: available, destination: RETURNS[0], orderCode })
   const rest = round(Math.max(0, available - line.quantity))
   // With no other purchase after this one, the price is the one the material had before it; otherwise, the average without it.
   const [[later]] = await connection.execute(`SELECT COUNT(*) AS total FROM ${stock.movements} WHERE material_id = ? AND id > ? AND movement_type <> 'exit' AND (notes IS NULL OR notes NOT LIKE ?)`, [material.id, line.movementId, `Entrada ${entryId}%`])
@@ -119,7 +106,7 @@ function entryView(store, entry) {
     // Any settlement keeps the accounts; with none, undoing asks whether they go too.
     settled: accounts.some(settled),
     canUndo: !entry.undone && !toOrder,
-    undoBlock: !entry.undone && toOrder ? 'Este material foi direto para uma OS: a entrada não pode ser desfeita.' : '',
+    undoBlock: !entry.undone && toOrder ? 'Este material foi recebido para uma OS: a entrada não pode ser desfeita.' : '',
   }
 }
 
@@ -336,9 +323,9 @@ export default function createStockEntriesRouter(pool, requireAdmin, accounts, {
       connection = await pool.getConnection()
       await connection.beginTransaction()
       for (const line of typed) {
-        const save = ({ order = null } = {}) => enterMaterial(connection, line, { order, actorName: request.actor.name || null, entryId: entry.id })
+        const save = async ({ order = null } = {}) => ({ ...await enterMaterial(connection, line, { order, actorName: request.actor.name || null, entryId: entry.id }), connection })
         const saved = line.materialRequestId
-          ? await receiveRequestedMaterial(store, line.materialRequestId, request.adminId, save, { receiptId: line.receiptId, adminName: request.adminName, allocate: (result, context) => allocateReceivedMaterial(connection, result, context) })
+          ? await receiveRequestedMaterial(store, line.materialRequestId, request.adminId, save, { receiptId: line.receiptId, adminName: request.adminName })
           : await save()
         if (saved.alreadyReceived) fail(`O pedido de ${line.name} já foi recebido.`, 409)
         entry.lines.push({ id: line.id, stock: line.stock, materialId: saved.materialId, movementId: saved.movementId, name: saved.name, unit: saved.unit, quantity: line.quantity, totalCents: line.totalCents, costCents: line.costCents, unitPrice: saved.purchaseUnitPrice, previousUnitPrice: saved.previousUnitPrice, created: saved.created, classificationId: line.classificationId, cfop: line.cfop, materialRequestId: line.materialRequestId, receiptId: line.receiptId, orderCode: saved.orderCode || null })
@@ -407,8 +394,8 @@ export default function createStockEntriesRouter(pool, requireAdmin, accounts, {
       await connection.beginTransaction()
       // Backwards, so each average price returns to what it was before that line.
       for (const line of [...entry.lines].reverse()) {
-        const back = line.materialRequestId ? undoRequestedReceipt(store, line.materialRequestId, line.receiptId) : null
-        const notice = await removeMaterial(connection, line, { entryId: entry.id, returned: back?.allocatedQuantity || 0, orderCode: back?.orderCode || null, actorName: request.actor.name || null })
+        const back = line.materialRequestId ? undoRequestedReceipt(store, line.materialRequestId, line.receiptId, request.actor) : null
+        const notice = await removeMaterial(connection, line, { entryId: entry.id, returned: back?.allocatedQuantity || 0, returnedPrice: back?.returnedPrice ?? null, orderCode: back?.orderCode || null, actorName: request.actor.name || null })
         if (notice) notices.push(notice)
       }
       // The account goes only when the person asks and nothing of it was paid; otherwise it stays, without the link.

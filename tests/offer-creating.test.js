@@ -5,9 +5,9 @@ import path from 'node:path'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 
 // "Inserir oferta" creates the offer as "Criando oferta": the list shows who is creating it and since when,
-// nothing of the analysis is open yet, and only "Fazer proposta" (POST /offers/:id/finish) puts it in analysis. Another
+// nothing of the proposal is open yet, and only "Fazer proposta" (POST /offers/:id/finish) finishes its data. Another
 // administrator may take it over; an offer given up is discarded without its number ever coming back.
-test('a manual offer is created as "Criando oferta", can be taken over or discarded, and goes to analysis with Fazer proposta', async (t) => {
+test('a manual offer is created as "Criando oferta", can be taken over or discarded, and has its data finished with Fazer proposta', async (t) => {
   const f = await createWorkflowFixture({ fillStageTimes: false })
   f.finishCreatedOffers = false
   t.after(() => f.close())
@@ -21,7 +21,7 @@ test('a manual offer is created as "Criando oferta", can be taken over or discar
   assert.equal(offer.editingBy.name, offer.createdByName)
 
   // Filling the details keeps it being created; nothing of the analysis is open.
-  const resources = { materials: [], laborEntries: [], kind: 'service', stages: ['turning'] }
+  const resources = { materials: [], laborEntries: [], kind: 'service', urgency: 'normal', serviceLocation: 'internal', stages: ['turning'] }
   const saved = await f.adminRequest(`/offers/${offer.id}/resources`, 'PUT', resources)
   assert.equal(saved.status, 200)
   assert.equal(saved.data.item.status, 'creating')
@@ -42,7 +42,7 @@ test('a manual offer is created as "Criando oferta", can be taken over or discar
   assert.equal(taken.data.item.createdAt, offer.createdAt)
   assert.equal(taken.data.item.createdByName, offer.createdByName, 'the author of the creation stays')
 
-  // "Fazer proposta" asks for the planned stages, as the proposal does; then the offer is in analysis for everybody.
+  // "Fazer proposta" asks for the planned stages, as the proposal does; then its data are finished for everybody.
   let finished = await f.adminRequest(`/offers/${offer.id}/finish`, 'POST', {})
   assert.equal(finished.status, 400)
   assert.match(finished.data.message, /Informe o tempo previsto/)
@@ -53,7 +53,7 @@ test('a manual offer is created as "Criando oferta", can be taken over or discar
   assert.equal(finished.data.item.editingBy, undefined)
   assert.equal((await f.adminRequest(`/offers/${offer.id}/finish`, 'POST', {})).data.item.status, 'review', 'finishing again changes nothing')
   assert.equal((await f.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { ...resources, stages: ['turning', 'painting'] })).data.item.status, 'review')
-  assert.equal((await f.adminRequest(`/offers/${offer.id}`, 'DELETE')).status, 409, 'an offer in analysis is not discarded')
+  assert.equal((await f.adminRequest(`/offers/${offer.id}`, 'DELETE')).status, 409, 'an offer with its data finished is not discarded')
   assert.equal((await f.adminRequest(`/offers/${offer.id}/take-over`, 'POST', {})).status, 409)
 
   // Discarded while being created: the offer and its files go away and its number is not used again.

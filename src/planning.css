@@ -292,6 +292,45 @@
 .planning-strip-wrap small { color: #6b8096; font-size: 12px; }
 .planning-warning--clash { color: #b42318; }
 
+/* Emergency OS (2026-12-19): on top of Serviços para planejar with the orange edge of the other lists; in Planejar OS, the
+   queue of the machine around each stage, with the arrows, and what the other OS go through. */
+.planning-backlog-emergency > td:first-child { box-shadow: inset 3px 0 0 #ef8a2e; }
+.planning-strip-busy--moved { background: repeating-linear-gradient(45deg, #ef8a2e 0 4px, #f9cfa4 4px 7px); }
+.planning-passing { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 12px 14px; border: 1px solid #f3cf9f; border-left: 4px solid #ef8a2e; border-radius: 8px; background: #fff8ef; color: #5f3a0c; font-size: 13px; }
+.planning-passing > svg { margin-top: 1px; color: #b55a00; }
+.planning-passing > div { display: grid; gap: 6px; min-width: 0; }
+.planning-passing p { margin: 0; }
+.planning-passing ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.planning-passing s, .planning-queue s { color: #6b8096; }
+.planning-queue { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid #f3cf9f; border-radius: 8px; background: #fff8ef; }
+.planning-queue-title { margin: 0; color: #5f3a0c; font-size: 13px; }
+.planning-queue ol { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.planning-queue-card { display: grid; align-content: start; gap: 2px; min-width: 150px; max-width: 250px; padding: 8px 10px; border: 1px solid #dce5ef; border-radius: 8px; background: #ffffff; color: #3d5876; font-size: 12px; }
+.planning-queue-card b { color: #6b8096; font-size: 11px; font-weight: 700; }
+.planning-queue-card strong { color: #17375e; font-size: 13px; }
+.planning-queue-card span { overflow-wrap: anywhere; }
+.planning-queue-card small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: #3d5876; font-size: 12px; font-variant-numeric: tabular-nums; }
+.planning-queue-card small em { display: inline-flex; align-items: center; gap: 3px; color: #8f4c0e; font-style: normal; font-weight: 700; }
+.planning-queue-passed { border-color: #f3cf9f; }
+.planning-queue-passed b { color: #b55a00; }
+.planning-queue-late { display: inline-flex; align-items: center; gap: 4px; color: #b42318; font-style: normal; font-weight: 700; }
+.planning-queue-current { display: flex; align-items: center; gap: 10px; max-width: 360px; padding: 6px; border: 2px solid #0c4c91; background: #e8f1fb; }
+.planning-queue-current > div { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; text-align: center; }
+.planning-queue-current b { color: #0c4c91; }
+.planning-queue-current small { justify-content: center; font-weight: 700; }
+.planning-queue-current button { display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #0c4c91; border-radius: 8px; background: #0c4c91; color: #ffffff; cursor: pointer; }
+.planning-queue-current button:hover:not(:disabled) { background: #093a70; }
+.planning-queue-current button:focus-visible { outline: 3px solid #86aed8; outline-offset: 1px; }
+.planning-queue-current button:disabled { border-color: #cbd9e8; background: transparent; color: #9fb3c8; cursor: default; }
+:root[data-theme="dark"] .planning-queue-current button:disabled { border-color: #3c5671; background: transparent; color: #5f7a95; }
+.planning-queue-hint { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; color: #5f3a0c; font-size: 12px; }
+.planning-queue-hint span { display: inline-flex; align-items: center; gap: 5px; }
+.planning-queue-none { margin: 0; color: #6b8096; font-size: 12px; }
+@media (max-width: 640px) {
+  .planning-queue ol { display: grid; }
+  .planning-queue-card, .planning-queue-current { max-width: none; }
+}
+
 /* O planejamento que se ajusta sozinho (2026-12-03): the padlock, what goes past the delivery day, the holidays and the
    list of what moved. */
 .planning-block--past { border-width: 2px 2px 2px 4px; border-color: #d92d20; }
@@ -325,4 +364,32 @@
   .planning-holiday-list .planning-holiday-choice { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
   .planning-holiday-new .planning-form-row { grid-template-columns: minmax(0, 1fr); }
   .planning-move-list li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+
+/* Posto do mapa da Área de trabalho: resumo da OS e as últimas atividades. */
+.station-order h3 { display: flex; align-items: center; gap: 6px; margin: 0; color: #0c4c91; font-size: 18px; }
+.station-order .station-order-title { margin: 4px 0 16px; color: #17375e; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.station-order dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 20px; margin: 0; }
+.station-order dt { margin: 0 0 2px; color: #5d738b; font-size: 12px; }
+.station-order dd { margin: 0; color: #23476d; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.station-order .planning-due { margin-left: 4px; }
+.station-modal .payable-modal-body > section > h3 { display: flex; align-items: center; gap: 7px; }
+.station-idle { margin: 0 0 4px; color: #23476d; font-size: 14px; }
+.station-idle + section { margin-top: 18px; padding-top: 18px; border-top: 1px solid #e0e8f0; }
+.station-empty { margin: 0; color: #5d738b; font-size: 14px; }
+.station-activities { overflow-x: auto; }
+.station-activities table { width: 100%; border-collapse: collapse; color: #23476d; font-size: 13px; }
+.station-activities th { padding: 0 12px 8px 0; color: #5d738b; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+.station-activities td { padding: 9px 12px 9px 0; border-top: 1px solid #e3ebf3; font-variant-numeric: tabular-nums; vertical-align: top; overflow-wrap: anywhere; }
+.station-activities td:nth-child(-n+3) { white-space: nowrap; }
+.station-activities td:last-child { padding-right: 0; }
+.station-activities small { display: block; margin-top: 2px; color: #5d738b; font-size: 12px; }
+.station-now { color: #15803d; font-weight: 700; }
+@media (max-width: 760px) {
+  .station-order dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .station-activities thead { display: none; }
+  .station-activities tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 0; border-top: 1px solid #e3ebf3; }
+  .station-activities td, .station-activities td:nth-child(-n+3) { display: block; padding: 0; border: 0; white-space: normal; }
+  .station-activities td::before { content: attr(data-label); display: block; color: #5d738b; font-size: 12px; }
+  .station-activities td:nth-child(5) { grid-column: 1 / -1; }
 }

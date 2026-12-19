@@ -79,6 +79,7 @@ test('what is typed wrong is said, and a saved state of another version never br
   assert.equal(workFiltersProblem({ ...emptyWorkFilters, valueMin: 'dez' }), 'Valor: o mínimo não é um número.')
   assert.equal(workFiltersProblem({ ...emptyWorkFilters, valueMin: 'R$ 1.500,50', valueMax: '1600' }), '')
   assert.deepEqual([filterNumber('R$ 1.500,50'), filterNumber('10%'), filterNumber('7.5'), filterNumber('')], [1500.5, 10, 7.5, null])
+  assert.deepEqual(['1.000', '12.345.678', '0.125', '1500.5'].map(filterNumber), [1000, 12345678, 0.125, 1500.5], 'a point before three digits separates the thousands')
   const odd = normalizeWorkFilters({ dateField: 'completed', stages: 'x', has: { emergency: 'yes', nothing: 'yes', label: 'talvez' }, marginMin: { x: 1 } }, 'offers')
   assert.deepEqual([odd.dateField, odd.stages, odd.has, odd.marginMin], ['requested', [], {}, ''], 'Ofertas has no date of conclusion nor "Emergencial"')
   assert.deepEqual(normalizeWorkFilters(null, 'completed').dateField, 'requested')

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import sharp from 'sharp'
 import { chromium } from 'playwright'
 import { todayBahia } from '../../server/payableRules.js'
 import { openSidebarItem } from '../sidebarNavigation.js'
@@ -40,6 +41,17 @@ test('Tesouraria, comprovante e sessão administrativa sobrevivem ao reinício d
   const entry = page.getByRole('row').filter({ hasText: payment.id })
   await entry.waitFor()
   assert.match(await entry.innerText(), /125,45/)
+  // Patrimônio (2026-12-19): assets, photo, history and categories are the same afterwards, and the numbers go on.
+  const photo = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#2b74b9' } }).png().toBuffer()
+  const sent = await page.request.post(portal.url + '/api/fixed-assets/uploads?kind=photo&name=foto.png', { headers: { ...headers, 'Content-Type': 'application/octet-stream' }, data: photo })
+  assert.equal(sent.status(), 201, await sent.text())
+  const custom = (await api('/fixed-assets/categories', 'POST', { label: 'Elétrica', icon: 'Zap' }, 201)).items.find((item) => item.label === 'Elétrica')
+  await api('/fixed-assets', 'POST', { name: 'Multímetro', category: custom.key, situation: 'stored', quantity: 3, value: '350.00', place: 'Escritório', photoId: (await sent.json()).item.id, requestId: 'reinicio' }, 201)
+  const [asset, sold] = (await api('/fixed-assets', 'GET')).items
+  await api('/fixed-assets/' + asset.id, 'PUT', { ...asset, value: '350.00', responsible: 'Ana', fileIds: [], revision: asset.revision })
+  await api('/fixed-assets/' + sold.id + '/write-off', 'POST', { reason: 'sold', date: todayBahia(), note: 'Vendido' })
+  const assets = await api('/fixed-assets', 'GET'), history = await api('/fixed-assets/' + asset.id + '/history', 'GET')
+  assert.deepEqual(assets.items.map((item) => [item.number, Boolean(item.writeOff), item.valueCents]), [['PAT-0001', false, 35000], ['PAT-0002', true, 35000], ['PAT-0003', false, 35000]])
   await portal.restart()
   await page.reload()
   await page.getByRole('heading', { level: 1, name: 'Tesouraria' }).waitFor()
@@ -51,4 +63,8 @@ test('Tesouraria, comprovante e sessão administrativa sobrevivem ao reinício d
   const download = await page.request.get(portal.url + '/api/payables/' + payment.id + '/files/' + fileId, { headers })
   assert.equal(download.status(), 200)
   assert.deepEqual(await download.body(), receipt)
+  assert.deepEqual(await api('/fixed-assets', 'GET'), assets)
+  assert.deepEqual(await api('/fixed-assets/' + asset.id + '/history', 'GET'), history)
+  assert.equal((await page.request.get(portal.url + '/api/fixed-assets/photos/' + asset.photoId, { headers })).status(), 200)
+  assert.deepEqual((await api('/fixed-assets', 'POST', { name: 'Alicate', category: custom.key, situation: 'stored', quantity: 1 }, 201)).created, ['PAT-0004'])
 })

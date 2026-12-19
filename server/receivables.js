@@ -7,7 +7,8 @@ import path from 'node:path'
 import { dataDirectory } from './dataDirectory.js'
 import { readStore, mutateStore } from './offers.js'
 import { exportPdf, exportWorkbook } from './reports.js'
-import { planNumbering, planNumbers, currentNumbering, cents, invoiceNumber, validDate, todayBahia, daysUntil, makeInstallments, shiftMonth, matchesSearch, treasuryEntry, duplicateError, duplicateAccepted, MAX_SERIES, receivableDetailMatch, receivableKindLabels, receivableKindOf } from './payableRules.js'
+import { planNumbering, planNumbers, currentNumbering, cents, invoiceNumber, validDate, todayBahia, daysUntil, makeInstallments, shiftMonth, treasuryEntry, duplicateError, duplicateAccepted, MAX_SERIES, receivableKindLabels, receivableKindOf, receivableReads, receivableStatus, filterReceivables } from './payableRules.js'
+import { financeFilterNotes } from './financeFilterRules.js'
 import { notificationSettings } from './accounts.js'
 import { assertNotReconciled, reconciledRecords, reconciledTransaction } from './bankStatements.js'
 import { byId, once } from './byId.js'
@@ -16,9 +17,11 @@ import { normalizeText } from './ofx.js'
 import { osValueOf } from './proposalMath.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
 import { operationStates } from './reportData.js'
-import { settlementBank, bankFilterNote } from './banks.js'
+import { settlementBank, bankNames } from './banks.js'
 import { classificationList, entryClassification } from './accountPlan.js'
 import { bulkActions, bulkIds, planBulk, previewOf, assertSamePreview, countsLine, dateRangeLine } from './bulkAccounts.js'
+import { leaveLot, settleInLot } from './settlementLots.js'
+import { lotRef } from './settlementLotRules.js'
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }) }
 // The rules of payableRules.js throw plain errors: here they are answers to the user (400).
@@ -31,18 +34,15 @@ export const receiptMethods = { pix: 'Pix', boleto: 'Boleto', transfer: 'Transfe
 const statusLabel = { pending: 'Pendente', overdue: 'Vencido', received: 'Recebido' }
 const directory = path.join(dataDirectory, 'receivable-files')
 const init = (store) => ensureLists(store, ['receivables', 'receivableEvents', 'orders', 'receivableNotifications', 'receivableUploads'])
-export const receivableStatus = (row, today = todayBahia()) => row.receipt ? 'received' : row.dueDate < today ? 'overdue' : 'pending'
 function event(store, actor, type, accountId, details = {}) { store.receivableEvents.push({ id: randomUUID(), at: new Date().toISOString(), type, accountId, userId: actor?.id ?? null, userName: actor?.name || 'Sistema', ...details }) }
 function find(store, id) { const row = store.receivables.find((item) => item.id === id); if (!row) fail('Conta a receber não encontrada.', 404); return row }
 // The name follows a classification renamed later.
 const classificationNameOf = (store, row) => (store.classifications || []).find((item) => item.id === row.classificationId)?.name || row.classificationName || ''
 // What the view of an account looks up (its classification, whether a bank movement is tied to it) and today: worked out
 // once for all the accounts of an answer.
-const viewLookups = (store) => ({ today: todayBahia(), classifications: once(() => byId(store.classifications)), reconciled: once(() => reconciledRecords(store, 'receivable')) })
-const view = (row, store, found = viewLookups(store)) => ({ ...row, classificationName: found.classifications().get(row.classificationId)?.name || row.classificationName || '', attachments: row.attachments || [], status: receivableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents, fullIssCents: (row.issCents || 0) + (row.partialIssCents || 0) } : {}), reconciled: found.reconciled().has(row.id) })
+const viewLookups = (store) => ({ today: todayBahia(), classifications: once(() => byId(store.classifications)), reconciled: once(() => reconciledRecords(store, 'receivable')), lots: once(() => byId(store.settlementLots)) })
+const view = (row, store, found = viewLookups(store)) => ({ ...row, classificationName: found.classifications().get(row.classificationId)?.name || row.classificationName || '', attachments: row.attachments || [], status: receivableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents, fullIssCents: (row.issCents || 0) + (row.partialIssCents || 0) } : {}), reconciled: found.reconciled().has(row.id), ...(row.lotId ? { lot: lotRef(found.lots().get(row.lotId)) } : {}) })
 const views = (rows, store, found = viewLookups(store)) => rows.map((row) => view(row, store, found))
-// Same search as payables: text, value as typed in Brazil and the payer CPF/CNPJ.
-export const matchesReceivable = (row, search) => matchesSearch({ id: row.id, supplierName: row.customerName, supplierDocument: row.customerDocument, description: row.description, documentNumber: row.documentNumber, orderCode: row.orderCode, valueCents: row.valueCents }, search)
 function claimFiles(store, ids, actor) {
   if (!Array.isArray(ids) || new Set(ids).size !== ids.length) fail('Anexos inválidos.')
   const files = ids.map((id) => { const file = store.receivableUploads.find((item) => item.id === id && String(item.userId) === String(actor.id)); if (!file) fail('Anexo inválido ou já utilizado.'); const { userId, ...safe } = file; return safe })
@@ -75,6 +75,7 @@ export function removeOrderReceivables(store, actor, orderCode) {
   init(store)
   const rows = linkedReceivables(store, orderCode), removed = [...new Set(rows.flatMap((row) => groupOf(store, row)))]
   for (const row of rows) { const block = deletionBlock(store, row); if (block) fail(`Não foi possível excluir ${row.id}. ${block.message}`, block.status) }
+  for (const item of removed) leaveLot(store, actor, 'receivable', item, 'a conta foi excluída')
   for (const item of removed) event(store, actor, 'deleted', item.id, { details: { account: item, text: `Excluída ao reabrir a ${orderCode}` } })
   store.receivables = store.receivables.filter((item) => !removed.includes(item))
   return removed.map((item) => item.id)
@@ -134,18 +135,7 @@ export function orderValue(order) {
   return { serviceCents, discount, valueCents: Math.round(serviceCents * (100 - discount) / 100) }
 }
 
-export function filterReceivables(rows, filters = {}, today = todayBahia()) {
-  return rows.filter((row) => {
-    if (filters.start && row.dueDate < filters.start || filters.end && row.dueDate > filters.end) return false
-    if (!matchesReceivable(row, filters.search)) return false
-    if (!receivableDetailMatch(row, filters)) return false
-    // Only received accounts have a bank: filtering by bank lists the receipts that entered it.
-    if (filters.bankId && row.receipt?.bankId !== filters.bankId) return false
-    const status = receivableStatus(row, today)
-    if (filters.status === 'all' || filters.bankId && !filters.status) return true
-    return filters.status ? status === filters.status : status !== 'received'
-  })
-}
+export { filterReceivables, receivableStatus }
 
 async function fields(store, body, accounts, current) {
   let customer
@@ -246,7 +236,7 @@ function receivablesSummary(rows) {
 }
 export function receivablesReport(rows, filters = {}, individual = false, store = {}, variant = 'full') {
   const columns = ['ID', 'Cliente', 'CPF/CNPJ', 'Descrição', 'Classificação', 'Origem', 'Documento', 'Parcela', 'Emissão', 'Valor bruto (R$)', 'ISS retido (R$)', 'Valor líquido (R$)', 'Vencimento', 'Status', 'Recebimento', 'Forma', 'Banco', 'Juros (R$)', 'Desconto (R$)', 'Recebido (R$)', 'Observação']
-  const full = { title: individual ? `Conta ${rows[0]?.id || ''}` : 'Contas a receber', eyebrow: 'Financeiro', generatedAt: new Date().toISOString(), start: filters.start, end: filters.end, summary: [['Contas', rows.length], ['Valor bruto', money(rows.reduce((sum, row) => sum + row.valueCents, 0))], ['Valor líquido', money(rows.reduce((sum, row) => sum + netOf(row), 0))]], notes: individual ? [] : [`Situação: ${{ all: 'Todas', ...statusLabel }[filters.status] || (filters.bankId ? 'Recebidas' : 'Pendentes e vencidas')}`, ...bankFilterNote(store, filters.bankId), ...(filters.search ? [`Busca: ${filters.search}`] : []), ...(filters.clientId ? [`Cliente: ${(store.receivables || []).find((row) => String(row.clientId) === String(filters.clientId))?.customerName || filters.clientId}`] : []), ...(filters.classificationId ? [`Classificação: ${(store.classifications || []).find((row) => row.id === filters.classificationId)?.name || filters.classificationId}`] : []), ...(receivableKindLabels[filters.kind] ? [`Tipo do recebimento: ${receivableKindLabels[filters.kind]}`] : [])], sections: [{ name: 'Contas a receber', columns, rows: rows.map((row) => { const r = row.receipt; return [row.id, row.customerName, row.customerDocument, row.description, row.classificationName || '', row.orderCode || 'Manual', row.documentNumber, row.groupId ? `${row.installmentNumber} de ${row.installmentCount}` : '', row.issueDate, row.valueCents / 100, issOf(row) / 100, netOf(row) / 100, row.dueDate, statusLabel[receivableStatus(row)], r?.date, receiptMethods[r?.method] || '', r?.bankName || '', (r?.interestCents || 0) / 100, (r?.discountCents || 0) / 100, r ? r.finalCents / 100 : '', r?.note] }) }] }
+  const full = { title: individual ? `Conta ${rows[0]?.id || ''}` : 'Contas a receber', eyebrow: 'Financeiro', generatedAt: new Date().toISOString(), start: filters.start, end: filters.end, summary: [['Contas', rows.length], ['Valor bruto', money(rows.reduce((sum, row) => sum + row.valueCents, 0))], ['Valor líquido', money(rows.reduce((sum, row) => sum + netOf(row), 0))]], notes: individual ? [] : financeFilterNotes(filters, 'receivables', { rows: store.receivables, reads: receivableReads, known: { classifications: new Map((store.classifications || []).map((item) => [item.id, item.name])), banks: bankNames(store) } }), sections: [{ name: 'Contas a receber', columns, rows: rows.map((row) => { const r = row.receipt; return [row.id, row.customerName, row.customerDocument, row.description, row.classificationName || '', row.orderCode || 'Manual', row.documentNumber, row.groupId ? `${row.installmentNumber} de ${row.installmentCount}` : '', row.issueDate, row.valueCents / 100, issOf(row) / 100, netOf(row) / 100, row.dueDate, statusLabel[receivableStatus(row)], r?.date, receiptMethods[r?.method] || '', r?.bankName || '', (r?.interestCents || 0) / 100, (r?.discountCents || 0) / 100, r ? r.finalCents / 100 : '', r?.note] }) }] }
   return variant === 'summary' ? { ...full, title: 'Contas a receber · Resumo', sections: [receivablesSummary(rows)] } : full
 }
 
@@ -264,6 +254,7 @@ function reverseReceivable(store, actor, row, reason, mark = {}) {
   if (!row.receipt) fail('Esta conta não possui recebimento.', 409)
   assertNotReconciled(store, 'receivable', row.id, 'estornar')
   if (reason.length < 10) fail('Informe um motivo com pelo menos 10 caracteres.')
+  leaveLot(store, actor, 'receivable', row, 'o recebimento foi estornado')
   const parent = row.partialOf ? store.receivables.find((item) => item.id === row.partialOf) : null
   if (parent) {
     if (parent.receipt || parent.inactive) fail(`Estorne o recebimento final de ${parent.id} (ou reative a conta) antes de estornar este recebimento parcial.`, 409)
@@ -324,6 +315,7 @@ function receivableBulkPlan(store, body) {
 function applyReceivableBulk(store, actor, body, { plan, target }) {
   const rows = plan.allowed, count = rows.length
   if (body.action === 'delete') {
+    for (const row of rows) leaveLot(store, actor, 'receivable', row, 'a conta foi excluída')
     for (const row of rows) event(store, actor, 'deleted', row.id, { details: { account: row, bulk: true, text: `Exclusão em massa (${count} ${count === 1 ? 'conta' : 'contas'})` } })
     store.receivables = store.receivables.filter((row) => !rows.includes(row))
     // Each plan that lost accounts is numbered again once.
@@ -452,6 +444,7 @@ export function removeReceivables(store, actor, ids, text) {
   init(store)
   const rows = store.receivables.filter((row) => ids.includes(row.id) && !row.inactive), removed = [...new Set(rows.flatMap((row) => groupOf(store, row)))]
   for (const row of removed) { const block = deletionBlock(store, row); if (block) fail(`Não foi possível excluir ${row.id}. ${block.message}`, block.status) }
+  for (const item of removed) leaveLot(store, actor, 'receivable', item, 'a conta foi excluída')
   for (const item of removed) event(store, actor, 'deleted', item.id, { details: { account: item, text } })
   store.receivables = store.receivables.filter((item) => !removed.includes(item))
   return removed.map((item) => item.id)
@@ -682,17 +675,17 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
       if (req.body.preview === true) { const store = await readStore(); init(store); return res.json({ preview: receivableBulkPlan(store, req.body).preview }) }
       return res.json(await mutateStore((store) => { init(store); const planned = receivableBulkPlan(store, req.body); assertSamePreview(req.body, planned.preview, fail); return applyReceivableBulk(store, req.actor, req.body, planned) }))
     }
-    const items = await mutateStore((store) => {
+    const result = await mutateStore((store) => {
       init(store)
       if (req.body.action !== 'receive') fail('Ação inválida.')
       if (!Array.isArray(req.body.ids) || !req.body.ids.length || new Set(req.body.ids).size !== req.body.ids.length) fail('Selecione contas válidas.')
       const rows = req.body.ids.map((id) => find(store, id))
       if (rows.some((row) => row.receipt || row.inactive)) fail('Selecione apenas contas ainda não recebidas.', 409)
       const data = rows.map((row) => receipt(req.body, row.valueCents, true, row.issCents || 0, store))
-      rows.forEach((row, index) => { row.receipt = data[index]; row.lastStatus = 'received'; event(store, req.actor, 'received', row.id, { details: { ...data[index], bulk: true } }) })
-      return views(rows, store)
+      const lot = settleInLot(store, req.actor, 'receivable', rows, { origin: 'receivables' }, (row, index, mark) => { row.receipt = data[index]; row.lastStatus = 'received'; event(store, req.actor, 'received', row.id, { details: { ...data[index], bulk: true, ...mark } }) })
+      return { items: views(rows, store), lot: lotRef(lot) }
     })
-    res.json({ items })
+    res.json(result)
   }))
   // Files up to the attachment limit (uploads.js): written to the disk first, then recorded; a record that is not saved removes its file.
   // Reads the invoices of a PDF (NFS-e or DANFE, one or more per file). Nothing is posted here: the user checks what was
@@ -790,6 +783,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
       const all = req.query.scope ? req.query.scope === 'all' : Boolean(row.groupId)
       const targets = !all ? [row] : row.groupId ? group : deletableOthers(store, row)
       const plan = row.groupId ? 'Parcelamento' : row.seriesId ? 'Recorrência' : ''
+      for (const item of targets) leaveLot(store, req.actor, 'receivable', item, 'a conta foi excluída')
       for (const item of targets) event(store, req.actor, 'deleted', item.id, { details: { account: item, text: plan && targets.length > 1 ? `${plan} excluído (${targets.length} contas)` : plan ? `${plan}: só esta conta excluída` : '' } })
       store.receivables = store.receivables.filter((item) => !targets.includes(item))
       renumberReceivables(store, row)
@@ -801,7 +795,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
     const store = await readStore(); init(store)
     if (!['pdf', 'xlsx'].includes(req.body.format)) fail('Formato inválido.')
     if (req.body.ids !== undefined && !Array.isArray(req.body.ids)) fail('Seleção inválida.')
-    const rows = req.body.id ? [find(store, req.body.id)] : filterReceivables(store.receivables, req.body.filters).filter((row) => !req.body.ids || req.body.ids.includes(row.id))
+    const rows = req.body.id ? [find(store, req.body.id)] : filterReceivables(views(store.receivables, store), req.body.filters).filter((row) => !req.body.ids || req.body.ids.includes(row.id))
     // The summary exists for the spreadsheet only; the PDF stays the complete one.
     const variant = req.body.variant === 'summary' && req.body.format === 'xlsx' && !req.body.id ? 'summary' : 'full'
     const data = receivablesReport(rows.map((row) => ({ ...row, classificationName: classificationNameOf(store, row) })), req.body.filters, Boolean(req.body.id), store, variant)

@@ -4,6 +4,8 @@ import { inOrder, mainDifferences, quoteDifferences, shownDifferences, takeQuote
 import { quoteOption, quotesOf, replaceProposal } from './quoteHistory.js'
 import { documentNumber, quoteSpans } from './quoteStatus.js'
 import { recordOrderEvent } from './orderHistory.js'
+import { acceptedDays, termDays } from './executionTerm.js'
+import { activeInvoices } from './partialBilling.js'
 import { upperText } from './workText.js'
 
 // Cotação principal (2026-12-14): an offer keeps every quote it had (server/quoteHistory.js) and any of them may be made the
@@ -68,9 +70,9 @@ export function quoteChoices(store, offer) {
       const differences = !quote?.document || offer.labelQuote ? [] : item.current ? mainDifferences(offer) : quoteDifferences(offer, quote, true)
       // The acceptance of an offer with several items shows the part of each one in the quote the client approved.
       const shares = !blocked && quote?.document && isMultiItem(offer) ? proposalItemShares(offer, { ...quoteOption(quote), document: quote.document, osValue: quote.document.total }).map(({ id, osValue }) => ({ id, osValue })) : null
-      return { ...item, choosable: !item.current && !blocked, ...(blocked ? { blocked } : {}), differences: shownDifferences(offer, differences), dataKept: Boolean(quote?.basis), ...(shares ? { shares } : {}) }
+      return { ...item, choosable: !item.current && !blocked, ...(blocked ? { blocked } : {}), differences: shownDifferences(offer, differences), dataKept: Boolean(quote?.basis), ...(!blocked && quote?.document ? { executionDays: item.current ? { system: acceptedDays(offer), quote: acceptedDays(offer) } : quoteDays(offer, quote, differences) } : {}), ...(shares ? { shares } : {}) }
     }),
-    orders: ordersOf(store, offer).map((order) => ({ code: order.code, invoices: (order.invoices || []).length, receivables: (store.receivables || []).filter((row) => row.orderCode === order.code && !row.inactive).length })),
+    orders: ordersOf(store, offer).map((order) => ({ code: order.code, invoices: activeInvoices(order).length, receivables: (store.receivables || []).filter((row) => row.orderCode === order.code && !row.inactive).length })),
   }
 }
 
@@ -78,6 +80,12 @@ export function quoteChoices(store, offer) {
 const documentDay = (document) => { const [, day, month, year] = String(document?.deliveryTerm ?? '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/) || []; return year ? `${year}-${month}-${day}` : '' }
 // The agreed deadline goes with the quote, unless the system stays with another requested deadline.
 const agreedDeadline = (offer, quote, rows, taken) => rows.some((row) => row.field === 'deadline') && !taken ? offer.deadline : quoteOption({ option: quote.option }).deadline || documentDay(quote.document) || offer.deadline || ''
+
+// Prazo de execução: how many days the acceptance of this quote counts, with the system as it is and with the data of the quote.
+function quoteDays(offer, quote, rows) {
+  const row = rows.find((item) => item.field === 'deadline'), days = (taken) => acceptedDays(row && taken ? { ...offer, deadline: row.was } : offer, { deadline: agreedDeadline(offer, quote, rows, taken) })
+  return { system: days(false), quote: days(true) }
+}
 
 const name = (quote) => quote.number ? `nº ${quote.number}` : 'sem número'
 const named = (proposal) => proposal ? { number: documentNumber(proposal.document), total: osValueOf(proposal) } : null
@@ -109,7 +117,8 @@ function updateOrders(store, offer, { before = null, same = false, taken, byName
     const kept = Object.fromEntries(OF_ORDER.filter((key) => order.proposal?.[key] !== undefined).map((key) => [key, order.proposal[key]]))
     const osValue = osValueOf(own), cost = Number(kept.serviceValue) || 0, previous = { number: documentNumber(order.proposal?.document), total: osValueOf(order.proposal) }
     order.proposal = { ...orderProposal(own), ...kept, osValue, profit: round2(osValue - cost), ...(cost > 0 ? { margin: Math.round((osValue - cost) / cost * 1000) / 10, discount: 0 } : {}) }
-    if (!order.offerItem) Object.assign(offer.proposal, order.proposal)
+    // The OS has the date of the delivery; its offer goes on with the days it agreed.
+    if (!order.offerItem) Object.assign(offer.proposal, order.proposal, termDays(offer.deadline) === null ? {} : { deadline: own.deadline })
     const now = { number: documentNumber(offer.proposal.document), total: osValue }
     recordOrderEvent(order, 'quote_changed', byName, `${before ? `Cotação ${name(previous)} (${money(previous.total)}) trocada pela ${name(now)} (${money(now.total)}).` : `Cotação ${name(now)} (${money(now.total)}) escolhida.`}${changes.length ? ` ${changes.join('; ')}.` : ''}`)
   }

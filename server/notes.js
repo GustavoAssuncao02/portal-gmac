@@ -194,9 +194,10 @@ export default function createNotesRouter(accounts, requireAdmin, { mailer = cre
     for (const userId of userIds) addNotification(store, { type: 'note-invite', noteId: item.id, noteKind: item.kind, authorId: actor.id, recipientIds: [userId], title: `Convite para ${article(item)} "${shortText(item.title || item.text, 60)}"`, description: `${actor.name} quer compartilhar com você. Aceite ou recuse em Anotações e Tarefas.`, employeeName: actor.name, at })
   }
 
-  // The people an item can be shared with: everybody of the administrative portal, except whoever asks.
+  // The people an item can be shared with: everybody of the administrative portal, except whoever asks and the account of the
+  // TV (Conta de painel).
   async function peopleList(viewerId) {
-    return (await accounts.people()).filter((person) => !same(person.id, viewerId)).map(({ id, name }) => ({ id, name })).sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
+    return (await accounts.people()).filter((person) => !person.panelAccount && !same(person.id, viewerId)).map(({ id, name }) => ({ id, name })).sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
   }
   // The invited people of a request: existing accounts, each once, never whoever asks.
   async function readShare(value, viewerId) {

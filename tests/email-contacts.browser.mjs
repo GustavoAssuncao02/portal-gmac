@@ -50,7 +50,7 @@ try {
 
   const openEmail = async () => {
     await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-    await page.locator('.offers-table-row').filter({ hasText: offer.code }).locator('.offer-review-button').first().click()
+    await page.locator('.offers-table-row').filter({ hasText: offer.code }).locator('.offer-review-button, .offer-creating-badge').first().click()
     await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
     await page.getByRole('button', { name: 'Enviar E-mail', exact: true }).click()
   }

@@ -1,4 +1,4 @@
-// Forma de lançamento (por peça ou total do pedido) contra o servidor real e um banco MySQL temporário: baixa no estoque,
+// Forma de lançamento (por peça ou total do pedido) contra o servidor real e um banco MySQL temporário: estoque conferido sem baixa,
 // pedido de material, recebimento, edição da quantidade da OS e desfazer o aceite. Cada caso é conferido e todos aparecem
 // no resultado, mesmo depois de uma falha.
 import 'dotenv/config'
@@ -68,7 +68,7 @@ try {
   }
   async function open(resources, quantity = 10) {
     const offer = (await request('/offers', { ...offerDraft, quantity })).data.item
-    const saved = await request(`/offers/${offer.id}/resources`, { laborEntries: [], kind: 'service', stages: ['turning'], stageResources: plan, ...resources }, 'PUT')
+    const saved = await request(`/offers/${offer.id}/resources`, { laborEntries: [], kind: 'service', urgency: 'normal', serviceLocation: 'internal', stages: ['turning'], stageResources: plan, ...resources }, 'PUT')
     assert.equal(saved.status, 200, JSON.stringify(saved.data))
     const finished = await request(`/offers/${offer.id}/finish`, {})
     assert.equal(finished.status, 200, JSON.stringify(finished.data))
@@ -96,30 +96,29 @@ try {
   const perPiece = (name, quantityPerPiece, extra = {}) => ({ id: randomUUID(), name, unit: 'kg', unitPrice: 10, quantityPerPiece, quantity: 1, ...extra })
   const piece = (materials, minutes = 30) => ({ entryMode: 'piece', materials, stageTimesPerPiece: { turning: minutes } })
 
-  // 1. Tem estoque de sobra: baixa o total, não o valor de uma peça.
+  // Nada sai do estoque sozinho (2026-12-18): a OS só confere o que ele cobre e pede a compra do que falta.
+  // 1. Tem estoque de sobra: cobre o total, não o valor de uma peça.
   const steel = await stock('Aco', 100)
   const first = await accept(piece([perPiece('Aco', 1, { inventoryId: steel })]))
   check('1. total do material = por peça × quantidade', first.order.resources.materials[0].quantity, 10)
   check('1. o valor por peça fica guardado', first.order.resources.materials[0].quantityPerPiece, 1)
-  check('1. baixa no estoque é o total', await movements(steel, 'exit'), [10])
-  check('1. saldo do estoque', await balance(steel), 90)
+  check('1. nada sai do estoque', [await movements(steel, 'exit'), await balance(steel)], [[], 100])
   check('1. sem pedido de material', await pendingOf(first.order.code, 'Aco'), [])
   check('1. tempo total da etapa', first.order.resources.stageTimes, { turning: 300 })
   check('1. horas da mão de obra', first.order.resources.laborEntries.map((row) => row.hours), [5])
 
-  // 2. Estoque parcial: baixa o que tem e pede o resto; o recebimento completa a OS.
+  // 2. Estoque parcial: pede o que falta; o que chega vai para a mesa da OS (Separado) e atende o pedido.
   const steelB = await stock('Inox', 4)
   const second = await accept(piece([perPiece('Inox', 1, { inventoryId: steelB })]))
-  check('2. baixa o que tem', await movements(steelB, 'exit'), [4])
-  check('2. saldo zerado', await balance(steelB), 0)
+  check('2. nada sai do estoque', [await movements(steelB, 'exit'), await balance(steelB)], [[], 4])
   check('2. pedido de material da diferença', await pendingOf(second.order.code, 'Inox'), [6])
   const receipt = await request(`/inventory/${steelB}/movements`, { type: 'entry', quantityKg: 6, unitPrice: 10, materialRequestId: `${second.offer.id}-${second.order.resources.materials[0].id}`, materialReceiptId: randomUUID() })
   check('2. recebimento aceito', receipt.status, 201)
-  check('2. recebimento vai todo para a OS', receipt.data.allocatedQuantity, 6)
+  check('2. recebimento vai para a mesa da OS', [receipt.data.balance, await balance(steelB), (await request(`/separations/${second.order.code}`)).data.item.lines.map((line) => line.table)], [4, 4, [6]])
   check('2. pedido atendido', await pendingOf(second.order.code, 'Inox'), [])
-  check('2. consumo final da OS', (await orderOf(second.order.code)).resources.materials[0].inventoryConsumedQuantity, 10)
+  check('2. material da OS todo coberto, sem saída', await orderOf(second.order.code).then(({ resources: { materials: [row] } }) => [row.stockAvailable, row.purchaseQuantity, row.inventoryConsumedQuantity]), [10, 0, 0])
 
-  // 3. Material fora do cadastro: pede o total; ao cadastrar pelo pedido, vai para a OS.
+  // 3. Material fora do cadastro: pede o total; ao cadastrar pelo pedido, atende a OS.
   const third = await accept(piece([perPiece('Titanio', 0.5)]))
   check('3. total com decimais', third.order.resources.materials[0].quantity, 5)
   check('3. pedido do total', await pendingOf(third.order.code, 'Titanio'), [5])
@@ -127,11 +126,13 @@ try {
   check('3. cadastro pelo pedido', createdFromRequest.status, 201)
   check('3. pedido atendido', await pendingOf(third.order.code, 'Titanio'), [])
 
-  // 4. Unidades: fração por peça, total inteiro para cima. Desfazer o aceite devolve o estoque.
+  // 4. Unidades: fração por peça, total inteiro para cima. Desfazer o aceite devolve o que saiu à mão.
   const bars = await stock('Barra', 20, 'un')
   const fourth = await accept(piece([perPiece('Barra', 0.25, { unit: 'un', inventoryId: bars })]))
   check('4. unidade arredonda para cima', fourth.order.resources.materials[0].quantity, 3)
-  check('4. baixa inteira', await movements(bars, 'exit'), [3])
+  check('4. nada sai do estoque', await movements(bars, 'exit'), [])
+  await request(`/inventory/${bars}/movements`, { type: 'exit', quantityKg: 3, orderCode: fourth.order.code })
+  check('4. saída à mão para a OS', await balance(bars), 17)
   const undone = await request(`/offers/${fourth.offer.id}/unaccept`, {})
   check('4. desfazer o aceite', undone.status, 200)
   check('4. estoque devolvido', await balance(bars), 20)
@@ -141,46 +142,40 @@ try {
   const legacy = await accept({ materials: [{ id: randomUUID(), name: 'Latao', unit: 'kg', unitPrice: 10, quantity: 10, inventoryId: legacyStock }], stageTimes: { turning: 120 } })
   check('5. antigo: material igual', legacy.order.resources.materials[0].quantity, 10)
   check('5. antigo: tempo igual', legacy.order.resources.stageTimes, { turning: 120 })
-  check('5. antigo: baixa igual', await movements(legacyStock, 'exit'), [10])
   check('5. antigo: sem marca nova', [legacy.order.resources.entryMode, legacy.order.resources.stageTimesPerPiece], [null, null])
   const legacyEdited = await editQuantity(legacy.order.code, 15)
   check('5. antigo: mudar a quantidade não recalcula', [legacyEdited.resources.materials[0].quantity, legacyEdited.resources.stageTimes.turning], [10, 120])
-  check('5. antigo: nenhuma baixa nova', await movements(legacyStock, 'exit'), [10])
   const handEdited = await editQuantity(legacy.order.code, 15, (order) => { order.resources.materials[0].quantity = 12 })
-  check('5. antigo: aumentar o material à mão também baixa a diferença', [handEdited.resources.materials[0].inventoryConsumedQuantity, await balance(legacyStock)], [12, 88])
+  check('5. antigo: aumentar o material à mão não baixa nada', [handEdited.resources.materials[0].purchaseQuantity, await movements(legacyStock, 'exit'), await balance(legacyStock)], [0, [], 100])
 
-  // 6. Mudar a quantidade de uma OS por peça: recalcula e baixa a diferença do estoque, sem gerar pedido quando há material.
+  // 6. Mudar a quantidade de uma OS por peça: recalcula e confere o estoque, sem gerar pedido quando há material.
   const before = await orderOf(first.order.code)
   const grown = await editQuantity(first.order.code, 15)
   check('6. total recalculado', grown.resources.materials[0].quantity, 15)
   check('6. tempo recalculado', grown.resources.stageTimes, { turning: 450 })
   check('6. mão de obra recalculada', grown.resources.laborEntries.map((row) => row.hours), [7.5])
   check('6. valor da OS não muda', [grown.proposal.serviceValue, grown.proposal.osValue], [before.proposal.serviceValue, before.proposal.osValue])
-  check('6. a diferença sai do estoque', await movements(steel, 'exit'), [10, 5])
-  check('6. saldo do estoque', await balance(steel), 85)
+  check('6. nada sai do estoque', [await movements(steel, 'exit'), await balance(steel)], [[], 100])
   check('6. sem pedido, porque havia material', await pendingOf(first.order.code, 'Aco'), [])
-  check('6. consumo da OS fecha com o total', [grown.resources.materials[0].inventoryConsumedQuantity, grown.resources.materials[0].purchaseQuantity], [15, 0])
-  check('6. a baixa tem o código da OS', (await pool.execute("SELECT order_code FROM inventory_movements WHERE material_id=? AND movement_type='exit' ORDER BY id DESC LIMIT 1", [steel]))[0][0].order_code, first.order.code)
+  check('6. o estoque cobre o total', [grown.resources.materials[0].stockAvailable, grown.resources.materials[0].pricedQuantity, grown.resources.materials[0].purchaseQuantity], [15, 15, 0])
   const unchangedSave = await editQuantity(first.order.code, 15)
-  check('6. salvar sem aumentar não baixa de novo', [await movements(steel, 'exit'), unchangedSave.resources.materials[0].inventoryConsumedQuantity], [[10, 5], 15])
+  check('6. salvar sem aumentar não muda nada', [unchangedSave.resources.materials[0].purchaseQuantity, unchangedSave.resources.materials[0].pricedQuantity], [0, 15])
   const shrunk = await editQuantity(first.order.code, 8)
   check('6. reduzir: total recalculado', shrunk.resources.materials[0].quantity, 8)
   check('6. reduzir: sem pedido', await pendingOf(first.order.code, 'Aco'), [])
-  check('6. reduzir: nada volta ao estoque sozinho', await balance(steel), 85)
-  check('6. reduzir: registro do que já saiu', shrunk.resources.materials[0].inventoryConsumedQuantity, 15)
+  check('6. reduzir: o custo acompanha a quantidade', [shrunk.resources.materials[0].pricedQuantity, await balance(steel)], [8, 100])
   await editQuantity(first.order.code, 12)
-  check('6. aumentar dentro do que já saiu não baixa de novo', [await movements(steel, 'exit'), await pendingOf(first.order.code, 'Aco')], [[10, 5], []])
+  check('6. aumentar de novo não gera pedido', [await movements(steel, 'exit'), await pendingOf(first.order.code, 'Aco')], [[], []])
 
-  // 7. Estoque justo: baixa o que tem e pede só o que faltar.
+  // 7. Estoque justo: conta com o que tem e pede só o que faltar.
   const tight = await stock('Cobre', 12)
   const seventh = await accept(piece([perPiece('Cobre', 1, { inventoryId: tight })]))
-  check('7. baixa', await movements(tight, 'exit'), [10])
+  check('7. sem pedido', await pendingOf(seventh.order.code, 'Cobre'), [])
   await editQuantity(seventh.order.code, 15)
-  check('7. baixa o que restava', await movements(tight, 'exit'), [10, 2])
-  check('7. saldo zerado', await balance(tight), 0)
+  check('7. saldo intacto', await balance(tight), 12)
   check('7. pedido só do que faltou', await pendingOf(seventh.order.code, 'Cobre'), [3])
   const closing = await request(`/inventory/${tight}/movements`, { type: 'entry', quantityKg: 3, unitPrice: 10, materialRequestId: `${seventh.offer.id}-${seventh.order.resources.materials[0].id}`, materialReceiptId: randomUUID() })
-  check('7. receber o pedido fecha a OS', [closing.status, closing.data.allocatedQuantity, (await orderOf(seventh.order.code)).resources.materials[0].inventoryConsumedQuantity, await balance(tight)], [201, 3, 15, 0])
+  check('7. receber o pedido fecha a OS', [closing.status, await pendingOf(seventh.order.code, 'Cobre'), (await orderOf(seventh.order.code)).resources.materials[0].stockAvailable, await balance(tight)], [201, [], 15, 12])
 
   // 8. Pedido ainda em aberto acompanha a nova quantidade.
   const lack = await stock('Bronze', 2)
@@ -190,23 +185,33 @@ try {
   check('8. pedido em aberto reduz', await pendingOf(eighth.order.code, 'Bronze'), [3])
   await request(`/inventory/${lack}/movements`, { type: 'entry', quantityKg: 10, unitPrice: 10 })
   await editQuantity(eighth.order.code, 7)
-  check('8. com estoque novo, só o aumento sai; o pedido aberto continua', [await movements(lack, 'exit'), await balance(lack), await pendingOf(eighth.order.code, 'Bronze')], [[2, 2], 8, [3]])
+  check('8. com estoque novo, só o aumento é coberto; o pedido aberto continua', [await movements(lack, 'exit'), await balance(lack), await pendingOf(eighth.order.code, 'Bronze')], [[], 12, [3]])
 
-  // 8b. Sem nenhum estoque: tudo vira pedido, sem movimento e sem erro.
+  // 8b. Estoque todo contado pela própria OS: o aumento vira pedido, sem movimento e sem erro.
   const none = await stock('Niquel', 10)
   const noStock = await accept(piece([perPiece('Niquel', 1, { inventoryId: none })]))
-  check('8b. baixa inicial zera o estoque', await balance(none), 0)
   await editQuantity(noStock.order.code, 12)
-  check('8b. aumento sem estoque vira pedido', [await movements(none, 'exit'), await pendingOf(noStock.order.code, 'Niquel')], [[10], [2]])
+  check('8b. aumento sem estoque vira pedido', [await movements(none, 'exit'), await pendingOf(noStock.order.code, 'Niquel')], [[], [2]])
 
-  // 8c. Desfazer o aceite devolve também o que saiu pelo aumento.
+  // 8c. Desfazer o aceite devolve tudo o que saiu à mão com o número da OS.
   const back = await stock('Prata', 50)
   const backOrder = await accept(piece([perPiece('Prata', 1, { inventoryId: back })]))
   await editQuantity(backOrder.order.code, 20)
-  check('8c. baixa inicial e do aumento', await movements(back, 'exit'), [10, 10])
+  for (const quantityKg of [10, 5]) await request(`/inventory/${back}/movements`, { type: 'exit', quantityKg, orderCode: backOrder.order.code })
+  check('8c. saídas à mão', [await movements(back, 'exit'), await balance(back)], [[10, 5], 35])
   const backUndo = await request(`/offers/${backOrder.offer.id}/unaccept`, {})
   check('8c. desfazer o aceite', backUndo.status, 200)
   check('8c. todo o material volta', await balance(back), 50)
+
+  // 8d. Duas OS com o mesmo material: a segunda não conta com o que a primeira espera usar.
+  const shared = await stock('Chumbo', 12)
+  const firstUse = await accept(piece([perPiece('Chumbo', 1, { inventoryId: shared })]))
+  const secondUse = await accept(piece([perPiece('Chumbo', 1, { inventoryId: shared })]))
+  check('8d. a segunda pede a compra do que falta', [await pendingOf(firstUse.order.code, 'Chumbo'), await pendingOf(secondUse.order.code, 'Chumbo'), await balance(shared)], [[], [8], 12])
+  await request(`/inventory/${shared}/movements`, { type: 'exit', quantityKg: 10, orderCode: firstUse.order.code })
+  await request(`/inventory/${shared}/movements`, { type: 'entry', quantityKg: 5, unitPrice: 10 })
+  await editQuantity(secondUse.order.code, 12)
+  check('8d. a saída à mão da primeira já saiu do saldo e não é descontada de novo', [await balance(shared), await pendingOf(secondUse.order.code, 'Chumbo')], [7, [8]])
 
   // 9. Trocar a forma de lançamento mantém os totais e a proposta já gerada.
   const open9 = await open(piece([perPiece('Zinco', 1)]))

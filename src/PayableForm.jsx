@@ -14,8 +14,10 @@ import { DuplicateWarning, DuplicateConfirm, duplicateOf } from './DuplicateAcco
 import InstallmentNumbering, { installmentNumbers, installmentTotal, numberingDraft, numberingPayload } from './InstallmentNumbering.jsx'
 import PlanChangesConfirm from './PlanChangesConfirm.jsx'
 import { planChanges } from './planChanges.js'
+import CardField, { automaticInvoice, useCards } from './CardField.jsx'
+import { invoiceDueDate, shiftInvoice } from '../server/cardRules.js'
 
-const empty = () => ({ supplierId: '', description: '', classificationId: '', split: [], documentNumber: '', cfop: '', issueDate: todayBahia(), value: '', dueDate: '', kind: 'normal', recurrence: 'monthly', ahead: 11, orderCode: '', count: 1, installments: [], date: todayBahia(), method: 'pix', installmentStart: '1', installmentTotal: '' })
+const empty = () => ({ supplierId: '', description: '', classificationId: '', split: [], documentNumber: '', cfop: '', issueDate: todayBahia(), value: '', dueDate: '', kind: 'normal', recurrence: 'monthly', ahead: 11, orderCode: '', count: 1, installments: [], date: todayBahia(), method: 'pix', installmentStart: '1', installmentTotal: '', cardId: '', cardInvoice: '' })
 const safeCents = (value) => { try { return cents(value) } catch { return null } }
 
 // The division of an account among classifications, as typed in the form: the parts of an installment are shown for
@@ -38,17 +40,40 @@ export default function PayableForm({ suppliers, classifications, cfops = [], it
   const ordered = [...siblings].sort((a, b) => a.installmentNumber - b.installmentNumber)
   const planCents = ordered.reduce((sum, r) => sum + (r.fullValueCents ?? r.valueCents), 0)
   const settledAt = (index) => editingPlan && structureLocked && Boolean(ordered[index]?.payment || ordered[index]?.partialPaidCents)
-  const initial = source ? { ...empty(), ...source, ...numberingDraft(edit ? source : null, ordered), orderCode: source.orderCode || '', cfop: source.cfop || '', ahead: 0, previousId: source.nextRecurrence ? source.id : edit ? source.previousId : undefined, value: decimal(editingPlan ? planCents : source.groupId ? source.originalTotalCents : source.fullValueCents ?? source.valueCents), count: source.kind === 'installment' ? (edit && siblings.length ? siblings.length : source.installmentCount) || 1 : 1, kind: source.kind, installments: edit ? ordered.map((r) => ({ value: decimal(r.fullValueCents ?? r.valueCents), dueDate: r.dueDate })) : [], date: edit && source.payment ? source.payment.date : todayBahia(), method: edit && source.payment ? source.payment.method : 'pix', bankId: edit && source.payment ? source.payment.bankId || '' : '', split: editingPlan ? splitDraft(source, planCents) : splitDraft(source) } : { ...empty(), ...prefill }
+  const initial = source ? { ...empty(), ...source, ...numberingDraft(edit ? source : null, ordered), orderCode: source.orderCode || '', cfop: source.cfop || '', ahead: 0, cardId: source.cardId || '', cardInvoice: edit && (editingPlan ? ordered[0] : source).cardInvoiceManual ? (editingPlan ? ordered[0] : source).cardInvoice : '', previousId: source.nextRecurrence ? source.id : edit ? source.previousId : undefined, value: decimal(editingPlan ? planCents : source.groupId ? source.originalTotalCents : source.fullValueCents ?? source.valueCents), count: source.kind === 'installment' ? (edit && siblings.length ? siblings.length : source.installmentCount) || 1 : 1, kind: source.kind, installments: edit ? ordered.map((r) => ({ value: decimal(r.fullValueCents ?? r.valueCents), dueDate: r.dueDate })) : [], date: edit && source.payment ? source.payment.date : todayBahia(), method: edit && source.payment ? source.payment.method : 'pix', bankId: edit && source.payment ? source.payment.bankId || '' : '', split: editingPlan ? splitDraft(source, planCents) : splitDraft(source) } : { ...empty(), ...prefill }
   const [draft, setDraft] = useState(initial), [files, setFiles] = useState(initialFiles), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [creatingSupplier, setCreatingSupplier] = useState(false), [newSuppliers, setNewSuppliers] = useState([]), [suggested, setSuggested] = useState(false)
   // A supplier registered here joins the list in its alphabetical place right away.
   const supplierOptions = [...suppliers, ...newSuppliers.filter((row) => !suppliers.some((item) => item.id === row.id))].sort(byName)
+  // Cartão de crédito: the due date is the payment day of the invoice, and the installments take one invoice a month. While
+  // the card, the invoice and the issue of an account being edited stay the same, its dates stay too.
+  const cards = useCards(!treasury), typedDue = useRef(initial.cardId ? '' : initial.dueDate)
+  const cardOf = (state) => state.cardId ? (cards || []).find((item) => item.id === state.cardId) : null
+  const sameCard = (state) => edit && state.cardId === initial.cardId && state.issueDate === initial.issueDate
+  const automaticOf = (state) => sameCard(state) && !initial.cardInvoice ? (editingPlan ? ordered[0] : source).cardInvoice : automaticInvoice(cardOf(state), state.issueDate)
+  function withCard(state) {
+    const card = cardOf(state), automatic = card && automaticOf(state)
+    if (!automatic) return state
+    const kept = sameCard(state) && state.cardInvoice === initial.cardInvoice, start = state.cardInvoice || automatic
+    const dueOf = (index) => kept && initial.installments[index] ? initial.installments[index].dueDate : invoiceDueDate(card, shiftInvoice(start, index))
+    return { ...state, dueDate: kept ? initial.dueDate : invoiceDueDate(card, start), installments: state.installments.map((part, index) => settledAt(index) ? part : { ...part, dueDate: dueOf(index) }) }
+  }
+  function changeCard(patch) {
+    if (patch.cardId && !draft.cardId) typedDue.current = draft.dueDate
+    const next = { ...draft, ...patch }
+    if (patch.cardId) { const placed = withCard(next); return placed.kind === 'installment' && !editingPlan && !placed.installments.length ? recalculate(placed) : setDraft(placed) }
+    if (!typedDue.current) return setDraft(next)
+    next.dueDate = typedDue.current
+    if (next.kind === 'installment' && !editingPlan) recalculate(next); else setDraft(next)
+  }
   useEffect(() => { if (!edit && !treasury && draft.kind === 'installment' && !reading) recalculate(draft) }, [])
+  // A duplicated account or the next one of a recurrence starts with the card of the first: its dates wait for the list of cards.
+  useEffect(() => { if (!edit && cards) setDraft((state) => state.cardId ? withCard(state) : state) }, [cards])
   function recalculate(next) {
-    try { if (next.value && next.dueDate) next = { ...next, installments: makeInstallments(cents(next.value), next.dueDate, Number(next.count)).map((r) => ({ value: decimal(r.valueCents), dueDate: r.dueDate })) } } catch { next = { ...next, installments: [] } }
+    try { if (next.kind !== 'installment') next = withCard(next); else if (next.value && (next.dueDate || next.cardId)) next = withCard({ ...next, installments: makeInstallments(cents(next.value), next.dueDate || todayBahia(), Number(next.count)).map((r) => ({ value: decimal(r.valueCents), dueDate: r.dueDate })) }) } catch { next = { ...next, installments: [] } }
     setDraft(next)
   }
-  function change(key, value) { const next = { ...draft, [key]: value }; if (['count', 'value', 'dueDate', 'kind'].includes(key) && next.kind === 'installment') recalculate(next); else setDraft(next) }
+  function change(key, value) { const next = { ...draft, [key]: value }; if (['count', 'value', 'dueDate', 'kind'].includes(key) && next.kind === 'installment') recalculate(next); else setDraft(next.cardId && key === 'issueDate' ? withCard(next) : next) }
   // The division follows the total from the one opened or the one last typed (`splitBase`), so typing an installment
   // value digit by digit, or going back to the old value, never drifts the classifications by rounding.
   const splitBase = useRef(initial.split.map((part) => safeCents(part.value)))
@@ -78,7 +103,7 @@ export default function PayableForm({ suppliers, classifications, cfops = [], it
   async function send(payload, another) {
     const result = await payableRequest(edit ? `/payables/${source.id}` : endpoint, edit ? 'PUT' : 'POST', payload)
     await onSaved(result.items, !another)
-    if (another) { setDraft(empty()); setFiles([]); setSuggested(false) }
+    if (another) { typedDue.current = ''; setDraft(empty()); setFiles([]); setSuggested(false) }
   }
   // A plan whose values change is saved only after "Confirmar alterações" (`review`): the new total, the classifications
   // and the installments changed are shown first, so nothing changes by mistake.
@@ -135,6 +160,10 @@ export default function PayableForm({ suppliers, classifications, cfops = [], it
   let installmentSum = null
   try { installmentSum = sumCents(draft.installments) } catch { /* Incomplete currency input is validated on submit. */ }
   const aheadCount = Number(draft.ahead) || 0, step = draft.recurrence === 'yearly' ? 12 : 1, valueCents = safeCents(draft.value)
+  // What the account takes from the limit of the card: every open installment, or one occurrence of a recurring account.
+  const openParts = (parts) => parts.reduce((sum, part, index) => sum + (settledAt(index) ? 0 : safeCents(part.value) || 0), 0)
+  const cardTakes = draft.kind === 'installment' && editingPlan ? openParts(draft.installments) : valueCents || 0
+  const cardOwn = edit && draft.cardId && draft.cardId === initial.cardId ? editingPlan ? openParts(initial.installments) : source.valueCents : 0
   const lastDue = draft.dueDate && aheadCount ? shiftMonth(draft.dueDate, aheadCount * step) : null
   return <PayableModal title={edit ? `Editar ${source.id}` : treasury ? 'Nova saída' : 'Nova conta a pagar'} className="payable-modal--form" wide busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" form={formId} type="submit" disabled={busy}><Save size={16} />{busy ? 'Salvando...' : treasury ? 'Salvar saída' : 'Salvar conta'}</button>{!edit && !single && <button className="admin-tool-button" form={formId} type="submit" value="another" disabled={busy}><Plus size={16} />Salvar e criar outra</button>}</>}>
     <form id={formId} onSubmit={save} className="payable-form payable-entry-form"><fieldset disabled={busy}>
@@ -157,12 +186,13 @@ export default function PayableForm({ suppliers, classifications, cfops = [], it
       {treasury && <><label>Data do pagamento<input type="date" aria-label="Data do pagamento" required max={todayBahia()} value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label>
         <label>Forma de pagamento<select aria-label="Forma de pagamento" value={draft.method} onChange={(event) => setDraft({ ...draft, method: event.target.value })}>{Object.entries(settlementMethods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><small className="payable-hint">A saída já entra como paga, sem precisar dar baixa.</small></label>
         <BankSelect value={draft.bankId} onChange={(bankId) => setDraft({ ...draft, bankId })} /></>}
-      {!treasury && <><label>Vencimento<input type="date" required value={draft.dueDate} disabled={structureLocked} onChange={(event) => change('dueDate', event.target.value)} /></label>
+      {!treasury && <><div className="payable-due-field"><label>Vencimento<input type="date" required value={draft.dueDate} disabled={structureLocked || Boolean(draft.cardId)} onChange={(event) => change('dueDate', event.target.value)} /></label>
+        <CardField cards={cards} kept={source?.cardId} cardId={draft.cardId} invoice={draft.cardInvoice} automatic={cardOf(draft) && automaticOf(draft)} installments={draft.kind === 'installment'} takesCents={cardTakes} ownCents={cardOwn} disabled={busy} onChange={changeCard} /></div>
       <fieldset className="payable-type" disabled={structureLocked || edit && Boolean(source.groupId)}><legend>Tipo da conta</legend>{[['normal', 'Normal'], ['installment', 'Parcelada'], ['recurring', 'Recorrente']].map(([key, label]) => <label className="payable-radio" key={key}><input name={`${formId}-kind`} type="radio" checked={draft.kind === key} onChange={() => change('kind', key)} />{label}</label>)}</fieldset>
       {draft.kind === 'recurring' && <><label>Recorrência<select aria-label="Recorrência" value={draft.recurrence} onChange={(event) => setDraft({ ...draft, recurrence: event.target.value, ahead: event.target.value === 'yearly' ? 1 : 11 })}><option value="monthly">Mensal</option><option value="yearly">Anual</option></select></label>
         {!edit && <label>Ocorrências futuras geradas agora<input type="number" aria-label="Ocorrências futuras geradas agora" aria-describedby={`${formId}-ahead`} min={0} required value={draft.ahead} onChange={(event) => change('ahead', event.target.value)} /><small id={`${formId}-ahead`} className="payable-hint">{aheadCount ? `Serão criadas ${aheadCount + 1} contas${valueCents ? ` de ${money(valueCents)}` : ''}${lastDue ? `, até ${dateLabel(lastDue)}` : ''}. Cada uma pode ser editada ou paga separadamente.` : 'Só esta conta; a próxima é oferecida após o pagamento.'}</small></label>}
       </>}
-      {draft.kind === 'installment' && <section className="payable-installments"><label>Quantidade de parcelas<input type="number" min={1} required disabled={structureLocked} value={draft.count} onChange={(event) => change('count', Number(event.target.value))} /></label><InstallmentNumbering draft={draft} numbers={numbers} onChange={(patch) => setDraft({ ...draft, ...patch })} />{draft.installments.map((r, index) => <div className="payable-installment" key={index}><strong>{numbers[index]}/{planTotal}{settledAt(index) && <small className="payable-installment-paid">{ordered[index].payment ? 'Paga' : 'Baixa parcial'}</small>}</strong><label>Valor da parcela {numbers[index]}<MoneyInput aria-label={`Valor da parcela ${numbers[index]}`} required positive value={r.value} disabled={structureLocked && (!editingPlan || settledAt(index))} onChange={(value) => changeInstallment(index, 'value', value)} /></label><label>Vencimento da parcela {numbers[index]}<input type="date" required value={r.dueDate} disabled={structureLocked && (!editingPlan || settledAt(index))} onChange={(event) => changeInstallment(index, 'dueDate', event.target.value)} /></label></div>)}<p className="payable-sum">Soma das parcelas: {installmentSum === null ? '—' : money(installmentSum)}</p>{structureLocked && <p className="payable-hint">Há parcela paga: ela continua como está. As parcelas em aberto podem mudar de valor e de vencimento; a quantidade de parcelas não muda.</p>}</section>}</>}
+      {draft.kind === 'installment' && <section className="payable-installments"><label>Quantidade de parcelas<input type="number" min={1} required disabled={structureLocked} value={draft.count} onChange={(event) => change('count', Number(event.target.value))} /></label><InstallmentNumbering draft={draft} numbers={numbers} onChange={(patch) => setDraft({ ...draft, ...patch })} />{draft.installments.map((r, index) => <div className="payable-installment" key={index}><strong>{numbers[index]}/{planTotal}{settledAt(index) && <small className="payable-installment-paid">{ordered[index].payment ? 'Paga' : 'Baixa parcial'}</small>}</strong><label>Valor da parcela {numbers[index]}<MoneyInput aria-label={`Valor da parcela ${numbers[index]}`} required positive value={r.value} disabled={structureLocked && (!editingPlan || settledAt(index))} onChange={(value) => changeInstallment(index, 'value', value)} /></label><label>Vencimento da parcela {numbers[index]}<input type="date" required value={r.dueDate} disabled={Boolean(draft.cardId) || structureLocked && (!editingPlan || settledAt(index))} onChange={(event) => changeInstallment(index, 'dueDate', event.target.value)} /></label></div>)}<p className="payable-sum">Soma das parcelas: {installmentSum === null ? '—' : money(installmentSum)}</p>{structureLocked && <p className="payable-hint">Há parcela paga: ela continua como está. As parcelas em aberto podem mudar de valor e de vencimento; a quantidade de parcelas não muda.</p>}</section>}</>}
       <FilePicker files={files} setFiles={setFiles} disabled={busy} />{error && <p className="admin-tool-error" role="alert">{error}</p>}
       {duplicate && <DuplicateWarning duplicate={duplicate} edit={edit} onProceed={() => setConfirmingDuplicate(true)} />}
     </fieldset></form>

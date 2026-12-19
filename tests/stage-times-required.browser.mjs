@@ -13,7 +13,7 @@ page.on('pageerror', (error) => errors.push(error.message))
 try {
   const offer = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, service: 'Eixo com tempo a preencher' })).data.item
   const service = (await fixture.adminRequest('/labor-services')).data.items[0]
-  const resources = { materials: [], laborEntries: [], kind: 'service', stages: ['turning', 'painting'] }
+  const resources = { materials: [], laborEntries: [], kind: 'service', urgency: 'normal', serviceLocation: 'internal', stages: ['turning', 'painting'] }
   await fixture.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { ...resources, stageTimes: { turning: 90 } })
   await page.goto(fixture.url)
   await page.getByLabel('CPF', { exact: true }).fill(env.DEMO_ADMIN_CPF)
@@ -22,7 +22,7 @@ try {
   await page.locator('.admin-home-main').waitFor()
   const openDetails = async () => {
     await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-    await page.locator('.offers-table-row').filter({ hasText: 'Eixo com tempo a preencher' }).locator('.offer-review-button').click()
+    await page.locator('.offers-table-row').filter({ hasText: 'Eixo com tempo a preencher' }).locator('.offer-review-button, .offer-creating-badge').click()
     await page.getByRole('heading', { name: `Detalhes da oferta ${offer.code}`, exact: true }).waitFor()
   }
   await openDetails()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BadgeCheck, Ban, CircleCheck, FileText, Hand, Mail, PencilLine, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { BadgeCheck, Ban, CircleCheck, FileText, Hand, Mail, PencilLine, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { FilePreview } from './PayableModal.jsx'
 import DownloadLink from './DownloadLink.jsx'
 import QuoteHistoryModal, { QuoteHistoryButton, quoteModels } from './QuoteHistoryModal.jsx'
@@ -8,7 +8,7 @@ import { pollWhileVisible } from './polling.js'
 import { useClientCity } from './clientCity.js'
 import { upper } from './displayCase.js'
 import { quantityText } from './OfferQuantityModal.jsx'
-import { isOpenOffer } from './CreatingOffer.jsx'
+import { inAnalysis, offerStage } from '../server/offerAnalysis.js'
 import { documentKind } from '../server/clientDocument.js'
 import { offerRequesterNames, requestersLabel } from '../server/offerRequesters.js'
 import { isMultiItem, itemOrderCodes, offerItemList, hasOwnTitle, titleItemsText, workTitle } from '../server/offerItems.js'
@@ -19,6 +19,7 @@ import { quoteNumberOf } from '../server/workNumbers.js'
 import { lastQuote } from '../server/quoteStatus.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 import { stageLabel } from '../server/serviceStages.js'
+import { isDay, termLabel, termText } from '../server/executionTerm.js'
 import './orderDetails.css'
 import './orderEditing.css'
 import './offerOverview.css'
@@ -37,15 +38,14 @@ const when = ({ at, until }) => `${dayOf(at)}, ${hourOf(at)}${until && hourOf(un
 const minutesText = (minutes) => minutes ? `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h` : ''}${minutes % 60 ? ` ${Math.round(minutes % 60)}min` : ''}`.trim() : 'Não informado'
 
 // [icon, tone] of each kind of event.
-const marks = { created: [Plus, 'info'], taken: [Hand, 'info'], edited: [PencilLine, ''], finished: [CircleCheck, 'info'], quote: [FileText, 'info'], 'quote-discarded': [Trash2, 'warning'], 'quote-restored': [RotateCcw, 'good'], email: [Mail, 'info'], accepted: [BadgeCheck, 'good'], unaccepted: [RotateCcw, 'warning'], declined: [Ban, 'bad'], rejected: [Ban, 'bad'], unrejected: [RotateCcw, 'warning'], reason: [PencilLine, ''] }
+const marks = { created: [Plus, 'info'], taken: [Hand, 'info'], edited: [PencilLine, ''], finished: [CircleCheck, 'info'], analysis: [Search, 'warning'], 'analysis-note': [PencilLine, ''], 'analysis-ended': [RotateCcw, ''], quote: [FileText, 'info'], 'quote-discarded': [Trash2, 'warning'], 'quote-restored': [RotateCcw, 'good'], email: [Mail, 'info'], accepted: [BadgeCheck, 'good'], unaccepted: [RotateCcw, 'warning'], declined: [Ban, 'bad'], rejected: [Ban, 'bad'], unrejected: [RotateCcw, 'warning'], reason: [PencilLine, ''] }
 const LINES_SHOWN = 6
 
 function offerSituation(offer, orders) {
   if (offer.status === 'accepted') return orders.length && orders.every((order) => order.operation?.status === 'completed') ? ['OS concluída', 'good'] : ['Aceita', 'good']
   if (offer.status === 'rejected') return [offer.proposalDecline ? 'Proposta recusada pelo cliente' : 'Recusada', 'bad']
   if (offer.status === 'proposed') return ['Proposta gerada', 'info']
-  if (offer.status === 'creating') return [isOpenOffer(offer) ? 'Em aberto' : 'Criando oferta', 'info']
-  return ['Em análise', 'warning']
+  return [offerStage(offer) || 'Em aberto', inAnalysis(offer) ? 'warning' : 'info']
 }
 
 function Facts({ items, className = '' }) {
@@ -125,7 +125,7 @@ export default function OfferOverview({ offer, orders = [], showHistory = false,
       [requestersLabel(requesters.length), requesters.map(upper).join(', ')], ['Comprador', upper(offer.buyer)],
       ['Nº da cotação', pendingQuote ? labelQuotePendingText : quote, !pendingQuote && quote ? quoteModels[document?.model] : null, history?.quotes > 0 ? <QuoteHistoryButton onClick={() => setQuotesOpen(true)} /> : null],
       ['Quantidade', several ? `${offerItemList(offer).length} itens` : quantityText(offer)],
-      ['Solicitação', day(requestDay(offer.requestedAt))], ['Prazo solicitado', day(offer.deadline)], offer.proposalDeadline && ['Prazo para enviar a proposta', day(offer.proposalDeadline)],
+      ['Solicitação', day(requestDay(offer.requestedAt))], [termLabel(offer.deadline), termText(offer.deadline)], offer.desiredDate && ['Data desejada pelo cliente', day(offer.desiredDate)], offer.proposalDeadline && ['Prazo para enviar a proposta', day(offer.proposalDeadline)],
       ['Número da etiqueta', upper(offer.labelNumber) || (offer.labelWithoutNumber ? 'Sem número' : '')],
       ['Origem', upper(offer.origin), offer.createdByName && offer.origin !== 'Site' ? `Por ${upper(offer.createdByName)}` : null],
       order && ['Nº do pedido de compra', order.purchaseOrderNumber], order && ['Nota de entrada', order.entryInvoiceNumber],
@@ -133,7 +133,7 @@ export default function OfferOverview({ offer, orders = [], showHistory = false,
     <div className="os-detail-layout">
       <div className="os-detail-primary">
         <section className="os-section os-proposal"><div className="os-section-heading"><h3>Proposta</h3>{proposal?.key && !offer.labelQuote && <span className="os-proposal-option">Opção {proposal.key}</span>}</div>
-          {proposal && !pendingQuote ? <><Facts className="os-proposal-summary" items={[['Valor', currency(osValueOf(proposal))], ['Prazo acordado', day(proposal.deadline)]]} />
+          {proposal && !pendingQuote ? <><Facts className="os-proposal-summary" items={[['Valor', currency(osValueOf(proposal))], [isDay(offer.deadline) ? 'Prazo acordado' : 'Prazo de execução', termText(proposal.deadline)]]} />
             <Facts className="os-proposal-values offer-overview-values" items={[['Materiais', currency(costs.materials)], ['Mão de obra', currency(costs.labor)], ['Lucro bruto', currency(osValueOf(proposal) - cost)], ['Margem', `${number(proposal.margin)}%`], ['Desconto', `${number(proposal.discount)}%`]]} /></>
             : <><p className="os-empty offer-overview-noquote">{pendingQuote ? 'O orçamento da etiqueta é gerado no fim do serviço, com as horas e o material usados.' : lastQuote(offer) ? 'Nenhuma cotação vale hoje. As anteriores estão no “i” do Nº da cotação e no histórico ao lado.' : 'A proposta ainda não foi gerada.'}</p>
               <Facts className="os-proposal-values offer-overview-values" items={[['Materiais', currency(costs.materials)], ['Mão de obra', currency(costs.labor)], ['Total previsto', currency(cost)]]} /></>}

@@ -41,9 +41,10 @@ export function dateRangeLine(label, dates) {
   return sorted[0] === sorted.at(-1) ? `${label} em ${dateLabel(sorted[0])}` : `${label} de ${dateLabel(sorted[0])} a ${dateLabel(sorted.at(-1))}`
 }
 
-export function bulkIds(body, fail) {
+// `actions`: the ones of the list that asks (Contas a Pagar also has "Cartão de crédito").
+export function bulkIds(body, fail, actions = bulkActions) {
   if (!Array.isArray(body.ids) || !body.ids.length || new Set(body.ids).size !== body.ids.length) fail('Selecione contas válidas.')
-  if (!bulkActions.includes(body.action)) fail('Ação inválida.')
+  if (!actions.includes(body.action)) fail('Ação inválida.')
   // The reason of Desfazer baixa is typed in the modal of the preview: it is required for the confirmation.
   if (body.action === 'reverse' && body.preview !== true && String(body.reason ?? '').trim().length < 10) fail('Informe um motivo com pelo menos 10 caracteres.')
   return body.ids

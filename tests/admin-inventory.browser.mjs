@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 import { createWorkflowFixture } from './workflowFixture.js'
 import { openSidebarItem } from './sidebarNavigation.js'
 
-// Estoque Administrativo (2026-11-14): right below Estoque in Gestão Operacional, the same screen with office icons and a
+// Estoque Administrativo (2026-11-14): right below Estoque in Almoxarifado, the same screen with office icons and a
 // "Dar baixa" on each material. Both stocks filter by icon, with the icon and its name, and look the same.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'test-stock', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })

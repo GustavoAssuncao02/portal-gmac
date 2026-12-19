@@ -3,8 +3,8 @@ import test from 'node:test'
 import { chromium } from 'playwright'
 import { openSidebarItem, sidebarGroups } from '../sidebarNavigation.js'
 
-const labels = ['Início', ...Object.values(sidebarGroups).flat(), 'Estoque Administrativo',
-  'Calculadora de pesos e medidas', 'Relatórios', 'Ticket', 'Configurações', 'Ferramentas PDF', 'Anotações e Tarefas', 'Desenvolvedor']
+const labels = ['Início', ...Object.values(sidebarGroups).flat(),
+  'Calculadora de pesos e medidas', 'Relatórios', 'Ticket', 'Configurações', 'Patrimônio', 'Ferramentas PDF', 'Anotações e Tarefas', 'Desenvolvedor']
 const headings = {
   Início: /^Bem-vindo, Administrador/i,
   'Serviços em andamento': 'Painel de serviços em andamento',

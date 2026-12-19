@@ -1,0 +1,57 @@
+/* Patrimônio (src/FixedAssetsScreen.jsx): the list is the one of Contas a Pagar, with the photo beside the name. */
+.asset-visual { display:inline-grid; flex:none; width:44px; height:44px; place-items:center; overflow:hidden; border:1px solid #dce6f0; border-radius:6px; background:#f1f6fb; color:#31587f; }
+.asset-visual img { display:block; width:100%; height:100%; object-fit:cover; }
+.asset-visual--large { width:150px; height:150px; border-radius:8px; }
+.asset-visual--large img { object-fit:contain; }
+.asset-cell { display:flex; align-items:center; gap:12px; min-width:0; }.asset-cell > span:last-child { min-width:0; }
+.asset-table td { max-width:none; }.asset-table td.asset-name { min-width:230px; }.asset-table .asset-cell strong { display:block; color:#173f6a; overflow-wrap:anywhere; }.asset-table td small { display:block; margin-top:3px; color:#5f7489; font-size:11.5px; overflow-wrap:anywhere; }
+.asset-table .asset-value { text-align:right; white-space:nowrap; }.asset-table th.asset-value button { margin-left:auto; }
+.asset-row--off .asset-cell { opacity:.72; }
+.asset-situation { display:inline-block; width:fit-content; padding:4px 8px; border-radius:4px; background:#e9edf2; color:#4c5f72; font-size:11.5px; font-weight:700; white-space:nowrap; }
+.asset-situation--in_use { background:#e5f6ec; color:#146c3c; }.asset-situation--stored { background:#e8f1fb; color:#0c4c91; }.asset-situation--maintenance { background:#fff1d6; color:#8a5200; }
+.asset-chips { padding:0 0 16px; }
+.asset-notice { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:0 0 16px; padding:10px 14px; border-left:3px solid #2e9577; border-radius:4px; background:#e9f6f1; color:#1d6a53; font-size:13px; }.asset-notice--problem { border-left-color:#c98a1b; background:#fff7e6; color:#6b4500; }
+.asset-notice > span { font-weight:600; }.asset-notice-close { display:grid; width:32px; height:32px; margin-left:auto; place-items:center; border:0; border-radius:5px; background:none; color:inherit; cursor:pointer; }
+.asset-empty { display:grid; justify-items:center; gap:10px; padding:56px 20px; border:1px dashed #c3d4e4; border-radius:8px; color:#5f7489; text-align:center; }.asset-empty h2 { margin:0; color:#173f6a; font-size:18px; }.asset-empty p { max-width:440px; margin:0; font-size:13px; line-height:1.5; }
+.asset-muted { margin:0; color:#5f7489; font-size:12.5px; line-height:1.5; }
+.asset-label-note { margin-top:14px; }.payable-modal.asset-modal .payable-modal-body .payable-attachments li:last-child { border-bottom:0; }
+.asset-modal .asset-form textarea:focus-visible { outline:2px solid #2b74b9; outline-offset:1px; }
+.asset-named { margin:0 0 16px; color:#29435e; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }.asset-named strong { color:#0c4c91; }
+/* The registration. */
+.asset-form { display:grid; gap:22px; }.asset-form .asset-named,.asset-form .admin-tool-error { margin:0; }
+.asset-form-top { display:grid; grid-template-columns:150px minmax(0,1fr); gap:20px 24px; }
+.asset-form-photo { display:grid; align-content:start; justify-items:center; gap:10px; }
+.asset-form-fields,.asset-form-grid,.asset-form-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:16px 18px; }.asset-form-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.asset-wide { grid-column:1 / -1; }
+.asset-modal .asset-form legend { margin:0 0 12px; padding:0; color:#234768; font-size:15px; font-weight:700; }
+.asset-field { display:flex; flex-direction:column; gap:7px; min-width:0; font-size:13px; }.asset-field .stock-category-current { min-height:38px; border-color:#cbd9e6; border-radius:5px; background:#fff; color:#264c71; font-size:13px; }
+.asset-number output { display:flex; flex-wrap:wrap; align-items:baseline; align-content:center; gap:2px 10px; box-sizing:border-box; min-height:38px; padding:8px 11px; border:1px solid #dce6f0; border-radius:5px; background:#f4f8fc; color:#0c4c91; font-weight:700; font-variant-numeric:tabular-nums; }.asset-number output small { color:#5f7489; font-size:12px; font-weight:400; }
+.payable-modal.asset-modal .asset-form .asset-check { flex-direction:row; align-items:center; gap:9px; width:fit-content; cursor:pointer; }.payable-modal.asset-modal .asset-form .asset-check input { width:17px; min-height:0; height:17px; margin:0; padding:0; accent-color:#0c4c91; }
+.payable-modal.asset-modal .asset-form .asset-photo-button { position:relative; display:inline-flex; flex-direction:row; align-items:center; justify-content:center; gap:8px; width:100%; overflow:hidden; cursor:pointer; }
+/* The file field covers its button, so it opens by the keyboard too. */
+.payable-modal.asset-modal .asset-form .asset-photo-button input { position:absolute; inset:0; width:100%; height:100%; min-height:0; padding:0; opacity:0; font-size:0; cursor:pointer; }.asset-photo-button:focus-within { outline:2px solid #2b74b9; outline-offset:2px; }
+/* The details. */
+.asset-details-top { display:flex; flex-wrap:wrap; align-items:center; gap:20px; margin-bottom:22px; }.asset-photo-open { display:block; padding:0; border:0; border-radius:8px; background:none; cursor:zoom-in; }
+.asset-details-name { display:grid; justify-items:start; gap:8px; flex:1; min-width:200px; }.asset-modal .asset-details-name h3 { margin:0; color:#173f6a; font-size:20px; line-height:1.3; overflow-wrap:anywhere; }.asset-details-name p { margin:0; color:#4b647d; font-size:13px; overflow-wrap:anywhere; }
+.asset-write-off { display:grid; gap:4px; margin:0 0 22px; padding:12px 16px; border-left:3px solid #7d8fa1; border-radius:4px; background:#f1f4f7; color:#3d5166; font-size:13px; line-height:1.5; }.asset-write-off strong { font-size:14px; }.asset-write-off p { margin:4px 0 0; white-space:pre-line; overflow-wrap:anywhere; }
+.asset-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 24px; margin:0; }.asset-facts dt { margin-bottom:5px; color:#5f7489; font-size:12px; }.asset-facts dd { margin:0; color:#234768; font-size:14px; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
+.asset-warranty { display:inline-block; padding:2px 7px; border-radius:4px; background:#e5f6ec; color:#146c3c; font-size:11px; font-weight:700; white-space:nowrap; }.asset-warranty--expired { background:#e9edf2; color:#4c5f72; }
+.asset-modal .payable-modal-body > section { margin-top:26px; padding-top:20px; border-top:1px solid #e0e8f0; }.asset-modal .payable-modal-body > section h3 { margin:0 0 14px; }.asset-notes-text { margin:0; font-size:14px; line-height:1.55; white-space:pre-line; overflow-wrap:anywhere; }
+.asset-history { display:grid; gap:16px; margin:0; padding:0; list-style:none; }.asset-event { display:grid; grid-template-columns:30px minmax(0,1fr); gap:12px; font-size:13px; line-height:1.45; }
+.asset-event-icon { display:grid; width:30px; height:30px; place-items:center; border-radius:50%; background:#eaf3fc; color:#0c4c91; }.asset-event--created .asset-event-icon { background:#e5f6ec; color:#146c3c; }.asset-event--written_off .asset-event-icon { background:#e9edf2; color:#4c5f72; }
+.asset-event strong { color:#234768; }.asset-event small { margin-left:8px; color:#5f7489; font-size:12px; }.asset-event p { margin:4px 0 0; color:#3d5670; overflow-wrap:anywhere; }.asset-event b { font-weight:600; }
+/* The filters. */
+.asset-filter-purchase { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 12px; }.asset-filter-warranty { width:fit-content; max-width:100%; flex-wrap:wrap; }
+@media(max-width:760px) {
+  .asset-visual--large { width:120px; height:120px; }
+  .asset-form-top { grid-template-columns:minmax(0,1fr); }.asset-form-photo { justify-items:stretch; grid-template-columns:120px minmax(0,1fr); align-items:center; }.asset-form-photo .payable-link { grid-column:2; min-height:32px; }
+  .asset-form-fields,.asset-form-grid,.asset-form-pair { grid-template-columns:minmax(0,1fr); }
+  .asset-modal :is(.asset-form input:not([type=checkbox]),.asset-form select,.asset-field .stock-category-current,.asset-number output) { min-height:44px; }.payable-modal.asset-modal .asset-form :is(.asset-check,.asset-photo-button) { min-height:44px; }
+  .asset-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }.asset-details-top { gap:14px; }.asset-details-name { min-width:150px; }.asset-modal .asset-details-name h3 { font-size:17px; }
+  .asset-event small { display:block; margin:2px 0 0; }
+  .asset-filter-purchase { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  /* Each asset is a card: the number on top, the photo and the name, then the rest in pairs. */
+  .asset-table tbody td:nth-child(n) { grid-column:auto; text-align:left; }.asset-table tbody td.payable-id:nth-child(n) { text-align:right; }.asset-table tbody td.asset-name:nth-child(n) { grid-column:1 / -1; min-width:0; }.asset-table td:is(.asset-name,.payable-empty)::before { content:none; }
+  .asset-table tbody td.payable-empty:nth-child(n) { grid-column:1 / -1; text-align:center; }.asset-cell .asset-visual { width:56px; height:56px; }
+  .asset-notice-close { width:44px; height:44px; }.asset-notice .admin-tool-button { min-height:44px; }
+}

@@ -37,7 +37,7 @@ test('an etiqueta opens its OS without proposal and is quoted at the end with th
   assert.equal(order.labelQuote.pending, true)
   assert.equal(order.proposal.osValue, 0)
   assert.deepEqual(order.labelQuote.estimate.materials, { aco: 3 })
-  assert.equal(await balance(steel.id), 7, 'the estimate leaves the stock as in any OS')
+  assert.equal(await balance(steel.id), 10, 'nothing leaves the stock by itself, as in any OS')
   const listed = (await request('/offers')).data.items.find((item) => item.id === offer.id)
   assert.deepEqual([listed.status, listed.proposal, listed.labelQuote], ['accepted', null, { pending: true }])
 
@@ -54,17 +54,33 @@ test('an etiqueta opens its OS without proposal and is quoted at the end with th
   const view = (await request(`/orders/${order.code}/label-quote`)).data
   assert.equal(view.completed, true)
   assert.deepEqual(view.hours.map((row) => [row.code, row.estimatedHours, row.realHours]), [['turning', 1, 1.5]])
-  assert.deepEqual(view.materials.map((row) => [row.name, row.estimated, row.quantity, row.fromStock]), [['Aço SAE 1045', 3, 3, 3]])
+  assert.deepEqual(view.materials.map((row) => [row.name, row.estimated, row.quantity, row.fromStock]), [['Aço SAE 1045', 3, 3, 0]])
 
-  // The material really used: less goes back to the stock, more leaves it.
+  // An etiqueta opened until 2026-12-18 had its estimate taken from the stock: the part not used goes back to it.
+  const line = () => fixture.mutateStore((store) => store.orders.find((item) => item.code === order.code).resources.materials[0])
+  const opened = structuredClone(await line())
+  await request(`/inventory/${steel.id}/movements`, 'POST', { type: 'exit', quantityKg: 3, orderCode: order.code })
+  await fixture.mutateStore((store) => { const material = store.orders.find((item) => item.code === order.code).resources.materials[0]; delete material.pricedQuantity; delete material.pricedCost; Object.assign(material, { inventoryConsumedQuantity: 3, inventoryConsumedCost: 60 }) })
   const less = (await request(`/orders/${order.code}/label-quote/materials`, 'PUT', { materials: [{ id: 'aco', quantity: 2 }] })).data
   assert.deepEqual([less.changed, less.materials[0].quantity, less.materials[0].fromStock], [true, 2, 2])
   assert.equal(await balance(steel.id), 8)
+  assert.equal((await line()).inventoryConsumedCost, 40)
   const history = (await request(`/inventory/${steel.id}/history`)).data.history
   assert.ok(history.some((row) => row.destination === 'Devolução da OS'), JSON.stringify(history))
+  // More than that takes nothing from the stock, which covers it.
+  const grown = (await request(`/orders/${order.code}/label-quote/materials`, 'PUT', { materials: [{ id: 'aco', quantity: 5 }] })).data
+  assert.deepEqual([grown.materials[0].quantity, grown.materials[0].fromStock, grown.materials[0].pending], [5, 2, 0])
+  assert.equal(await balance(steel.id), 8)
+
+  // The OS of today: less returns nothing (nothing had left), more is covered as far as the stock goes.
+  await fixture.mutateStore((store) => { store.orders.find((item) => item.code === order.code).resources.materials[0] = opened })
+  const fewer = (await request(`/orders/${order.code}/label-quote/materials`, 'PUT', { materials: [{ id: 'aco', quantity: 2 }] })).data
+  assert.deepEqual([fewer.materials[0].quantity, fewer.materials[0].fromStock, fewer.materials[0].pending], [2, 0, 0])
+  const beyond = (await request(`/orders/${order.code}/label-quote/materials`, 'PUT', { materials: [{ id: 'aco', quantity: 11 }] })).data
+  assert.deepEqual([beyond.materials[0].quantity, beyond.materials[0].pending], [11, 3], 'the stock has 8')
   const more = (await request(`/orders/${order.code}/label-quote/materials`, 'PUT', { materials: [{ id: 'aco', quantity: 5 }] })).data
-  assert.deepEqual([more.materials[0].quantity, more.materials[0].fromStock, more.materials[0].pending], [5, 5, 0])
-  assert.equal(await balance(steel.id), 5)
+  assert.deepEqual([more.materials[0].quantity, more.materials[0].fromStock, more.materials[0].pending], [5, 0, 0])
+  assert.equal(await balance(steel.id), 8)
   assert.equal((await request(`/orders/${order.code}/label-quote/materials`, 'PUT', { materials: [{ id: 'aco', quantity: -1 }] })).status, 400)
 
   // The quote form brings the real hours and the material used.

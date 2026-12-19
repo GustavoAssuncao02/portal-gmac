@@ -29,7 +29,8 @@ test('receipt is shared, idempotent, preserves the request and OS quantities and
     assert.deepEqual(receipt, orders[0].resources.materials[0].requestReceipt)
     assert.equal(orders[0].resources.materials[0].quantity, 25)
     assert.equal(orders[0].resources.materials[0].purchaseQuantity, 0)
-    assert.equal(orders[0].resources.materials[0].inventoryConsumedQuantity, 25)
+    assert.equal(orders[0].resources.materials[0].inventoryConsumedQuantity, 24, 'the purchase stays in the stock')
+    assert.equal(orders[0].resources.materials[0].pricedQuantity, 25)
     assert.deepEqual(pendingOrderMaterials(orders[0]), [])
     const rows = purchaseMaterialRequests(offers, orders)
     assert.equal(rows.length, 1)
@@ -40,7 +41,7 @@ test('receipt is shared, idempotent, preserves the request and OS quantities and
   } finally { await fixture.close() }
 })
 
-test('partial receipts keep the remainder pending and repeated receipt IDs never allocate twice', async () => {
+test('partial receipts keep the remainder pending and repeated receipt IDs never count twice', async () => {
   const fixture = await createWorkflowFixture()
   try {
     await fixture.mutateStore((store) => {
@@ -50,18 +51,18 @@ test('partial receipts keep the remainder pending and repeated receipt IDs never
     const auth = { Authorization: `Bearer ${fixture.adminToken}` }
     const route = '/material-requests/offer-material/receive-local'
     const first = { materialId: 7, quantity: 4, receiptId: 'first' }
-    assert.equal((await fixture.request(route, 'POST', first, auth)).data.item.allocatedQuantity, 4)
+    assert.equal((await fixture.request(route, 'POST', first, auth)).status, 200)
     assert.equal((await fixture.request(route, 'POST', first, auth)).data.item.alreadyReceived, true)
     let order = (await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items[0]
     assert.equal(pendingOrderMaterials(order)[0].quantity, 6)
-    assert.equal(order.resources.materials[0].inventoryConsumedQuantity, 4)
+    assert.deepEqual([order.resources.materials[0].stockAvailable, order.resources.materials[0].stockStatus], [4, 'partial'])
     const second = await fixture.request(route, 'POST', { materialId: 7, quantity: 8, receiptId: 'second' }, auth)
-    assert.equal(second.data.item.allocatedQuantity, 6, 'Only the pending amount goes to the OS')
+    assert.equal(second.status, 200)
     assert.equal((await fixture.request(route, 'POST', first, auth)).data.item.alreadyReceived, true, 'Older retries remain idempotent after later receipts')
     order = (await fixture.request('/orders', 'GET', undefined, fixture.admin)).data.items[0]
     assert.deepEqual(pendingOrderMaterials(order), [])
-    assert.equal(order.resources.materials[0].inventoryConsumedQuantity, 10)
-    assert.equal(order.resources.materials[0].requestReceipts.length, 2)
+    assert.equal(order.resources.materials[0].stockAvailable, 10)
+    assert.deepEqual(order.resources.materials[0].requestReceipts.map((receipt) => [receipt.quantity, receipt.suppliedQuantity]), [[4, 4], [8, 6]], 'only the pending amount answers the request')
   } finally { await fixture.close() }
 })
 

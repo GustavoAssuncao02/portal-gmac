@@ -8,7 +8,8 @@ import { identifiedOperator } from './operatorEntry.js'
 const modulePath = process.env.PLAYWRIGHT_MODULE
 const { chromium } = await import(modulePath ? pathToFileURL(modulePath).href : 'playwright')
 // Accepting the offer takes its material out of the stock: a simulated stock database, as in the API test.
-const inventoryPool = { async getConnection() {
+// The pool answers too, like the real one (the check of the stock items of an offer reads without a transaction).
+const inventoryPool = { async execute(...args) { return (await this.getConnection()).execute(...args) }, async getConnection() {
   return {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql) {

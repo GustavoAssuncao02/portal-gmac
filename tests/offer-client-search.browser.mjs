@@ -58,7 +58,7 @@ try {
     assert.equal(await company.inputValue(), 'João Pereira da Silva')
 
     const service = `Oferta para pessoa física ${viewport.width}`
-    await form.getByLabel('Prazo solicitado', { exact: true }).fill('2026-12-20')
+    await form.getByLabel('Prazo de execução', { exact: true }).fill('10')
     await form.getByLabel('Peça/Serviço *', { exact: true }).fill(service)
     await form.getByLabel('Quantidade *', { exact: true }).fill('2')
     await form.getByLabel('Título da oferta *', { exact: true }).fill(service)

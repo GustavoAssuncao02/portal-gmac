@@ -8,6 +8,10 @@ import { derive } from './store.js'
 export const employeeTypes = ['operator', 'administrative', 'both']
 export const isOperator = (employee) => employee?.type === 'operator' || employee?.type === 'both'
 export const isStaff = (employee) => employee?.type === 'administrative' || employee?.type === 'both'
+// "Conta de painel (TV)" (2026-12-18): an account that only signs in to show the screens on the TV. Nobody works with it, so
+// it stays in Cadastros › Funcionários (its password) and out of every list of people: Produtividade, operators without
+// work, reports, birthdays, the people to share a task with.
+export const isPanel = (employee) => employee?.panelAccount === true
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }) }
 
 // Administrative employees sign in like administrators; the prefix keeps their sessions and preferences apart from administrator ids.
@@ -20,9 +24,9 @@ const sectorIdsOf = (list, single) => {
   return Array.isArray(ids) ? ids.map(String) : single ? [String(single)] : []
 }
 export async function employeeRecords(pool) {
-  if (!pool) return ((await readStore()).employees || []).map((item) => ({ ...item, type: item.type || 'operator', sectorId: item.sectorId ?? null, sectorIds: sectorIdsOf(item.sectorIds, item.sectorId), allowedResources: allowedResources(item.allowedResources), active: item.active !== false }))
-  const [rows] = await pool.execute("SELECT id, name, DATE_FORMAT(birth_date, '%Y-%m-%d') AS birthDate, cpf, email, i_identificacao AS identification, employee_type AS type, access_code AS accessCode, password_hash AS passwordHash, sector_id AS sectorId, sector_ids AS sectorIds, allowed_resources AS allowedResources, active FROM employees ORDER BY name")
-  return rows.map((row) => ({ ...row, sectorIds: sectorIdsOf(row.sectorIds, row.sectorId), allowedResources: allowedResources(row.allowedResources), active: Boolean(Number(row.active)) }))
+  if (!pool) return ((await readStore()).employees || []).map((item) => ({ ...item, type: item.type || 'operator', sectorId: item.sectorId ?? null, sectorIds: sectorIdsOf(item.sectorIds, item.sectorId), allowedResources: allowedResources(item.allowedResources), panelAccount: item.panelAccount === true, active: item.active !== false }))
+  const [rows] = await pool.execute("SELECT id, name, DATE_FORMAT(birth_date, '%Y-%m-%d') AS birthDate, cpf, email, i_identificacao AS identification, employee_type AS type, access_code AS accessCode, password_hash AS passwordHash, sector_id AS sectorId, sector_ids AS sectorIds, allowed_resources AS allowedResources, panel_account AS panelAccount, active FROM employees ORDER BY name")
+  return rows.map((row) => ({ ...row, sectorIds: sectorIdsOf(row.sectorIds, row.sectorId), allowedResources: allowedResources(row.allowedResources), panelAccount: Boolean(Number(row.panelAccount)), active: Boolean(Number(row.active)) }))
 }
 
 // Preferences and read marks are not work: they do not stop an employee from being deleted.
@@ -96,10 +100,12 @@ export async function ensureEmployeeAccess(pool) {
   // Databases created before the `both` type have the two-value ENUM.
   const typeColumn = columns.find((column) => column.name === 'employee_type')
   if (typeColumn && !String(typeColumn.type).includes("'both'")) await pool.execute(`ALTER TABLE employees MODIFY employee_type ${typeDefinition}`)
-  for (const [name, definition] of [['employee_type', typeDefinition], ['access_code', 'CHAR(4) NULL UNIQUE'], ['password_hash', 'VARCHAR(255) NULL'], ['sector_id', 'VARCHAR(64) NULL'], ['sector_ids', 'TEXT NULL'], ['allowed_resources', 'TEXT NULL'], ['active', 'TINYINT(1) NOT NULL DEFAULT 1']]) {
+  for (const [name, definition] of [['employee_type', typeDefinition], ['access_code', 'CHAR(4) NULL UNIQUE'], ['password_hash', 'VARCHAR(255) NULL'], ['sector_id', 'VARCHAR(64) NULL'], ['sector_ids', 'TEXT NULL'], ['allowed_resources', 'TEXT NULL'], ['active', 'TINYINT(1) NOT NULL DEFAULT 1'], ['panel_account', 'TINYINT(1) NOT NULL DEFAULT 0']]) {
     if (names.has(name)) continue
     try { await pool.execute(`ALTER TABLE employees ADD COLUMN ${name} ${definition}`) }
     catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error }
+    // The account the TV already used ("PAINEL TV") is marked once, when the column is created.
+    if (name === 'panel_account') await pool.execute("UPDATE employees SET panel_account = 1 WHERE employee_type <> 'operator' AND UPPER(TRIM(name)) = 'PAINEL TV'")
   }
   // Administrative employees have no 3-digit identification; birth date and e-mail are optional (the payroll list has neither).
   const [nullable] = await pool.execute("SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employees' AND IS_NULLABLE = 'NO'")

@@ -31,6 +31,10 @@ test('the block Faturado takes the OS concluded in the last 30 days, the last on
   const now = Date.parse('2026-12-04T15:00:00Z')
   const withNotes = concluded('OS-A', '2026-12-03T12:00:00Z', { invoices: [{ uploadedAt: '2026-12-03T12:05:00Z' }, { uploadedAt: '2026-11-20T12:00:00Z' }] })
   assert.equal(invoicedAt(withNotes), Date.parse('2026-11-20T12:00:00Z'), 'the first NF-e attached')
+  // Cancelled notes (2026-12-18) do not count: the next valid one or, without any, the conclusion.
+  const [late, early] = withNotes.invoices, cancelledAt = '2026-12-18T12:00:00Z'
+  assert.equal(invoicedAt({ ...withNotes, invoices: [late, { ...early, cancelledAt }] }), Date.parse('2026-12-03T12:05:00Z'))
+  assert.equal(invoicedAt({ ...withNotes, invoices: [{ ...late, cancelledAt }, { ...early, cancelledAt }] }), Date.parse('2026-12-03T12:00:00Z'))
   const skipped = concluded('OS-B', '2026-12-01T12:00:00Z', { invoiceSkipped: { at: '2026-12-02T12:00:00Z' } })
   assert.equal(invoicedAt(skipped), Date.parse('2026-12-02T12:00:00Z'))
   assert.equal(invoicedAt(concluded('OS-C', '2026-11-30T12:00:00Z')), Date.parse('2026-11-30T12:00:00Z'))

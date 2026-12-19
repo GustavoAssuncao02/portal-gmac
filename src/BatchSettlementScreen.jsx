@@ -12,6 +12,7 @@ import BankSelect from './BankSelect.jsx'
 import MoneyInput from './MoneyInput.jsx'
 import { useResetOnChange, useSavedState } from './savedListState.js'
 import ClassificationSelect from './ClassificationSelect.jsx'
+import { LotDetails } from './SettlementLots.jsx'
 
 const emptyFilters = { supplierId: '', classificationId: '', start: '', end: '', min: '', max: '' }
 const pickerColumns = [['id', 'ID'], ['supplierName', 'Fornecedor'], ['description', 'Descrição'], ['classificationName', 'Classificação'], ['dueDate', 'Vencimento'], ['valueCents', 'Valor']]
@@ -71,16 +72,16 @@ function EvolutionChart({ open, batchIds, today }) {
 function SettleForm({ count, total, onClose, onConfirm }) {
   const [draft, setDraft] = useState({ date: todayBahia(), method: 'pix', bankId: '' })
   return <ConfirmAction title="Efetivar baixa em lote" onClose={onClose} onConfirm={() => onConfirm(draft)}>
-    <p>{count} {count === 1 ? 'conta será baixada' : 'contas serão baixadas'}, totalizando <strong>{money(total)}</strong>. Cada uma será paga pelo valor integral.</p>
+    <p>{count} {count === 1 ? 'conta será baixada' : 'contas serão baixadas'}, totalizando <strong>{money(total)}</strong>. Cada uma será paga pelo valor integral, e o conjunto recebe um número de lote.</p>
     <label>Data do pagamento<input type="date" required value={draft.date} max={todayBahia()} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label>
-    <label>Forma de pagamento<select aria-label="Forma de pagamento" value={draft.method} onChange={(event) => setDraft({ ...draft, method: event.target.value })}><option value="pix">Pix</option><option value="boleto">Boleto</option><option value="card">Cartão</option></select></label>
+    <label>Forma de pagamento<select aria-label="Forma de pagamento" value={draft.method} onChange={(event) => setDraft({ ...draft, method: event.target.value })}><option value="pix">Pix</option><option value="boleto">Boleto</option><option value="card">Cartão de débito</option></select></label>
     <BankSelect value={draft.bankId} onChange={(bankId) => setDraft({ ...draft, bankId })} />
   </ConfirmAction>
 }
 
 // A single list shared by every administrator: what one person adds, the others see on their next refresh.
 export default function BatchSettlementScreen(props) {
-  const [items, setItems] = useState([]), [batch, setBatch] = useState({ ids: [] }), [loading, setLoading] = useState(true), [error, setError] = useState(''), [search, setSearch] = useSavedState('batch-settlement', 'search', ''), [dueOnly, setDueOnly] = useSavedState('batch-settlement', 'dueOnly', false), [settling, setSettling] = useState(false), [notice, setNotice] = useState(''), [sort, setSort] = useSavedState('batch-settlement', 'sort', { key: 'dueDate', direction: 1 })
+  const [items, setItems] = useState([]), [batch, setBatch] = useState({ ids: [] }), [loading, setLoading] = useState(true), [error, setError] = useState(''), [search, setSearch] = useSavedState('batch-settlement', 'search', ''), [dueOnly, setDueOnly] = useSavedState('batch-settlement', 'dueOnly', false), [settling, setSettling] = useState(false), [notice, setNotice] = useState(null), [lotId, setLotId] = useState(''), [sort, setSort] = useSavedState('batch-settlement', 'sort', { key: 'dueDate', direction: 1 })
   const [filters, setFilters] = useSavedState('batch-settlement', 'filters', emptyFilters), [page, setPage] = useSavedState('batch-settlement', 'page', 1), pickerScroll = useRef(null), [lists, setLists] = useState({ suppliers: [], classifications: [] })
   const load = async () => { const [payables, current] = await Promise.all([payableRequest('/payables'), payableRequest('/payables/batch')]); setItems(payables.items); setLists({ suppliers: payables.suppliers || [], classifications: payables.classifications || [] }); setBatch(current); setError('') }
   useEffect(() => {
@@ -100,7 +101,7 @@ export default function BatchSettlementScreen(props) {
   const setFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const filtering = Object.values(filters).some(Boolean)
   const minCents = filters.min ? Math.round(Number(filters.min) * 100) : null, maxCents = filters.max ? Math.round(Number(filters.max) * 100) : null
-  const available = filterPayables(open, { search, supplierId: filters.supplierId, classificationId: filters.classificationId, start: filters.start, end: filters.end }, today).filter((row) => !batch.ids.includes(row.id) && (!dueOnly || row.dueDate <= today) && (minCents == null || row.valueCents >= minCents) && (maxCents == null || row.valueCents <= maxCents)).sort((a, b) => { const av = a[sort.key] ?? '', bv = b[sort.key] ?? ''; return sort.direction * (typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv), 'pt-BR')) || a.id.localeCompare(b.id) })
+  const available = filterPayables(open, { search, supplierId: filters.supplierId, classificationId: filters.classificationId, start: filters.start, end: filters.end }, today).filter((row) => !batch.ids.includes(row.id) && !row.cardId && (!dueOnly || row.dueDate <= today) && (minCents == null || row.valueCents >= minCents) && (maxCents == null || row.valueCents <= maxCents)).sort((a, b) => { const av = a[sort.key] ?? '', bv = b[sort.key] ?? ''; return sort.direction * (typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv), 'pt-BR')) || a.id.localeCompare(b.id) })
   // 50 per page; a new search, filter or order goes back to the first page.
   const pageSize = 50, pages = Math.max(1, Math.ceil(available.length / pageSize)), currentPage = Math.min(page, pages)
   const shown = available.slice((currentPage - 1) * pageSize, currentPage * pageSize)
@@ -109,12 +110,12 @@ export default function BatchSettlementScreen(props) {
   // Numbers and dates start from the largest/latest; text starts from A.
   const sortBy = (key) => setSort({ key, direction: sort.key === key ? -sort.direction : key === 'valueCents' ? -1 : 1 })
   async function settle(body) {
-    await payableRequest('/payables/batch/settle', 'POST', body)
-    setSettling(false); setNotice(`${inBatch.length} ${inBatch.length === 1 ? 'conta baixada' : 'contas baixadas'} com sucesso.`); await load()
+    const { lot } = await payableRequest('/payables/batch/settle', 'POST', body)
+    setSettling(false); setNotice({ lot, text: `${inBatch.length} ${inBatch.length === 1 ? 'conta baixada' : 'contas baixadas'} com sucesso no Lote ${lot.number}.` }); await load()
   }
   return <AdminWorkspace {...props} title="Baixa em Lote">
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
-    {notice && <p className="batch-notice" role="status">{notice}<button type="button" className="payable-icon" aria-label="Fechar aviso" onClick={() => setNotice('')}><X size={15} /></button></p>}
+    {notice && <p className="batch-notice" role="status"><span>{notice.text} <button type="button" className="payable-link" onClick={() => setLotId(notice.lot.id)}>Ver o lote</button></span><button type="button" className="payable-icon" aria-label="Fechar aviso" onClick={() => setNotice(null)}><X size={15} /></button></p>}
     {loading ? <p>Carregando...</p> : <>
       <div className="batch-layout">
         <section className="batch-card">
@@ -143,6 +144,7 @@ export default function BatchSettlementScreen(props) {
         {available.length > 0 && <div className="payable-pagination batch-pagination"><span>{available.length} {available.length === 1 ? 'conta' : 'contas'} · {money(available.reduce((sum, row) => sum + row.valueCents, 0))}</span><button type="button" className="payable-icon" title="Página anterior" aria-label="Página anterior" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={18} /></button><span>Página {currentPage} de {pages}</span><button type="button" className="payable-icon" title="Próxima página" aria-label="Próxima página" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}><ChevronRight size={18} /></button></div>}
       </section>
     </>}
+    {lotId && <LotDetails id={lotId} onClose={() => setLotId('')} />}
     {settling && <SettleForm count={inBatch.length} total={total} onClose={() => setSettling(false)} onConfirm={settle} />}
   </AdminWorkspace>
 }

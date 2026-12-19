@@ -63,7 +63,7 @@ try {
   await page.getByRole('heading', { name: 'Contas a Pagar', exact: true }).waitFor()
   await page.waitForFunction(() => document.querySelectorAll('.payable-table tbody tr').length === 4)
 
-  // Contas a Receber, 3 months: overdue + 2 months; the card opens the screen with Vencimento final.
+  // Contas a Receber, 3 months: overdue + 2 months; the card opens the screen up to that due date.
   await page.locator('.sidebar').getByRole('button', { name: 'Início', exact: true }).click()
   await receivablePeriod.selectOption('3')
   await page.waitForFunction(() => document.querySelector('.home-receivables .home-payable--open small').textContent === '2 contas')
@@ -72,7 +72,7 @@ try {
   await page.getByRole('heading', { name: 'Contas a Receber', exact: true }).waitFor()
   const rows = page.locator('.receivable-table tbody tr')
   await page.waitForFunction(() => document.querySelectorAll('.receivable-table tbody tr').length === 2)
-  assert.equal(await page.getByLabel('Vencimento final', { exact: true }).inputValue(), shiftMonth(today, 3))
+  assert.deepEqual(await page.locator('.work-filter-chip').allInnerTexts(), [`Data de vencimento: até ${brDate(shiftMonth(today, 3))}`])
   assert.equal(await rows.filter({ hasText: brDate(dates[2]) }).count(), 0)
   // Recebimentos vencidos opens on the late one.
   await page.locator('.sidebar').getByRole('button', { name: 'Início', exact: true }).click()

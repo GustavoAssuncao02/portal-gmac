@@ -32,12 +32,11 @@ try {
   assert.equal(accepted.status, 201)
   const order = accepted.data.item
   const created = await notices()
-  assert.deepEqual(created.map((item) => item.type).sort(), ['low-stock', 'material-request', 'service-added'])
-  assert.equal(created.find((item) => item.type === 'low-stock').quantity, 0)
+  assert.deepEqual(created.map((item) => item.type).sort(), ['material-request', 'service-added'], 'nothing leaves the stock by itself, so it does not get low')
   assert.equal(created.find((item) => item.type === 'material-request').quantity, 1)
-  assert.deepEqual((await notices(auth)).map((item) => item.type).sort(), ['low-stock', 'material-request'], 'the author does not get their own new-service notice')
+  assert.deepEqual((await notices(auth)).map((item) => item.type).sort(), ['material-request'], 'the author does not get their own new-service notice')
   await fixture.adminRequest(`/offers/${offer.id}/accept`, 'POST')
-  assert.equal((await notices()).length, 3)
+  assert.equal((await notices()).length, 2)
   const employee = (await fixture.adminRequest('/employees', 'POST', { name: 'Ana Teste', cpf: '00000000001', birthDate: '1990-01-01', email: 'ana@example.invalid', identification: '001' }, fixture.admin)).data.item
   const operatorAuth = { Authorization: `Bearer ${fixture.operatorToken}` }
   const route = `/operations/orders/${order.code}`
@@ -47,11 +46,11 @@ try {
   const session = { sessionId: started.data.operation.activeSession.id, sessionToken: started.data.sessionToken }
   await fixture.request(`${route}/stages/${started.data.operation.stages[0].key}`, 'POST', { ...session, quantity: order.quantity }, operatorAuth)
   assert.equal((await fixture.request(`${route}/complete`, 'POST', session, operatorAuth)).status, 200)
-  assert.equal((await notices()).length, 4)
+  assert.equal((await notices()).length, 3)
   assert.equal((await notices()).find((item) => item.type === 'service-completed').employeeName, employee.name)
   await fixture.request(`${route}/complete`, 'POST', session, operatorAuth)
-  assert.equal((await notices()).length, 4)
-  console.log('Isolated MySQL notifications passed: OS acceptance, partial shortage, stock threshold, operator completion and duplicate protection.')
+  assert.equal((await notices()).length, 3)
+  console.log('Isolated MySQL notifications passed: OS acceptance, partial shortage, operator completion and duplicate protection.')
 } finally {
   await fixture?.close()
   await pool?.end()

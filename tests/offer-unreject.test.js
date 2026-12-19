@@ -10,7 +10,7 @@ async function send(fixture, offerId, email) {
 }
 
 // TCK-0006: "Recusar" clicked by mistake. "Desfazer recusa" goes through the server (memory, cache and database together)
-// and brings the offer back to "Em análise" with everything it had; the refusal undone stays recorded on the offer.
+// and brings the offer back to "Em aberto" with everything it had; the refusal undone stays recorded on the offer.
 test('undoing a refusal brings the offer back to analysis with its data, in the database too, and the proposal goes on', async (t) => {
   const fixture = await createWorkflowFixture()
   t.after(() => fixture.close())
@@ -50,7 +50,7 @@ test('undoing a refusal brings the offer back to analysis with its data, in the 
   // Twice does nothing more.
   assert.equal((await fixture.adminRequest(`${route}/unreject`, 'POST', {})).status, 409)
 
-  // Out of "Recusadas", in "Em análise" for every screen that reads the list, and the row in the database says the same.
+  // Out of "Recusadas", in "Em aberto" for every screen that reads the list, and the row in the database says the same.
   const listed = (await fixture.adminRequest('/offers')).data.items.find((entry) => entry.id === offer.id)
   assert.equal(listed.status, 'review')
   const { storePool } = await fixture.serverModule('store.js')

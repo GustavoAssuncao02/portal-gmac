@@ -33,6 +33,8 @@ test('the numbers of the NFS-e, NF-e and nota de retorno come after the others, 
   assert.deepEqual(workNumbers(order), [['Pedido de compra', '4500'], ['Etiqueta', '881']], 'not asked: as before')
   assert.deepEqual(workNumbers(order, null, { invoices: true }), [['Pedido de compra', '4500'], ['Etiqueta', '881'], ['NFS-e', '451, 452'], ['NF-e', '915'], ['Nota de retorno', '3301, 3302']])
   assert.deepEqual(workNumbers({}, null, { invoices: true }), [])
+  // A cancelled note (2026-12-18) is not shown.
+  assert.deepEqual(invoiceNumbers({ invoices: [{ label: 'NFS-e', number: '451', cancelledAt: '2026-12-18T12:00:00Z' }, { label: 'NFS-e', number: '452' }] }), [['NFS-e', '452']])
 })
 
 test('display mode: in production, emergencies, paused and not started, the nearest delivery first inside each', () => {

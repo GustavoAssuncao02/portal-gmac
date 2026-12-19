@@ -18,10 +18,10 @@ test('the developers are the accounts of the two CPFs, written with or without p
   assert.deepEqual(monthRange('2026-11', '2027-02'), ['2026-11', '2026-12', '2027-01', '2027-02'])
   assert.equal(moduleTitle('finance', 'payables'), 'Gestão Financeira › Contas a Pagar')
   assert.equal(moduleTitle('operational', 'machines'), 'Gestão Operacional › Máquinas')
-  // Estoque and Pedidos de material became screens of Gestão Operacional; their old tickets are shown there.
-  assert.equal(moduleTitle('stock'), 'Gestão Operacional › Estoque')
+  // The screens changed place in the menu: their old tickets are shown where they are now.
+  for (const place of [['stock'], ['operational', 'stock'], ['warehouse', 'stock']]) assert.equal(moduleTitle(...place), 'Almoxarifado › Estoque')
   assert.equal(moduleTitle('material-requests'), 'Gestão Operacional › Pedidos de material')
-  assert.equal(moduleTitle('admin-stock'), 'Estoque Administrativo', 'outside Gestão Operacional: a module of its own')
+  assert.equal(moduleTitle('admin-stock'), 'Almoxarifado › Estoque Administrativo')
   // Days by the calendar in Bahia: 23h of the 10th there is still the 10th.
   assert.equal(daysBetween('2026-11-09T12:00:00Z', '2026-11-11T02:00:00Z'), 1)
   assert.deepEqual([daysLabel(0), daysLabel(1), daysLabel(3)], ['Menos de 1 dia', '1 dia', '3 dias'])
@@ -164,7 +164,7 @@ test('everybody sees every ticket; attachments open for administrators and the a
     assert.deepEqual([machines.status, machines.data.item.module, machines.data.item.submodule], [201, 'operational', 'machines'])
     await fixture.mutateStore((store) => { store.supportTickets.push({ ...store.supportTickets[0], id: 'TCK-0090', module: 'stock', submodule: undefined, title: 'Ticket antigo do estoque' }) })
     const old = (await mine('/support-tickets')).data.items.find((item) => item.id === 'TCK-0090')
-    assert.deepEqual([old.module, old.submodule], ['operational', 'stock'])
+    assert.deepEqual([old.module, old.submodule], ['warehouse', 'stock'])
   } finally {
     await fixture.close()
   }

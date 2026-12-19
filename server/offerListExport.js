@@ -20,7 +20,7 @@ function offerOf(raw) {
     code: text(item.code, 40), service: text(item.service, 600), more: text(item.more, 40),
     items: (Array.isArray(item.items) ? item.items : []).slice(0, 50).map((part) => ({ text: text(part?.text, 600), description: text(part?.description, 1500), order: text(part?.order, 40) })),
     company: text(item.company), city: text(item.city, 120), document: text(item.document, 30), label: text(item.label, 60),
-    quantity: text(item.quantity, 120), requested: text(item.requested, 20), deadline: text(item.deadline, 20),
+    quantity: text(item.quantity, 120), requested: text(item.requested, 20), deadline: text(item.deadline, 30),
     proposalDeadline: text(item.proposalDeadline, 20), proposalNote: text(item.proposalNote, 60),
     status: text(item.status, 60), statusDetail: text(item.statusDetail, 200), origin: text(item.origin, 60),
     requesters: text(item.requesters, 400), buyer: text(item.buyer, 120), numbers: text(item.numbers, 300), orders: text(item.orders, 400),
@@ -47,7 +47,7 @@ export function offerListPdf({ kind = 'simple', offers: given = [], filters = []
   const sections = full
     ? [{ name: 'Ofertas', records: true,
       // The short fields fill the grid of the card, the long ones (the service, the items) take a line each.
-      columns: ['Oferta', 'Status', 'Peça / Serviço', 'Cliente', 'CNPJ / CPF', 'Quantidade', 'Solicitação', 'Prazo solicitado', 'Proposta até', 'Origem', 'Solicitantes', 'Comprador', 'Números', 'Descrição da oferta', 'Motivo da recusa', 'Itens'],
+      columns: ['Oferta', 'Status', 'Peça / Serviço', 'Cliente', 'CNPJ / CPF', 'Quantidade', 'Solicitação', 'Prazo de execução', 'Proposta até', 'Origem', 'Solicitantes', 'Comprador', 'Números', 'Descrição da oferta', 'Motivo da recusa', 'Itens'],
       rows: offers.map((offer) => [offer.code, [offer.status, offer.statusDetail].filter(Boolean).join(' · '), service(offer), [offer.company, offer.city].filter(Boolean).join(' · '), offer.document, offer.quantity, offer.requested, offer.deadline, [offer.proposalDeadline, offer.proposalNote].filter(Boolean).join(' · '), offer.origin, offer.requesters, offer.buyer, [offer.numbers, offer.label && `Etiqueta: ${offer.label}`, offer.orders && `OS: ${offer.orders}`].filter(Boolean).join(' · '), offer.description, offer.rejection, itemLines(offer)]) }]
     : [{ name: 'Ofertas',
       columns: ['Peça / Serviço', 'Cliente', 'Quantidade', 'Solicitação', 'Prazo', 'Proposta até', 'Status'],

@@ -1,5 +1,6 @@
 import { documentDigits, maskClientDocument } from './clientDocument.js'
 import { MAIN_ITEM, findOfferItem, hasOwnTitle, isMultiItem, itemIdOf, offerItemList } from './offerItems.js'
+import { printedTerm, termLabel } from './executionTerm.js'
 import { sameWorkText, sentenceText, upperText } from './workText.js'
 
 // "Mudar só no sistema" (2026-12-14, OF-2026-0169): a letter wrong in the title of an offer already quoted could only be
@@ -7,7 +8,7 @@ import { sameWorkText, sentenceText, upperText } from './workText.js'
 // number, value and PDF, and `proposal.systemOnly` keeps which fields no longer match it, so the screens say so. Only what
 // does not make the price: quantity, measure, label number, materials, stages and items still need another quote.
 // Shared with the browser: no server-only module here.
-export const systemOnlyLabels = { title: 'Título da oferta', service: 'Peça/serviço', company: 'Empresa', cnpj: 'CNPJ/CPF', requester: 'Solicitante', buyer: 'Comprador', deadline: 'Prazo solicitado' }
+export const systemOnlyLabels = { title: 'Título da oferta', service: 'Peça/serviço', company: 'Empresa', cnpj: 'CNPJ/CPF', requester: 'Solicitante', buyer: 'Comprador', deadline: 'Prazo de execução' }
 
 // Where each model prints these fields; one it does not print has no difference to show.
 // The Título da oferta (2026-12-16) is printed where the peça/serviço was: an offer without one has nothing to compare there.
@@ -18,7 +19,7 @@ const documentKey = (document, field, offer) => field === 'title' && !hasOwnTitl
 // (the items go in the Escopo). The Nome do componente of the Etiqueta is always the peça.
 const listed = (offer, field, document) => field === 'service' && (isMultiItem(offer) || (hasOwnTitle(offer) && document?.model !== 'etiqueta'))
 
-const shown = (field, value) => field === 'deadline' ? String(value || '').split('-').reverse().join('/') : field === 'cnpj' ? maskClientDocument(value) : upperText(value).trim()
+const shown = (field, value) => field === 'deadline' ? printedTerm(value) : field === 'cnpj' ? maskClientDocument(value) : upperText(value).trim()
 const sameValue = (field, a, b) => field === 'cnpj' ? documentDigits(a) === documentDigits(b) : sameWorkText(a, b)
 const valueOf = (offer, { field, itemId }) => field === 'service' ? findOfferItem(offer, itemId)?.item.service : offer[field]
 
@@ -28,7 +29,7 @@ function besideQuote(offer, entry, document = offer.proposal?.document) {
   const { field, itemId, was } = entry, key = documentKey(document, field, offer)
   const several = field === 'service' && isMultiItem(offer)
   return {
-    field, label: several ? `${systemOnlyLabels.service} do item ${(findOfferItem(offer, itemId)?.index ?? 0) + 1}` : systemOnlyLabels[field],
+    field, label: several ? `${systemOnlyLabels.service} do item ${(findOfferItem(offer, itemId)?.index ?? 0) + 1}` : field === 'deadline' ? termLabel(offer.deadline) : systemOnlyLabels[field],
     quoted: !key ? null : listed(offer, field, document) ? sentenceText(was) : String(document[key] ?? '').trim(), now: shown(field, valueOf(offer, entry)),
   }
 }

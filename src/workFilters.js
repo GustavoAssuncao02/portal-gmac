@@ -1,19 +1,22 @@
 import { osValueOf } from '../server/proposalMath.js'
 import { requestDay } from '../server/retroactiveEntry.js'
-import { baseStageCode, stageCatalog, stageCodeOf, stageGroupOrder, stageLabel } from '../server/serviceStages.js'
+import { isDay } from '../server/executionTerm.js'
+import { baseStageCode, serviceChoices, stageCatalog, stageCodeOf, stageGroupOrder, stageLabel } from '../server/serviceStages.js'
 import { combinedResources, isMultiItem, offerItemList } from '../server/offerItems.js'
 import { offerRequesterNames } from '../server/offerRequesters.js'
 import { pendingOrderMaterials } from '../server/pendingMaterials.js'
+import { activeInvoices } from '../server/partialBilling.js'
+import { between, daysText, brDay, filled, filterNumber, fold, listText, lowerFirst, moneyText as money, rangeProblem } from '../server/filterValues.js'
+
+export { filterNumber }
 
 // Filtros avançados (2026-12-15) of Ofertas e serviços, Serviços em andamento and Serviços concluídos: a window with what the
 // tabs and the search cannot say (a range of dates, values, margin and quantity; the stages; whether a number or a note is
 // there; client, people, model of the proposal). They add to the tab and to the search. Each offer or OS is first read
 // into its facts (workFacts), always the same way on the three screens; the filters only compare them.
 
-const fold = (value) => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR').trim()
 const day = (value) => /^\d{4}-\d{2}-\d{2}/.test(String(value || '')) ? String(value).slice(0, 10) : value ? requestDay(value) : ''
 const days = (...values) => [...new Set(values.flat().map(day).filter(Boolean))]
-const filled = (value) => String(value ?? '').trim() !== ''
 const finite = (value) => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null
 const unique = (values) => [...new Map(values.filter(filled).map((value) => [fold(value), String(value).trim()])).values()]
 
@@ -67,6 +70,8 @@ const stagesOf = (resources, proposal, operation) => [...new Set([
 const machinesOf = (resources) => unique([...(resources?.laborEntries || []).map((entry) => entry?.resource), ...Object.values(resources?.stageResources || {}).map((resource) => resource?.name)]).map((name) => name.toLocaleUpperCase('pt-BR'))
 const modelOf = (record) => record?.labelQuote ? 'etiqueta' : record?.proposal?.document?.model ?? record?.proposal?.layout ?? ''
 const kindOf = (resources, proposal) => (resources?.kind || proposal?.kind) === 'product' ? 'Produto' : resources || proposal ? 'Serviço' : ''
+// An offer whose Tipo was not chosen yet has none.
+const offerKindOf = (offer) => offer.proposal || serviceChoices(offer.resources).kind ? kindOf(offer.resources, offer.proposal) : ''
 // "Proposta enviada por e-mail" (2026-12-16): any e-mail sent by the portal from the proposal screen (server/proposalEmails.js),
 // the same that the history of the offer shows as "Proposta enviada por e-mail". An OS takes it from its offer.
 const emailedOf = (offer) => (offer?.proposalEmails || []).length > 0
@@ -82,7 +87,8 @@ export function offerFacts(offer, orders = []) {
   return {
     dates: {
       requested: days(offer.requestedAt), inserted: days(offer.createdAt), quote: days(proposal?.generatedAt), proposalDeadline: days(offer.proposalDeadline),
-      deadline: days(offer.deadline), order: days(linked.map((order) => order.createdAt)),
+      // A Prazo de execução in days has no date until the acceptance; an offer of the site has the date the client asked for.
+      deadline: days(isDay(offer.deadline) ? offer.deadline : '', offer.desiredDate), order: days(linked.map((order) => order.createdAt)),
     },
     value: valueOf(offer), margin: proposal ? finite(proposal.margin) : null,
     quantity: items.length ? items.reduce((total, item) => total + (Number(item.quantity) || 0), 0) : null,
@@ -90,11 +96,11 @@ export function offerFacts(offer, orders = []) {
     has: {
       quote: quoteNumbersOf(offer).length > 0 || anyOrder((order) => quoteNumbersOf(order).length > 0), emailed: emailedOf(offer), label: filled(offer.labelNumber), order: linked.length > 0,
       purchaseOrder: anyOrder((order) => filled(order.purchaseOrderNumber)), entryInvoice: anyOrder((order) => filled(order.entryInvoiceNumber)),
-      invoice: anyOrder((order) => (order.invoices || []).length > 0), returnNote: anyOrder((order) => (order.returnNotes || []).length > 0),
+      invoice: anyOrder((order) => activeInvoices(order).length > 0), returnNote: anyOrder((order) => (order.returnNotes || []).length > 0),
       attachments: (offer.attachments || []).length > 0, multiItem: isMultiItem(offer),
     },
     client: offer.company || '', requesters: offerRequesterNames(offer), buyer: offer.buyer || '', origin: offer.origin || 'Inserida manualmente',
-    model: modelOf(offer), option: proposal?.key || '', kind: kindOf(offer.resources, proposal),
+    model: modelOf(offer), option: proposal?.key || '', kind: offerKindOf(offer),
   }
 }
 
@@ -112,7 +118,7 @@ export function orderFacts(order, offers = []) {
     stages: stagesOf(order.resources, proposal, order.operation), machines: machinesOf(order.resources),
     has: {
       quote: quoteNumbersOf(order).length > 0, emailed: emailedOf(offer), label: filled(order.labelNumber), purchaseOrder: filled(order.purchaseOrderNumber), entryInvoice: filled(order.entryInvoiceNumber),
-      invoice: (order.invoices || []).length > 0, returnNote: (order.returnNotes || []).length > 0, attachments: (order.attachments || []).length > 0,
+      invoice: activeInvoices(order).length > 0, returnNote: (order.returnNotes || []).length > 0, attachments: (order.attachments || []).length > 0,
       administrative: (order.purchaseOrders || []).length > 0, emergency: order.resources?.urgency === 'emergency', pendingMaterial: pendingOrderMaterials(order).length > 0,
     },
     client: order.company || '', requesters: offer ? offerRequesterNames(offer) : [], buyer: offer?.buyer || '', origin: offer?.origin || (offer ? 'Inserida manualmente' : ''),
@@ -120,13 +126,6 @@ export function orderFacts(order, offers = []) {
   }
 }
 
-// A number typed in the window: "1.500,50", "1500.5" or "10%".
-export function filterNumber(value) {
-  const text = String(value ?? '').replace(/[R$%\s]/g, '')
-  if (!text) return null
-  const normal = /,/.test(text) ? text.replace(/\./g, '').replace(',', '.') : text
-  return Number.isFinite(Number(normal)) ? Number(normal) : null
-}
 const ranges = [['value', 'valueMin', 'valueMax'], ['margin', 'marginMin', 'marginMax'], ['quantity', 'quantityMin', 'quantityMax']]
 const rangeNames = { value: 'Valor', margin: 'Margem de lucro', quantity: 'Quantidade' }
 
@@ -134,9 +133,8 @@ const rangeNames = { value: 'Valor', margin: 'Margem de lucro', quantity: 'Quant
 export function workFiltersProblem(filters) {
   if (filters.from && filters.to && filters.from > filters.to) return 'A data final é antes da inicial.'
   for (const [fact, min, max] of ranges) {
-    if (filled(filters[min]) && filterNumber(filters[min]) == null) return `${rangeNames[fact]}: o mínimo não é um número.`
-    if (filled(filters[max]) && filterNumber(filters[max]) == null) return `${rangeNames[fact]}: o máximo não é um número.`
-    if (filterNumber(filters[min]) != null && filterNumber(filters[max]) != null && filterNumber(filters[min]) > filterNumber(filters[max])) return `${rangeNames[fact]}: o mínimo é maior que o máximo.`
+    const problem = rangeProblem(rangeNames[fact], filters[min], filters[max])
+    if (problem) return problem
   }
   return ''
 }
@@ -189,17 +187,13 @@ export function workFilterOptions(factsList) {
   }
 }
 
-const brDay = (value) => value.split('-').reverse().join('/')
-const money = (value) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ')
 const plain = (value) => value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
-const between = (low, high, show) => low != null && high != null ? (low === high ? show(low) : `${show(low)} a ${show(high)}`) : low != null ? `a partir de ${show(low)}` : `até ${show(high)}`
-const listText = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0] || ''
 
 // The filters in use, each one a chip with its own "×" (`key` is what clearWorkFilter takes back) and a line of the export.
 export function describeWorkFilters(filters, screen = 'offers') {
   const config = workFilterScreens[screen] || workFilterScreens.offers
   const result = []
-  if (filters.from || filters.to) result.push({ key: 'date', text: `${dateLabels[filters.dateField]}: ${filters.from && filters.to ? (filters.from === filters.to ? brDay(filters.from) : `${brDay(filters.from)} a ${brDay(filters.to)}`) : filters.from ? `a partir de ${brDay(filters.from)}` : `até ${brDay(filters.to)}`}` })
+  if (filters.from || filters.to) result.push({ key: 'date', text: `${dateLabels[filters.dateField]}: ${filters.from && filters.from === filters.to ? brDay(filters.from) : daysText(filters.from, filters.to)}` })
   const shows = { value: [config.valueLabel, money], margin: ['Margem de lucro', (value) => `${plain(value)}%`], quantity: ['Quantidade', plain] }
   for (const [fact, min, max] of ranges) {
     const low = filterNumber(filters[min]), high = filterNumber(filters[max])
@@ -209,7 +203,7 @@ export function describeWorkFilters(filters, screen = 'offers') {
   for (const key of config.has) {
     const wanted = filters.has?.[key]
     if (!wanted) continue
-    const [yes, no] = hasWords[key] || [`Com ${hasLabels[key].charAt(0).toLocaleLowerCase('pt-BR')}${hasLabels[key].slice(1)}`, `Sem ${hasLabels[key].charAt(0).toLocaleLowerCase('pt-BR')}${hasLabels[key].slice(1)}`]
+    const [yes, no] = hasWords[key] || [`Com ${lowerFirst(hasLabels[key])}`, `Sem ${lowerFirst(hasLabels[key])}`]
     result.push({ key: `has:${key}`, text: wanted === 'yes' ? yes : no })
   }
   for (const key of config.lists) {

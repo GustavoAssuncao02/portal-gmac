@@ -19,7 +19,7 @@ test('the proposal, the acceptance and the stage changes of an OS ask for the ti
   const service = (await fixture.adminRequest('/labor-services')).data.items[0]
   const plans = { turning: { type: 'machine', id: 'torno' }, painting: { type: 'labor-service', id: service.id } }
   const times = { turning: 120, painting: 45 }
-  const resources = { materials: [], laborEntries: [], kind: 'service', stages: ['turning', 'painting'] }
+  const resources = { materials: [], laborEntries: [], kind: 'service', urgency: 'normal', serviceLocation: 'internal', stages: ['turning', 'painting'] }
   const proposal = { layout: 'classic', proposal: { key: 'A', serviceValue: 100, deadline: offerDraft.deadline } }
   const offer = (await fixture.adminRequest('/offers', 'POST', offerDraft)).data.item
   const save = (fields) => fixture.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { ...resources, ...fields })

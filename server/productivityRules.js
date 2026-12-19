@@ -1,16 +1,21 @@
 import { holidaysBetween, offDays, validDay } from './holidays.js'
 import { workIntervals } from './reportData.js'
 
-// Produtividade (2026-12-15): how the hours of the work schedule of each employee were used, in the manner of the "Tempo de
-// Uso" of the iPhone. Every hour of the schedule of a day the person has some record is one of:
-// - produtiva: working on an OS (machine or service), counted once even with two OS at the same time;
-// - refeição: the lunch break of the schedule, always, even with a session left running through it;
-// - ociosa: the rest of the schedule (late start, gaps between OS, pauses, leaving early).
-// Apart from those: "fora do expediente" (work before the start, after the end, on a day off) and "sem registro" (a working
-// day without any record: the person was away or worked without the tablet), both outside the aproveitamento. Days and
-// hours in Bahia time (UTC−3, no daylight saving). Shared by the API, the exports and the screen.
+// Produtividade (2026-12-15): how the hours of each employee were used, in the manner of the "Tempo de Uso" of the iPhone.
+// - produtiva (`productive`): all the time working on an OS (machine or service), counted once even with two OS at the same
+//   time, within the work schedule (`within`) and outside it (`outside`: before the start, after the end, on a day off).
+//   Until 2026-12-18 only the time within the schedule counted; the user asked for everything the person worked on the day;
+// - refeição (`lunch`): the lunch break of the schedule, always, even with a session left running through it. On a day
+//   without schedule, whoever worked more than 6 hours without stopping for one hour has the usual lunch hour too;
+// - ociosa (`idle`): the rest of the schedule (late start, gaps between OS, pauses, leaving early).
+// Aproveitamento = produtivas ÷ (produtivas + ociosas), never above 100% (`expected` is that sum). "Sem registro" (a working
+// day without any record: the person was away or worked without the tablet) stays out of it. A session of more than 12
+// hours in a row was almost certainly forgotten running: its time outside the schedule is not productive (`uncounted`)
+// until somebody corrects it in the OS. Days and hours in Bahia time (UTC−3, no daylight saving). Shared by the API, the
+// exports and the screen.
 const DAY = 86400000, HOUR = 3600000, MINUTE = 60000, OFFSET = 3 * HOUR
 export const OPEN_SESSION_HOURS = 12
+const LONG_DAY_HOURS = 6
 export const MAX_PERIOD_DAYS = 366
 export const ABSENCE_REASONS = ['Falta', 'Férias', 'Atestado', 'Folga']
 export const WEEKDAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado']
@@ -120,9 +125,12 @@ function subtract(list, cut) {
   return result
 }
 
-// The schedule of one day: the work blocks (morning and afternoon) and the lunch; a day off or a holiday nobody works has none.
+// The schedule of one day: the work blocks (morning and afternoon) and the lunch; a day off or a holiday nobody works has
+// none, only the hour the lunch usually is (`rest`: the one of that weekday, or of the first day of the week with lunch).
 export function dayPlan(date, week, holiday = null) {
-  const start = dayStart(date), base = { date, start, end: start + DAY, work: [], lunch: [], first: null, last: null, holiday: holiday?.name || null }
+  const usual = [week[weekdayOf(date)], ...week].find((day) => day?.lunchStart)
+  const rest = usual ? [{ start: at(date, usual.lunchStart), end: at(date, usual.lunchEnd) }] : []
+  const start = dayStart(date), base = { date, start, end: start + DAY, work: [], lunch: [], rest, first: null, last: null, holiday: holiday?.name || null }
   const rule = holiday && !holiday.work ? null : week[weekdayOf(date)]
   if (!rule) return base
   const lunch = rule.lunchStart ? [{ start: at(date, rule.lunchStart), end: at(date, rule.lunchEnd) }] : []
@@ -174,21 +182,36 @@ export function workSessions(orders, now = Date.now()) {
     pieces: (pieces.get(item.sessionId) || []).filter((entry) => entry.at > item.start && entry.at <= item.end).reduce((sum, entry) => sum + entry.quantity, 0),
   }))
 }
-// A session that went past midnight or past 12 hours in a row: somebody may have forgotten to pause it.
-export const maybeLeftOpen = (session) => session.end - session.start > OPEN_SESSION_HOURS * HOUR || localDay(session.start) !== localDay(session.end - 1)
+// More than 12 hours in a row: forgotten running (its time outside the schedule does not count). Work that only goes past
+// midnight may be real, so it counts, but is shown to be checked as well.
+const leftRunning = (session) => session.end - session.start > OPEN_SESSION_HOURS * HOUR
+export const maybeLeftOpen = (session) => leftRunning(session) || localDay(session.start) !== localDay(session.end - 1)
+
+// The lunch of a day without schedule: the usual hour, for whoever worked more than 6 hours without stopping for one hour.
+function restOf(plan, worked) {
+  const stopped = worked.some((item, index) => index > 0 && item.start - worked[index - 1].end >= HOUR)
+  return total(worked) > LONG_DAY_HOURS * HOUR && !stopped ? intersect(worked, plan.rest) : []
+}
 
 // ——— one person, one day ———
+const EMPTY = { expected: 0, productive: 0, within: 0, outside: 0, idle: 0, lunch: 0, uncounted: 0 }
+// Whoever worked in the period, also only outside the schedule (or with a record to be checked): the ranking.
+export const hasWork = (row) => Boolean(row.presentDays || row.outside || row.uncounted)
 // `sessions`: the person's sessions (any day). `detail`: also the hours of the day and the gaps (for the day view).
 export function personDay(plan, sessions, now = Date.now(), { detail = false } = {}) {
   const own = sessions.filter((item) => item.start < plan.end && item.end > plan.start)
   const merged = merge(clip(own, plan.start, plan.end))
   const scheduled = plan.work.length > 0
   const until = Math.min(now, plan.end)
-  const result = { date: plan.date, status: 'off', expected: 0, productive: 0, idle: 0, lunch: 0, outside: 0, scheduledMs: total(plan.work), first: null, last: null, working: false, gaps: [], resources: [], until }
+  const result = { date: plan.date, status: 'off', ...EMPTY, scheduledMs: total(plan.work), first: null, last: null, working: false, gaps: [], resources: [], until }
   if (plan.start >= now) return { ...result, status: 'future' }
-  const inWork = intersect(merged, plan.work), inLunch = intersect(merged, plan.lunch)
-  const outsideParts = subtract(merged, merge([...plan.work, ...plan.lunch]))
+  // Outside the schedule only what was not forgotten running counts.
+  const counted = merge(clip(own.filter((item) => !leftRunning(item)), plan.start, plan.end))
+  const lunch = scheduled ? plan.lunch : restOf(plan, counted)
+  const schedule = merge([...plan.work, ...lunch])
+  const inWork = intersect(merged, plan.work), outsideParts = subtract(counted, schedule)
   result.outside = total(outsideParts)
+  result.uncounted = total(subtract(merged, merge([...schedule, ...counted])))
   // Present: some record started on the day, or reached its schedule (a forgotten session from the day before does too).
   const present = own.some((item) => item.start >= plan.start && item.start < plan.end) || (scheduled && own.some((item) => item.start < plan.last && item.end > plan.first))
   if (own.length) {
@@ -200,38 +223,43 @@ export function personDay(plan, sessions, now = Date.now(), { detail = false } =
   else if (present) result.status = 'present'
   else result.status = now < plan.first ? 'future' : 'absent'
   if (result.status === 'present') {
-    const pastWork = clip(plan.work, plan.start, until)
-    result.expected = total(pastWork)
-    result.productive = total(inWork)
-    result.lunch = total(clip(plan.lunch, plan.start, until))
-    const gaps = subtract(pastWork, merged)
+    result.within = total(inWork)
+    const gaps = subtract(clip(plan.work, plan.start, until), merged)
     result.idle = total(gaps)
     // Each gap comes from how the last session before it ended that day; none before it: "Sem motivo".
     const ended = own.filter((item) => !item.active).sort((left, right) => left.end - right.end)
     result.gaps = gaps.map((gap) => ({ ...gap, reason: endingReason(ended.filter((item) => item.end <= gap.start && item.end >= plan.start).at(-1)) }))
   }
-  // The time on each machine or service, within the schedule (the same "produtiva" of the day).
-  if (result.status === 'present') {
-    const byResource = new Map()
-    for (const session of own) {
-      const ms = total(intersect(merge(clip([session], plan.start, plan.end)), plan.work))
-      if (!ms) continue
-      const entry = byResource.get(session.resourceKey) || { key: session.resourceKey, name: session.resource, kind: session.resourceKind, ms: 0 }
-      entry.ms += ms
-      byResource.set(session.resourceKey, entry)
-    }
-    result.resources = [...byResource.values()]
+  // The lunch already begun (today, only up to now); a day without record has none.
+  const lunchParts = result.status === 'present' || result.status === 'extra' ? clip(lunch, plan.start, until) : []
+  result.lunch = total(lunchParts)
+  result.productive = result.within + result.outside
+  result.expected = result.productive + result.idle
+  // The time on each machine or service (the same "produtiva" of the day).
+  const byResource = new Map()
+  for (const session of own) {
+    const { within, outside } = partsOf(session, plan, schedule)
+    const ms = total(within) + (leftRunning(session) ? 0 : total(outside))
+    if (!ms) continue
+    const entry = byResource.get(session.resourceKey) || { key: session.resourceKey, name: session.resource, kind: session.resourceKind, ms: 0 }
+    entry.ms += ms
+    byResource.set(session.resourceKey, entry)
   }
+  result.resources = [...byResource.values()]
   if (detail) {
-    const lunch = result.status === 'present' ? clip(plan.lunch, plan.start, until) : []
     result.hours = Array.from({ length: 24 }, (_, hour) => {
       const window = [{ start: plan.start + hour * HOUR, end: plan.start + (hour + 1) * HOUR }]
-      return { hour, productive: total(intersect(inWork, window)), idle: total(intersect(result.gaps, window)), lunch: total(intersect(lunch, window)), outside: total(intersect(outsideParts, window)) }
+      const within = total(intersect(inWork, window)), outside = total(intersect(outsideParts, window)), idle = total(intersect(result.gaps, window))
+      return { hour, ...EMPTY, expected: within + outside + idle, productive: within + outside, within, outside, idle, lunch: total(intersect(lunchParts, window)) }
     })
-    result.sessions = own.sort((left, right) => left.start - right.start)
-    result.outsideParts = outsideParts
+    Object.assign(result, { sessions: own.sort((left, right) => left.start - right.start), schedule, lunchParts })
   }
   return result
+}
+// One session on one day: what is within the work blocks and what is outside the schedule (the lunch is neither).
+function partsOf(session, plan, schedule) {
+  const own = clip([session], plan.start, plan.end)
+  return { within: intersect(own, plan.work), outside: subtract(own, schedule) }
 }
 
 // ——— the report ———
@@ -326,7 +354,6 @@ function bucketsOf(plans) {
   return buckets
 }
 
-const EMPTY = { expected: 0, productive: 0, idle: 0, lunch: 0, outside: 0 }
 function addUp(target, day) {
   for (const key of Object.keys(EMPTY)) target[key] = (target[key] || 0) + (day[key] || 0)
   return target
@@ -363,8 +390,8 @@ export function productivityReport({ store, orders, employees, sessions: given, 
       if (day.status === 'absent' && vacation) day.status = 'vacation'
       const bucket = days.get(plan.date)
       if (day.status === 'present' || day.status === 'absent') row.workDays += 1
-      if (day.status === 'present') { row.presentDays += 1; bucket.present += 1; addUp(row, day); addUp(bucket, day) }
-      else { row.outside += day.outside; bucket.outside += day.outside }
+      addUp(row, day); addUp(bucket, day)
+      if (day.status === 'present') { row.presentDays += 1; bucket.present += 1 }
       if (day.status === 'extra') bucket.extra += 1
       if (day.status === 'vacation') { row.vacationDays += 1; bucket.vacation += 1 }
       if (day.status === 'absent') {
@@ -382,7 +409,7 @@ export function productivityReport({ store, orders, employees, sessions: given, 
         all.people.add(key)
         resources.set(resource.key, all)
       }
-      row.days.push({ date: plan.date, status: day.status, expected: day.expected, productive: day.productive, idle: day.idle, lunch: day.lunch, outside: day.outside, first: day.first == null ? null : iso(day.first), last: day.last == null ? null : iso(day.last), working: day.working, reason: day.status === 'absent' ? marks.get(absenceKey(plan.date, key))?.reason || null : null, ...(vacation ? { vacation: true } : {}), ...(single ? { detail: day } : {}) })
+      row.days.push({ date: plan.date, status: day.status, ...addUp({}, day), first: day.first == null ? null : iso(day.first), last: day.last == null ? null : iso(day.last), working: day.working, reason: day.status === 'absent' ? marks.get(absenceKey(plan.date, key))?.reason || null : null, ...(vacation ? { vacation: true } : {}), ...(single ? { detail: day } : {}) })
     }
     row.rate = rate(row.productive, row.expected)
     row.top = [...row.resources.values()].sort((left, right) => right.ms - left.ms).slice(0, 3).map(({ name, kind, ms }) => ({ name, kind, ms }))
@@ -397,7 +424,7 @@ export function productivityReport({ store, orders, employees, sessions: given, 
   totals.absentDays = sum(rows, 'absentDays')
   totals.presentDays = sum(rows, 'presentDays')
   totals.vacationDays = sum(rows, 'vacationDays')
-  totals.people = rows.filter((row) => row.presentDays || row.outside).length
+  totals.people = rows.filter(hasWork).length
 
   const planOf = new Map(plans.map((plan) => [plan.date, plan]))
   const buckets = bucketsOf(plans).map((bucket) => {
@@ -450,14 +477,14 @@ export function productivityReport({ store, orders, employees, sessions: given, 
 // hand), each idle gap of the schedule with where it came from, and the lunch.
 export function dayLog(day, plan) {
   if (!day) return []
+  const outsideOf = (session) => total(partsOf(session, plan, day.schedule).outside)
   const entries = (day.sessions || []).map((session) => ({
     kind: 'work', start: iso(Math.max(session.start, plan.start)), end: session.active ? null : iso(Math.min(session.end, plan.end)), startedBefore: session.start < plan.start, endsAfter: session.end > plan.end,
     durationMs: Math.min(session.end, plan.end) - Math.max(session.start, plan.start), orderCode: session.orderCode, service: session.service, stage: session.stageName || '', resource: session.resource, resourceKind: session.resourceKind,
     pieces: session.pieces, manualBy: session.manualBy, ending: session.active ? 'Em andamento' : endingLabels[session.endedBy] || 'Encerrada', reason: session.endedBy === 'paused' ? session.reason || '' : '',
-    outsideMs: total(intersect(merge(clip([session], plan.start, plan.end)), day.outsideParts || [])), openLong: maybeLeftOpen(session),
+    outsideMs: leftRunning(session) ? 0 : outsideOf(session), uncountedMs: leftRunning(session) ? outsideOf(session) : 0, openLong: maybeLeftOpen(session),
   }))
   for (const gap of day.gaps) entries.push({ kind: 'idle', start: iso(gap.start), end: iso(gap.end), durationMs: gap.end - gap.start, reason: gap.reason })
-  // The lunch already begun (today, only up to now).
-  if (day.status === 'present') for (const lunch of plan.lunch) if (lunch.start < day.until) entries.push({ kind: 'lunch', start: iso(lunch.start), end: iso(Math.min(lunch.end, day.until)), durationMs: Math.min(lunch.end, day.until) - lunch.start })
+  for (const lunch of day.lunchParts) entries.push({ kind: 'lunch', start: iso(lunch.start), end: iso(lunch.end), durationMs: lunch.end - lunch.start })
   return entries.sort((left, right) => Date.parse(left.start) - Date.parse(right.start) || (left.kind === 'work' ? -1 : 1))
 }

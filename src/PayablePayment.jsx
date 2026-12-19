@@ -31,14 +31,14 @@ export default function PayablePayment({ rows, bulk = false, onClose, onSaved })
         return
       }
       const { paid, balanceDueDate, ...body } = draft
-      await payableRequest(bulk ? '/payables/bulk' : `/payables/${rows[0].id}/pay`, 'POST', { ...body, fileIds, ...(bulk ? { action: 'pay', ids: rows.map((r) => r.id) } : {}) })
-      await onSaved(bulk ? null : rows[0])
+      const result = await payableRequest(bulk ? '/payables/bulk' : `/payables/${rows[0].id}/pay`, 'POST', { ...body, fileIds, ...(bulk ? { action: 'pay', ids: rows.map((r) => r.id) } : {}) })
+      await onSaved(bulk ? null : rows[0], false, result.lot)
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
   return <PayableModal title={bulk ? 'Confirmar baixa em massa' : `${partial ? 'Baixa parcial' : 'Dar baixa'} · ${rows[0].id}`} onClose={onClose} busy={busy} footer={<><button className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy}><Check size={16} />{partial ? 'Confirmar baixa parcial' : 'Confirmar baixa'}</button></>}>
     <form id={formId} className="payable-form" onSubmit={submit}><fieldset disabled={busy}>{bulk && <><p>{rows.length} contas selecionadas · {money(total)}</p><div className="payable-bulk-list">{rows.map((r) => <div key={r.id}><strong>{r.id} · {r.supplierName}</strong><span>{r.description} · {r.classificationName}</span><span>{dateLabel(r.dueDate)} · {money(r.valueCents)}</span></div>)}</div></>}
       {!bulk && <div className="payable-mode" role="group" aria-label="Tipo de baixa"><button type="button" aria-pressed={!partial} onClick={() => choose(false)}>Baixa total</button><button type="button" aria-pressed={partial} onClick={() => choose(true)}>Baixa parcial</button></div>}
-      <label>Data do pagamento<input type="date" required value={draft.date} max={todayBahia()} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label><label>Forma de pagamento<select aria-label="Forma de pagamento" value={draft.method} onChange={(event) => setDraft({ ...draft, method: event.target.value })}><option value="pix">Pix</option><option value="boleto">Boleto</option><option value="card">Cartão</option></select></label>
+      <label>Data do pagamento<input type="date" required value={draft.date} max={todayBahia()} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label><label>Forma de pagamento<select aria-label="Forma de pagamento" value={draft.method} onChange={(event) => setDraft({ ...draft, method: event.target.value })}><option value="pix">Pix</option><option value="boleto">Boleto</option><option value="card">Cartão de débito</option></select></label>
       <BankSelect value={draft.bankId} onChange={(bankId) => setDraft({ ...draft, bankId })} />
       {partial && <><label>Valor pago agora<MoneyInput aria-label="Valor pago agora" required value={draft.paid} onChange={(value) => setDraft({ ...draft, paid: value })} /><small className="payable-hint">Saldo da conta: {money(total)}. Juros e desconto entram só na baixa final.</small></label>
         <label>Vencimento do saldo<input type="date" aria-label="Vencimento do saldo" required value={draft.balanceDueDate} onChange={(event) => setDraft({ ...draft, balanceDueDate: event.target.value })} /></label>

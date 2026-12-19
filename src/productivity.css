@@ -1,6 +1,7 @@
 /* Gestão Operacional › Produtividade (ProductivityScreen.jsx), in the manner of the "Tempo de Uso" of the iPhone. The chart
-   colors are tokens with hand-picked dark values, the same of the PDF: blue = produtivas, grey = ociosas, amber = refeição,
-   violet = fora do expediente, red = sem registro, teal = férias. Texts never take the chart colors. */
+   colors are tokens with hand-picked dark values, the same of the PDF: blue = produtivas no expediente, violet = produtivas
+   fora do expediente, grey = ociosas, amber = refeição, red = sem registro, teal = férias; hatched = not counted (a session
+   forgotten running). Texts never take the chart colors. */
 .prod-screen {
   --prod-productive: #2563eb;
   --prod-idle: #b6c2d1;
@@ -115,10 +116,11 @@
 .prod-day-note { margin: 0; padding: 28px 0; color: var(--prod-muted); font-size: 15px; text-align: center; }
 .prod-footnote { margin: 0; color: var(--prod-muted); font-size: 12px; }
 
-.prod-part--productive { background: var(--prod-productive); }
+.prod-part--within { background: var(--prod-productive); }
 .prod-part--idle { background: var(--prod-idle); }
 .prod-part--lunch { background: var(--prod-lunch); }
 .prod-part--outside { background: var(--prod-outside); }
+.prod-part--uncounted { background: repeating-linear-gradient(135deg, var(--prod-outside) 0 2px, var(--prod-track) 2px 7px); }
 .prod-swatch { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; }
 .prod-swatch--absent { border: 2px solid var(--prod-absent); background: transparent; }
 .prod-swatch--vacation { border: 2px solid var(--prod-vacation); background: transparent; }
@@ -306,6 +308,7 @@
   .prod-plot { height: 180px; margin-right: 26px; margin-left: 34px; }
   .prod-axis { margin-right: 26px; margin-left: 34px; font-size: 10.5px; }
   .prod-axis b { font-size: 10px; }
+  .prod-chart--hourly .prod-axis > span:nth-child(even) { visibility: hidden; }
   .prod-note-long { display: none; }
   .prod-note-short { display: inline; }
   .prod-axis-note { padding: 0 3px; }

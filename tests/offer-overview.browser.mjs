@@ -90,7 +90,7 @@ try {
   assert.match(plain(await fact('Solicitante').innerText()), /MARCELO CARVALHO/)
   assert.match(plain(await fact('Nº do pedido de compra').innerText()), /4500123/)
   const titles = async () => (await screen.locator('.offer-event strong').allInnerTexts()).map(plain)
-  assert.deepEqual(await titles(), ['Oferta aceita', 'Proposta enviada por e-mail', 'Cotação nº 13484 gerada', 'Cotação nº 13483 gerada', 'Cadastro da oferta concluído', 'Oferta alterada: materiais e etapas', 'Oferta alterada: materiais e etapas', 'Oferta inserida'])
+  assert.deepEqual(await titles(), ['Oferta aceita', 'Proposta enviada por e-mail', 'Cotação nº 13484 gerada', 'Cotação nº 13483 gerada', 'Cadastro da oferta concluído', 'Oferta alterada: materiais e etapas', 'Oferta alterada: materiais, etapas e características do serviço', 'Oferta inserida'])
   const changed = plain(await screen.locator('.offer-event').nth(5).innerText())
   assert.match(changed, /CARLOS SOUZA/)
   assert.match(changed, /Material alterado: TUBO 110MM \(PAREDE 6 MM\) · 4 m · R\$ 35,00\/m → TUBO 110MM \(PAREDE 6 MM\) · 6 m/)

@@ -159,6 +159,23 @@ export function orderedStageSelection(layout, selected) {
   return [...keys.filter((key) => selected.includes(key)), ...selected.filter((key) => !keys.includes(key))]
 }
 export const serviceDetails = (resources = {}) => ({ manufacturedFrom: resources.manufacturedFrom ?? null, tempering: resources.tempering ?? null, urgency: resources.urgency === 'emergency' ? 'emergency' : 'normal', serviceLocation: resources.serviceLocation === 'external' ? 'external' : 'internal', paintColor: resources.paintColor || '', serviceDescription: resources.serviceDescription || '', strictProcess: resources.strictProcess !== false })
+// Tipo, Tipo de proposta and Tipo de serviço are chosen by whoever fills the offer in (2026-12-18): nothing comes checked and
+// the proposal waits for the three. null is "not chosen yet". An offer saved before one of these fields existed keeps what
+// it always showed (Serviço, Normal, Interno): it has a type or stages, but not the field.
+const requiredChoices = [['kind', 'Tipo', 'service'], ['urgency', 'Tipo de proposta', 'normal'], ['serviceLocation', 'Tipo de serviço', 'internal']]
+export function serviceChoices(resources) {
+  const older = resources?.kind != null || resources?.stages?.length > 0
+  return Object.fromEntries(requiredChoices.map(([key, , before]) => [key, resources?.[key] === undefined && older ? before : resources?.[key] ?? null]))
+}
+// The ones of an offer (or of one of its items): a very old one has its type only in the proposal.
+export const offerServiceChoices = (offer) => serviceChoices(offer?.resources?.kind === undefined && offer?.proposal?.kind ? { ...offer.resources, kind: offer.proposal.kind } : offer?.resources)
+// What is still to be chosen, as a sentence; empty when the three are.
+export function serviceChoicesProblem(resources) {
+  const choices = serviceChoices(resources), missing = requiredChoices.filter(([key]) => choices[key] == null).map(([, label]) => label)
+  if (!missing.length) return ''
+  return missing.length === 1 ? `Selecione o campo obrigatório: ${missing[0]}.` : `Selecione os campos obrigatórios: ${missing.slice(0, -1).join(', ')} e ${missing.at(-1)}.`
+}
+export const serviceChoicesPlace = 'A seleção é feita nos detalhes da oferta, abaixo das etapas.'
 // The service description of an offer is a single text: the one typed when it was created. Older offers kept a second
 // text in resources.serviceDescription; it is read at the end of the description, so nothing typed there is lost.
 export function serviceDescriptionText(description, details) {

@@ -198,6 +198,39 @@ test('starting the portal gives every operator already registered a unique code'
   }
 })
 
+test('"Conta de painel (TV)" signs in to the portal and is out of every list of people', async () => {
+  const fixture = await createWorkflowFixture({ accountsEnv: env })
+  try {
+    const operator = { Authorization: `Bearer ${fixture.operatorToken}` }
+    const worker = (await fixture.adminRequest('/employees', 'POST', person(1, { accessCode: '1111' }), fixture.admin)).data.item
+    const fields = { name: 'Painel TV', type: 'both', accessCode: '6742', password: 'senha123' }
+    const tv = (await fixture.adminRequest('/employees', 'POST', person(8, fields), fixture.admin)).data.item
+    assert.equal(tv.panelAccount, false)
+    const names = async () => {
+      const read = async (route, pick) => pick((await fixture.request(route, 'GET', undefined, fixture.admin)).data).map((item) => item.name)
+      const team = await read('/productivity?start=2026-12-07&end=2026-12-11', (data) => data.employees)
+      const idle = await read('/operations/idle-employees', (data) => data.items)
+      const reports = await read('/reports/catalog', (data) => data.employees)
+      const share = await read('/notes/people', (data) => data.items)
+      return [team, idle, reports, share].map((list) => list.includes('Painel TV'))
+    }
+    assert.deepEqual(await names(), [true, true, true, true])
+    const marked = await fixture.adminRequest(`/employees/${tv.id}`, 'PUT', person(8, { ...fields, password: '', panelAccount: true }), fixture.admin)
+    assert.deepEqual([marked.status, marked.data.item.panelAccount], [200, true])
+    assert.deepEqual(await names(), [false, false, false, false])
+    // It stays in Cadastros › Funcionários and signs in, but nobody works with its code.
+    const listed = (await fixture.request('/employees', 'GET', undefined, fixture.admin)).data.items
+    assert.deepEqual(listed.filter((item) => item.panelAccount).map((item) => item.id), [tv.id])
+    assert.equal((await fixture.request('/auth/login', 'POST', { cpf: person(8).cpf, password: 'senha123' })).status, 200)
+    assert.equal((await fixture.request('/operations/operator/identify', 'POST', { code: '6742' }, operator)).status, 404)
+    assert.equal((await fixture.request('/operations/operator/identify', 'POST', { code: '1111' }, operator)).status, 200)
+    assert.equal((await fixture.adminRequest('/productivity/vacations', 'POST', { employeeId: tv.id, start: '2026-12-21', end: '2026-12-30' }, fixture.admin)).status, 400)
+    // A request of a screen open since before the field keeps the mark; an operator alone is never a panel.
+    assert.equal((await fixture.adminRequest(`/employees/${tv.id}`, 'PUT', person(8, { ...fields, password: '' }), fixture.admin)).data.item.panelAccount, true)
+    assert.equal((await fixture.adminRequest(`/employees/${worker.id}`, 'PUT', person(1, { accessCode: '1111', panelAccount: true }), fixture.admin)).data.item.panelAccount, false)
+  } finally { await fixture.close() }
+})
+
 test('an employee can be operator and administrative at once: 4-digit code on the tablet and CPF and password in the portal', async () => {
   const fixture = await createWorkflowFixture({ accountsEnv: env })
   try {

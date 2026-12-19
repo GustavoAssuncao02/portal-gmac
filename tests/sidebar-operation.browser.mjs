@@ -24,7 +24,7 @@ try {
   assert.equal(await group.getAttribute('aria-expanded'), 'true', 'Operação starts open')
   assert.deepEqual(await submenu.locator('.nav-item').allTextContents(), members)
   const order = await sidebar.locator('.sidebar-nav-group-toggle').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))
-  assert.deepEqual(order, ['Gestão Operacional', 'Cadastros', 'Operação', 'Gestão Financeira'])
+  assert.deepEqual(order, ['Gestão Operacional', 'Almoxarifado', 'Cadastros', 'Operação', 'Gestão Financeira'])
   for (const name of members) {
     assert.equal(await sidebar.getByRole('button', { name, exact: true }).count(), 1)
     await navigate(name)

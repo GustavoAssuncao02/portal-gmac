@@ -36,7 +36,7 @@ try {
   // The first administrator starts the quote: picks option C, changes its margin and saves.
   const first = await signIn('12345678901', 'teste')
   await navigate(first, 'Ofertas e serviços')
-  await first.locator('.offer-review-button').first().click()
+  await first.locator('.offer-review-button, .offer-creating-badge').first().click()
   await first.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
   await first.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()
   const cards = first.locator('.proposal-card')

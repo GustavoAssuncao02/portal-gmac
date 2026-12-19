@@ -19,7 +19,7 @@ const HEARTBEAT_MS = 25000
 // The store names (store.js) and the first part of the API address of a change, by kind. A name that is nobody's view
 // (appearance preferences, internal sequences of the migrations) changes nothing on the screens.
 const notificationNames = /^(operationalNotifications|payableNotifications|receivableNotifications|adminNotificationPreferences|notificationInventory\w*)$/
-const financeNames = /^(payable|receivable|bank|dre|account(Groups|PlanVersion)|classification|supplier)/
+const financeNames = /^(payable|receivable|bank|dre|account(Groups|PlanVersion)|classification|supplier|settlementLot|creditCard)/
 // The history of Cadastros is read only when its "i" is opened: recording it does not refresh the open screens.
 const quietNames = /^(adminAppearancePreferences|adminHomeLayouts|migrations|registryEvents)$/
 export function topicOfName(name) {
@@ -29,10 +29,11 @@ export function topicOfName(name) {
   if (name === 'releaseNoteEdits') return 'release-notes'
   return financeNames.test(name) ? 'finance' : 'data'
 }
-const financeRoutes = new Set(['payables', 'receivables', 'bank-statements', 'dre', 'dre-adjustments', 'classifications', 'account-groups', 'suppliers', 'ai-reconciliations'])
+const financeRoutes = new Set(['payables', 'receivables', 'bank-statements', 'dre', 'dre-adjustments', 'classifications', 'account-groups', 'suppliers', 'ai-reconciliations', 'received-invoices', 'settlement-lots', 'credit-cards'])
 // The logs of the browser and the Desenvolvedor screen change nothing the other screens show. The presence beats of
 // "Criando oferta" (offerPresence.js) neither: the screens are told only when somebody starts or stops, by the store.
-const quietRoutes = new Set(['auth', 'account', 'live', 'password-resets', 'client-logs', 'developer', 'presence'])
+// Nor what Planejar OS asks before saving (planning-preview).
+const quietRoutes = new Set(['auth', 'account', 'live', 'password-resets', 'client-logs', 'developer', 'presence', 'planning-preview'])
 export function topicOfRoute(path) {
   const first = String(path).split('/').filter(Boolean)[0]?.toLowerCase()
   if (!first || quietRoutes.has(first)) return null

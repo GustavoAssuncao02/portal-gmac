@@ -73,10 +73,9 @@ try {
     const cells = await rowDescriptions()
     for (const description of descriptions) assert.ok(cells.includes(description), `${key}: ${description}`)
     assert.ok(!cells.includes('Paga teste') && !cells.includes('Desativada teste'))
-    if (['today', 'upcoming'].includes(key)) {
-      assert.equal(await page.getByLabel('Vencimento inicial', { exact: true }).inputValue(), key === 'today' ? '2026-10-03' : '2026-10-04')
-      assert.equal(await page.getByLabel('Vencimento final', { exact: true }).inputValue(), key === 'today' ? '2026-10-03' : '2026-10-10')
-    }
+    // The period of the card shows in the quick filter or, when it is none of them, among the filters in use.
+    if (key === 'today') assert.equal(await page.getByRole('button', { name: 'Vence hoje', exact: true }).getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(await page.locator('.work-filter-chip').allInnerTexts(), { open: ['Data de vencimento: até 03/10/2027'], upcoming: ['Data de vencimento: 04/10/2026 a 10/10/2026'] }[key] || [])
     await nav('In\u00edcio')
     await waitLoaded()
   }
@@ -84,7 +83,7 @@ try {
   await page.getByRole('heading', { name: 'Contas a Pagar', exact: true }).waitFor()
   await nav('Contas a Pagar')
   await page.waitForFunction(() => document.querySelectorAll('.payable-table tbody tr').length === 5)
-  assert.equal(await page.getByLabel('Vencimento inicial', { exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Vence hoje', exact: true }).getAttribute('aria-pressed'), 'false')
   await nav('In\u00edcio')
   await waitLoaded()
   await fixture.mutateStore((store) => { store.payables.find((item) => item.id === accounts[2].id).payment = { date: '2026-10-03', finalCents: 30000, interestCents: 0, discountCents: 0 } })

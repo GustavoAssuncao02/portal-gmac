@@ -18,7 +18,7 @@ const directory = `test-results/mobile-${dark ? 'dark-' : ''}${fontFamily !== 'd
 await mkdir(directory, { recursive: true })
 const results = []
 const errors = []
-const screens = ['Início', 'Máquinas', 'Estoque', 'Calculadora de pesos e medidas', 'Fornecedores', 'Administradores', 'Funcionários', 'Clientes', 'Serviços em andamento', 'Ofertas e serviços', 'Pedidos de material', 'Contas a Pagar', 'Business Intelligence', 'Classificações', 'Relatórios', 'Configurações']
+const screens = ['Início', 'Máquinas', 'Estoque', 'Calculadora de pesos e medidas', 'Fornecedores', 'Administradores', 'Funcionários', 'Clientes', 'Serviços em andamento', 'Ofertas e serviços', 'Pedidos de material', 'Contas a Pagar', 'Business Intelligence', 'Classificações', 'Relatórios', 'Patrimônio', 'Configurações']
 const slug = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
 
 try {
@@ -37,6 +37,7 @@ try {
   const machine = (await request('/machines', { name: 'Centro de Usinagem CNC 01', type: 'Centro de Usinagem', sector: 'Usinagem', hourlyRate: 80 })).item
   const supplier = (await request('/suppliers', { name: 'Fornecedor de Materiais Metalurgicos Teste', document: offerDraft.cnpj, email: 'financeiro.materiais@example.invalid', phone: '71999999999' })).item
   const classification = (await request('/classifications', { name: 'Materiais e insumos de producao' })).item
+  await request('/fixed-assets', { name: 'Furadeira de impacto industrial', category: 'ferramentas', situation: 'maintenance', quantity: 2, brand: 'Bosch', model: 'GSB 16 RE', place: 'Almoxarifado central', responsible: 'Ana Operadora Teste', value: '1689.90' })
   await request('/payables', { supplierId: supplier.id, classificationId: classification.id, description: 'Compra de chapas de aco para estrutura metalica', documentNumber: 'NF-MOBILE-001', issueDate: todayBahia(), dueDate: todayBahia(), value: '1450.50', kind: 'normal' })
   const offer = (await request('/offers', { ...offerDraft, service: 'Estrutura metalica industrial', company: 'Industria de Estruturas Metalicas Teste' })).item
   const material = { id: 'material-mobile', name: 'Chapa de aco galvanizado', detail: 'Espessura 3 mm', quantity: 12, unitPrice: 20 }
@@ -145,7 +146,7 @@ try {
       if (name === 'Funcionários') await modalCheck('Historico funcionario', 'Ver histórico de Ana Operadora Teste', 'Fechar histórico')
       if (name === 'Ofertas e serviços') {
         await modalCheck('Inserir oferta', 'Inserir oferta', 'Fechar formulário')
-        await page.locator('.offers-table-row').filter({ hasText: 'Reforma de conjunto mecanico' }).getByRole('button', { name: 'Em análise', exact: true }).click()
+        await page.locator('.offers-table-row').filter({ hasText: 'Reforma de conjunto mecanico' }).locator('.offer-creating-badge').click()
         await page.locator('.offer-details-grid').waitFor()
         await capture('Detalhes da oferta')
         await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
@@ -248,7 +249,8 @@ try {
         assert.ok(await page.locator('.payable-bulk-actions').isVisible())
         await page.getByRole('checkbox', { name: 'Selecionar contas da página', exact: true }).uncheck()
         await page.getByRole('button', { name: 'Filtros', exact: true }).click()
-        await page.getByLabel('Vencimento inicial', { exact: true }).fill(todayBahia())
+        await dialog().getByLabel('De', { exact: true }).fill(todayBahia())
+        await dialog().getByRole('button', { name: 'Aplicar filtros', exact: true }).click()
         await page.getByRole('button', { name: 'Limpar filtros', exact: true }).click()
         await page.getByRole('button', { name: 'Nova conta a pagar', exact: true }).click()
         await dialog().getByLabel('Fornecedor', { exact: true }).selectOption(supplier.id)

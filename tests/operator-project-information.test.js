@@ -11,16 +11,10 @@ function assertOperationalData(value) {
 }
 
 test('operator project data includes technical details and files but excludes financial data', async (t) => {
-  const inventoryPool = { async getConnection() {
-    return {
-      async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
-      async execute(sql) {
-        if (sql.startsWith('SELECT id FROM inventory_movements')) return [[]]
-        if (sql.startsWith('SELECT id, name')) return [[{ id: 1, name: 'Aluminio', quantity: 8, unitPrice: 999 }]]
-        assert.ok(sql.startsWith('UPDATE inventory_materials') || sql.startsWith('INSERT INTO inventory_movements'))
-        return [{}]
-      },
-    }
+  // The stock is only read: opening the OS takes nothing from it (2026-12-18).
+  const inventoryPool = { async execute(sql) {
+    assert.ok(sql.startsWith('SELECT id, name'), sql)
+    return [[{ id: 1, name: 'Aluminio', quantity: 8, unitPrice: 999 }]]
   } }
   const fixture = await createWorkflowFixture({ inventoryPool })
   t.after(() => fixture.close())

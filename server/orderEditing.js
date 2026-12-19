@@ -6,6 +6,7 @@ import { validEntryMode, withEntryMode } from './entryMode.js'
 import { realChangedFields } from './orderHistory.js'
 import { activeSessions, EDIT_PAUSE_REASON, endSession, sessionResourceName } from './operationSessions.js'
 import { isClientDocument } from './clientDocument.js'
+import { coveredQuantity } from './orderMaterials.js'
 import { invalidUnitMessage, materialUnit, unitPriceLabel, validMaterialUnit, validQuantityFor } from './materialUnits.js'
 import { quantityUnitMessage, quantityUnitOf, validQuantityUnit } from './quantityUnits.js'
 import { upperText } from './workText.js'
@@ -89,7 +90,8 @@ export function editOrder(order, state, body, catalog = {}) {
   // Unidades, pares ou conjuntos (TCK-0009): only how the quantity is written; a screen of the previous version keeps it.
   if (!validQuantityUnit(source.quantityUnit)) fail(400, quantityUnitMessage)
   fields.quantityUnit = quantityUnitOf(source.quantityUnit === undefined ? order.quantityUnit : source.quantityUnit)
-  fields.deadline = date(source.deadline, 'Prazo solicitado')
+  // An OS opened with a Prazo de execução (server/executionTerm.js) has one date, the one of the delivery.
+  fields.deadline = date(source.deadline, order.executionDays ? 'Prazo de entrega' : 'Prazo solicitado')
   if (typeof source.requestedAt !== 'string' || !Number.isFinite(Date.parse(source.requestedAt))) fail(400, 'Informe uma data de solicitação válida.')
   date(source.requestedAt.slice(0, 10), 'Data da solicitação')
   fields.requestedAt = new Date(source.requestedAt).toISOString()
@@ -131,8 +133,8 @@ export function editOrder(order, state, body, catalog = {}) {
       const unchangedMaterial = previous?.name === name && (previous.detail || '') === detail && materialUnit(previous.unit) === unit
       const quantity = numeric(item.quantity, 'Quantidade do material', { min: 0.001 })
       if (!validQuantityFor(quantity, unit)) fail(400, `${name}: material contado por unidade aceita só quantidades inteiras.`)
-      // What already left the stock for this OS counts, not what the stock had at that moment: the rest is still pending.
-      const covered = Number(previous?.inventoryConsumedQuantity ?? previous?.stockAvailable ?? 0)
+      // What needs no purchase stays so; an increase is pending until the stock is checked (coverOrderIncrease).
+      const covered = coveredQuantity(previous)
       return { ...(unchangedMaterial ? previous : {}), id: previous && !unchangedMaterial ? randomUUID() : id, name, detail, unit, quantity, unitPrice: numeric(item.unitPrice, unitPriceLabel(unit)), ...(unchangedMaterial && previous.stockAvailable != null ? { purchaseQuantity: Math.max(0, Number((quantity - covered).toFixed(3))), stockStatus: previous.inventoryId == null ? 'unknown' : covered <= 0 ? 'missing' : covered < quantity ? 'partial' : 'available' } : {}) }
     })
   }
@@ -196,7 +198,7 @@ export function editOrder(order, state, body, catalog = {}) {
   // A new requested deadline must be justified; the last change stays on the OS and every change goes to the history.
   if (fields.deadline !== order.deadline) {
     const reason = text(body.deadlineReason || '', 1000)
-    if (reason.length < 10) fail(400, 'Justifique a alteração do prazo solicitado (pelo menos 10 caracteres).')
+    if (reason.length < 10) fail(400, `Justifique a alteração do prazo ${order.executionDays ? 'de entrega' : 'solicitado'} (pelo menos 10 caracteres).`)
     fields.deadlineChange = { from: order.deadline || null, to: fields.deadline, reason, by: body.actorName || 'Administrador', at }
   }
   Object.assign(order, fields, { updatedAt: at })

@@ -10,7 +10,7 @@ import { byLongestWait, invoiceWait } from './invoiceWaiting.js'
 import { upper } from './displayCase.js'
 import WorkNumbers from './WorkNumbers.jsx'
 import { osValueOf } from '../server/proposalMath.js'
-import { billedInParts, isPartialInvoice, remainingBilling } from '../server/partialBilling.js'
+import { activeInvoices, billedInParts, isPartialInvoice, onlyCancelledInvoices, remainingBilling } from '../server/partialBilling.js'
 import './partialBilling.css'
 import { hasOwnTitle, workTitle } from '../server/offerItems.js'
 
@@ -27,7 +27,7 @@ const completedLabel = (order) => {
 // Billed in parts (server/partialBilling.js): what the last note has to bill, "Falta faturar 5 de 10 peças · R$ 2.500,00".
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 // The last note (not in parts) bills what was left: nothing is missing once it is attached.
-const missingBilling = (order) => billedInParts(order) && !(order.invoices || []).some((file) => !isPartialInvoice(file, order)) ? remainingBilling(order, order.labelQuote ? 0 : Math.round(osValueOf(order.proposal) * 100)) : null
+const missingBilling = (order) => billedInParts(order) && !activeInvoices(order).some((file) => !isPartialInvoice(file, order)) ? remainingBilling(order, order.labelQuote ? 0 : Math.round(osValueOf(order.proposal) * 100)) : null
 // The order of the block (also for Exportar): the title chosen, or the one waiting longest first.
 export function invoiceWaitingRows(orders, sort, now = Date.now()) {
   const today = todayBahia(new Date(now))
@@ -53,15 +53,16 @@ export default function InvoiceWaitingBlock({ orders, now, open, cityOf, onToggl
       const materials = pendingOrderMaterials(order)
       const missing = missingPurchaseInfo(order)
       const quote = labelQuotePending(order)
-      const billing = missingBilling(order)
+      const billing = missingBilling(order), cancelled = onlyCancelledInvoices(order)
       return <tr key={order.code} className={isEmergency(order) ? 'admin-invoice-row--emergency' : undefined}>
         <td><strong>{upper(workTitle(order))}</strong>{hasOwnTitle(order) && <small className="os-title-item">{upper(order.service)}</small>}<small>{order.code}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><WorkNumbers record={order} invoices /></td>
         <td data-label="Cliente">{order.company}{cityOf(order.cnpj) && <small className="client-city">{upper(cityOf(order.cnpj))}</small>}</td>
         <td data-label="Concluída em">{completedLabel(order)}</td>
         <td data-label="Esperando">{wait ? <span className={`admin-invoice-wait admin-invoice-wait--${wait.tone}`}>{wait.label}</span> : '—'}</td>
-        <td data-label="Pendências">{materials.length || missing.length || quote || billing ? <span className="admin-invoice-pending">
+        <td data-label="Pendências">{materials.length || missing.length || quote || billing || cancelled ? <span className="admin-invoice-pending">
           {billing && (billing.pieces > 0 ? <span className="admin-invoice-billing-left">Falta faturar {billing.pieces} de {order.quantity} {Number(order.quantity) === 1 ? 'peça' : 'peças'}<strong>{money(billing.valueCents)}</strong></span>
             : <span className="admin-invoice-billing-left">Todas as peças já faturadas: conclua a OS</span>)}
+          {cancelled && <span className="admin-invoice-cancelled" title="A NF-e desta OS foi cancelada: anexe a nova nota para concluir a OS.">NF-e cancelada</span>}
           {quote && <span className="admin-invoice-quote">{labelQuotePendingText}</span>}
           {materials.length > 0 && <button type="button" className="admin-os-material-alert" title={materials.map((material) => `${material.name}: ${formatQuantity(material.quantity, material.unit)} pendentes`).join('; ')} onClick={() => onMaterialAlert(order.code)}><TriangleAlert size={15} aria-hidden="true" />Material pendente</button>}
           {missing.length > 0 && <span className="admin-os-po-missing" title={`Falta informar ${missing.join(' e ')}: informe em Ver OS.`}>{missing.map((item) => <span key={item}>Sem {item}</span>)}</span>}

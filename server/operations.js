@@ -1,4 +1,4 @@
-import { consumeOrderIncrease } from './orderMaterials.js'
+import { coverOrderIncrease } from './orderMaterials.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import express from 'express'
@@ -7,6 +7,7 @@ import { requireOperator } from './operatorAuth.js'
 import { requireAdminOrOperator } from './access.js'
 import { activityDateRange, employeeActivityQuery } from './employeeActivity.js'
 import { operationStates, ordersWithOperations } from './reportData.js'
+import { stationActivities, stationAreas } from './stationActivities.js'
 import { stageCodeOf, stageLabel, serviceDetails } from './serviceStages.js'
 import { machineRows, sectorLabel } from './machines.js'
 import { laborServiceRows } from './laborServices.js'
@@ -16,7 +17,7 @@ import { pieceCatalog, pieceKey, pieceSuggestion, pieceLeadTime } from './pieces
 import { contractOf } from './contractTables.js'
 import { sheetRows } from './stageLabor.js'
 import { allowedResources, resourceAllowed } from './operatorResources.js'
-import { accessFields, employeeRecords, employeesWithActivity, isOperator, isStaff, publicEmployee, staffAccountId } from './employeeAccess.js'
+import { accessFields, employeeRecords, employeesWithActivity, isOperator, isPanel, isStaff, publicEmployee, staffAccountId } from './employeeAccess.js'
 import { editOrder } from './orderEditing.js'
 import { pendingOrderMaterials } from './pendingMaterials.js'
 import { addNotification, completedServiceNotice } from './notificationEvents.js'
@@ -25,14 +26,15 @@ import { editEventTime } from './operationEventTime.js'
 import { addManualEvent, addManualPeriod, manualEventTypes } from './operationManualEvents.js'
 import { blockedMessage, createLoginThrottle } from './loginThrottle.js'
 import { removeOrderReceivables } from './receivables.js'
-import { invoiceTitle, removeInvoiceFiles } from './orderInvoices.js'
+import { cancelInvoice, invoiceTitle } from './orderInvoices.js'
 import { pauseReasonNames, sectorRows, SWITCH_PAUSE_REASON } from './registries.js'
 import { formatQuantity } from './materialUnits.js'
 import { recordPasswordChange } from './passwordReset.js'
 import { quoteNumberOf } from './workNumbers.js'
 import { findOfferItem, itemFieldKeys, writeOfferItem } from './offerItems.js'
 import { withQuoteMeta } from './quoteChoice.js'
-import { billedPieces } from './partialBilling.js'
+import { termDays } from './executionTerm.js'
+import { activeInvoices, billedPieces } from './partialBilling.js'
 
 // The reasons to pause come from the registry (Cadastros > Razões de pausas). SWITCH_PAUSE_REASON is not chosen by the
 // operator: it is recorded when starting another OS pauses the current one.
@@ -162,7 +164,7 @@ function operatorOrder(order, operation) {
     company: order.company, cnpj: order.cnpj, labelNumber: order.labelNumber,
     // The numbers below the code, also on the tablet and TV (2026-12-03). The proposal and its values stay out.
     quoteNumber: quoteNumberOf(order), purchaseOrderNumber: order.purchaseOrderNumber, entryInvoiceNumber: order.entryInvoiceNumber, quantity: order.quantity, quantityUnit: order.quantityUnit,
-    requestedAt: order.requestedAt, createdAt: order.createdAt, deadline: order.deadline,
+    requestedAt: order.requestedAt, createdAt: order.createdAt, deadline: order.deadline, ...(order.executionDays ? { executionDays: order.executionDays } : {}),
     deliveryDeadline: order.proposal?.deadline || order.deadline,
     kind: order.resources?.kind || order.proposal?.kind || 'service',
     estimatedMachineTime: order.proposal?.machine,
@@ -185,6 +187,8 @@ export default function createOperationsRouter(pool) {
   renameLegacyPauseReason(pool).catch((error) => console.error('Falha ao corrigir o motivo de pausa antigo:', error.message))
 
   const employeeRows = () => employeeRecords(pool)
+  // Who works at the machines: the account of the TV (Conta de painel) never does, even registered as operator too.
+  const worksAtMachines = (item) => isOperator(item) && !isPanel(item)
 
   async function orderByCode(code) {
     const order = (await readStore()).orders.find((item) => item.code === code)
@@ -355,6 +359,8 @@ export default function createOperationsRouter(pool) {
     if (allowed && !allowed.machines.length && !allowed.laborServices.length) throw new OperationError(400, 'Marque pelo menos uma máquina ou serviço para o operador.')
     return allowed
   }
+  // "Conta de painel (TV)": only for who signs in to the portal. A request without the field keeps what is registered.
+  const panelAccountOf = (body, current, type) => isStaff({ type }) && (typeof body?.panelAccount === 'boolean' ? body.panelAccount : current?.panelAccount === true)
   const duplicateEmployee = (store, current, fields) => {
     if (store.employees.some((item) => item !== current && (item.cpf === fields.cpf || fields.email && item.email === fields.email || fields.identification && item.identification === fields.identification))) throw new OperationError(409, 'CPF, e-mail ou identificação já cadastrados.')
     if (fields.accessCode && store.employees.some((item) => item !== current && item.accessCode === fields.accessCode)) throw new OperationError(409, 'Este código já está em uso por outro operador.')
@@ -373,11 +379,11 @@ export default function createOperationsRouter(pool) {
     try {
       onlyAdministratorsFor(request, { type: request.body?.type })
       const access = await accessFields(request.body, null, await employeeRows())
-      const fields = { ...await employeeFields(request.body), ...access, allowedResources: employeeResources(request.body, null, access.type), active: true }
+      const fields = { ...await employeeFields(request.body), ...access, allowedResources: employeeResources(request.body, null, access.type), panelAccount: panelAccountOf(request.body, null, access.type), active: true }
       requireStaffEmail(fields)
       let employee
       if (pool) {
-        const [result] = await pool.execute('INSERT INTO employees (name, birth_date, cpf, email, i_identificacao, employee_type, access_code, password_hash, sector_id, sector_ids, allowed_resources) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [fields.name, fields.birthDate, fields.cpf, fields.email, fields.identification, fields.type, fields.accessCode, fields.passwordHash, fields.sectorId, JSON.stringify(fields.sectorIds), fields.allowedResources ? JSON.stringify(fields.allowedResources) : null])
+        const [result] = await pool.execute('INSERT INTO employees (name, birth_date, cpf, email, i_identificacao, employee_type, access_code, password_hash, sector_id, sector_ids, allowed_resources, panel_account) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [fields.name, fields.birthDate, fields.cpf, fields.email, fields.identification, fields.type, fields.accessCode, fields.passwordHash, fields.sectorId, JSON.stringify(fields.sectorIds), fields.allowedResources ? JSON.stringify(fields.allowedResources) : null, fields.panelAccount ? 1 : 0])
         employee = { id: result.insertId, ...fields }
       } else {
         employee = await mutateStore((store) => {
@@ -399,11 +405,11 @@ export default function createOperationsRouter(pool) {
       if (!previous) throw new OperationError(404, 'Funcionário não encontrado.')
       onlyAdministratorsFor(request, previous, { type: request.body?.type ?? previous.type })
       const access = await accessFields(request.body, previous, employees)
-      const fields = { ...await employeeFields(request.body, previous), ...access, allowedResources: employeeResources(request.body, previous, access.type) }
+      const fields = { ...await employeeFields(request.body, previous), ...access, allowedResources: employeeResources(request.body, previous, access.type), panelAccount: panelAccountOf(request.body, previous, access.type) }
       requireStaffEmail(fields)
       let employee
       if (pool) {
-        const [result] = await pool.execute('UPDATE employees SET name = ?, birth_date = ?, cpf = ?, email = ?, i_identificacao = ?, employee_type = ?, access_code = ?, password_hash = ?, sector_id = ?, sector_ids = ?, allowed_resources = ? WHERE id = ?', [fields.name, fields.birthDate, fields.cpf, fields.email, fields.identification, fields.type, fields.accessCode, fields.passwordHash, fields.sectorId, JSON.stringify(fields.sectorIds), fields.allowedResources ? JSON.stringify(fields.allowedResources) : null, request.params.id])
+        const [result] = await pool.execute('UPDATE employees SET name = ?, birth_date = ?, cpf = ?, email = ?, i_identificacao = ?, employee_type = ?, access_code = ?, password_hash = ?, sector_id = ?, sector_ids = ?, allowed_resources = ?, panel_account = ? WHERE id = ?', [fields.name, fields.birthDate, fields.cpf, fields.email, fields.identification, fields.type, fields.accessCode, fields.passwordHash, fields.sectorId, JSON.stringify(fields.sectorIds), fields.allowedResources ? JSON.stringify(fields.allowedResources) : null, fields.panelAccount ? 1 : 0, request.params.id])
         if (!result.affectedRows) throw new OperationError(404, 'Funcionário não encontrado.')
         employee = { id: Number(request.params.id), ...fields, active: previous.active }
       } else {
@@ -507,13 +513,24 @@ export default function createOperationsRouter(pool) {
         const id = String(event.employeeId)
         if (!lastStop.has(id) || at > Date.parse(lastStop.get(id).at)) lastStop.set(id, event)
       }
-      const items = (await employeeRows()).filter((employee) => isOperator(employee) && employee.active && !busy.has(String(employee.id))).map((employee) => {
+      const items = (await employeeRows()).filter((employee) => worksAtMachines(employee) && employee.active && !busy.has(String(employee.id))).map((employee) => {
         const stop = lastStop.get(String(employee.id))
         return { id: employee.id, name: employee.name, idleSince: stop?.at || null, reason: stop ? stop.reason || (stop.type === 'completed' || stop.type === 'session_ended' ? 'OS concluída' : stop.type === 'admin_interrupted' ? 'Encerrado pelo admin' : null) : null, orderCode: stop?.orderCode || null }
       })
       // Whoever has been stopped the longest comes first; those without work today, by name, before them.
       items.sort((left, right) => (left.idleSince ? Date.parse(left.idleSince) : -Infinity) - (right.idleSince ? Date.parse(right.idleSince) : -Infinity) || left.name.localeCompare(right.name, 'pt-BR'))
       response.set('Cache-Control', 'no-store').json({ items, working: busy.size })
+    } catch (error) { sendError(response, error) }
+  })
+
+  // The last activities of one post of the map in Planejamento: a machine, a labor service or one of the areas without a
+  // machine (external, painting, service benches).
+  router.get('/operations/station-activities', requireAdmin, async (request, response) => {
+    try {
+      const filter = Object.fromEntries(['machine', 'service', 'area'].map((key) => [key, clean(request.query[key], 80)]).filter(([, value]) => value))
+      if (Object.keys(filter).length !== 1 || filter.area && !stationAreas.includes(filter.area)) throw new OperationError(400, 'Informe o posto de trabalho.')
+      const orders = await ordersWithOperations((await readStore()).orders, pool, { workOnly: true })
+      response.set('Cache-Control', 'no-store').json({ items: stationActivities(orders, filter) })
     } catch (error) { sendError(response, error) }
   })
 
@@ -533,7 +550,7 @@ export default function createOperationsRouter(pool) {
       if (!/^\d{4}$/.test(code)) throw new OperationError(400, 'Digite o seu código de 4 dígitos.')
       const blocked = wrongCodes.check(request.ip)
       if (blocked.blocked) throw new OperationError(429, blockedMessage(blocked.retryAfterMs, 'Muitos códigos errados.'))
-      const employee = (await employeeRows()).find((item) => isOperator(item) && item.accessCode === code)
+      const employee = (await employeeRows()).find((item) => worksAtMachines(item) && item.accessCode === code)
       if (!employee?.active) wrongCodes.fail(request.ip)
       if (!employee) throw new OperationError(404, 'Código não encontrado. Confira os 4 dígitos.')
       if (!employee.active) throw new OperationError(403, 'Este cadastro está desativado. Procure o administrador.')
@@ -584,7 +601,7 @@ export default function createOperationsRouter(pool) {
       const option = (item) => ({ id: item.id, name: item.name })
       const byName = (left, right) => left.name.localeCompare(right.name, 'pt-BR')
       response.set('Cache-Control', 'no-store').json({
-        employees: employees.filter((item) => isOperator(item) && item.active).map(option).sort(byName),
+        employees: employees.filter((item) => worksAtMachines(item) && item.active).map(option).sort(byName),
         pauseReasons,
         machines: catalog.machine.map(option).sort(byName),
         laborServices: catalog['labor-service'].map(option).sort(byName),
@@ -602,7 +619,7 @@ export default function createOperationsRouter(pool) {
     try {
       const body = request.body || {}
       if (!manualEventTypes.includes(body.type)) throw new OperationError(400, 'Selecione a operação.')
-      const employee = (await employeeRows()).find((item) => isOperator(item) && String(item.id) === String(body.employeeId))
+      const employee = (await employeeRows()).find((item) => worksAtMachines(item) && String(item.id) === String(body.employeeId))
       if (!employee) throw new OperationError(400, 'Selecione o funcionário responsável.')
       const input = { type: body.type, at: body.at, employee: { id: employee.id, name: employee.name }, stageKey: body.stageKey, quantity: body.quantity }
       // A start is always typed in with its pause (the period of work); a pause alone closes a start typed in before.
@@ -644,19 +661,22 @@ export default function createOperationsRouter(pool) {
         if (order.labelQuote && !order.labelWithoutNumber && !String(order.labelNumber ?? '').trim()) throw new OperationError(400, 'Esta OS é de etiqueta: o número da etiqueta não pode ficar em branco.')
         // Faturada em partes (server/partialBilling.js): the client may give up the rest, never what was already billed.
         if (Number(order.quantity) < billedPieces(order)) throw new OperationError(400, `Esta OS já tem ${billedPieces(order)} peças faturadas: a quantidade não pode ficar abaixo disso.`)
-        if (connection) await consumeOrderIncrease(connection, order, previousMaterials)
+        await coverOrderIncrease(connection, order, previousMaterials, store)
         for (const material of order.resources.materials) if (!previousMaterialIds.has(material.id)) Object.assign(material, { requestedBy: request.adminId, requestedByName: request.adminName || null, requestedAt: new Date().toISOString(), requestedQuantity: material.purchaseQuantity ?? material.quantity })
         const offer = store.offers.find((item) => item.id === order.offerId)
         if (!offer) throw new OperationError(409, 'A oferta vinculada à OS não foi encontrada.')
         // The OS of one item of an offer with several (server/offerItems.js): peça/serviço, descrição do item, quantidade, medida
         // and materiais/processo are of the item; its proposal is its part of the offer's, which stays as it was.
-        const keys = Object.keys(changes.after).filter((key) => !['stages', 'stageCounts'].includes(key))
+        // Prazo de execução: the date of the delivery is of the OS; the offer goes on with the days it agreed.
+        const inDays = termDays(offer.deadline) !== null, agreed = offer.proposal?.deadline
+        const keys = Object.keys(changes.after).filter((key) => !['stages', 'stageCounts', ...(inDays ? ['deadline'] : [])].includes(key))
         if (order.offerItem && findOfferItem(offer, order.offerItem.id)?.item.orderCode === order.code) {
           writeOfferItem(offer, order.offerItem.id, Object.fromEntries(keys.filter((key) => itemFieldKeys.includes(key)).map((key) => [key, structuredClone(order[key])])))
           for (const key of keys.filter((key) => !itemFieldKeys.includes(key) && key !== 'proposal')) offer[key] = structuredClone(order[key])
         } else for (const key of keys) offer[key] = key === 'proposal' ? withQuoteMeta(structuredClone(order.proposal), offer) : structuredClone(order[key])
+        if (inDays && offer.proposal && agreed !== undefined) offer.proposal.deadline = agreed
         offer.updatedAt = order.updatedAt
-        const labels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição da OS', itemDescription: 'Descrição do item', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
+        const labels = { company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição da OS', itemDescription: 'Descrição do item', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: order.executionDays ? 'Prazo de entrega' : 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
         const editor = request.adminName || 'Administrador'
         const why = ({ session, outcome }) => outcome === 'stage-removed' ? `a etapa ${session.stageName} saiu da OS` : `a etapa ${session.stageName} ficou com todas as peças`
         const live = [continued.length ? `${namesList(continued.map((session) => session.employeeName || 'Funcionário'))} ${continued.length > 1 ? 'continuaram' : 'continuou'} trabalhando` : '', ...paused.map((item) => `o trabalho de ${item.session.employeeName || 'um funcionário'} foi pausado (${why(item)})`)].filter(Boolean)
@@ -674,16 +694,16 @@ export default function createOperationsRouter(pool) {
     // What to do with the accounts receivable posted for the OS (scheduled or already received in Tesouraria): the user chooses.
     const receivables = request.body?.receivables ?? 'keep'
     if (!['keep', 'delete'].includes(receivables)) return response.status(400).json({ message: 'Informe se o contas a receber vinculado deve ser mantido ou excluído.' })
-    // The NF-e attached to the OS (server/orderInvoices.js): kept or removed, as the user marks.
+    // The NF-e attached to the OS (server/orderInvoices.js): kept or cancelled, as the user marks. A note never leaves the OS:
+    // 'remove', sent by a page opened before 2026-12-18, cancels it too.
     const invoices = request.body?.invoices ?? 'keep'
-    if (!['keep', 'remove'].includes(invoices)) return response.status(400).json({ message: 'Informe se a NF-e da OS deve ser mantida ou removida.' })
-    let removedInvoices = []
+    if (!['keep', 'cancel', 'remove'].includes(invoices)) return response.status(400).json({ message: 'Informe se a NF-e da OS deve ser mantida ou cancelada.' })
     try {
       const result = await changeOperation(request.params.code, (state, order, store) => {
         if (state.status !== 'completed') throw new OperationError(409, 'Somente uma OS finalizada pode ser reaberta.')
         // Validated and removed before the state changes, so a blocked deletion leaves the OS completed.
         const removedReceivables = receivables === 'delete' ? removeOrderReceivables(store, { id: request.adminId, name: request.adminName || 'Administrador' }, order.code) : []
-        if (invoices === 'remove' && order.invoices?.length) { removedInvoices = order.invoices; order.invoices = [] }
+        const cancelledInvoices = invoices === 'keep' ? [] : activeInvoices(order).map((file) => cancelInvoice(file, request.adminName || 'Administrador'))
         // Concluded without NF-e: the choice is made again when the OS is concluded again.
         delete order.invoiceSkipped
         const previousCompletedAt = state.completedAt
@@ -694,9 +714,8 @@ export default function createOperationsRouter(pool) {
         state.reopenedAt = new Date().toISOString()
         order.status = 'Em andamento'
         order.updatedAt = state.reopenedAt
-        return eventFor('order_reopened', null, { employeeName: request.adminName || 'Administrador', adminId: request.adminId, previousCompletedAt, removedReceivables, details: `OS reaberta com as quantidades produzidas e o histórico preservados.${removedReceivables.length ? ` Contas a receber excluídas: ${removedReceivables.join(', ')}.` : ''}${removedInvoices.length ? ` NF-e removida: ${removedInvoices.map((file) => invoiceTitle(file)).join(', ')}.` : ''}` })
+        return eventFor('order_reopened', null, { employeeName: request.adminName || 'Administrador', adminId: request.adminId, previousCompletedAt, removedReceivables, details: `OS reaberta com as quantidades produzidas e o histórico preservados.${removedReceivables.length ? ` Contas a receber excluídas: ${removedReceivables.join(', ')}.` : ''}${cancelledInvoices.length ? ` NF-e cancelada: ${cancelledInvoices.map((file) => invoiceTitle(file)).join(', ')}.` : ''}` })
       }, true)
-      await removeInvoiceFiles(removedInvoices)
       response.json({ item: { ...result.order, operation: result.operation }, event: result.event })
     } catch (error) { sendError(response, error) }
   })
@@ -783,7 +802,7 @@ export default function createOperationsRouter(pool) {
 
   router.post('/operations/orders/:code/start', requireOperator, async (request, response) => {
     try {
-      const employee = (await employeeRows()).find((item) => isOperator(item) && String(item.id) === String(request.body?.employeeId))
+      const employee = (await employeeRows()).find((item) => worksAtMachines(item) && String(item.id) === String(request.body?.employeeId))
       if (!employee) throw new OperationError(400, 'Selecione um funcionário cadastrado.')
       if (!employee.active) throw new OperationError(403, 'Este cadastro está desativado. Procure o administrador.')
       const machine = await selectedResource('machine', request.body?.machineId)
@@ -1085,9 +1104,9 @@ export default function createOperationsRouter(pool) {
         if (state.completionAcknowledgedAt) return null
         // An etiqueta is concluded with its quote: the receivable and the NF-e come from it.
         if (order?.labelQuote?.pending) throw new OperationError(409, labelQuoteRequired)
-        const event = eventFor('completion_acknowledged', null, { employeeName: 'Administrador', ...(withoutInvoice && !order?.invoices?.length ? { details: 'OS concluída sem NF-e: nenhuma conta a receber foi gerada.' } : {}) })
+        const event = eventFor('completion_acknowledged', null, { employeeName: 'Administrador', ...(withoutInvoice && !activeInvoices(order).length ? { details: 'OS concluída sem NF-e: nenhuma conta a receber foi gerada.' } : {}) })
         state.completionAcknowledgedAt = event.at
-        if (withoutInvoice && !order?.invoices?.length) { order.invoiceSkipped = { at: event.at, by: request.adminName || 'Administrador' }; order.updatedAt = event.at }
+        if (withoutInvoice && !activeInvoices(order).length) { order.invoiceSkipped = { at: event.at, by: request.adminName || 'Administrador' }; order.updatedAt = event.at }
         return event
       }, withoutInvoice)
       response.json(result)

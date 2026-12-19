@@ -23,6 +23,8 @@ import { upper } from './displayCase.js'
 import { deadlineOffers, proposalDaysLeft, proposalDeadlineBadge } from '../server/proposalDeadlineRules.js'
 import { useAccountAppearance } from './accountTheme.js'
 import { workTitle } from '../server/offerItems.js'
+import { hasWork } from '../server/productivityRules.js'
+import { inAnalysis, offerStage } from '../server/offerAnalysis.js'
 
 // The widgets of the Início (catalog in server/homeWidgets.js). Each one receives `ctx` (the portal data, the sources
 // read for the home screen and the navigation) and `size` ({ w, h }: quarters of the row and rows), and shows more or
@@ -49,8 +51,7 @@ function openReceivable(ctx, id) { sessionStorage.setItem('gmac-receivable-open'
 // Contas a Receber opens on the accounts of the card: the screen keeps its filters in the list state, so they are written
 // there before it opens (the other filters go back to empty, as in Contas a Pagar).
 function openReceivables(ctx, filters) {
-  saveListState('receivables', 'filters', { search: '', clientId: '', classificationId: '', bankId: '', kind: '', status: '', start: '', end: '', ...filters })
-  saveListState('receivables', 'advanced', Boolean(filters.start || filters.end))
+  saveListState('receivables', 'filters', filters)
   saveListState('receivables', 'page', 1)
   forgetScroll('Contas a Receber')
   ctx.onNavigate('Contas a Receber')
@@ -200,7 +201,7 @@ function OfferPipeline({ ctx, size }) {
   const offers = ctx.offers
   const count = (match) => offers.filter(match).length
   const accepted = count((offer) => offer.status === 'accepted'), rejected = count((offer) => offer.status === 'rejected')
-  const rows = [['creating', 'Em criação', 'gray', (offer) => offer.status === 'creating'], ['review', 'Em análise', 'amber', (offer) => offer.status === 'review' && !offer.orderCode], ['proposed', 'Propostas enviadas', 'blue', (offer) => offer.status === 'proposed'], ['accepted', 'Aceitas', 'green', (offer) => offer.status === 'accepted'], ['rejected', 'Recusadas', 'red', (offer) => offer.status === 'rejected']]
+  const rows = [['open', 'Em aberto', 'gray', (offer) => Boolean(offerStage(offer)) && !inAnalysis(offer)], ['review', 'Em análise', 'amber', inAnalysis], ['proposed', 'Propostas enviadas', 'blue', (offer) => offer.status === 'proposed'], ['accepted', 'Aceitas', 'green', (offer) => offer.status === 'accepted'], ['rejected', 'Recusadas', 'red', (offer) => offer.status === 'rejected']]
   return <Card icon={Funnel} tone="amber" title="Funil de ofertas" subtitle={accepted + rejected ? `${percent(accepted / (accepted + rejected))} das propostas respondidas foram aceitas` : 'Nenhuma proposta respondida ainda'} action={{ label: 'Ver ofertas', onClick: () => ctx.onNavigate('Ofertas e serviços') }}>
     {ctx.workflowLoading ? <Empty>Carregando...</Empty> : size.w >= 4 ? <Stats columns={5} items={rows.map(([key, label, tone, match]) => ({ label, value: number(count(match)), tone }))} /> : <Bars rows={rows.map(([key, label, tone, match]) => ({ key, label, tone, value: count(match) }))} />}
   </Card>
@@ -285,7 +286,7 @@ function StockValue({ ctx, size }) {
 
 // Produtividade da semana (2026-12-15): the team this week, as the top of the Produtividade screen; only administrators.
 // Opening the screen from here shows this week (or the person clicked), whatever was chosen there before.
-const productivityParts = ['productive', 'idle', 'lunch', 'outside']
+const productivityParts = ['within', 'outside', 'idle', 'lunch']
 const productivityDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 function openProductivity(ctx, { employee = '', mode = 'week' } = {}) {
   saveListState('productivity', 'mode', mode)
@@ -298,7 +299,7 @@ function TeamProductivity({ ctx, size }) {
   const source = ctx.sources.productivityWeek, report = source.data
   const total = (item) => productivityParts.reduce((sum, key) => sum + (item[key] || 0), 0)
   const max = Math.max(1, ...(report?.buckets || []).map(total))
-  const ranked = (report?.people || []).filter((row) => row.presentDays).sort((left, right) => right.productive - left.productive)
+  const ranked = (report?.people || []).filter(hasWork).sort((left, right) => right.productive - left.productive)
   const absentToday = report?.absences?.find((day) => day.date === ctx.today)?.people || []
   const rate = (value) => value == null ? '—' : percent(value)
   return <Card icon={Hourglass} title="Produtividade da semana" subtitle={report ? `${shortDate(report.start)} a ${shortDate(report.end)} · equipe toda` : 'Carregando...'} action={{ label: 'Ver', onClick: () => openProductivity(ctx) }}>
@@ -653,7 +654,7 @@ function TopClients({ ctx, size }) {
 
 function TeamOverview({ ctx, size }) {
   const employees = ctx.sources.employees, admins = ctx.sources.admins
-  const active = (employees.data || []).filter(isActive)
+  const active = (employees.data || []).filter((item) => isActive(item) && !item.panelAccount)
   const ready = employees.data !== null
   return <Card icon={Users} title="Equipe" subtitle={ready ? plural(active.length, 'funcionário ativo', 'funcionários ativos') : 'Carregando...'} action={{ label: 'Ver', onClick: () => ctx.onNavigate('Funcionários') }}>
     <SourceState source={employees}><Stats columns={size.w >= 2 ? 3 : 1} items={[
@@ -667,7 +668,7 @@ function TeamOverview({ ctx, size }) {
 function Birthdays({ ctx, size }) {
   const employees = ctx.sources.employees, admins = ctx.sources.admins
   const month = ctx.today.slice(5, 7), day = ctx.today.slice(8, 10)
-  const people = [...(employees.data || []).filter(isActive).map((item) => ({ ...item, kind: 'Funcionário' })), ...(admins.data || []).map((item) => ({ ...item, kind: 'Administrador' }))]
+  const people = [...(employees.data || []).filter((item) => isActive(item) && !item.panelAccount).map((item) => ({ ...item, kind: 'Funcionário' })), ...(admins.data || []).map((item) => ({ ...item, kind: 'Administrador' }))]
     .filter((item) => item.birthDate?.slice(5, 7) === month)
     .sort((left, right) => left.birthDate.slice(8, 10).localeCompare(right.birthDate.slice(8, 10)) || left.name.localeCompare(right.name, 'pt-BR'))
   const seen = new Set(), unique = people.filter((item) => { const key = `${item.name}-${item.birthDate}`; if (seen.has(key)) return false; seen.add(key); return true })

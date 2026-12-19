@@ -5,9 +5,10 @@ import { PayableModal } from './PayableModal.jsx'
 import { backdropClose } from './dialogBackdrop.js'
 import { payableRequest } from './payablesApi.js'
 import { pollWhileVisible } from './polling.js'
-import { DAY_MS, SLOT_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, planningSnapshot, resourceKey, workHoursText, workPieces } from '../server/planningRules.js'
+import { DAY_MS, SLOT_MS, WORK_HOURS, addDays, blockEnd, blockOccupancy, blockStart, canBePassed, clashWith, clockTime, dayStart, firstFree, holdReason, localDay, operatorQueue, placeEmergency, planningSnapshot, resourceKey, workHoursText, workPieces } from '../server/planningRules.js'
 import { offDays } from '../server/holidays.js'
 import { HolidayQuestions, HolidaysModal, MovesModal, movedText, touchedDays } from './PlanningAdjustments.jsx'
+import { PassingQueue, PassingSummary, passAfter, passBefore, queueOf } from './PlanningPassing.jsx'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import './adminTools.css'
 import './planning.css'
@@ -132,7 +133,7 @@ export default function PlanningScreen({ Sidebar, WorkspaceTabs, navigationProps
         <button className="admin-tool-button" type="button" disabled={!data} onClick={() => setTool('holidays')}><CalendarDays size={17} aria-hidden="true" />Feriados</button>
         <button className="admin-tool-button admin-tool-button--primary" type="button" disabled={!data} onClick={() => setEditing({ plan: {} })}><Plus size={17} aria-hidden="true" />Planejar OS</button></div>
     </header>
-    <FactoryMap />
+    <FactoryMap onOpenOrder={renderOrder ? setOrderOpen : null} />
     <div className="planning-toolbar">
       <div className="planning-views" role="group" aria-label="Período">{[['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês'], ['deliveries', 'Entregas']].map(([value, label]) => <button key={value} type="button" className={value === 'deliveries' ? 'planning-view-deliveries' : undefined} aria-pressed={view === value} onClick={() => setView(value)}>{value === 'deliveries' && <Truck size={16} aria-hidden="true" />}{label}</button>)}</div>
       <div className="planning-date"><button type="button" aria-label="Anterior" title="Anterior" onClick={() => move(-1)}><ChevronLeft size={18} /></button><input type="date" aria-label="Data" value={date} onChange={(event) => event.target.value && setDate(event.target.value)} /><button type="button" aria-label="Próximo" title="Próximo" onClick={() => move(1)}><ChevronRight size={18} /></button><button type="button" className="planning-today" onClick={() => setChosenDate('')}>Hoje</button></div>
@@ -409,7 +410,9 @@ function Deliveries({ orders, loading, kind, month, today, now, onMonth, onOpen 
 }
 
 // The OS waiting for a plan, each one with its stages in order: the machine or service defined for the stage and the time
-// still to plan. "Planejar" opens all of them together.
+// still to plan. "Planejar" opens all of them together. The emergency ones are always on top, also when a title orders the
+// list (2026-12-19).
+const emergenciesFirst = (orders) => [...orders.filter((order) => order.urgency === 'emergency'), ...orders.filter((order) => order.urgency !== 'emergency')]
 function Backlog({ rows, resources, fit, onClearFit, onPlan }) {
   const nameOf = (stage) => stage.suggested ? upper(resources.find((item) => item.type === stage.suggested.type && item.id === String(stage.suggested.id))?.name || stage.suggested.name) : 'Sem máquina definida'
   const fits = (order) => !fit || order.stages.some((stage) => stageKeyOf(stage) === fit.resourceKey && stage.toPlanMinutes != null && stage.toPlanMinutes <= fit.minutes)
@@ -417,7 +420,7 @@ function Backlog({ rows, resources, fit, onClearFit, onPlan }) {
   return <section className="planning-backlog" aria-labelledby="planning-backlog-title">
     <header><h2 id="planning-backlog-title">Serviços para planejar</h2><p>{fit ? <>OS com etapa em <strong>{fit.name}</strong> que cabe no horário livre de {duration(fit.minutes)} a partir das {clockTime(fit.start)}. <button type="button" className="planning-link" onClick={onClearFit}>Mostrar todas</button></> : 'Cada OS com as suas etapas e a máquina de cada uma. Use Planejar, ou arraste a OS para uma máquina na agenda.'}</p></header>
     <div className="planning-table-scroll"><SortableRows rows={orders} columns={[{ key: "OS", label: "OS", value: (order) => order.orderCode }, { key: "Etapas a planejar", label: "Etapas a planejar", value: (order) => order.stages.length, numeric: true }, { key: "Prazo", label: "Prazo", value: (order) => order.deadline, numeric: true }, { key: "Ação", label: "Ação" }]}>{(sorted) => <table><thead><tr><SortHeader column={sorted.columns[0]} list={sorted} /><SortHeader column={sorted.columns[1]} list={sorted} /><SortHeader column={sorted.columns[2]} list={sorted} /><th><span className="sr-only">Ação</span></th></tr></thead>
-      <tbody>{sorted.rows.map((order) => <tr key={order.orderCode} draggable onDragStart={(event) => { event.dataTransfer.setData('text/plain', JSON.stringify({ orderCode: order.orderCode })); event.dataTransfer.effectAllowed = 'copy' }}>
+      <tbody>{emergenciesFirst(sorted.rows).map((order) => <tr key={order.orderCode} className={order.urgency === 'emergency' ? 'planning-backlog-emergency' : undefined} draggable onDragStart={(event) => { event.dataTransfer.setData('text/plain', JSON.stringify({ orderCode: order.orderCode })); event.dataTransfer.effectAllowed = 'copy' }}>
         <td><strong>{order.orderCode}</strong><small>{upper(order.service)} · {order.company}</small></td>
         <td><ol className="planning-backlog-stages">{order.stages.map((stage) => <li key={stage.stageCode}><b>{stage.position}</b><span><strong>{upper(stage.stageName)}</strong> · {nameOf(stage)}{stage.replan && <span className="planning-replan">Precisa replanejar</span>}<small>{stage.toPlanMinutes == null ? <span className="planning-warning">Sem tempo previsto</span> : `${duration(stage.toPlanMinutes)} a planejar`} · {stage.done} de {stage.quantity} peças</small></span></li>)}</ol></td>
         <td>{order.deadline ? fullDate(order.deadline) : '—'}{order.urgency === 'emergency' && <span className="planning-emergency">Emergência</span>}</td>
@@ -497,13 +500,18 @@ const heldClash = (blocks, now, start, end) => blocks.reduce((found, block) => {
 // The chosen day of the machine on a 24-hour bar: what already holds it (a late block drawn up to where it should end
 // now, a block done early only until it was done), the other stages of this OS on it and this stage (red when it
 // clashes). The bar of this stage is dragged sideways, or moved with the arrow keys (Shift: one hour), in 15-minute
-// steps within the day; `onMove` gets the new start (2026-11-28).
-function DayStrip({ day, resourceKeyValue, name, agenda, now, planned, current, clash, onMove }) {
+// steps within the day; `onMove` gets the new start (2026-11-28). `moves`: the stages of other OS that change time when the
+// emergency OS passes in front (PassingQueue), drawn where they go.
+function DayStrip({ day, resourceKeyValue, name, agenda, now, planned, current, clash, moves = [], onMove }) {
   const strip = useRef(null)
   const [drag, setDrag] = useState(null)
   const from = dayStart(day), to = from + DAY_MS
   const place = (start, end) => ({ left: `${(Math.max(start, from) - from) / DAY_MS * 100}%`, width: `${Math.max(0.5, (Math.min(end, to) - Math.max(start, from)) / DAY_MS * 100)}%` })
-  const busy = heldOn(agenda, resourceKeyValue, now).filter((item) => item.start < to && item.end > from).sort((left, right) => left.start - right.start)
+  const held = heldOn(agenda, resourceKeyValue, now)
+  const movedTo = moves.filter((move) => move.resourceKey === resourceKeyValue).map((move) => ({ move, blocks: held.filter(({ block }) => blockStart(block) > now && block.orderCode === move.orderCode && block.stageCode === move.stageCode).map(({ block }) => block) })).filter(({ blocks }) => blocks.length)
+  const busy = [...held.filter(({ block }) => !movedTo.some(({ blocks }) => blocks.includes(block))),
+    ...movedTo.flatMap(({ move, blocks: [block] }) => move.to.filter((piece) => piece.start > now).map((piece, index) => ({ ...piece, moved: true, block: { ...block, id: `${block.id}-${index}`, start: new Date(piece.start).toISOString(), minutes: (piece.end - piece.start) / 60000 } })))]
+    .filter((item) => item.start < to && item.end > from).sort((left, right) => left.start - right.start)
   // The stages of this OS on the machine, piece by piece (a suggestion goes on the next working day when it does not fit).
   const mine = planned.flatMap((item) => item.key === resourceKeyValue && item.minutes ? item.pieces.map((piece, index) => ({ item, piece, index })) : []).filter(({ piece }) => piece.start < to && piece.end > from)
   const busyText = busy.map((item) => `${clockTime(Math.max(item.start, from))}–${item.end >= to ? '24:00' : clockTime(item.end)} (${item.block.orderCode}${item.end > blockEnd(item.block) ? item.block.running ? `, em uso${item.block.workers ? ` por ${item.block.workers}` : ''}` : ', em atraso' : ''})`).join(', ')
@@ -528,7 +536,7 @@ function DayStrip({ day, resourceKeyValue, name, agenda, now, planned, current, 
   }
   return <div className="planning-strip-wrap">
     <div ref={strip} className="planning-strip" role="group" aria-label={`${name} em ${shortDate(day)}: ${busy.length ? `ocupada ${busyText}` : 'livre o dia todo'}`}>
-      {busy.map((item) => <i key={item.block.id} className={`planning-strip-busy${item.end > blockEnd(item.block) ? ' planning-strip-busy--late' : ''}`} style={place(item.start, item.end)} title={`${item.block.orderCode} · ${item.block.stageName} · ${clockTime(item.start)}–${clockTime(item.end)}${item.end > blockEnd(item.block) ? ' (em atraso)' : ''}`} />)}
+      {busy.map((item) => <i key={item.block.id} className={`planning-strip-busy${item.end > blockEnd(item.block) ? ' planning-strip-busy--late' : ''}${item.moved ? ' planning-strip-busy--moved' : ''}`} style={place(item.start, item.end)} title={`${item.block.orderCode} · ${item.block.stageName} · ${clockTime(item.start)}–${clockTime(item.end)}${item.end > blockEnd(item.block) ? ' (em atraso)' : ''}`} />)}
       {mine.map(({ item, piece, index }) => {
         const className = `planning-strip-new${item === current ? clash ? ' planning-strip-new--clash' : '' : ' planning-strip-new--other'}`
         if (item !== current || !onMove || index > 0) return <i key={`${item.stage.stageCode}-${index}`} className={className} style={place(piece.start, piece.end)} title={`${item.stage.stageName} · ${clockTime(piece.start)}–${clockTime(piece.end)}`} />
@@ -549,6 +557,8 @@ function DayStrip({ day, resourceKeyValue, name, agenda, now, planned, current, 
 // Plans the stages of one OS at once. Each stage keeps the machine or service defined in the OS; the administrator chooses
 // the day and the start of each one. A stage not changed by hand starts when the previous one ends, on the first moment
 // its machine is free. Opened from a machine row of the agenda, it brings only the stages of that machine checked.
+// An emergency OS (2026-12-19) passes in front of the stages of the other OS on each machine (placeEmergency,
+// planningRules.js): the window shows which ones and, stage by stage, the arrows change its place in the queue.
 function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
   const orders = useMemo(() => groupBacklog(data.backlog), [data.backlog])
   const focus = initial.resourceKey && initial.start != null ? { resourceKey: initial.resourceKey, start: initial.start } : null
@@ -581,6 +591,8 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
     const clock = window.setInterval(() => setNow(Date.now() + skew.current), 10000)
     return () => { active = false; stop(); window.clearInterval(clock) }
   }, [])
+  const emergency = order?.urgency === 'emergency'
+  const onMachine = (plan, key) => (plan || []).filter((block) => resourceKey(block.resourceType, block.resourceId) === key)
   const resourceName = (key) => data.resources.find((item) => resourceKey(item.type, item.id) === key)?.name || ''
   const keyOf = (stage, row) => stageKeyOf(stage) || row?.resource || ''
   const startOf = (row) => Date.parse(`${row.day}T${row.time}:00-03:00`)
@@ -610,8 +622,11 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
       else {
         const picked = Boolean(focus && !focused && key === focus.resourceKey)
         if (picked) focused = true
-        const busy = key.startsWith('machine:') ? [...busyOf(plan, key, now), ...placed.filter((item) => item.key === key && item.code !== stage.stageCode)] : []
-        const pieces = workPieces(busy, row.after != null ? Math.max(cursor, row.after) : picked ? focus.start : cursor, minutes, hours)
+        const others = key.startsWith('machine:') ? placed.filter((item) => item.key === key && item.code !== stage.stageCode) : []
+        const from = row.after != null ? Math.max(cursor, row.after) : picked ? focus.start : cursor
+        const pieces = emergency && key.startsWith('machine:')
+          ? placeEmergency({ blocks: onMachine(plan, key), others, orderCode, from, minutes, hours, now, behind: row.behind, ahead: row.ahead }).pieces
+          : workPieces([...busyOf(plan, key, now), ...others], from, minutes, hours)
         start = pieces[0].start
         placed.push(...pieces.map((piece) => ({ code: stage.stageCode, key, ...piece })))
         next[stage.stageCode] = { ...row, day: localDay(start), time: clockTime(start), pieces }
@@ -648,7 +663,7 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
   const crosses = (left, right) => left.pieces.some((one) => right.pieces.some((other) => one.start < other.end && other.start < one.end))
   function clashOf(item) {
     if (!item.key.startsWith('machine:') || !item.minutes) return ''
-    const blocks = (agenda || []).filter((block) => resourceKey(block.resourceType, block.resourceId) === item.key)
+    const blocks = onMachine(agenda, item.key).filter((block) => !emergency || !canBePassed(block, orderCode, now))
     for (const piece of item.pieces) {
       const held = heldClash(blocks, now, piece.start, piece.end)
       if (held) return holdReason(resourceName(item.key), held.block, held, piece.start)
@@ -667,13 +682,28 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
   const freeStart = (stage, wanted) => {
     const row = rows[stage.stageCode], key = keyOf(stage, row), minutes = minutesOf(row) || 60
     const others = key.startsWith('machine:') ? planned.filter((entry) => entry.stage !== stage && entry.key === key && entry.minutes && entry.row.touched) : []
-    return firstFree([...busyOf(agenda || [], key, now), ...others], wanted, minutes)
+    return firstFree([...busyOf((agenda || []).filter((block) => !emergency || !canBePassed(block, orderCode, now)), key, now), ...others], wanted, minutes)
   }
   function moveStage(stage, wanted) {
     if (!rows[stage.stageCode] || !agenda) return
     const start = freeStart(stage, wanted)
     change(stage.stageCode, { day: localDay(start), time: clockTime(start) }, true)
   }
+  // The queue of each stage of an emergency OS on its machine, and what the other OS would go through (the server plans it
+  // without saving): asked again when the stages change place or the agenda changes.
+  const queues = new Map(emergency && agenda ? planned.filter((item) => item.minutes && item.key.startsWith('machine:')).map((item) => [item.stage.stageCode, queueOf({ blocks: onMachine(agenda, item.key), pieces: item.pieces, orderCode, from: Math.max(now, previousOf(item)?.end || 0), now })]) : [])
+  const passingOf = (item) => (queues.get(item.stage.stageCode)?.passed || []).flatMap((stage) => stage.ids)
+  const itemsToPlan = () => planned.map((item) => { const [type, ...id] = item.key.split(':'), passing = passingOf(item); return { orderCode: order.orderCode, stageCode: item.stage.stageCode, resourceType: type, resourceId: id.join(':'), start: new Date(item.start).toISOString(), minutes: item.minutes, suggested: !item.row.touched, ...(passing.length ? { passing } : {}) } })
+  const passedCodes = [...new Set([...queues.values()].flatMap((queue) => queue.passed.map((stage) => stage.orderCode)))]
+  const question = passedCodes.length && planned.every((item) => item.key && item.minutes) && !planned.some(clashOf) ? JSON.stringify(itemsToPlan()) : ''
+  const [answer, setAnswer] = useState(null)
+  useEffect(() => {
+    if (!question) return undefined
+    let active = true
+    const timer = window.setTimeout(() => payableRequest('/planning-preview', 'POST', { items: JSON.parse(question) }).then((result) => { if (active) setAnswer({ question, ...result }) }).catch(() => { if (active) setAnswer({ question, failed: true }) }), 200)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [question, agenda])
+  const effects = question && answer?.question === question && !answer.failed ? answer : null
   const when = (time, day) => `${clockTime(time)}${localDay(time) !== localDay(day) ? ` de ${shortDate(localDay(time))}` : ''}`
   // The first free time for a stage from `after` on, as the system suggests it (in the working hours).
   const suggestionOf = (stage, after) => schedule({ ...rows, [stage.stageCode]: { ...rows[stage.stageCode], touched: false, after } })[stage.stageCode]
@@ -691,7 +721,7 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
     setBusy(true); setError('')
     try {
       // The times not changed by hand go as suggestions: the server puts each one at the first free time from there.
-      const result = await payableRequest('/planning/blocks/batch', 'POST', { items: planned.map((item) => { const [type, ...id] = item.key.split(':'); return { orderCode: order.orderCode, stageCode: item.stage.stageCode, resourceType: type, resourceId: id.join(':'), start: new Date(item.start).toISOString(), minutes: item.minutes, suggested: !item.row.touched } }) })
+      const result = await payableRequest('/planning/blocks/batch', 'POST', { items: itemsToPlan() })
       // A stage saved at other times than the window showed (the agenda changed while it was open) is told.
       const moved = planned.map((item) => ({ item, saved: (result.items || []).filter((saved) => saved.stageCode === item.stage.stageCode).map((saved) => Date.parse(saved.start)) }))
         .filter(({ item, saved }) => saved.length && saved.join() !== item.pieces.map((piece) => piece.start).join())
@@ -701,13 +731,14 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
   const machines = data.resources.filter((item) => item.type === 'machine'), services = data.resources.filter((item) => item.type === 'labor-service')
   return <PayableModal title="Planejar OS" className="planning-modal planning-modal--order" busy={busy} onClose={onClose} footer={<>
     <button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button>
-    <button className="admin-tool-button admin-tool-button--primary" type="submit" form="planning-order-form" disabled={busy || !order || !agenda}><CalendarClock size={16} aria-hidden="true" />{busy ? 'Salvando...' : planned.length > 1 ? `Planejar ${planned.length} etapas` : 'Planejar etapa'}</button></>}>
+    <button className="admin-tool-button admin-tool-button--primary" type="submit" form="planning-order-form" disabled={busy || !order || !agenda}><CalendarClock size={16} aria-hidden="true" />{busy ? 'Salvando...' : `${planned.length > 1 ? `Planejar ${planned.length} etapas` : 'Planejar etapa'}${passedCodes.length ? ` na frente de ${passedCodes.length} OS` : ''}`}</button></>}>
     <form id="planning-order-form" className="planning-form" onSubmit={submit}><fieldset disabled={busy}>
       {!choices.length ? <p className="planning-muted">{focus ? `Nenhuma OS tem etapa aguardando em ${resourceName(focus.resourceKey) || 'este recurso'}.` : 'Nenhuma OS aguardando planejamento.'}</p> : <>
         <label>OS<select value={orderCode} onChange={(event) => setOrderCode(event.target.value)}>{choices.map((item) => <option key={item.orderCode} value={item.orderCode}>{item.orderCode} · {upper(item.service)} · {item.company}</option>)}</select></label>
         {order && <p className="planning-order-facts">{order.stages.length} {order.stages.length === 1 ? 'etapa' : 'etapas'} a planejar · prazo {order.deadline ? fullDate(order.deadline) : 'não informado'}{order.urgency === 'emergency' && <span className="planning-emergency">Emergência</span>}</p>}
         {!agenda ? <p className="planning-muted">Carregando a agenda das máquinas...</p> : order && <>
-          <p className="planning-muted">Cada etapa já vem com a máquina ou o serviço da OS: escolha o dia e o horário, ou arraste a barra azul. A etapa seguinte começa quando a anterior termina, na primeira hora livre da máquina (contando os serviços em atraso), até você mudar o horário dela.{workText && <> As sugestões ficam no horário de trabalho ({workText}): o que não cabe até o fim do dia continua no próximo dia de trabalho. À mão, você pode escolher qualquer horário.</>}{planned.some((item) => item.row.touched) && <> <button type="button" className="planning-link" onClick={rechain}>Encadear novamente</button></>}</p>
+          {emergency && <PassingSummary queues={[...queues.values()]} effects={effects} loading={Boolean(question) && answer?.question !== question} failed={Boolean(question) && answer?.question === question && answer.failed} />}
+          <p className="planning-muted">{emergency ? 'Cada etapa entra na frente dos outros serviços da máquina, logo depois do que já está em uso ou não pode ser movido (cadeado e outras emergências), e a seguinte começa quando a anterior termina. O dia e o horário também podem ser escolhidos, ou a barra azul arrastada.' : 'Cada etapa já vem com a máquina ou o serviço da OS: escolha o dia e o horário, ou arraste a barra azul. A etapa seguinte começa quando a anterior termina, na primeira hora livre da máquina (contando os serviços em atraso), até você mudar o horário dela.'}{workText && <> As sugestões ficam no horário de trabalho ({workText}): o que não cabe até o fim do dia continua no próximo dia de trabalho. {emergency ? 'Fora dele, uma etapa só é sugerida na máquina que já tem serviço nesse horário.' : 'À mão, você pode escolher qualquer horário.'}</>}{planned.some((item) => item.row.touched) && <> <button type="button" className="planning-link" onClick={rechain}>Encadear novamente</button></>}</p>
           <HolidayQuestions holidays={holidays} days={days} onAnswered={setHolidays} />
           <ol className="planning-stage-rows">{order.stages.map((stage) => {
             const row = rows[stage.stageCode]
@@ -727,10 +758,12 @@ function OrderPlanModal({ data, initial, date, onClose, onSaved }) {
                   <label>Horas<input type="number" min="0" step="1" inputMode="numeric" aria-label={`Horas da etapa ${stage.stageName}`} value={row.hours} onChange={(event) => change(stage.stageCode, { hours: event.target.value })} /></label>
                   <label>Minutos<input type="number" min="0" max="59" step="1" inputMode="numeric" aria-label={`Minutos da etapa ${stage.stageName}`} value={row.minutes} onChange={(event) => change(stage.stageCode, { minutes: event.target.value })} /></label>
                 </div>
-                {key && <DayStrip day={row.day} resourceKeyValue={key} name={name} agenda={agenda} now={now} planned={planned} current={item} clash={Boolean(clash)} onMove={(start) => moveStage(stage, start)} />}
+                {key && <DayStrip day={row.day} resourceKeyValue={key} name={name} agenda={agenda} now={now} planned={planned} current={item} clash={Boolean(clash)} moves={effects?.moves} onMove={(start) => moveStage(stage, start)} />}
                 {item?.minutes > 0 && (item.pieces.length > 1
                   ? <p className="planning-form-summary">{item.pieces.map((piece, index) => <span key={piece.start}>{index ? ', d' : 'D'}as <strong>{clockTime(piece.start)}</strong> às <strong>{clockTime(piece.end)}</strong> de {shortDate(localDay(piece.start))}</span>)} · {duration(item.minutes)} · dividida no horário de trabalho</p>
                   : <p className="planning-form-summary">Das <strong>{clockTime(item.start)}</strong> de {shortDate(localDay(item.start))} às <strong>{clockTime(item.end)}</strong> de {shortDate(localDay(item.end))} · {duration(item.minutes)}</p>)}
+                {queues.has(stage.stageCode) && !clash && <PassingQueue queue={queues.get(stage.stageCode)} stage={stage} pieces={item.pieces} effects={effects} loading={Boolean(question)} machineName={name}
+                  onAfter={() => change(stage.stageCode, passAfter(row, queues.get(stage.stageCode)))} onBefore={() => change(stage.stageCode, passBefore(row, queues.get(stage.stageCode)))} />}
                 {clash && <p className="planning-warning planning-warning--clash" role="status"><AlertTriangle size={14} aria-hidden="true" /> <span><strong>Horário indisponível.</strong> {clash} <button type="button" className="planning-link" onClick={() => change(stage.stageCode, { touched: false, after: item.start })}>Usar o primeiro horário livre ({(({ day: freeDay, time }) => `${time}${freeDay !== localDay(item.start) ? ` de ${shortDate(freeDay)}` : ''}`)(suggestionOf(stage, item.start))})</button></span></p>}
                 {previous && item.start < previous.end && <p className="planning-warning" role="status"><AlertTriangle size={14} aria-hidden="true" /> Começa antes de terminar a etapa {upper(previous.name)} ({clockTime(previous.end)} de {shortDate(localDay(previous.end))}).</p>}
                 {resource?.maintenance && <p className="planning-warning" role="status"><Wrench size={14} aria-hidden="true" /> {resource.name} está em manutenção: {resource.maintenance.reason}</p>}

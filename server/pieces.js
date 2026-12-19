@@ -180,7 +180,7 @@ export function pieceSuggestion({ offers, orders, name, quantity, prices = new M
   const stageResources = stagePlans(stages, resources.stageResources, history.filter(sameKey(key)), catalog)
   return {
     key, name: source.service, source: source.code, samples: averages.samples,
-    resources: { entryMode: 'piece', stageTimesPerPiece, materials, laborEntries, stages, stageLayout: resources.stageLayout, kind: resources.kind || 'service', manufacturedFrom: resources.manufacturedFrom ?? null, tempering: resources.tempering ?? null, paintColor: resources.paintColor || '', serviceDescription: resources.serviceDescription || '', strictProcess: resources.strictProcess !== false, stageTimes, stageResources },
+    resources: { entryMode: 'piece', stageTimesPerPiece, materials, laborEntries, stages, stageLayout: resources.stageLayout, manufacturedFrom: resources.manufacturedFrom ?? null, tempering: resources.tempering ?? null, paintColor: resources.paintColor || '', serviceDescription: resources.serviceDescription || '', strictProcess: resources.strictProcess !== false, stageTimes, stageResources },
   }
 }
 

@@ -45,7 +45,7 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
   await navigate('Ofertas e serviços')
-  await page.locator('.offer-review-button').first().click()
+  await page.locator('.offer-review-button, .offer-creating-badge').first().click()
   await page.getByRole('button', { name: 'Fazer proposta', exact: true }).click()
   await page.getByRole('heading', { name: 'Fazer proposta', exact: true }).waitFor()
 

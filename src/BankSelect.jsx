@@ -14,6 +14,9 @@ export function useBanks() {
 
 export const bankOptionLabel = (bank) => [bank.name, bank.agency && `Ag. ${bank.agency}`, bank.account && `C/C ${bank.account}`].filter(Boolean).join(' · ')
 
+// The name of the bank of a filter ('' for all of them).
+export const bankNameOf = (banks, id) => { const bank = id && (banks || []).find((row) => row.id === id); return bank ? bankOptionLabel(bank) : '' }
+
 // The bank the money left or entered, required in every settlement once banks are registered.
 export default function BankSelect({ value, onChange, disabled = false, className = '' }) {
   const banks = useBanks()

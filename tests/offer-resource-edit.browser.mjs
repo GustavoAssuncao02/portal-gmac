@@ -28,7 +28,7 @@ try {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.locator('.admin-home-main').waitFor()
   await page.locator('.sidebar').getByRole('button', { name: 'Ofertas e serviços', exact: true }).click()
-  await page.locator('.offers-table-row').filter({ hasText: 'Peça para editar recursos' }).locator('.offer-review-button').click()
+  await page.locator('.offers-table-row').filter({ hasText: 'Peça para editar recursos' }).locator('.offer-review-button, .offer-creating-badge').click()
   await page.getByRole('heading', { name: `Detalhes da oferta ${offer.code}`, exact: true }).waitFor()
 
   // Material: the form comes filled in, the row is marked, and saving keeps one row with the new values.

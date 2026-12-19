@@ -131,7 +131,7 @@ try {
   await page.getByRole('button', { name: 'Sair', exact: true }).click()
   await login('novaSenha123')
   await navigate('Ofertas e serviços')
-  await page.locator('.offer-review-button').click()
+  await page.locator('.offer-review-button, .offer-creating-badge').click()
   assert.equal(await page.locator('.offer-stage-group h3').count(), 3)
   assert.equal(await page.locator('.offer-stage-options input[type="checkbox"]').count(), 15)
   // Stage names show in capitals (displayCase.js upper()).
@@ -172,8 +172,12 @@ try {
   await page.getByRole('button', { name: 'Sair do modo de exibição', exact: true }).click()
   await page.waitForFunction(() => !document.fullscreenElement)
   await display.click()
-  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => document.fullscreenElement?.classList.contains('admin-os-main'))
+  // Escape belongs to the browser, and the one of the tests does not answer to it in full screen, not even on an empty page:
+  // the full screen ends outside the button, as Escape does, and the screen notices it.
+  await page.evaluate(() => document.exitFullscreen())
   await page.waitForFunction(() => !document.fullscreenElement)
+  await display.waitFor()
   await page.evaluate((token) => { sessionStorage.setItem('gmac-operator-token', token) }, fixture.operatorToken)
   await page.reload()
   await enterOperatorCode(page, ana.accessCode)

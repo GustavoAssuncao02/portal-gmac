@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { invoicePdf, sampleNfe, sampleNfse } from './invoiceSample.js'
+import { invoiceNumbers } from '../server/workNumbers.js'
 
 // NF-e da OS (server/orderInvoices.js): the PDF of the invoice is imported only once every piece is done; each note read
 // becomes the account receivable of the OS with the PDF attached — also when an administrative employee, without the
-// finance screens, imports it. A possible duplicate is the user's call; the NF-e and its account are removed apart.
+// finance screens, imports it. A possible duplicate is the user's call; the NF-e is cancelled (never removed), with or without its account.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
 const client = { cnpj: sampleNfse.document, company: 'Cliente Exemplo Serviços Ltda' }
 
@@ -105,22 +106,63 @@ test('the NF-e of an OS: only after the production, read, checked and posted as 
   assert.equal(forced.status, 201)
   assert.equal((await store(f)).receivables.length, 2)
 
-  // Taking an NF-e out: two answers. Only the account, then only the file; an account received stays.
-  const removeRoute = (id) => `${base}/${id}/remove`
-  assert.equal((await f.request(removeRoute(forced.data.items[0].id), 'POST', {}, staff)).status, 400)
-  const onlyAccount = await f.request(removeRoute(forced.data.items[0].id), 'POST', { receivables: true }, staff)
-  assert.deepEqual([onlyAccount.status, onlyAccount.data.deleted, onlyAccount.data.invoices.length], [200, forced.data.items[0].receivableIds, 3])
+  // Cancelar: the note stays on the OS, to download, and does not count; the account is deleted or kept, as answered.
+  const act = (id, action, body = {}) => f.request(`${base}/${id}/${action}`, 'POST', body, staff)
+  const receipts = async () => (await f.request(`/invoiced-orders/receipts?codes=${os.code}`, 'GET', undefined, staff)).data.orders[os.code]
+  const saved = async () => (await store(f)).orders.find((row) => row.code === os.code)
+  const deleted = await act(forced.data.items[0].id, 'cancel', { receivables: true })
+  assert.deepEqual([deleted.status, deleted.data.deleted, deleted.data.invoices.length], [200, forced.data.items[0].receivableIds, 3])
   assert.equal((await store(f)).receivables.length, 1)
-  assert.equal((await f.request(removeRoute(attached.data.items[0].id), 'POST', { file: true }, staff)).data.invoices.length, 2)
-  assert.equal((await fetch(`${f.url}/api${base}/${attached.data.items[0].id}`, { headers: staff })).status, 404)
+  let cancelled = (await saved()).invoices.find((row) => row.id === forced.data.items[0].id)
+  assert.deepEqual([cancelled.cancelledBy, Number.isFinite(Date.parse(cancelled.cancelledAt)), cancelled.receivableIds], ['Funcionária Escritório', true, []])
+  assert.match((await saved()).auditEvents.at(-1).details, /^NFS-e 2026000000451 cancelada; conta a receber apagada: REC-\d+\.$/)
+  assert.equal((await fetch(`${f.url}/api${base}/${cancelled.id}`, { headers: staff })).status, 200, 'the PDF is still there')
+  assert.equal((await act(cancelled.id, 'cancel')).status, 409, 'already cancelled')
+  assert.equal((await act(cancelled.id, 'receivable', { note: noteOf(third.data.items[0], registered.id, classificationId) })).data.message, 'Esta NF-e está cancelada. Reative a nota para gerar a conta a receber.')
+  const removal = await fetch(`${f.url}/api${base}/${cancelled.id}/remove`, { method: 'POST', headers: { ...staff, 'Content-Type': 'application/json' }, body: '{"file":true}' })
+  assert.equal(removal.status, 404, 'a note is never removed')
+  // Reativar: it counts again, with its account pending.
+  const back = await act(cancelled.id, 'reactivate')
+  assert.equal(back.status, 200)
+  cancelled = back.data.invoices.find((row) => row.id === cancelled.id)
+  assert.deepEqual([cancelled.cancelledAt, cancelled.cancelledBy, cancelled.accounts], [undefined, undefined, []])
+  assert.match((await saved()).auditEvents.at(-1).details, /^NFS-e 2026000000451 reativada, sem conta a receber gerada por ela\.$/)
+  assert.equal((await act(cancelled.id, 'reactivate')).status, 409, 'not cancelled')
+  assert.equal((await act('nada', 'cancel')).status, 404)
+  // The account kept: it stays in Contas a Receber and comes back with the note.
+  assert.equal((await act(invoice.id, 'cancel', { receivables: false })).status, 200)
+  assert.equal((await act(attached.data.items[0].id, 'cancel')).status, 200)
+  assert.equal((await act(cancelled.id, 'cancel')).status, 200)
+  assert.equal((await store(f)).receivables.length, 1)
+  assert.match((await saved()).auditEvents.find((event) => event.details?.includes('mantida')).details, new RegExp(`^NFS-e 2026000000451 cancelada; conta a receber mantida: ${account.id}\\.$`))
+  assert.equal(await receipts(), '', 'a cancelled note does not count in Faturado')
+  assert.deepEqual(invoiceNumbers(await saved()), [])
+  // Finished and billed again: the OS goes to "Faturado".
+  const concluded = async () => (await f.request(base, 'GET', undefined, staff)).data.order.concluded
+  assert.equal(await concluded(), false)
+  const kept = await act(invoice.id, 'reactivate')
+  assert.deepEqual([kept.data.concluded, await concluded()], [true, true])
+  assert.match((await saved()).auditEvents.at(-1).details, new RegExp(`^NFS-e 2026000000451 reativada, com a conta a receber ${account.id}\\. A OS voltou para “Faturado”\\.$`))
+  // Another note still valid: cancelling one of them leaves the OS there.
+  assert.deepEqual([(await act(cancelled.id, 'reactivate')).data.concluded, (await act(cancelled.id, 'cancel')).data.returned, await concluded()], [false, false, true])
+  assert.deepEqual(kept.data.invoices.find((row) => row.id === invoice.id).accounts.map((row) => row.id), [account.id])
+  assert.notEqual(await receipts(), '')
+  // An account with a receipt is protected; the note can still be cancelled, keeping it.
   await f.mutateStore((current) => { current.receivables.find((row) => row.id === account.id).receipt = { date: '2026-12-04', finalCents: 157168 } })
   const view = (await f.request(base, 'GET', undefined, staff)).data.invoices.find((row) => row.id === invoice.id)
   assert.match(view.deleteBlock, /Conta com recebimento/)
-  assert.equal((await f.request(removeRoute(invoice.id), 'POST', { file: true, receivables: true }, staff)).status, 409, 'an account received is protected')
-  assert.equal((await store(f)).orders.find((row) => row.code === os.code).invoices.length, 2, 'a refused removal changes nothing')
+  assert.equal((await act(invoice.id, 'cancel', { receivables: true })).status, 409, 'an account received is protected')
+  assert.equal(await concluded(), true, 'a refused cancellation leaves the OS in Faturado')
+  assert.equal((await saved()).invoices.find((row) => row.id === invoice.id).cancelledAt, undefined, 'a refused cancellation changes nothing')
+  // The only valid note cancelled (2026-12-18): the OS goes back to "Não faturado", still finished, and can be billed again.
+  const alone = await act(invoice.id, 'cancel', { receivables: false })
+  assert.deepEqual([alone.status, alone.data.returned, await concluded()], [200, true, false])
+  assert.match((await saved()).auditEvents.at(-1).details, /A OS voltou para “Não faturado”\.$/)
+  assert.equal((await saved()).operation.status, 'completed')
+  assert.equal((await saved()).invoices.length, 3, 'no note ever leaves the OS')
 })
 
-test('concluding without NF-e generates nothing and marks the OS; reopening takes the NF-e and the account as marked', async (t) => {
+test('concluding without NF-e generates nothing and marks the OS; reopening cancels the NF-e and deletes the account as marked', async (t) => {
   const { f, admin, staff, order, read } = await setup(t)
   const os = await order()
   const skipped = await f.request(`/operations/orders/${os.code}/acknowledge-completion`, 'POST', { withoutInvoice: true }, staff)
@@ -139,17 +181,26 @@ test('concluding without NF-e generates nothing and marks the OS; reopening take
   assert.equal(saved.invoiceSkipped, undefined)
   assert.equal((await store(f)).receivables.length, 1)
 
-  // Reopened keeping both, then concluded again and reopened taking both.
+  // Reopened keeping both, then concluded again and reopened with both marked.
   assert.equal((await f.request(`/operations/orders/${os.code}/reopen`, 'POST', { invoices: 'nada' }, admin)).status, 400)
   assert.equal((await f.request(`/operations/orders/${os.code}/reopen`, 'POST', { receivables: 'keep', invoices: 'keep' }, admin)).status, 200)
   assert.deepEqual([(await store(f)).orders.find((row) => row.code === os.code).invoices.length, (await store(f)).receivables.length], [1, 1])
   const blocked = await read(os.code, 'NFS 451.pdf', await invoicePdf([sampleNfse]))
   assert.equal(blocked.status, 409, 'a reopened OS is not completed')
   await f.request(`/operations/orders/${os.code}/admin-complete`, 'POST', {}, admin)
-  const reopened = await f.request(`/operations/orders/${os.code}/reopen`, 'POST', { receivables: 'delete', invoices: 'remove' }, admin)
+  const reopened = await f.request(`/operations/orders/${os.code}/reopen`, 'POST', { receivables: 'delete', invoices: 'cancel' }, admin)
   assert.equal(reopened.status, 200)
-  assert.match(reopened.data.event.details, /NF-e removida: NFS-e 2026000000451/)
-  assert.deepEqual([(await store(f)).orders.find((row) => row.code === os.code).invoices.length, (await store(f)).receivables.length], [0, 0])
+  assert.match(reopened.data.event.details, /NF-e cancelada: NFS-e 2026000000451/)
+  saved = (await store(f)).orders.find((row) => row.code === os.code)
+  assert.deepEqual([saved.invoices.length, saved.invoices[0].cancelledBy, (await store(f)).receivables.length], [1, 'Gustavo', 0], 'the note stays, cancelled')
+  // Only a cancelled note: concluded without NF-e, the OS is marked; reactivated, the mark leaves.
+  await f.request(`/operations/orders/${os.code}/admin-complete`, 'POST', {}, admin)
+  assert.equal((await f.request(`/operations/orders/${os.code}/acknowledge-completion`, 'POST', { withoutInvoice: true }, staff)).status, 200)
+  assert.ok((await store(f)).orders.find((row) => row.code === os.code).invoiceSkipped)
+  assert.equal((await f.request(`/orders/${os.code}/invoices/${saved.invoices[0].id}/reactivate`, 'POST', {}, staff)).status, 200)
+  saved = (await store(f)).orders.find((row) => row.code === os.code)
+  assert.equal(saved.invoiceSkipped, undefined)
+  assert.ok(saved.operation.completionAcknowledgedAt, 'already concluded: it stays in Faturado')
 })
 
 // A PDF the portal cannot read (2026-11-30): attached anyway and the OS concluded without an account receivable; the
@@ -260,10 +311,10 @@ test('the receipt of the NF-e accounts: received, partial, overdue or open', asy
   assert.equal(receiptState([row('2999-01-01')]), 'open')
 })
 
-// "A NF-e 969 substitui a nota 57?" (2026-12-11, OS-2026-0061): the wrong note taken out with its account kept (Reabrir OS
-// with only "Remover a NF-e"); the right note, the same sale, is offered that account instead of a duplicate, and
+// "A NF-e 969 substitui a nota 57?" (2026-12-11, OS-2026-0061): the wrong note cancelled with its account kept (Reabrir OS
+// with only "Cancelar a NF-e"); the right note, the same sale, is offered that account instead of a duplicate, and
 // Substituir hands it over: number, PDF and classification of the new note, value and due date kept, no account created.
-test('a note taken out with its account kept: the right note replaces it in the account', async (t) => {
+test('a note cancelled with its account kept: the right note replaces it in the account', async (t) => {
   const { f, admin, staff, order, read } = await setup(t)
   const os = await order()
   const base = `/orders/${os.code}/invoices`
@@ -274,7 +325,7 @@ test('a note taken out with its account kept: the right note replaces it in the 
   const first = await f.request(base, 'POST', { notes: [noteOf(wrong, registered.id, services)] }, staff)
   const accountId = first.data.items[0].receivableIds[0]
   await f.request(`/operations/orders/${os.code}/acknowledge-completion`, 'POST', {}, staff)
-  // As Lola did: reopened taking the note and keeping its account, concluded again.
+  // As it happened in the office: reopened cancelling the note and keeping its account, concluded again ('remove' is the page opened before).
   assert.equal((await f.request(`/operations/orders/${os.code}/reopen`, 'POST', { receivables: 'keep', invoices: 'remove' }, admin)).status, 200)
   await f.request(`/operations/orders/${os.code}/admin-complete`, 'POST', {}, admin)
 
@@ -299,6 +350,9 @@ test('a note taken out with its account kept: the right note replaces it in the 
   assert.equal((await fetch(`${f.url}/api/receivables/${accountId}/files/${account.attachments[0].id}`, { headers: admin })).status, 200, 'the PDF of the new note')
   assert.ok(data.receivableEvents.some((row) => row.accountId === accountId && row.type === 'edited' && row.details?.text === `A nota 2026000000451 foi substituída pela NFS-e 2026000000452 na ${os.code}`))
   assert.match(data.orders.find((row) => row.code === os.code).auditEvents.at(-1).details, new RegExp(`^NFS-e 2026000000452 anexada no lugar da nota 2026000000451: a conta a receber ${accountId} passou para esta nota\\.$`))
+  // The account is not of the cancelled note anymore: reactivated, it has none.
+  const oldNote = data.orders.find((row) => row.code === os.code).invoices.find((row) => row.number === '2026000000451')
+  assert.deepEqual([Boolean(oldNote.cancelledAt), oldNote.receivableIds], [true, []])
   // Now the account has its note: the same note again is the duplicate of always, and the replacement is refused.
   const [again] = (await read(os.code, 'NFS 452.pdf', await invoicePdf([{ ...sampleNfse, number: '2026000000452' }]))).data.items
   const twice = await f.request(base, 'POST', { notes: [noteOf(again, registered.id, sales)] }, staff)
@@ -308,7 +362,7 @@ test('a note taken out with its account kept: the right note replaces it in the 
 
   // "Gerar conta a receber" of a PDF attached without one asks the same, and the PDF the replacement put leaves too.
   const replacedNote = replaced.data.items[0].id
-  assert.equal((await f.request(`${base}/${replacedNote}/remove`, 'POST', { file: true }, staff)).status, 200, 'taken out, account kept')
+  assert.equal((await f.request(`${base}/${replacedNote}/cancel`, 'POST', { receivables: false }, staff)).status, 200, 'cancelled, account kept')
   const unknown = await read(os.code, 'outro.pdf', await invoicePdf([{ kind: 'other' }]))
   const kept = await f.request(base, 'POST', { notes: [{ fileId: unknown.data.unread[0].file.id, unread: true, mode: 'attach' }] }, staff)
   const unread = kept.data.items[0].id
@@ -322,7 +376,7 @@ test('a note taken out with its account kept: the right note replaces it in the 
   assert.deepEqual([data.receivables.length, account.documentNumber, account.attachments.map((file) => file.name)], [1, '2026000000454', ['outro.pdf']])
   assert.deepEqual(data.orders.find((row) => row.code === os.code).invoices.find((row) => row.id === unread).receivableIds, [accountId])
   // An account received is not handed over.
-  await f.request(`${base}/${unread}/remove`, 'POST', { file: true }, staff)
+  await f.request(`${base}/${unread}/cancel`, 'POST', {}, staff)
   await f.mutateStore((current) => { current.receivables.find((row) => row.id === accountId).receipt = { date: '2026-12-04', finalCents: 157168 } })
   const [afterReceipt] = (await read(os.code, 'NFS 455.pdf', await invoicePdf([{ ...sampleNfse, number: '2026000000455' }]))).data.items
   const received = await f.request(base, 'POST', { notes: [noteOf(afterReceipt, registered.id, sales)] }, staff)

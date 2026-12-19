@@ -6,6 +6,7 @@ import { offerRequesters, requesterSeparator } from './offerRequesters.js'
 import { stageLabel } from './serviceStages.js'
 import { MAIN_ITEM, extraItems, isMultiItem, offerItemList, offerLocked, writeItemDescription } from './offerItems.js'
 import { quotedChanges, systemOnlyLabels } from './systemOnlyChange.js'
+import { followTerm } from './executionTerm.js'
 import { upperText } from './workText.js'
 
 // The data of a quote beside the data of the system (2026-12-14, "cotação principal"). An offer may go back to any of its
@@ -168,8 +169,8 @@ export function takeQuoteData(offer, quote, rows, { people, resize, refresh } = 
     else if (field === 'requester') Object.assign(offer, basis ? { requester: basis.requester, requesterId: basis.requesters[0]?.id ?? null, requesters: copy(basis.requesters) } : people.requesters(String(was).split(requesterSeparator).map((name) => name.trim()).filter(Boolean)))
     else if (field === 'buyer') { const buyer = basis ? { name: basis.buyer, id: basis.buyerId } : people.buyer(was); Object.assign(offer, { buyer: buyer.name, buyerId: buyer.id }) }
     else if (field === 'deadline') {
-      // The options saved with the old date follow it, as in a correction made by hand.
-      for (const option of offer.proposalDraft?.options || []) if (option.deadline === offer.deadline) option.deadline = was
+      // The options saved with the old term follow it, as in a correction made by hand.
+      followTerm(offer.proposalDraft?.options, String(offer.deadline || ''), was)
       offer.deadline = was
     }
   }

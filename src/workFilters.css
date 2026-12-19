@@ -1,4 +1,5 @@
-/* Filtros avançados of Ofertas e serviços, Serviços em andamento and Serviços concluídos (src/WorkFilters.jsx). */
+/* Filtros avançados: the window, its button and the chips (src/FilterWindow.jsx), for the Operação screens (src/WorkFilters.jsx)
+   and for Contas a Pagar, Contas a Receber and Tesouraria (src/FinanceFilters.jsx). */
 .work-filters-button { position: relative; gap: 8px; white-space: nowrap; }
 .work-filters-button--active { border-color: #0c4c91; background: #eef4fb; }
 .work-filters-count { display: inline-grid; min-width: 20px; height: 20px; place-items: center; padding: 0 6px; border-radius: 999px; background: #0c4c91; color: #ffffff; font-size: 11px; font-weight: 800; }
@@ -48,6 +49,31 @@
 .work-filter-preview { color: #345878; font-size: 13px; font-weight: 700; }
 .work-filter-problem { margin: 0; color: #b42318; font-size: 13px; font-weight: 600; }
 
+/* A list that accepts several choices: its button and the list it opens, over the window. */
+.multi-choice-button { display: flex; width: 100%; min-width: 0; min-height: 38px; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px 5px 10px; border: 1px solid #cfdbe7; border-radius: 8px; background: #ffffff; color: #17385f; font: inherit; font-size: 14px; font-weight: 400; text-align: left; cursor: pointer; }
+.multi-choice-button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multi-choice-button svg { flex: none; color: #53677a; }
+.multi-choice-button--chosen { border-color: #0c4c91; background: #eef4fb; color: #0c4c91; font-weight: 600; }
+.multi-choice-panel { position: fixed; z-index: 5; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #bfd2e3; border-radius: 10px; background: #ffffff; color: #244362; box-shadow: 0 14px 36px rgba(16, 42, 70, 0.24); }
+.multi-choice-panel .multi-choice-search { display: flex; flex-direction: row; flex: none; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #e2e9f0; color: #53677a; }
+.multi-choice-panel .multi-choice-search input { width: 100%; min-width: 0; height: 28px; padding: 0; border: 0; outline: 0; background: transparent; color: #17385f; font: inherit; font-size: 14px; }
+.multi-choice-list { flex: 1 1 auto; min-height: 0; padding: 6px; overflow: auto; overscroll-behavior: contain; }
+.multi-choice-list .work-filter-hint { padding: 8px; }
+.multi-choice-group { display: block; padding: 8px 8px 4px; color: #627b95; font-size: 11px; font-weight: 800; }
+.multi-choice-panel .multi-choice-option { display: flex; flex-direction: row; align-items: flex-start; gap: 9px; padding: 7px 8px; border-radius: 6px; color: #244362; font-size: 13px; font-weight: 500; line-height: 1.35; cursor: pointer; }
+.multi-choice-option:hover { background: #eef4fb; }
+.multi-choice-panel .multi-choice-option input { flex: none; width: 16px; height: 16px; padding: 0; margin: 1px 0 0; accent-color: #0c4c91; }
+.multi-choice-option span { min-width: 0; overflow-wrap: anywhere; }
+.multi-choice-panel footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-top: 1px solid #e2e9f0; }
+.multi-choice-panel footer .admin-tool-button { min-height: 32px; padding: 4px 12px; font-size: 12px; }
+.work-filter-clear:disabled { opacity: 0.5; cursor: default; }
+
+/* Contas a Pagar, Contas a Receber and Tesouraria. */
+.finance-filter-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.finance-filter-lists { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.finance-filter-state { flex-wrap: wrap; justify-self: start; }
+.finance-filter-chips .work-filter-chips { padding: 0 0 18px; }
+
 /* Where the buttons sit: beside Exportar on Ofertas; at the right of the filters on the services panels. */
 .offers-board .offers-export { gap: 10px; }
 .offers-board .offers-export .work-filters-button { height: 56px; padding: 0 15px; border-radius: 8px; font-size: 13px; font-weight: 700; }
@@ -68,7 +94,14 @@
   .work-filters-modal { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
   .work-filters-modal form { height: 100%; max-height: 100dvh; }
   .work-filters-heading, .work-filters-body, .work-filters-actions { padding-left: 16px; padding-right: 16px; }
-  .work-filter-dates, .work-filter-ranges, .work-filter-flags, .work-filter-lists { grid-template-columns: minmax(0, 1fr); }
+  .work-filter-dates, .work-filter-ranges, .work-filter-flags, .work-filter-lists, .finance-filter-lists { grid-template-columns: minmax(0, 1fr); }
+  .work-filters-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work-filters-actions .work-filter-clear { justify-self: start; }
+  .work-filters-actions :is(.work-filter-preview, .work-filter-problem) { justify-self: end; text-align: right; }
+  .work-filters-actions .admin-tool-button { justify-content: center; min-height: 44px; }
+  .multi-choice-panel .multi-choice-option { padding: 10px 8px; font-size: 14px; }
+  .finance-filter-state { justify-self: stretch; }
+  .finance-filter-state button { flex: 1 1 30%; min-height: 36px; }
   .work-filter-stage-group { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .work-filter-stage-group > span { padding-top: 0; }
   .offers-board .offers-export { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }

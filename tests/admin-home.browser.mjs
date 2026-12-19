@@ -41,8 +41,8 @@ try {
   await fixture.mutateStore((store) => {
     store.orders = [order('OS-0004', 'Entrega distante', '2026-10-30'), order('OS-0005', 'Sem prazo', ''), order('OS-0002', 'Entrega hoje', '2026-10-03', 'running'), order('OS-0003', 'Entrega proxima', '2026-10-05'), order('OS-0001', 'Atrasada prioritaria', '2026-12-20', 'paused', { proposal: { deadline: '2026-10-02', key: 'A', serviceValue: 600 } }), order('OS-0006', 'Concluida aguardando leitura', '2026-10-01', 'completed'), order('OS-0007', 'Concluida confirmada', '2026-10-01', 'completed', { operation: { status: 'completed', completionAcknowledgedAt: '2026-10-02', stages: [], stageCounts: {}, accumulatedMs: 0 } })]
     store.offers = [
-      { id: 'review-1', code: 'OF-001', status: 'review', service: 'Oferta nova', company: 'Cliente', quantity: 10, deadline: '2026-10-20', requestedAt: '2026-10-02', resources: { materials: [{ id: 'metal', name: 'Metal especial novo', quantity: 10, purchaseQuantity: 10, stockStatus: 'unknown' }], laborEntries: [] } },
-      { id: 'review-2', code: 'OF-002', status: 'review', service: 'Outra oferta', resources: { materials: [], laborEntries: [] } },
+      { id: 'review-1', code: 'OF-001', status: 'review', analysis: { note: '', at: '2026-10-02T12:00:00.000Z', byName: 'Nilson' }, service: 'Oferta nova', company: 'Cliente', quantity: 10, deadline: '2026-10-20', requestedAt: '2026-10-02', resources: { materials: [{ id: 'metal', name: 'Metal especial novo', quantity: 10, purchaseQuantity: 10, stockStatus: 'unknown' }], laborEntries: [] } },
+      { id: 'review-2', code: 'OF-002', status: 'review', analysis: { note: '', at: '2026-10-02T12:00:00.000Z', byName: 'Nilson' }, service: 'Outra oferta', resources: { materials: [], laborEntries: [] } },
       // Only the accepted offer requests its missing material; the one in review above does not count yet.
       { id: 'offer-OS-0004', code: 'OF-000', status: 'accepted', orderCode: 'OS-0004', service: 'Entrega distante', resources: { materials: [{ id: 'metal', name: 'Metal especial novo', quantity: 10, purchaseQuantity: 10, stockStatus: 'unknown' }], laborEntries: [] } },
     ]

@@ -1,6 +1,7 @@
 import { deliveryTimestamp, serviceDeadline } from './serviceDeadline.js'
 import { purchaseMaterialRequests } from './offerResources.js'
 import { DAY, filterPayables, shiftMonth, todayBahia } from '../server/payableRules.js'
+import { inAnalysis } from '../server/offerAnalysis.js'
 
 // The period of the widget (1, 3, 6, 12 or 24 months, or 'all'): "Total em aberto" / "Total a receber" is what is overdue
 // plus what falls due up to that many months from today. The other cards do not change.
@@ -54,7 +55,7 @@ export function adminOverview(orders, offers, inventory, now = Date.now()) {
     lowStock,
     running: openOrders.filter((order) => ['running', 'finalizing'].includes(order.operation?.status)).length,
     late: openOrders.filter((order) => order.due.key === 'late').length,
-    reviewing: offers.filter((offer) => offer.status === 'review' && !offer.orderCode).length,
+    reviewing: offers.filter(inAnalysis).length,
     purchaseRequests: purchaseMaterialRequests(offers, orders).filter((request) => request.quantity > 0 && !request.rejection).length,
     unacknowledged: orders.filter((order) => order.operation?.status === 'completed' && !order.operation.completionAcknowledgedAt).length,
   }
