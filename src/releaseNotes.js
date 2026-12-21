@@ -11,6 +11,8 @@ export const releaseNotes = [
     notes: [
       'Planejamento',
       '• Animações mais frequentes na Área de trabalho.',
+      'Filtros avançados',
+      '• Novo filtro “Tipo de serviço”, com as opções Interno e Externo.',
     ],
   },
   {

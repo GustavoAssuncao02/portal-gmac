@@ -35,6 +35,8 @@ try {
   const noted = await createOrder('Flange com nota de entrada', ['turning'])
   const done = await createOrder('Polia concluída', ['turning'])
   const withoutOrder = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, service: 'Oferta ainda sem OS' })).data.item
+  // The OS of the painting goes to Externo in Ver OS (each switch is kept).
+  assert.equal((await fixture.adminRequest(`/orders/${paint.order.code}/location`, 'PUT', { location: 'external' })).status, 200)
   const operations = (await fixture.request('/operations/orders', 'GET', undefined, fixture.admin)).data.items
   await fixture.mutateStore((store) => {
     const order = (code) => store.orders.find((item) => item.code === code)
@@ -128,6 +130,16 @@ try {
   assert.deepEqual(await offerCodes(), [lathe.offer.code, noted.offer.code, done.offer.code, withoutOrder.code].sort())
   assert.deepEqual(await chips.locator('.work-filter-chip').allInnerTexts(), ['Proposta não enviada por e-mail'])
   await chips.getByRole('button', { name: 'Limpar filtros' }).click()
+  // "Tipo de serviço" (2026-12-21): the offer follows its OS switched to Externo.
+  await filtersButton.click()
+  const location = dialog.getByRole('combobox', { name: 'Tipo de serviço' })
+  assert.deepEqual(await location.locator('option').allInnerTexts(), ['Todos', 'Interno', 'Externo'])
+  await location.selectOption('Externo')
+  assert.equal(await preview.innerText(), '1 resultado')
+  await dialog.getByRole('button', { name: 'Aplicar filtros' }).click()
+  assert.deepEqual(await offerCodes(), [paint.offer.code])
+  assert.deepEqual(await chips.locator('.work-filter-chip').allInnerTexts(), ['Tipo de serviço: Externo'])
+  await chips.getByRole('button', { name: 'Limpar filtros' }).click()
 
   // ---------- Serviços em andamento: the filters and the export.
   await go('Serviços em andamento')
@@ -159,6 +171,19 @@ try {
   const simpleText = await pdfText(`${folder}/andamento-simplificado.pdf`)
   assert.ok(simpleText.includes(noted.order.code) && !simpleText.includes(lathe.order.code), simpleText)
   assert.match(simpleText, /Filtros: Com nota de entrada/)
+  await tools.getByRole('button', { name: 'Limpar filtros' }).click()
+  // "Tipo de serviço": Interno and Externo, as the OS is now.
+  await tools.getByRole('button', { name: /^Filtros/ }).click()
+  // The count has the blocks below the table too: the two in production and the one finished, still to be invoiced.
+  await dialog.getByRole('combobox', { name: 'Tipo de serviço' }).selectOption('Interno')
+  assert.equal(await preview.innerText(), '3 resultados')
+  await dialog.getByRole('combobox', { name: 'Tipo de serviço' }).selectOption('Externo')
+  assert.equal(await preview.innerText(), '1 resultado')
+  await dialog.getByRole('combobox', { name: 'Tipo de serviço' }).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `${folder}/janela-tipo-de-servico.png` })
+  await dialog.getByRole('button', { name: 'Aplicar filtros' }).click()
+  assert.deepEqual(await serviceCodes(), [paint.order.code])
+  assert.deepEqual(await tools.locator('.work-filter-chip').allInnerTexts(), ['Tipo de serviço: Externo'])
   await tools.getByRole('button', { name: 'Limpar filtros' }).click()
   // The order of the column chosen.
   const codeHeader = page.locator('.admin-os-table thead').getByRole('button', { name: 'OS / Serviço' })

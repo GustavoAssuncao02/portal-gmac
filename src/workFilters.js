@@ -6,6 +6,7 @@ import { combinedResources, isMultiItem, offerItemList } from '../server/offerIt
 import { offerRequesterNames } from '../server/offerRequesters.js'
 import { pendingOrderMaterials } from '../server/pendingMaterials.js'
 import { activeInvoices } from '../server/partialBilling.js'
+import { currentServiceLocation, serviceLocations } from '../server/serviceLocation.js'
 import { between, daysText, brDay, filled, filterNumber, fold, listText, lowerFirst, moneyText as money, rangeProblem } from '../server/filterValues.js'
 
 export { filterNumber }
@@ -31,13 +32,13 @@ export const hasLabels = {
 }
 // What "Com" and "Sem" say on the chips: "Com nota de entrada", "Sem OS gerada" reads badly, so some have their own words.
 const hasWords = { order: ['Com OS', 'Sem OS'], emailed: ['Proposta enviada por e-mail', 'Proposta não enviada por e-mail'], emergency: ['Emergencial', 'Não emergencial'], pendingMaterial: ['Com material pendente', 'Sem material pendente'], multiItem: ['Com vários itens', 'Com um item'] }
-export const listLabels = { client: 'Cliente', requester: 'Solicitante', buyer: 'Comprador', origin: 'Origem', model: 'Modelo da proposta', option: 'Opção da proposta', kind: 'Tipo', machine: 'Máquina ou serviço previsto' }
+export const listLabels = { client: 'Cliente', requester: 'Solicitante', buyer: 'Comprador', origin: 'Origem', model: 'Modelo da proposta', option: 'Opção da proposta', kind: 'Tipo', location: 'Tipo de serviço', machine: 'Máquina ou serviço previsto' }
 const modelLabels = { 'model-a': 'Modelo A', 'model-b': 'Modelo B', nestle: 'Nestlé', etiqueta: 'Etiqueta' }
 
 // What each screen offers. The value is the proposal's on Ofertas and the OS's on the services.
 const servicesDates = ['requested', 'inserted', 'quote', 'order', 'deadline', 'delivery']
 const servicesHas = ['quote', 'emailed', 'label', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'administrative', 'emergency']
-const lists = ['client', 'requester', 'buyer', 'origin', 'model', 'option', 'kind', 'machine']
+const lists = ['client', 'requester', 'buyer', 'origin', 'model', 'option', 'kind', 'location', 'machine']
 export const workFilterScreens = {
   offers: { dates: ['requested', 'inserted', 'quote', 'proposalDeadline', 'deadline', 'order'], has: ['quote', 'emailed', 'label', 'order', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'multiItem'], lists, valueLabel: 'Valor da proposta' },
   services: { dates: servicesDates, has: [...servicesHas, 'pendingMaterial'], lists, valueLabel: 'Valor da OS' },
@@ -46,7 +47,7 @@ export const workFilterScreens = {
 
 export const emptyWorkFilters = Object.freeze({
   dateField: 'requested', from: '', to: '', valueMin: '', valueMax: '', marginMin: '', marginMax: '', quantityMin: '', quantityMax: '',
-  stages: [], stagesMode: 'all', has: {}, client: '', requester: '', buyer: '', origin: '', model: '', option: '', kind: '', machine: '',
+  stages: [], stagesMode: 'all', has: {}, client: '', requester: '', buyer: '', origin: '', model: '', option: '', kind: '', location: '', machine: '',
 })
 // A saved state of an older version, or broken, never breaks the screen.
 export function normalizeWorkFilters(saved, screen = 'offers') {
@@ -75,6 +76,9 @@ const offerKindOf = (offer) => offer.proposal || serviceChoices(offer.resources)
 // "Proposta enviada por e-mail" (2026-12-16): any e-mail sent by the portal from the proposal screen (server/proposalEmails.js),
 // the same that the history of the offer shows as "Proposta enviada por e-mail". An OS takes it from its offer.
 const emailedOf = (offer) => (offer?.proposalEmails || []).length > 0
+// "Tipo de serviço" (Interno/Externo, 2026-12-21): the OS says where it is now (Ver OS can switch it); an offer, or an item of
+// it, that has no OS yet says what was chosen in its details, and nothing while it was not chosen.
+const locationName = (code) => serviceLocations.find(([key]) => key === code)?.[1] || ''
 const valueOf = (record) => record?.labelQuote?.pending || !record?.proposal ? null : osValueOf(record.proposal)
 
 // The facts of an offer: its OS give the numbers and notes that only an OS has (any of them).
@@ -84,6 +88,9 @@ export function offerFacts(offer, orders = []) {
   const items = offerItemList(offer).filter((item) => !item.quantityPending)
   const proposal = offer.proposal
   const anyOrder = (test) => linked.some(test)
+  const hasOrder = (item) => linked.some((order) => order.code === item.orderCode || order.offerItem?.id === item.id) || (!isMultiItem(offer) && linked.length > 0)
+  const withoutOrder = offerItemList(offer).filter((item) => !hasOrder(item))
+  const locations = unique([...withoutOrder.map((item) => locationName(serviceChoices(item.resources).serviceLocation)), ...linked.map((order) => locationName(currentServiceLocation(order)))])
   return {
     dates: {
       requested: days(offer.requestedAt), inserted: days(offer.createdAt), quote: days(proposal?.generatedAt), proposalDeadline: days(offer.proposalDeadline),
@@ -100,7 +107,7 @@ export function offerFacts(offer, orders = []) {
       attachments: (offer.attachments || []).length > 0, multiItem: isMultiItem(offer),
     },
     client: offer.company || '', requesters: offerRequesterNames(offer), buyer: offer.buyer || '', origin: offer.origin || 'Inserida manualmente',
-    model: modelOf(offer), option: proposal?.key || '', kind: offerKindOf(offer),
+    model: modelOf(offer), option: proposal?.key || '', kind: offerKindOf(offer), locations,
   }
 }
 
@@ -122,7 +129,7 @@ export function orderFacts(order, offers = []) {
       administrative: (order.purchaseOrders || []).length > 0, emergency: order.resources?.urgency === 'emergency', pendingMaterial: pendingOrderMaterials(order).length > 0,
     },
     client: order.company || '', requesters: offer ? offerRequesterNames(offer) : [], buyer: offer?.buyer || '', origin: offer?.origin || (offer ? 'Inserida manualmente' : ''),
-    model: modelOf(order), option: proposal?.key || '', kind: kindOf(order.resources, proposal),
+    model: modelOf(order), option: proposal?.key || '', kind: kindOf(order.resources, proposal), locations: [locationName(currentServiceLocation(order))],
   }
 }
 
@@ -164,6 +171,7 @@ export function matchesWorkFilters(facts, filters) {
   if (filters.model && facts.model !== filters.model) return false
   if (filters.option && facts.option !== filters.option) return false
   if (filters.kind && facts.kind !== filters.kind) return false
+  if (filters.location && !(facts.locations || []).includes(filters.location)) return false
   if (filters.machine && !facts.machines.some((name) => same(name, filters.machine))) return false
   return true
 }
@@ -182,6 +190,7 @@ export function workFilterOptions(factsList) {
     model: Object.keys(modelLabels).filter((key) => factsList.some((facts) => facts.model === key)).map((key) => [key, modelLabels[key]]),
     option: ['A', 'B', 'C', 'D'].filter((key) => factsList.some((facts) => facts.option === key)).map((key) => [key, `Opção ${key}`]),
     kind: ['Serviço', 'Produto'].filter((key) => factsList.some((facts) => facts.kind === key)),
+    location: serviceLocations.map(([, name]) => name).filter((name) => factsList.some((facts) => (facts.locations || []).includes(name))),
     machine: sorted(factsList.flatMap((facts) => facts.machines)),
     stages: groups.map((group) => [group, [...codes].filter((code) => groupOf(code) === group).map((code) => [code, stageLabel(code)]).sort((left, right) => left[1].localeCompare(right[1], 'pt-BR'))]).filter(([, list]) => list.length),
   }

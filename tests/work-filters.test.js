@@ -10,7 +10,7 @@ import createServiceListExportRouter, { SERVICE_LIST_TYPE, serviceListPdf } from
 const proposal = (fields = {}) => ({ key: 'A', margin: 7.5, osValue: 1040, document: { model: 'model-a', total: 1040, quoteNumber: '13521' }, generatedAt: '2026-10-13T12:00:00.000Z', stages: ['turning'], ...fields })
 const offers = [
   { id: 'o1', code: 'OF-1', company: 'Belgo', requesters: [{ name: 'Ana' }, { name: 'Bruno' }], buyer: 'Carla', origin: 'Inserida Manualmente', requestedAt: '2026-10-11T13:00:00.000Z', createdAt: '2026-10-12T13:00:00.000Z', deadline: '2026-10-30', quantity: 3, labelNumber: '4521', resources: { stages: ['turning', 'milling'], laborEntries: [{ type: 'machine', resource: 'Torno CNC', hours: 2 }] }, proposal: proposal(), status: 'accepted', attachments: [{ id: 'f1', name: 'desenho.pdf' }], proposalEmails: [{ id: 'e1', sentAt: '2026-10-13T14:00:00.000Z', to: ['compras@example.invalid'], attachments: [] }] },
-  { id: 'o2', code: 'OF-2', company: 'Alfa', requesters: [{ name: 'Davi' }], origin: 'Site', requestedAt: '2026-11-02', createdAt: '2026-11-02T10:00:00.000Z', deadline: '2026-11-20', proposalDeadline: '2026-11-05', quantity: 10, labelNumber: '', resources: { stages: ['painting'], kind: 'product' }, proposal: proposal({ key: 'B', margin: 20, osValue: 5000, generatedAt: '2026-11-03T12:00:00.000Z', document: { model: 'nestle', total: 5000, quoteNumber: '13600' }, stages: ['painting'] }), status: 'proposed', attachments: [] },
+  { id: 'o2', code: 'OF-2', company: 'Alfa', requesters: [{ name: 'Davi' }], origin: 'Site', requestedAt: '2026-11-02', createdAt: '2026-11-02T10:00:00.000Z', deadline: '2026-11-20', proposalDeadline: '2026-11-05', quantity: 10, labelNumber: '', resources: { stages: ['painting'], kind: 'product', serviceLocation: 'external' }, proposal: proposal({ key: 'B', margin: 20, osValue: 5000, generatedAt: '2026-11-03T12:00:00.000Z', document: { model: 'nestle', total: 5000, quoteNumber: '13600' }, stages: ['painting'] }), status: 'proposed', attachments: [] },
   { id: 'o3', code: 'OF-3', company: 'Belgo', requesters: [{ name: 'Ana' }], requestedAt: '2026-11-10', createdAt: '2026-11-10T10:00:00.000Z', deadline: '2026-12-01', quantity: 1, quantityPending: true, extraItems: [{ id: 'i2', service: 'Bucha', quantity: 4, resources: { stages: ['turning'] } }], status: 'review' },
 ]
 const orders = [
@@ -59,6 +59,28 @@ test('the filters combine: dates, ranges, stages, numbers and the lists', () => 
   assert.deepEqual(found({ requester: 'bruno' }), ['OF-1'])
   assert.deepEqual(found({ origin: 'SITE', model: 'nestle', option: 'B', kind: 'Produto' }), ['OF-2'])
   assert.deepEqual(found({ machine: 'TORNO CNC' }), ['OF-1'])
+  assert.deepEqual(found({ location: 'Externo' }), ['OF-2'])
+  assert.deepEqual(found({ location: 'Interno' }), ['OF-1', 'OF-3'])
+})
+
+test('"Tipo de serviço": the OS says where it is now, an offer without OS what was chosen', () => {
+  const [first, second, third] = offers.map((offer) => offerFacts(offer, orders))
+  // OF-3: the first item has no choice yet, the second one is an older item (internal).
+  assert.deepEqual([first.locations, second.locations, third.locations], [['Interno'], ['Externo'], ['Interno']])
+  assert.deepEqual(offerFacts({ id: 'novo', resources: { stages: ['turning'], kind: null, urgency: null, serviceLocation: null } }).locations, [], 'not chosen: neither one')
+  // Ver OS switched the OS to Externo: the OS and its offer follow it.
+  const moved = { ...orders[0], locationChanges: [{ from: 'internal', to: 'external', at: '2026-10-20T12:00:00.000Z' }] }
+  assert.deepEqual([orderFacts(orders[0], offers).locations, orderFacts(moved, offers).locations, offerFacts(offers[0], [moved]).locations], [['Interno'], ['Externo'], ['Externo']])
+  // Several items, one OS each: an item without OS yet keeps its choice.
+  const multi = { id: 'o4', code: 'OF-4', status: 'accepted', resources: { stages: ['turning'], serviceLocation: 'internal' }, orderCode: 'OS-4', extraItems: [{ id: 'i9', service: 'Eixo', quantity: 1, resources: { stages: ['turning'], serviceLocation: 'external' }, orderCode: null }] }
+  const multiOrder = { code: 'OS-4', offerId: 'o4', offerItem: { id: 'main' }, resources: { serviceLocation: 'internal' }, locationChanges: [{ from: 'internal', to: 'external', at: '2026-10-20T12:00:00.000Z' }] }
+  assert.deepEqual(offerFacts(multi, [multiOrder]).locations, ['Externo'])
+  assert.deepEqual(offerFacts({ ...multi, extraItems: [{ ...multi.extraItems[0], resources: { stages: ['turning'], serviceLocation: 'internal' } }] }, [multiOrder]).locations, ['Interno', 'Externo'])
+  const services = normalizeWorkFilters({ location: 'Externo' }, 'services')
+  assert.deepEqual([matchesWorkFilters(orderFacts(moved, offers), services), matchesWorkFilters(orderFacts(orders[0], offers), services)], [true, false])
+  assert.deepEqual(describeWorkFilters(services, 'completed').map((chip) => chip.text), ['Tipo de serviço: Externo'])
+  assert.equal(describeWorkFilters(clearWorkFilter(services, 'location'), 'services').length, 0)
+  assert.equal(normalizeWorkFilters({ location: 'Externo' }, 'offers').location, 'Externo')
 })
 
 test('the chips say what is in use, and each one comes off alone', () => {
@@ -91,6 +113,8 @@ test('the lists of the window offer only what the records have', () => {
   assert.deepEqual(options.requester, ['ANA', 'BRUNO', 'DAVI'])
   assert.deepEqual(options.model, [['model-a', 'Modelo A'], ['nestle', 'Nestlé']])
   assert.deepEqual(options.option, [['A', 'Opção A'], ['B', 'Opção B']])
+  assert.deepEqual(options.location, ['Interno', 'Externo'])
+  assert.deepEqual(workFilterOptions([offerFacts(offers[1], orders)]).location, ['Externo'])
   assert.deepEqual(options.stages, [['Usinagem', [['milling', 'Freza'], ['turning', 'Tornearia']]], ['Pintura', [['painting', 'Pintura']]]])
 })
 
