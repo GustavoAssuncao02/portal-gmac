@@ -47,6 +47,8 @@ export const machinePosts = [
   { key: 'torno-cnc', script: 'cnc', label: 'Torno CNC', sector: 'Usinagem', art: 'cnc', cell: [0, 1], side: 'bottom', names: ['torno cnc'] },
   { key: 'tempera', script: 'quench', label: 'Têmpera', sector: 'Usinagem', art: 'furnace', cell: [1, 1], side: 'bottom', names: ['tempera'] },
   { key: 'serra', script: 'saw', label: 'Serra', sector: 'Usinagem', art: 'saw', cell: [2, 1], side: 'bottom', names: ['serra'] },
+  // Cadastrada em produção como "ELETROEROSÃO" (2026-12-21): era a única máquina sem posto na planta.
+  { key: 'eletroerosao', script: 'edm', label: 'Eletroerosão', sector: 'Usinagem', art: 'edm', cell: [0, 2], side: 'bottom', names: ['eletroerosao', 'eletro erosao', 'maquina de eletroerosao', 'eletroerosao a fio', 'eletroerosao por penetracao'] },
   { key: 'ferramenteira', script: 'mill', label: 'Fresadora Ferramenteira', sector: 'Usinagem', art: 'mill', cell: [1, 2], side: 'bottom', names: ['fresadora convencional', 'fresadora ferramenteira'] },
   { key: 'universal', script: 'mill', label: 'Fresadora Universal', sector: 'Usinagem', art: 'mill', tone: 'green', cell: [2, 2], side: 'bottom', names: ['fresadora universal'] },
   { key: 'centro', script: 'center', label: 'Centro de Usinagem', sector: 'Usinagem', art: 'center', cell: [0, 3], side: 'bottom', names: ['centro de usinagem'] },
@@ -99,16 +101,21 @@ export function factoryStations(orders = [], machines = [], plan = defaultPlan) 
     else if (post) post.work.push(session)
     else if (session.machineId == null && plain(session.laborServiceName).includes('pintura')) paint.push(session)
     else if (session.machineId == null && session.laborServiceName) services.push(session)
+    // Uma bancada cadastrada como máquina que não tem posto próprio na planta ("bancada da usinagem", 2026-12-21) é uma
+    // bancada como as de serviço: ocupa uma delas, em vez de ir para "Fora da planta agora".
+    else if (session.machineId != null && plain(resourceOf(session)).includes('bancada')) services.push(session)
     else outside.push(session)
   }
-  // As bancadas de serviço se preenchem por ordem de chegada; o serviço de usinagem procura primeiro a do seu setor.
+  // As bancadas de serviço se preenchem por ordem de chegada; o serviço (ou a bancada) de usinagem procura primeiro a do seu
+  // setor.
   const benches = posts.filter((post) => post.service)
   for (const session of services) {
+    const name = session.machineId != null ? resourceOf(session) : session.laborServiceName
     const free = benches.filter((bench) => !bench.work.length)
-    const bench = plain(session.laborServiceName).includes('usinagem') && free.find((item) => item.sector === 'Usinagem') || free[0]
+    const bench = plain(name).includes('usinagem') && free.find((item) => item.sector === 'Usinagem') || free[0]
     if (!bench) { outside.push(session); continue }
     bench.work.push(session)
-    bench.machineName = session.laborServiceName
+    bench.machineName = name
   }
   const filled = (places, people, area) => {
     outside.push(...people.slice(places.length))
@@ -122,7 +129,8 @@ export function factoryStations(orders = [], machines = [], plan = defaultPlan) 
 // De onde vêm as últimas atividades do posto (GET /operations/station-activities); nada para uma máquina fora do cadastro.
 export function stationSource(station) {
   if (station.area) return { area: station.area }
-  if (station.service) return station.work[0]?.laborServiceId != null ? { service: station.work[0].laborServiceId } : { area: 'services' }
+  // Uma bancada de serviço ocupada por uma bancada cadastrada como máquina mostra as atividades dessa máquina.
+  if (station.service) return station.work[0]?.machineId != null ? { machine: station.work[0].machineId } : station.work[0]?.laborServiceId != null ? { service: station.work[0].laborServiceId } : { area: 'services' }
   return station.machine ? { machine: station.machine.id } : null
 }
 

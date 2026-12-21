@@ -26,6 +26,35 @@ test('each person is drawn at the machine, at a service bench or at the paint po
   assert.equal(at('serra').work.length, 0)
 })
 
+test('a bench registered as a machine with no post of its own takes a free bench, never "Fora da planta agora"', () => {
+  // 2026-12-21, an internal OS: the worker on "bancada da usinagem" showed in the cards below the map, because the post
+  // of the Usinagem bench belongs to the machine "Bancada".
+  const benches = [{ id: 'b1', name: 'Bancada' }, { id: 'b2', name: 'bancada da usinagem' }, { id: 'b3', name: 'Bancada caldeiraria' }]
+  const at = (id, name) => ({ machineId: id, machineName: name })
+  const map = factoryStations([order('OS-89', [session('Lauro', at('b2', 'bancada da usinagem')), session('Rui', at('b1', 'Bancada')), session('Téo', at('b3', 'Bancada caldeiraria'))], { resources: { serviceLocation: 'internal' } })], benches)
+  assert.deepEqual(['Lauro', 'Rui', 'Téo'].map((name) => placeOf(map, name)), ['bancada-5', 'bancada-usinagem', 'bancada-1'])
+  assert.equal(map.outside.length, 0)
+  const bench = map.stations.find((station) => station.key === 'bancada-5')
+  assert.deepEqual([bench.machineName, stationSource(bench)], ['bancada da usinagem', { machine: 'b2' }], 'the window shows the activities of that bench')
+  // With every bench taken, the next one goes to the cards below the map, as a service would.
+  const busy = factoryStations([order('OS-1', ['A', 'B', 'C', 'D', 'E', 'F'].map((name) => session(name, at('b2', 'bancada da usinagem'))))], benches)
+  assert.deepEqual(busy.outside.map((item) => item.work[0].employeeName), ['F'])
+})
+
+test('every machine and labor service registered in production on 2026-12-21 has a place in the plan', () => {
+  const registered = ['Prensa', 'Furadeira', 'Fresadora convencional', 'Centro de Usinagem', 'Têmpera', 'Maçarico', 'Bancada', 'Torno CNC', 'Dobradeira', 'Solda', 'ELETROEROSÃO', 'Torno Convencional 1', 'Fresadora universal', 'Viradora de tubos', 'Torno Convencional 2', 'Plaina Limadora', 'Lixadeira', 'bancada da usinagem', 'Serra', 'Policorte'].map((name, index) => ({ id: `p${index}`, name }))
+  const services = ['Serviço de usinagem', 'Serviço de caldeiraria', 'Serviço de adequação NR12', 'Serviço de desmontagem', 'Serviço de montagem', 'Serviço de manutenção mecânica', 'SOLDA ELETROLDO', 'serviço de ajudante civil', 'Serviço de corte', 'Serviço de solda', 'SOLDA MIG', 'Serviço de dobra', 'SOLDA TIG', 'serviço de pedreiro', 'Serviço de pintura', 'Serviço de instalação']
+  const placeAlone = (resource) => { const map = factoryStations([order('OS-1', [session('Pessoa', resource)])], registered); return map.outside.length ? null : map.stations.find((station) => station.work.length)?.key }
+  for (const machine of registered) assert.ok(placeAlone({ machineId: machine.id, machineName: machine.name }), machine.name)
+  for (const name of services) assert.ok(placeAlone({ laborServiceId: name, laborServiceName: name }), name)
+  assert.equal(placeAlone({ machineId: 'p10', machineName: 'ELETROEROSÃO' }), 'eletroerosao')
+  assert.equal(placeAlone({ laborServiceId: 'pintura', laborServiceName: 'Serviço de pintura' }), 'pintura-1')
+  // Each machine has its own post: all of them at once, nobody is left out, and no two machines share a post.
+  const everyone = factoryStations([order('OS-1', registered.map((machine) => session(`Pessoa ${machine.id}`, { machineId: machine.id, machineName: machine.name })))], registered)
+  assert.equal(everyone.outside.length, 0)
+  assert.equal(everyone.stations.filter((station) => station.work.length > 1).length, 0)
+})
+
 test('whoever is in an external OS is drawn in Serviços externos, whatever the machine or the service', () => {
   const map = factoryStations([
     order('OS-1', [session('Ana', machine('Torno CNC')), session('Bia', service('pintura')), session('Davi', service('montagem')), session('Caio', machine('Máquina nova'))], external),
@@ -42,7 +71,7 @@ test('whoever is in an external OS is drawn in Serviços externos, whatever the 
 
 test('the plan has the posts asked on 2026-12-18 and none of them overlaps another', () => {
   const { stations } = factoryStations([], machines), count = (sector) => stations.filter((station) => station.sector === sector).length
-  assert.deepEqual(Object.keys(factoryPlan().sectorLayout).map((sector) => [sector, count(sector)]), [['Usinagem', 11], ['Caldeiraria', 12], ['Pintura', 1], ['Serviços externos', 6]])
+  assert.deepEqual(Object.keys(factoryPlan().sectorLayout).map((sector) => [sector, count(sector)]), [['Usinagem', 12], ['Caldeiraria', 12], ['Pintura', 1], ['Serviços externos', 6]])
   assert.deepEqual(['tempera', 'bancada-5', 'lixadeira', 'bancada-4'].map((key) => stations.find((station) => station.key === key).sector), ['Usinagem', 'Usinagem', 'Caldeiraria', 'Caldeiraria'])
   assert.deepEqual(stations.filter((station) => station.area === 'external').map((station) => station.script), ['bricks', 'weldOut', 'plaster', 'bricks', 'weldOut', 'plaster'])
   assert.equal(new Set(stations.map((station) => `${station.center}|${station.y}`)).size, stations.length)

@@ -71,9 +71,20 @@ const art = {
     <Box x={-74} y={0} w={132} h={92} d={36} fill={p.light} />
     <rect x={-74} y={-18} width={132} height={18} fill={p.body} />
     <rect x={-60} y={-80} width={48} height={58} fill={p.glass} stroke={p.dark} strokeWidth={2} /><rect x={-8} y={-80} width={48} height={58} fill={p.glass} stroke={p.dark} strokeWidth={2} />
-    <Box x={-34} y={-92} w={46} h={20} d={22} fill={p.dark} />
+    <Box x={-34} y={-92} w={46} h={14} d={12} fill={p.dark} />
     <Box x={58} y={-20} w={18} h={62} d={6} fill={p.dark} />
     <rect x={61} y={-78} width={12} height={14} fill={p.glass} /><path d="M62-59h10M62-54h10M62-49h10" stroke={p.accent} strokeWidth={2} />
+  </g>,
+  // Eletroerosão: gabinete, tanque com o fluido dielétrico (vidro), coluna com o braço do cabeçote e o painel de comando.
+  edm: (p) => <g>
+    <Box x={-70} y={0} w={118} h={26} d={30} fill={p.light} />
+    <rect x={-70} y={-10} width={118} height={10} fill={p.body} />
+    <Box x={-4} y={-54} w={14} h={38} d={10} fill={p.body} />
+    <Box x={-62} y={-26} w={94} h={28} d={22} fill={p.metal} />
+    <rect x={-58} y={-50} width={86} height={20} fill={p.glass} stroke={p.dark} strokeWidth={2} />
+    <Box x={-30} y={-82} w={44} h={10} d={12} fill={p.body} />
+    <Box x={56} y={-14} w={18} h={56} d={6} fill={p.dark} />
+    <rect x={59} y={-66} width={12} height={12} fill={p.glass} /><path d="M60-49h10M60-44h10M60-39h10" stroke={p.accent} strokeWidth={2} />
   </g>,
   // Coluna, mesa em cruz, cabeçote e volantes.
   mill: (p) => <g>
@@ -258,6 +269,16 @@ export const workScripts = {
     {on && x > -26 && x < 6 && chips(x + 7, -41, clock)}
     <rect x={61} y={-78} width={12} height={14} fill={p.glass} />
     {on && panelLight(p, 62, -77, 10, clock, 4)}
+  </g> } },
+  // Eletroerosão: o mesmo painel do Torno CNC; o cabeçote desce devagar com o eletrodo de cobre dentro do fluido, que solta
+  // faíscas azuladas e bolhas.
+  edm: { foot: [46, 6], hands: (w) => [30, -18, ...keyboard(w, 62, -46)], part: (p, { clock, on }) => { const down = on ? sweep(clock, 16) * 2.5 : 0, flash = 0.35 + 0.65 * Math.abs(Math.sin(clock * 7.3)); return <g>
+    <rect x={-27} y={-82 + down} width={14} height={14} fill={p.dark} />
+    <rect x={-22} y={-68 + down} width={4} height={18} fill={on ? '#c87533' : p.metal} stroke={p.dark} strokeWidth={0.5} />
+    {on && <g stroke="#d8f1ff" strokeWidth={1.2} opacity={flash}>{[0, 1, 2, 3].map((index) => { const angle = clock * 3 + index * 1.6; return <line key={index} x1={-20} y1={-49 + down} x2={-20 + Math.cos(angle) * 5} y2={-49 + down + Math.abs(Math.sin(angle)) * 4} /> })}<circle cx={-20} cy={-49 + down} r={1.8} fill="#ffffff" stroke="none" /></g>}
+    {on && [0, 1].map((index) => { const rise = (clock * 0.9 + index * 0.5) % 1; return <circle key={index} cx={-12 + index * 9} cy={-32 - rise * 16} r={1.3} fill="none" stroke="#ffffff" strokeWidth={0.6} opacity={1 - rise} /> })}
+    <rect x={59} y={-66} width={12} height={12} fill={p.glass} />
+    {on && panelLight(p, 60, -65, 10, clock, 3)}
   </g> } },
   // Fresadora: a esquerda gira o volante da mesa, a direita o volante da frente; a fresa gira e a peça corre sob ela.
   mill: { foot: [-22, 14], hands: (w) => [...around(-52, -34, 6, w), ...around(0, -20, 4, 5 - w)], part: (p, { work, clock, on, away }) => <g>

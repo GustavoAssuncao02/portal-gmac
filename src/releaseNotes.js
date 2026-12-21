@@ -11,6 +11,7 @@ export const releaseNotes = [
     notes: [
       'Planejamento',
       '• Animações mais frequentes na Área de trabalho.',
+      '• Todas as máquinas e serviços cadastrados passam a ter lugar na planta da Área de trabalho.',
       'Filtros avançados',
       '• Novo filtro “Tipo de serviço”, com as opções Interno e Externo.',
     ],
