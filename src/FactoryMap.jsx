@@ -161,10 +161,12 @@ export default function FactoryMap({ onOpenOrder }) {
       <div className="factory-map-summary">
         {shown && data && <span className={working ? 'factory-map-count factory-map-count--on' : 'factory-map-count'} role="status"><i />{working === 0 ? 'Ninguém trabalhando agora' : `${working} ${working === 1 ? 'pessoa trabalhando' : 'pessoas trabalhando'}`}</span>}
         {display && <Clock />}
-        {AnimationTest && shown && <button className="admin-tool-button" type="button" aria-expanded={testing} onClick={() => setTesting(!testing)}><Play size={16} aria-hidden="true" />{testing ? 'Encerrar teste' : 'Testar animações'}</button>}
+        {/* O texto de cada botão fica no seu próprio <span>. Extensões de tradução e de dicionário embrulham o texto da página
+            (21/12/2026, no Modo de exibição): com o texto solto ao lado do ícone, trocar o ícone derrubava a tela. */}
+        {AnimationTest && shown && <button className="admin-tool-button" type="button" aria-expanded={testing} onClick={() => setTesting(!testing)}><Play size={16} aria-hidden="true" /><span>{testing ? 'Encerrar teste' : 'Testar animações'}</span></button>}
         {shown && <FactoryQuality />}
-        <button className="admin-tool-button" type="button" onClick={toggleDisplay}>{display ? <Minimize2 size={16} aria-hidden="true" /> : <Monitor size={16} aria-hidden="true" />}{display ? 'Sair do modo de exibição' : 'Modo de exibição'}</button>
-        {!display && <button className="admin-tool-button" type="button" aria-expanded={open} onClick={toggle}>{open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}{open ? 'Recolher' : 'Mostrar mapa'}</button>}
+        <button className="admin-tool-button" type="button" onClick={toggleDisplay}>{display ? <Minimize2 size={16} aria-hidden="true" /> : <Monitor size={16} aria-hidden="true" />}<span>{display ? 'Sair do modo de exibição' : 'Modo de exibição'}</span></button>
+        {!display && <button className="admin-tool-button" type="button" aria-expanded={open} onClick={toggle}>{open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}<span>{open ? 'Recolher' : 'Mostrar mapa'}</span></button>}
       </div>
     </header>
     {shown && <>

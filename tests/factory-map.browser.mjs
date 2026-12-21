@@ -232,8 +232,15 @@ try {
   await map.getByRole('button', { name: 'Recolher', exact: true }).click()
   assert.equal(await page.locator('.factory-map-stations').count(), 0)
 
+  // Extensões de tradução e de dicionário embrulham o texto da página num elemento delas (o vídeo de 21/12/2026 mostra uma).
+  // Trocar o ícone do botão depois disso derrubava a tela ("insertBefore"): o texto do botão está sempre embrulhado daqui em diante.
+  const wrapLabels = () => map.evaluate((section) => { const walker = document.createTreeWalker(section.querySelector('.factory-map-summary'), NodeFilter.SHOW_TEXT), texts = []; while (walker.nextNode()) texts.push(walker.currentNode); for (const text of texts) { if (text.parentElement.localName === 'font') continue; const font = document.createElement('font'); text.replaceWith(font); font.append(text) } })
+  const standing = async () => assert.equal(await page.getByText('Esta tela parou de responder').count(), 0)
+
   // Modo de exibição, mesmo com o mapa recolhido: a tela toda, sem rolagem, e quem começa agora aparece sozinho.
+  await wrapLabels()
   await map.getByRole('button', { name: 'Modo de exibição', exact: true }).click()
+  await standing()
   await page.waitForFunction(() => document.fullscreenElement?.classList.contains('factory-map'))
   await block('torno-cnc').waitFor()
   const before = Date.now()
@@ -257,7 +264,9 @@ try {
   const failures = []
   for (const [width, height] of [[1180, 820], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440]]) {
     // O navegador não muda de tamanho em tela cheia: sai, muda e entra de novo.
+    await wrapLabels()
     await map.getByRole('button', { name: 'Sair do modo de exibição', exact: true }).click()
+    await standing()
     await page.waitForFunction(() => !document.fullscreenElement)
     await page.setViewportSize({ width, height })
     await map.getByRole('button', { name: 'Modo de exibição', exact: true }).click()
