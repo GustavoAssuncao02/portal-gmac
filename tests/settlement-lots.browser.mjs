@@ -88,6 +88,16 @@ try {
   await other.getByRole('button', { name: 'Lote 2 · Feira de dezembro' }).waitFor()
   await other.getByRole('button', { name: 'Fechar janela' }).click()
 
+  // The Lote column beside the ID (2026-12-21), and "Lote 2" in the search finds only the accounts of that lot.
+  const lotCells = () => page.locator('.payable-table tbody td[data-label="Lote"]').allInnerTexts().then((list) => list.map((text) => text.trim()))
+  assert.equal((await page.locator('.payable-table tbody tr', { hasText: alone.id }).locator('td[data-label="Lote"]').innerText()).trim(), 'Lote 2')
+  assert.ok((await lotCells()).includes('Lote 1'))
+  await page.getByPlaceholder('ID, fornecedor, descrição ou documento').fill('Lote 2')
+  await page.waitForFunction(() => [...document.querySelectorAll('.payable-table tbody td[data-label="Lote"]')].every((cell) => cell.textContent.trim() === 'Lote 2'))
+  assert.ok((await page.locator('.payable-table tbody td.payable-id').allInnerTexts()).includes(alone.id))
+  await page.screenshot({ path: `${shots}/05b-coluna-lote.png` })
+  await page.getByPlaceholder('ID, fornecedor, descrição ou documento').fill('')
+
   // Tesouraria: the movement says its lot; the filter Lotes lists them in place of the movements.
   await openSidebarItem(page, 'Tesouraria')
   await page.locator('.treasury-table tbody tr', { hasText: third.id }).getByText('Lote 2 · Feira de dezembro').waitFor()

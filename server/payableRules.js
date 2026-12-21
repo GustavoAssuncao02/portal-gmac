@@ -96,7 +96,10 @@ const valueTexts = (cents) => { const whole = Math.trunc(cents / 100), fraction 
 export function matchesSearch(row, search) {
   const query = plain(search).replace(/r\$\s*/g, '').trim()
   if (!query) return true
-  if (plain([row.id, row.supplierName, row.description, row.documentNumber, row.supplierDocument, row.orderCode, valueTexts(row.valueCents)].join(' ')).includes(query)) return true
+  // "Lote 9" (2026-12-21) finds the accounts of lot 9 only, not those of lot 90; other words also look in the lot's name.
+  const lot = /^lote\s*(\d+)$/.exec(query)
+  if (lot && row.lot) return Number(lot[1]) === row.lot.number
+  if (plain([row.id, row.supplierName, row.description, row.documentNumber, row.supplierDocument, row.orderCode, valueTexts(row.valueCents), row.lot ? `Lote ${row.lot.number} ${row.lot.name || ''}` : ''].join(' ')).includes(query)) return true
   const digits = query.replace(/\D/g, '')
   return /^[\d.\-/\s]+$/.test(query) && digits.length >= 4 && String(row.supplierDocument || '').includes(digits)
 }
@@ -132,7 +135,7 @@ export const receivableStatus = (row, today = todayBahia()) => row.receipt ? 're
 // Contas a Receber shows the net value: what was received or, while open, the value without the ISS the customer withholds.
 export const receivableNet = (row) => row.receipt ? row.receipt.finalCents : row.valueCents - (row.issCents || 0)
 // Same search as Contas a Pagar: text, the value as typed in Brazil (gross or net of ISS) and the payer CPF/CNPJ.
-export const matchesReceivable = (row, search) => !String(search ?? '').trim() || [row.valueCents, receivableNet(row)].some((valueCents) => matchesSearch({ id: row.id, supplierName: row.customerName, supplierDocument: row.customerDocument, description: row.description, documentNumber: row.documentNumber, orderCode: row.orderCode, valueCents }, search))
+export const matchesReceivable = (row, search) => !String(search ?? '').trim() || [row.valueCents, receivableNet(row)].some((valueCents) => matchesSearch({ id: row.id, supplierName: row.customerName, supplierDocument: row.customerDocument, description: row.description, documentNumber: row.documentNumber, orderCode: row.orderCode, lot: row.lot, valueCents }, search))
 
 // What the window "Filtros avançados" (server/financeFilterRules.js) reads of an account, on the screen and in the file exported.
 // The flags of the settlement (receipt, lot, reconciled) are null while there is none: neither "Com" nor "Sem".

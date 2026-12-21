@@ -21,7 +21,7 @@
 .payable-table input[type=checkbox] { width:16px; height:16px; accent-color:#0c4c91; }
 /* A description can reach 5000 characters: the list shows the start and the full text stays in the tooltip and the details. */
 .receivable-description { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; }
-.payable-value,.payable-id { white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:600; }
+.payable-value,.payable-id,.payable-lot { white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:600; }
 .payable-status { display:inline-flex; flex-direction:column; gap:3px; font-size:12px; white-space:nowrap; }
 .payable-status strong { width:fit-content; padding:4px 7px; border-radius:4px; font-size:11px; }
 .payable-status small { font-size:10px; }

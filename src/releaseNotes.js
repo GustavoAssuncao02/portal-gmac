@@ -17,6 +17,8 @@ export const releaseNotes = [
       '• Novo filtro “Tipo de serviço”, com as opções Interno e Externo.',
       'Separado',
       '• OS internas e externas em blocos separados, com o bloco das externas fechado.',
+      'Contas a Pagar e Contas a Receber',
+      '• Nova coluna “Lote”, ao lado do ID, e busca pelo número do lote.',
     ],
   },
   {

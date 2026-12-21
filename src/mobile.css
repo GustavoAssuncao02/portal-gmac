@@ -366,6 +366,9 @@
   .payable-table td:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; align-self: center; }
   .payable-table td:nth-child(3), .payable-table td:nth-child(4), .payable-table td:nth-child(5), .payable-table td.payable-classification { grid-column: 1 / -1; }
   .payable-table td:first-child::before, .payable-table td:nth-child(2)::before { display: none; }
+  /* Contas a Pagar e a Receber: Lote logo depois do ID, então a Descrição é a 6ª; sem lote, a linha nem aparece. */
+  .payable-table--lots td:nth-child(6) { grid-column: 1 / -1; }
+  .payable-table td.payable-lot--none { display: none; }
   .payable-table td:first-child input { width: 24px; height: 24px; margin: 10px; cursor: pointer; }
   .payable-table td.payable-empty { grid-column: 1 / -1; }
   .payable-status { white-space: normal; }
