@@ -187,3 +187,22 @@
   .developer-diagnostic input { width: 100%; }
   .developer-section-heading .developer-outdated-count { margin: 6px 0 0; display: flex; width: fit-content; }
 }
+
+/* Iscas de segurança (DeveloperSecurityTraps.jsx). */
+.developer-trap-table td small { display: block; margin-top: 2px; color: #7c90a3; }
+.developer-trap-table td.developer-tone--bad small, .developer-trap-table td small.developer-tone--bad { color: #b42318; }
+.developer-trap-actions { white-space: nowrap; text-align: right; }
+.developer-trap-actions .admin-tool-button + .admin-tool-button { margin-left: 6px; }
+.developer-trap-row > td { background: #f8fbfd; }
+.developer-trap-details { display: grid; gap: 6px; font-size: 12px; color: #355470; }
+.developer-trap-details h4 { margin: 8px 0 0; color: #0c4c91; font-size: 12px; }
+.developer-trap-details dl { display: grid; gap: 4px; margin: 0; }
+.developer-trap-details dl > div { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 10px; }
+.developer-trap-details dt { color: #5f7790; }
+.developer-trap-details dd { margin: 0; overflow-wrap: anywhere; }
+.developer-trap-details ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.developer-trap-details p { margin: 0; }
+@media (max-width: 720px) {
+  .developer-trap-details dl > div { grid-template-columns: 1fr; gap: 0; }
+  .developer-trap-actions { text-align: left; }
+}

@@ -6673,6 +6673,24 @@
     color: #ecc889;
     background: #3c3220
 }
+:root[data-theme="dark"] .developer-trap-table td small {
+    color: #b7c2cd
+}
+:root[data-theme="dark"] .developer-trap-table td.developer-tone--bad small, :root[data-theme="dark"] .developer-trap-table td small.developer-tone--bad {
+    color: #ec9089
+}
+:root[data-theme="dark"] .developer-trap-row > td {
+    background: #203c59
+}
+:root[data-theme="dark"] .developer-trap-details {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .developer-trap-details h4 {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .developer-trap-details dt {
+    color: #b5c2ce
+}
 :root[data-theme="dark"] .notes-count--alert {
     background: #98571b !important;
     color: #f2f6fc !important

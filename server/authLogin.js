@@ -26,7 +26,7 @@ export function testLoginEnabled(env = process.env) {
 // - `operators`: the shared operator account (one user for all the tablets) had no limit: 10 wrong passwords in 15
 //   minutes from one IP, cleared by a correct login. The window is short because the tablets share the factory's address.
 // Each block lasts until the oldest error leaves the window; while blocked, even the right password waits.
-export default function createLoginRouter(accounts, env = process.env, throttle = createLoginThrottle(), { origins = createLoginThrottle({ limit: 30 }), operators = createLoginThrottle({ limit: 10, windowMs: 15 * 60000 }), userActivity } = {}) {
+export default function createLoginRouter(accounts, env = process.env, throttle = createLoginThrottle(), { origins = createLoginThrottle({ limit: 30 }), operators = createLoginThrottle({ limit: 10, windowMs: 15 * 60000 }), userActivity, trap = null } = {}) {
   const router = express.Router()
   router.get('/auth/config', (_request, response) => {
     response.set('Cache-Control', 'no-store').json({ testLoginEnabled: testLoginEnabled(env) })
@@ -52,6 +52,9 @@ export default function createLoginRouter(accounts, env = process.env, throttle 
   })
   router.post('/auth/login', async (request, response) => {
     const { cpf, password } = request.body ?? {}
+    // The false credentials of the isca de segurança (server/securityTrap.js): answered as any wrong password, and the
+    // address is blocked from the next request on.
+    if (trap?.checkLogin(request, cpf, password)) return response.status(401).json({ message: 'CPF ou senha inválidos.', attemptsRemaining: 4 })
     const testing = testLoginEnabled(env)
     if (!testing) {
       if (!cpf || !password) return response.status(400).json({ message: 'Informe seu CPF e sua senha.' })

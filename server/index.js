@@ -60,6 +60,7 @@ import createServiceListExportRouter from './serviceListExport.js'
 import createFinanceExportRouter from './financeExport.js'
 import { inventorySignal } from './notificationEvents.js'
 import { createApiRateLimiter } from './rateLimit.js'
+import { createSecurityTrap } from './securityTrap.js'
 import { ensureInventoryAppearance } from './inventoryAppearance.js'
 import { configureWeb, serveInterface, trustProxySetting } from './webServer.js'
 import { startDataBackups } from './dataBackup.js'
@@ -100,6 +101,10 @@ const corsOrigins = String(process.env.CORS_ORIGIN || '').split(',').map((origin
 
 app.set('trust proxy', trustProxySetting(process.env.TRUST_PROXY))
 configureWeb(app)
+// Isca de segurança (server/securityTrap.js): the false password files and robots.txt; a blocked address stops here, before
+// any route or log.
+const securityTrap = createSecurityTrap({ production, identify: adminIdentity, record: (entry) => systemLog.record(entry) })
+app.use(securityTrap.guard)
 app.use(['/api', '/gmac'], systemLog.requestLogger)
 // The quote form of the main site (gmacmetalurgica.com.br) posts to /gmac/api/quotes. It comes before the portal's CORS and
 // request limit: it answers only the sites in QUOTES_ALLOWED_ORIGINS, with its own limit of attempts.
@@ -135,6 +140,8 @@ if (restartNotes) console.log(`Registros do encerramento anterior do servidor re
 await configureStore(pool)
 if (await importJsonStore(path.join(dataDirectory, 'offers.json'), path.join(dataDirectory, 'backups'))) console.log('Dados de offers.json importados para o banco; o arquivo foi movido para backups/.')
 if (await importJsonFiscalCatalog(path.join(dataDirectory, 'fiscal-catalog.json'))) console.log('Catálogo fiscal importado para o banco.')
+// The addresses still blocked by the isca de segurança come back after a restart.
+await securityTrap.start()
 await ensureInventoryAppearance(pool)
 await ensureAdminInventory(pool)
 await ensureStockCategories(pool)
@@ -179,7 +186,7 @@ app.use('/api', createEmailContactsRouter(accounts, requireAdmin))
 app.use('/api', createAccountsRouter(accounts, { userActivity }))
 // One count of wrong passwords, cleared when the password is reset by e-mail.
 const loginThrottle = createLoginThrottle()
-app.use('/api', createLoginRouter(accounts, process.env, loginThrottle, { userActivity }))
+app.use('/api', createLoginRouter(accounts, process.env, loginThrottle, { userActivity, trap: securityTrap }))
 app.use('/api', createPasswordResetRouter(accounts, requireAdmin, { throttle: loginThrottle }))
 app.use('/api', createOperatorAccountRouter(requireAdmin))
 app.use('/api', createMachinesRouter(requireAdmin, pool))
@@ -235,6 +242,7 @@ const updateScheduler = createUpdateScheduler({ readStore, mutateStore, version:
   developerIds: async () => (await Promise.all(developerCpfs.map((cpf) => accounts.accountByCpf(cpf)))).filter(Boolean).map((account) => account.id) })
 await updateScheduler.boot().catch((error) => console.error('Falha ao conferir a atualização programada:', error.message))
 setInterval(() => updateScheduler.sweep().catch((error) => console.error('Falha ao verificar a atualização programada:', error.message)), 15000).unref()
+app.use('/api', securityTrap.router(accounts, requireAdmin))
 app.use('/api', createDeveloperRouter({ accounts, requireAdmin, requireSession: requireAdminOrOperator, systemLog, live, pool, readStore, dataDirectory, userActivity, interfaceDirectory: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist'), updates: updateScheduler, version: releaseNotes[0] ? { version: releaseNotes[0].version, date: releaseNotes[0].date } : null, config: () => ({
   environment: production ? 'produção' : 'desenvolvimento', nodeEnv: process.env.NODE_ENV || '', host, port, database: `${process.env.DB_HOST}:${process.env.DB_PORT || 3306}/${process.env.DB_NAME}`,
   dataDir: Boolean(process.env.DATA_DIR), smtp: ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM'].every((key) => process.env[key]?.trim()), turnstile: Boolean(process.env.TURNSTILE_SECRET_KEY), testLogin: testLoginEnabled(),
