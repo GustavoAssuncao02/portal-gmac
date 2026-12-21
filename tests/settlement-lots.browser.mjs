@@ -96,6 +96,12 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('.payable-table tbody td[data-label="Lote"]')].every((cell) => cell.textContent.trim() === 'Lote 2'))
   assert.ok((await page.locator('.payable-table tbody td.payable-id').allInnerTexts()).includes(alone.id))
   await page.screenshot({ path: `${shots}/05b-coluna-lote.png` })
+  // The name of the lot finds it too, in any case and without the accents.
+  await page.getByPlaceholder('ID, fornecedor, descrição ou documento').fill('')
+  await page.waitForFunction(() => [...document.querySelectorAll('.payable-table tbody td[data-label="Lote"]')].some((cell) => cell.textContent.trim() === 'Lote 1'))
+  await page.getByPlaceholder('ID, fornecedor, descrição ou documento').fill('feira de DEZEMBRO')
+  await page.waitForFunction(() => [...document.querySelectorAll('.payable-table tbody td[data-label="Lote"]')].every((cell) => cell.textContent.trim() === 'Lote 2'))
+  assert.ok((await page.locator('.payable-table tbody td.payable-id').allInnerTexts()).includes(alone.id))
   await page.getByPlaceholder('ID, fornecedor, descrição ou documento').fill('')
 
   // Tesouraria: the movement says its lot; the filter Lotes lists them in place of the movements.
