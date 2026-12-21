@@ -6,6 +6,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.53',
+    date: '2026-12-21',
+    notes: [
+      'Planejamento',
+      '• Animações mais frequentes na Área de trabalho.',
+    ],
+  },
+  {
     version: '1.0.52',
     date: '2026-12-19',
     notes: [

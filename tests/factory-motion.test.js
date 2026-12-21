@@ -1,4 +1,4 @@
-// Os eventos do mapa da fábrica: o sorteio (de 1 a 5 minutos, 1% do mortal), quais cada posto tem, o trabalho que para e
+// Os eventos do mapa da fábrica: o sorteio (de 1 a 3 minutos, 1% do mortal), quais cada posto tem, o trabalho que para e
 // continua do mesmo ponto, os movimentos de cada um, sem salto no começo nem no fim, e a reação ao mouse parado no posto.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -15,12 +15,12 @@ const FRAME = 1000 / 12
 // Os gestos de todos os funcionários; só o mortal é raro.
 const usual = ['sweat', 'water', 'stretch', 'scratchHead', 'scratchArm', 'neck', 'armStretch', 'rubEyes', 'cough', 'sneeze', 'coffee', 'think', 'notes', 'gear'], everyone = [...usual, 'backflip']
 
-test('the next event comes after 1 to 5 minutes', () => {
+test('the next event comes after 1 to 3 minutes', () => {
   assert.equal(drawPause(() => 0), 60000)
-  assert.equal(drawPause(() => 1), 300000)
+  assert.equal(drawPause(() => 1), 180000)
   const random = numbers(), drawn = Array.from({ length: 20000 }, () => drawPause(random)), mean = drawn.reduce((sum, item) => sum + item, 0) / drawn.length
-  assert.ok(drawn.every((item) => item >= 60000 && item <= 300000))
-  assert.ok(Math.abs(mean - 180000) < 3000, `${mean}`)
+  assert.ok(drawn.every((item) => item >= 60000 && item <= 180000))
+  assert.ok(Math.abs(mean - 120000) < 2000, `${mean}`)
 })
 
 test('each post has the events of everyone and its own', () => {
@@ -57,10 +57,10 @@ test('the work stops during an event and goes on from the same point', () => {
     assert.ok(moment.clock > previous.clock, 'the machine does not stop')
     event = moment.event; previous = moment
   }
-  assert.ok(starts.length > 12 && starts.length < 40, `${starts.length} events in one hour`)
+  assert.ok(starts.length > 20 && starts.length < 60, `${starts.length} events in one hour`)
   for (const [index, at] of starts.entries()) {
     const gap = at - (starts[index - 1] ?? 0)
-    assert.ok(gap >= 60000 - FRAME && gap < 300000 + 1500 + Math.max(...everyone.map((name) => EVENTS[name].seconds)) * 1000 + FRAME, `${gap}`)
+    assert.ok(gap >= 60000 - FRAME && gap < 180000 + 1500 + Math.max(...everyone.map((name) => EVENTS[name].seconds)) * 1000 + FRAME, `${gap}`)
   }
 })
 

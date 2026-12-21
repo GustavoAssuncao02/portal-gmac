@@ -40,7 +40,7 @@ export const REACTIONS = {
   punt: { label: 'Chutar o mouse', seconds: 3.2, hit: 1.1 },
 }
 export const RARE_CHANCE = 0.01
-const MIN_PAUSE = 60000, MAX_PAUSE = 300000
+const MIN_PAUSE = 60000, MAX_PAUSE = 180000
 // A janela ficou escondida ou o computador dormiu: o evento que venceu nesse tempo é sorteado de novo, para os funcionários
 // não fazerem tudo ao mesmo tempo quando o mapa volta.
 const OVERDUE = 5000
@@ -50,7 +50,7 @@ export const eventsFor = (script) => Object.keys(EVENTS).filter((name) => !EVENT
 export const ASIDE_SECONDS = 1.25
 export const eventSeconds = (name, aside = false) => REACTIONS[name]?.seconds ?? EVENTS[name].seconds + (aside && !EVENTS[name].scripts ? 2 * ASIDE_SECONDS : 0)
 
-// Entre 1 e 5 minutos até o próximo evento.
+// Entre 1 e 3 minutos até o próximo evento.
 export const drawPause = (random = Math.random) => MIN_PAUSE + random() * (MAX_PAUSE - MIN_PAUSE)
 // Primeiro a chance do raro; fora dela, qualquer um dos outros que o posto tem, com a mesma chance.
 export function drawEvent(script, random = Math.random) {
