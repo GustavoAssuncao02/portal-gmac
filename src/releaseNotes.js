@@ -15,6 +15,8 @@ export const releaseNotes = [
       '• Correção do erro que às vezes interrompia a tela ao ativar o “Modo de exibição” da Área de trabalho.',
       'Filtros avançados',
       '• Novo filtro “Tipo de serviço”, com as opções Interno e Externo.',
+      'Separado',
+      '• OS internas e externas em blocos separados, com o bloco das externas fechado.',
     ],
   },
   {

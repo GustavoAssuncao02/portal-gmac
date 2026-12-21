@@ -20,6 +20,9 @@ const SCREEN = 'separations'
 const missing = (order) => order.lines.some((line) => line.missing > 0)
 const onTable = (order) => order.lines.some((line) => line.table > 0)
 const left = (order) => order.completed && onTable(order)
+// Internas em cima e externas embaixo (21/12/2026): o material quase sempre é separado para as OS internas, então o bloco das
+// externas vem fechado. Ele abre sozinho na busca ou com uma OS externa aberta. Os grupos ficam com as internas.
+const isExternal = (order) => !order.group && order.serviceLocation === 'external'
 const filters = [
   { key: 'all', label: 'Todas', tone: 'new', match: (order) => onTable(order) || !order.completed && !order.group },
   { key: 'missing', label: 'Falta separar', tone: 'review', match: missing },
@@ -41,7 +44,7 @@ const doneText = {
 export default function SeparationsScreen({ Sidebar, WorkspaceTabs, navigationProps, onSelectOrder }) {
   const [items, setItems] = useState(null), [options, setOptions] = useState({ employees: [], materials: [], orders: [] }), [error, setError] = useState(''), [notice, setNotice] = useState('')
   const [query, setQuery] = useSavedState(SCREEN, 'search', ''), [filter, setFilter] = useSavedState(SCREEN, 'filter', 'all'), [open, setOpen] = useSavedState(SCREEN, 'open', '')
-  const [action, setAction] = useState(null)
+  const [action, setAction] = useState(null), [externalOpen, setExternalOpen] = useState(null)
   const [factory] = useStockCategories('factory', materialIcons), [admin] = useStockCategories('admin', adminMaterialIcons)
   const [read] = useState(() => latestOnly(() => payableRequest('/separations')))
   const load = () => read((result) => { setItems(result.items); setError('') }).catch((caught) => setError(caught.message))
@@ -52,6 +55,8 @@ export default function SeparationsScreen({ Sidebar, WorkspaceTabs, navigationPr
   const all = items || [], words = searchWords(query), chosen = filters.find((item) => item.key === filter) || filters[0]
   const texts = useMemo(() => new Map(all.map((order) => [order.code, foldSearch([order.code, order.title, order.service, order.company, order.labelNumber, ...(order.orders || []).flatMap((item) => [item.code, item.title, item.company]), ...order.lines.flatMap((line) => [line.name, ...line.details])].filter(Boolean).join(' '))])), [items])
   const shown = all.filter((order) => chosen.match(order) && words.every((word) => texts.get(order.code).includes(word))).sort(rank)
+  const inside = shown.filter((order) => !isExternal(order)), outside = shown.filter(isExternal)
+  const outsideShown = externalOpen ?? (words.length > 0 || outside.some((order) => order.code === open))
 
   // The balances of the window are read when it opens: somebody else may have moved the stock meanwhile.
   const opening = useRef(false)
@@ -69,8 +74,11 @@ export default function SeparationsScreen({ Sidebar, WorkspaceTabs, navigationPr
   const done = (kind) => async (item) => { setAction(null); setNotice(doneText[kind](item)); apply(item); await load() }
   const apply = (item) => setItems((current) => current?.map((order) => order.code === item.code ? { ...order, ...item } : order) || current)
 
+  const card = (order) => <OrderCard key={order.code} order={order} icons={{ factory, admin }} open={open === order.code} onToggle={() => setOpen(open === order.code ? '' : order.code)} onStart={start} onOrder={onSelectOrder} onHistory={() => setAction({ kind: 'history', order })}
+    onLeftovers={(item, answer) => { apply(item); setNotice(answer === 'return' ? `Sobra da ${item.code} devolvida ao estoque.` : `Sobra da ${item.code} marcada como usada.`); load() }} />
+
   const toolbar = <div className="separation-toolbar">
-    <label className="separation-search"><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Buscar em Separado" placeholder="Buscar por OS, serviço, cliente ou material..." /></label>
+    <label className="separation-search"><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setExternalOpen(null) }} aria-label="Buscar em Separado" placeholder="Buscar por OS, serviço, cliente ou material..." /></label>
     <button type="button" className="admin-tool-button admin-tool-button--primary separation-new" onClick={() => start('group', null)}><Plus size={16} aria-hidden="true" />Novo grupo</button>
     <div className="separation-filters" role="group" aria-label="Filtros">{filters.map((item) => <button key={item.key} type="button" className={`offer-filter offer-filter--${item.tone}${chosen === item ? ' offer-filter--selected' : ''}`} aria-pressed={chosen === item} onClick={() => setFilter(chosen === item ? 'all' : item.key)}><span>{item.label}</span><strong>{all.filter(item.match).length}</strong></button>)}</div>
   </div>
@@ -79,8 +87,18 @@ export default function SeparationsScreen({ Sidebar, WorkspaceTabs, navigationPr
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
       {!items && !error && <p role="status">Carregando...</p>}
       {items && !shown.length && <p className="separation-empty">{query.trim() ? 'Nenhuma OS ou grupo encontrado para a busca.' : chosen.key === 'all' ? 'Nenhuma OS em andamento com material.' : chosen.key === 'groups' ? 'Nenhum grupo com material separado.' : 'Nenhuma OS neste filtro.'}</p>}
-      {shown.map((order) => <OrderCard key={order.code} order={order} icons={{ factory, admin }} open={open === order.code} onToggle={() => setOpen(open === order.code ? '' : order.code)} onStart={start} onOrder={onSelectOrder} onHistory={() => setAction({ kind: 'history', order })}
-        onLeftovers={(item, answer) => { apply(item); setNotice(answer === 'return' ? `Sobra da ${item.code} devolvida ao estoque.` : `Sobra da ${item.code} marcada como usada.`); load() }} />)}
+      {items && shown.length > 0 && <>
+        <section className="separation-block" aria-label="Serviços internos">
+          <h2 className="separation-block-title"><span>Serviços internos</span><strong>{inside.length}</strong></h2>
+          {inside.map(card)}
+          {!inside.length && <p className="separation-empty">{query.trim() ? 'Nenhuma OS interna encontrada para a busca.' : 'Nenhuma OS interna neste filtro.'}</p>}
+        </section>
+        <section className="separation-block" aria-label="Serviços externos">
+          <h2 className="separation-block-title"><button type="button" aria-expanded={outsideShown} onClick={() => setExternalOpen(!outsideShown)}><span>Serviços externos</span><strong>{outside.length}</strong><ChevronDown className="separation-card-arrow" size={20} aria-hidden="true" /></button></h2>
+          {outsideShown && outside.map(card)}
+          {outsideShown && !outside.length && <p className="separation-empty">{query.trim() ? 'Nenhuma OS externa encontrada para a busca.' : 'Nenhuma OS externa neste filtro.'}</p>}
+        </section>
+      </>}
     </div>
     {notice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{notice}</p>}
     {action?.kind === 'group' && <GroupModal group={action.order} orders={options.orders} materials={options.materials} onDone={saved} onClose={() => setAction(null)} />}

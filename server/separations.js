@@ -7,6 +7,7 @@ import { workTitle } from './offerItems.js'
 import { operationStates } from './reportData.js'
 import { eventsOfGroup, lineKey, onTable, orderSeparation, round, separationLines, separationParts, takeFromParts } from './separationRules.js'
 import { RETURNS, lockMaterial, moveIn, moveOut, stocks } from './stockMovements.js'
+import { currentServiceLocation } from './serviceLocation.js'
 import { mutateStore, readStore } from './store.js'
 
 // Almoxarifado › Separado: what moves the material between the stock, the table of an OS and its use (the rules are in
@@ -160,7 +161,7 @@ export default function createSeparationsRouter(pool, requireAdmin, accounts, { 
     const completed = finished(state)
     return {
       code: order.code, offerId: order.offerId, title: workTitle(order), service: order.service, company: order.company, deadline: order.deadline || null, quantity: order.quantity, quantityUnit: order.quantityUnit || null,
-      urgency: order.resources?.urgency || null, labelNumber: order.labelNumber || null, createdAt: order.createdAt, status: state?.status || 'waiting', completed, completedAt: state?.completedAt || null, concluded: Boolean(state?.completionAcknowledgedAt),
+      urgency: order.resources?.urgency || null, serviceLocation: currentServiceLocation(order), labelNumber: order.labelNumber || null, createdAt: order.createdAt, status: state?.status || 'waiting', completed, completedAt: state?.completedAt || null, concluded: Boolean(state?.completionAcknowledgedAt),
       lines: completed ? lines.map((line) => ({ ...line, missing: 0 })) : lines, lastAt: record?.events.at(-1)?.at || null, ...(withEvents ? { events: [...(record?.events || [])].reverse().map((event) => event.groupId ? { ...event, groupName: groups.get(event.groupId) || '' } : event) } : {}),
     }
   }

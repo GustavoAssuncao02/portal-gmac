@@ -13,6 +13,15 @@
 
 .separation-screen { container: separations / inline-size; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .separation-empty { margin: 0; padding: 22px; color: #5b7389; text-align: center; }
+/* Serviços internos em cima, externos embaixo; o bloco dos externos vem fechado. */
+.separation-block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.separation-block + .separation-block { margin-top: 12px; }
+.separation-block-title { display: flex; align-items: center; gap: 8px; margin: 0; color: #0c4c91; font-size: 14px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.separation-block-title strong { min-width: 24px; padding: 1px 8px; border-radius: 999px; background: #e3edf7; color: #0c4c91; font-size: 12px; text-align: center; }
+.separation-block-title button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 16px; border: 1px solid #d2dfeb; border-radius: 8px; background: #f4f8fc; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.separation-block-title button:hover { border-color: #9fbbd6; }
+.separation-block-title button .separation-card-arrow { margin-left: auto; }
+.separation-block-title button[aria-expanded="true"] .separation-card-arrow { transform: rotate(180deg); }
 .separation-card { border: 1px solid #d2dfeb; border-radius: 8px; background: #fff; color: #203e58; }
 .separation-card--open { border-color: #9dbcd8; }
 .separation-card--left { border-color: #e7b65c; }

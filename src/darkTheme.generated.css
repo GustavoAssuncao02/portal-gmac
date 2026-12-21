@@ -5312,6 +5312,20 @@
 :root[data-theme="dark"] .separation-empty {
     color: #b5c2ce
 }
+:root[data-theme="dark"] .separation-block-title {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .separation-block-title strong {
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .separation-block-title button {
+    border: 1px solid #36516f;
+    background: #203c59
+}
+:root[data-theme="dark"] .separation-block-title button:hover {
+    border-color: #36516f
+}
 :root[data-theme="dark"] .separation-card {
     border: 1px solid #36516f;
     background: #162b43;

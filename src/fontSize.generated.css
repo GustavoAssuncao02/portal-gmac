@@ -887,6 +887,9 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-tools-main label.separation-search input[type="search"] { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .separation-filters .offer-filter { font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .separation-filters .offer-filter strong { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .separation-block-title { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .separation-block-title strong { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .separation-block-title button { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .separation-group-list { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .separation-group-list button { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .separation-card-heading { font-size: inherit; }

@@ -56,10 +56,26 @@ try {
     { id: 'free', inventoryId: null, name: 'Chapa de inox 3 mm', unit: 'kg', quantity: 3, unitPrice: 40 },
   ])
   await order('Suporte do motor', [{ id: 'steel', inventoryId: steel, name: 'Barra de aço SAE 1045 retangular laminada 2"', unit: 'kg', quantity: 4, unitPrice: 10 }])
+  // Uma OS externa: fica no bloco de baixo, que vem fechado.
+  const outsideCode = await order('Pintura externa do tanque', [{ id: 'paint', inventoryId: null, name: 'Lata de tinta epóxi', unit: 'un', quantity: 2, unitPrice: 30 }])
+  assert.equal((await fixture.adminRequest(`/orders/${outsideCode}/location`, 'PUT', { location: 'external' })).status, 200)
 
   const page = await open({ width: 1366, height: 900 })
   await openSidebarItem(page, 'Separado')
   await page.getByRole('heading', { name: 'Separado', exact: true }).waitFor()
+  // Internas em cima; o bloco das externas vem fechado e abre com um clique (ou sozinho com a busca, mais abaixo).
+  const blocks = page.locator('.separation-block'), outsideCard = page.getByRole('article', { name: outsideCode, exact: true })
+  const externalToggle = page.getByRole('button', { name: /^Serviços externos/i })
+  await blocks.first().getByRole('article').first().waitFor()
+  assert.equal(await externalToggle.getAttribute('aria-expanded'), 'false')
+  assert.match(await externalToggle.innerText(), /serviços externos\s*1/i)
+  assert.equal(await blocks.first().getByRole('article').count(), 2)
+  assert.equal(await outsideCard.count(), 0)
+  await externalToggle.click()
+  await blocks.last().getByRole('article', { name: outsideCode, exact: true }).waitFor()
+  await page.screenshot({ path: `${shots}/0-blocos.png` })
+  await externalToggle.click()
+  assert.equal(await outsideCard.count(), 0)
   const card = page.getByRole('article', { name: code, exact: true })
   await card.getByRole('button', { expanded: false }).click()
   const row = (name) => card.getByRole('row').filter({ hasText: name })
@@ -133,7 +149,11 @@ try {
   await filters.getByRole('button', { name: /^Todas/ }).click()
   await page.getByLabel('Buscar em Separado').fill('motor suporte')
   assert.deepEqual(await page.locator('.separation-card-work strong').allTextContents(), ['SUPORTE DO MOTOR'])
+  await page.getByLabel('Buscar em Separado').fill('tanque')
+  await outsideCard.waitFor()
+  assert.equal(await externalToggle.getAttribute('aria-expanded'), 'true')
   await page.getByLabel('Buscar em Separado').fill('')
+  assert.equal(await outsideCard.count(), 0, 'without the search the external block closes again')
 
   // Estoque shows what is on the tables; Ver OS, where the material of the OS is.
   await openSidebarItem(page, 'Estoque')
