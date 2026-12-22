@@ -143,7 +143,7 @@ try {
       if (name === 'Estoque') await modalCheck('Adicionar material', 'Adicionar material', 'Fechar janela')
       if (name === 'Fornecedores') await modalCheck('Novo fornecedor', 'Novo fornecedor', 'Fechar janela')
       if (name === 'Classificações') await modalCheck('Nova classificacao', 'Nova classificação', 'Fechar janela')
-      if (name === 'Funcionários') await modalCheck('Historico funcionario', 'Ver histórico de Ana Operadora Teste', 'Fechar histórico')
+      if (name === 'Funcionários') await modalCheck('Historico funcionario', 'Ver histórico, atividades e pausas de Ana Operadora Teste', 'Fechar janela')
       if (name === 'Ofertas e serviços') {
         await modalCheck('Inserir oferta', 'Inserir oferta', 'Fechar formulário')
         await page.locator('.offers-table-row').filter({ hasText: 'Reforma de conjunto mecanico' }).locator('.offer-creating-badge').click()

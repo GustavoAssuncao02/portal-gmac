@@ -6,7 +6,8 @@ import { PayableModal } from './PayableModal.jsx'
 import { payableRequest } from './payablesApi.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { RegistryToolbar, SortHeader, documentLabel, useRegistryList } from './RegistryList.jsx'
-import RegistryHistoryModal, { RegistryInfoButton } from './RegistryHistoryModal.jsx'
+import { RegistryInfoButton } from './RegistryHistoryModal.jsx'
+import RegistryWorkModal from './RegistryWorkModal.jsx'
 import { documentKind, maskClientDocument } from '../server/clientDocument.js'
 import { ClientOption, ClientOptionsHeader } from './ClientOptions.jsx'
 import { clientMatches } from './clientMatches.js'
@@ -26,7 +27,9 @@ const phoneLabel =(value) => {
 }
 const emptyForm = { name: '', clientId: '', clientName: '', cpf: '', email: '', phone: '' }
 
-export default function RequestersScreen({ Sidebar, WorkspaceTabs, navigationProps, kind = contactKinds.requesters }) {
+// `offers`, `orders`, `onRefresh`, `onSelectOrder`, `onViewOffer`: the "i" shows the OS and the offers of the requester or
+// buyer beside its history (src/RegistryWorkModal.jsx, 2026-12-22).
+export default function RequestersScreen({ Sidebar, WorkspaceTabs, navigationProps, kind = contactKinds.requesters, offers = [], orders = [], onRefresh, onSelectOrder, onViewOffer }) {
   const [items, setItems] = useState(null), [clients, setClients] = useState([]), [message, setMessage] = useState(''), [editing, setEditing] = useState(null), [removing, setRemoving] = useState(null)
   const [history, setHistory] = useState(null)
   const load = () => payableRequest(kind.endpoint).then((result) => setItems(result.items))
@@ -73,14 +76,14 @@ export default function RequestersScreen({ Sidebar, WorkspaceTabs, navigationPro
         <td className="registry-actions"><div className="payable-registry-actions">
           <button className="payable-icon" type="button" title="Editar" aria-label={`Editar ${row.name}`} onClick={() => { setMessage(''); setEditing(row) }}><Pencil size={16} /></button>
           <button className="payable-icon payable-danger" type="button" title="Excluir" aria-label={`Excluir ${row.name}`} onClick={() => { setMessage(''); setRemoving(row) }}><Trash2 size={16} /></button>
-          <RegistryInfoButton name={row.name} onClick={() => setHistory(row)} />
+          <RegistryInfoButton name={row.name} label="Histórico, OS e ofertas" onClick={() => setHistory(row)} />
         </div></td>
       </tr>)}
       {items && !list.rows.length && <tr><td colSpan={columns.length + 1} className="payable-empty">{rows.length ? 'Nenhum cadastro encontrado para a busca.' : `Nenhum ${kind.singular} cadastrado.`}</td></tr>}
       {!items && !message && <tr><td colSpan={columns.length + 1} className="payable-empty">Carregando...</td></tr>}
     </tbody></table></div>
     {editing && <RequesterForm kind={kind} source={editing} clients={clients} onClose={() => setEditing(null)} onSave={save} />}
-    {history && <RegistryHistoryModal registry={kind.endpoint.slice(1)} record={history} onClose={() => setHistory(null)} />}
+    {history && <RegistryWorkModal registry={kind.endpoint.slice(1)} label={kind.Singular} record={history} clientDocument={clients.find((client) => String(client.id) === String(history.clientId))?.document || ''} offers={offers} orders={orders} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onViewOffer={onViewOffer} onClose={() => setHistory(null)} />}
     {removing && <RemoveRequester kind={kind} requester={removing} onClose={() => setRemoving(null)} onConfirm={remove} />}
   </AdminWorkspace>
 }

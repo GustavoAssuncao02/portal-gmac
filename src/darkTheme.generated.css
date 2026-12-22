@@ -3328,6 +3328,71 @@
 :root[data-theme="dark"] .registry-history-note {
     color: #b5c2cf
 }
+:root[data-theme="dark"] .registry-info-tabs {
+    border-bottom: 1px solid #36516f
+}
+:root[data-theme="dark"] .registry-info-tabs button {
+    color: #b7c2cd
+}
+:root[data-theme="dark"] .registry-info-tabs button:hover {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .registry-info-tabs button[aria-selected="true"] {
+    border-bottom-color: #4778ae;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .registry-info-tabs button:focus-visible {
+    outline: 2px solid #477dae
+}
+:root[data-theme="dark"] .registry-info-count {
+    color: #b2c2d2;
+    background: #203c59
+}
+:root[data-theme="dark"] .registry-info-tabs button[aria-selected="true"] .registry-info-count {
+    color: #e1ebf6;
+    background: #203c59
+}
+:root[data-theme="dark"] .registry-work-summary p {
+    color: #b2c2d2
+}
+:root[data-theme="dark"] .registry-work-summary strong {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .registry-work-notice {
+    color: #ecc689 !important
+}
+:root[data-theme="dark"] .registry-work-table tbody tr.registry-work-row--open:hover {
+    background: #203c59
+}
+:root[data-theme="dark"] .registry-work-table tbody tr.registry-work-row--open:focus-visible {
+    outline: 2px solid #477dae
+}
+:root[data-theme="dark"] .registry-work-code {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .registry-work-status {
+    color: #c1cfde;
+    background: #203c59
+}
+:root[data-theme="dark"] .registry-work-status--active {
+    color: #e1ebf6;
+    background: #203c59
+}
+:root[data-theme="dark"] .registry-work-status--done {
+    color: #89ecb7;
+    background: #203c2a
+}
+:root[data-theme="dark"] .registry-work-status--warn {
+    color: #ecc689;
+    background: #3c3320
+}
+:root[data-theme="dark"] .registry-work-status--danger {
+    color: #e4909a;
+    background: #3c2025
+}
+:root[data-theme="dark"] .registry-info-panel .employee-activity-content {
+    border: 1px solid #36516f
+}
 :root[data-theme="dark"] .duplicate-warning {
     border: 1px solid #36516f;
     border-left: 3px solid #ae8947;

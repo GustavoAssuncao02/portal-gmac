@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import './employeeActivity.css'
-import { backdropClose } from './dialogBackdrop.js'
 import { upper } from './displayCase.js'
-import { lockPageScroll } from './scrollLock.js'
 
 const periods = [['today', 'Hoje'], ['yesterday', 'Ontem'], ['7days', 'Últimos 7 dias'], ['30days', 'Últimos 30 dias'], ['all', 'Desde sempre'], ['date', 'Data específica']]
 const labels = { started: 'Trabalho iniciado', resumed: 'Trabalho retomado', paused: 'Trabalho pausado', stage_completed: 'Etapa concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço de hora homem', resource_changed: 'Troca entre máquina e serviço', session_ended: 'Sessão encerrada na conclusão da OS', stage_progress: 'Peças registradas', completed: 'OS concluída', admin_interrupted: 'Interrupção administrativa' }
@@ -23,22 +21,15 @@ function details(event) {
   return parts.join(' · ') || '—'
 }
 
-export default function EmployeeActivityModal({ employee, onClose }) {
-  const dialog = useRef(null)
+// The activities of an employee, with the period: the tab Atividades of the "i" of Cadastros › Funcionários (2026-12-22,
+// src/PauseUsage.jsx), which before was a window of its own.
+export function EmployeeActivities({ employee }) {
   const [period, setPeriod] = useState('today')
   const [date, setDate] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()))
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-
-  useEffect(() => {
-    const element = dialog.current
-    const previousFocus = document.activeElement
-    element.showModal()
-    const unlockScroll = lockPageScroll()
-    return () => { element.close(); unlockScroll(); previousFocus?.focus({ preventScroll: true }) }
-  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -58,13 +49,12 @@ export default function EmployeeActivityModal({ employee, onClose }) {
     return () => controller.abort()
   }, [employee.id, period, date, retry])
 
-  return <dialog ref={dialog} className="employee-activity-modal" aria-labelledby="employee-activity-title" onCancel={(event) => { event.preventDefault(); onClose() }} {...backdropClose(onClose)}>
-    <header className="employee-activity-heading"><div><span>Histórico de atividades</span><h2 id="employee-activity-title">{employee.name}</h2><p>Código {employee.identification}</p></div><button className="employee-activity-close" type="button" onClick={onClose} aria-label="Fechar histórico" title="Fechar histórico">{'×'}</button></header>
+  return <div className="employee-activity-panel">
     <div className="employee-activity-filters"><label>Período<select aria-label="Período" value={period} onChange={(event) => setPeriod(event.target.value)}>{periods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>{period === 'date' && <label>Data específica<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>}<span role="status">{loading ? 'Carregando...' : `${items.length} ${items.length === 1 ? 'atividade' : 'atividades'}`}</span></div>
     <div className="employee-activity-content" aria-busy={loading}>
       {error ? <div className="employee-activity-error"><p role="alert">{error}</p><button type="button" onClick={() => setRetry((current) => current + 1)}>Tentar novamente</button></div> : <div className="employee-activity-table-scroll"><SortableRows rows={items} columns={[{ key: "Data e hora", label: "Data e hora", value: (event) => event.at, numeric: true }, { key: "OS / Projeto", label: "OS / Projeto", value: (event) => event.orderCode }, { key: "Atividade", label: "Atividade", value: (event) => labels[event.type] || event.type }, { key: "Detalhes", label: "Detalhes" }]}>{(sorted) => <table><thead><tr><SortHeader column={sorted.columns[0]} list={sorted} /><SortHeader column={sorted.columns[1]} list={sorted} /><SortHeader column={sorted.columns[2]} list={sorted} /><th>Detalhes</th></tr></thead><tbody>
         {loading ? <tr><td colSpan={4} className="employee-activity-empty">Carregando atividades...</td></tr> : items.length ? sorted.rows.map((event) => <tr key={event.id}><td className="employee-activity-date">{formatMoment(event.at)}{event.originalAt && <small>Horário editado · original: {formatMoment(event.originalAt)}</small>}</td><td><strong>{event.orderCode}</strong>{event.service && <span>{upper(event.service)}</span>}{event.company && <small>{event.company}</small>}</td><td><span className={`employee-activity-type employee-activity-type--${event.type}`}>{labels[event.type] || event.type}</span></td><td>{details(event)}</td></tr>) : <tr><td colSpan={4} className="employee-activity-empty">{period === 'date' && !date ? 'Selecione uma data.' : 'Nenhuma atividade registrada neste período.'}</td></tr>}
       </tbody></table>}</SortableRows></div>}
     </div>
-  </dialog>
+  </div>
 }

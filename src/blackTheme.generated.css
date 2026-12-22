@@ -2800,6 +2800,65 @@
 :root[data-theme="dark"][data-tone="black"] .registry-history-note {
     color: #bfc2c5
 }
+:root[data-theme="dark"][data-tone="black"] .registry-info-tabs {
+    border-bottom: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .registry-info-tabs button {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .registry-info-tabs button:hover {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .registry-info-tabs button[aria-selected="true"] {
+    border-bottom-color: #47494c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .registry-info-tabs button:focus-visible {
+    outline: 2px solid #474a4c
+}
+:root[data-theme="dark"][data-tone="black"] .registry-info-count {
+    color: #bfc2c5;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .registry-info-tabs button[aria-selected="true"] .registry-info-count {
+    color: #ebebec;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-summary p {
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-summary strong {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-table tbody tr.registry-work-row--open:hover {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-table tbody tr.registry-work-row--open:focus-visible {
+    outline: 2px solid #474a4c
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-code {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-status {
+    color: #cdcfd2;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-status--active {
+    color: #ebebec;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-status--done {
+    background: #1a3022
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-status--warn {
+    background: #30291a
+}
+:root[data-theme="dark"][data-tone="black"] .registry-work-status--danger {
+    background: #301a1e
+}
+:root[data-theme="dark"][data-tone="black"] .registry-info-panel .employee-activity-content {
+    border: 1px solid #303133
+}
 :root[data-theme="dark"][data-tone="black"] .duplicate-warning {
     border: 1px solid #303133;
     background: #30291a

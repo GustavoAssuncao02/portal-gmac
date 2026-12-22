@@ -8,6 +8,7 @@ import { ensureCfops, validCfopName } from './cfops.js'
 import { refreshStageCatalog } from './stageCatalog.js'
 import { actorOf, recordRegistryChange } from './registryHistory.js'
 import { EDIT_PAUSE_REASON } from './operationSessions.js'
+import { pauseUsage, reasonNames, sameReason } from './pauseUsage.js'
 
 // Simple registrations kept by the users themselves: the sectors of the employees and the reasons an operator can choose
 // when pausing a work session. Each item is only a name.
@@ -178,6 +179,16 @@ export default function createRegistriesRouter(requireAdmin, pool) {
   registryRoutes(router, { path: '/cfops', key: 'cfops', label: 'CFOP', requireAdmin, fields: [['description', 120]], check: validCfopName, inUse: async () => null })
   router.get('/pause-reasons/stats', requireAdmin, async (_request, response, next) => {
     try { response.set('Cache-Control', 'no-store').json({ items: await pauseReasonStats(pool) }) } catch (error) { next(error) }
+  })
+  // The "i" of a reason (2026-12-22): every pause made with it, also under the names it had before (server/pauseUsage.js).
+  router.get('/pause-reasons/:id/usage', requireAdmin, async (request, response, next) => {
+    try {
+      const store = await readStore()
+      const reason = (store.pauseReasons || []).find((row) => row.id === request.params.id)
+      if (!reason) return response.status(404).json({ message: 'Razão de pausa não encontrada.' })
+      const names = reasonNames(store, reason)
+      response.set('Cache-Control', 'no-store').json({ items: await pauseUsage(pool, store, (event) => names.some((name) => sameReason(name, event.reason))), names })
+    } catch (error) { next(error) }
   })
   return router
 }

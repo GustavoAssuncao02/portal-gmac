@@ -4,6 +4,7 @@ import AdminWorkspace from './AdminWorkspace.jsx'
 import { RegistryToolbar, SortHeader, documentLabel, useRegistryList, SortableRows } from './RegistryList.jsx'
 import { PayableModal } from './PayableModal.jsx'
 import RegistryHistoryModal, { RegistryInfoButton } from './RegistryHistoryModal.jsx'
+import { RecordsSummary, RecordsTable, workDate } from './RegistryWorkModal.jsx'
 import PayableForm from './PayableForm.jsx'
 import { noteInstallments, readSupplierNotes } from './InvoiceReading.jsx'
 import PayablePayment from './PayablePayment.jsx'
@@ -38,6 +39,28 @@ const sortFields = [['id', 'ID'], ['lot', 'Lote'], ['supplierName', 'Fornecedor'
 export function PayableStatus({ row }) {
   const warning = row.status === 'pending' && row.daysUntil <= 3
   return <span className={`payable-status payable-status--${row.inactive ? 'inactive' : warning ? 'soon' : row.status}`}><strong>{row.inactive ? 'Desativada' : { pending: 'Pendente', paid: 'Pago', overdue: 'Vencido' }[row.status]}</strong>{row.partialPaidCents && !row.payment ? <small>Parcial · saldo</small> : null}{!row.payment && (row.daysUntil < 0 || warning) && <small>{dueLabel(row.daysUntil)}</small>}</span>
+}
+// Fornecedores › "i" (2026-12-22): the tab with every account payable of the supplier, paid, pending or deactivated.
+const supplierAccountColumns = [
+  { key: 'code', label: 'ID', value: (row) => row.id, numeric: true, cell: (row) => <strong className="registry-work-code">{row.id}</strong> },
+  { key: 'documentNumber', label: 'Documento', value: (row) => row.documentNumber || '' },
+  { key: 'description', label: 'Descrição', value: (row) => row.description || '', wide: true },
+  { key: 'classificationName', label: 'Classificação', value: (row) => row.classificationName || '' },
+  { key: 'issueDate', label: 'Emissão', value: (row) => row.issueDate || '', numeric: true, cell: (row) => workDate(row.issueDate) },
+  { key: 'dueDate', label: 'Vencimento', value: (row) => row.dueDate || '', numeric: true, cell: (row) => workDate(row.dueDate) },
+  { key: 'valueCents', label: 'Valor', value: (row) => row.valueCents, numeric: true, cell: (row) => money(row.valueCents), money: true },
+  { key: 'status', label: 'Status', value: (row) => row.inactive ? 'Desativada' : { pending: 'Pendente', paid: 'Pago', overdue: 'Vencido' }[row.status] || '', cell: (row) => <PayableStatus row={row} /> },
+  { key: 'paidAt', label: 'Pagamento', value: (row) => row.payment?.date || '', numeric: true, cell: (row) => workDate(row.payment?.date) },
+  { key: 'installment', label: 'Parcela', value: (row) => row.groupId ? row.installmentNumber : '', numeric: true, cell: (row) => row.groupId ? `${row.installmentNumber} de ${row.installmentCount}` : '' },
+]
+function supplierAccountsTab(supplier, items, onOpen) {
+  const rows = items.filter((row) => String(row.supplierId) === String(supplier.id)).map((row) => ({ ...row, key: row.id }))
+  // A deactivated account (replaced by another, as in a renegotiation) stays on the list but out of the totals.
+  const active = rows.filter((row) => !row.inactive), open = active.filter((row) => !row.payment)
+  return { key: 'payables', label: 'Contas a pagar', count: rows.length, render: () => <>
+    <RecordsSummary>{rows.length} {rows.length === 1 ? 'conta' : 'contas'}{rows.length > 0 && <> · Valor total: <strong>{money(sumOf(active))}</strong> · Em aberto: <strong>{money(sumOf(open))}</strong></>}</RecordsSummary>
+    <RecordsTable rows={rows} columns={supplierAccountColumns} label={`Contas a pagar de ${supplier.name}`} empty="Nenhuma conta a pagar deste fornecedor." onOpen={(row) => onOpen(row.id)} openLabel={(row) => `Abrir a conta ${row.id} em Contas a Pagar`} />
+  </> }
 }
 export function ConfirmAction({ title, children, reasonRequired, onClose, onConfirm }) {
   const id = useId(), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -101,7 +124,8 @@ function MiniBI({ rows, banks, onOpen, onError }) {
     <div className="payable-bi-lists">{[['Próximas contas a pagar', result.upcoming], ['Contas vencidas', result.overdue]].map(([title, accounts]) => <section key={title}><h2>{title}</h2>{!accounts.length && <p className="payable-muted">Nenhuma conta.</p>}<div>{accounts.map((r) => <button type="button" key={r.id} onClick={() => onOpen(r.id)}><strong>{r.id} · {r.description || r.supplierName}{r.inactive ? ' (D)' : ''}</strong><span>{dateLabel(r.dueDate)} · {money(r.valueCents)}</span><PayableStatus row={r} /></button>)}</div></section>)}</div>
   </>
 }
-export default function PayablesScreen({ mode = 'accounts', accountFilters, ...props }) {
+// `canSeeAccounts`: false for the administrative employees, who do not see Contas a Pagar (the "i" of a supplier keeps only its history).
+export default function PayablesScreen({ mode = 'accounts', accountFilters, canSeeAccounts = true, ...props }) {
   const banks = useBanks()
   const [data, setData] = useState({ items: [], suppliers: [], classifications: [] }), [loading, setLoading] = useState(true), [error, setError] = useState(''), [version, setVersion] = useState(0)
   const [filters, setFilters] = useState(() => openingFilters(accountFilters)), [page, setPage] = useListState('payables', 'page', 1), [pageSize, setPageSize] = useListState('payables', 'pageSize', 20), [sort, setSort] = useListState('payables', 'sort', { key: 'dueDate', direction: 1 }), [selected, setSelected] = useState([])
@@ -110,6 +134,8 @@ export default function PayablesScreen({ mode = 'accounts', accountFilters, ...p
   // Fornecedores: the same list as the other registrations (search, count, sortable headers, formatted document).
   const supplierColumns = [{ key: 'name', label: 'Nome / razão social', value: (row) => row.name, search: true }, { key: 'document', label: 'CPF/CNPJ', value: (row) => row.document, search: true }, { key: 'email', label: 'E-mail', value: (row) => row.email || '', search: true }, { key: 'phone', label: 'Telefone', value: (row) => row.phone || '', search: true }, { key: 'notes', value: (row) => row.notes || '', search: true, hidden: true }]
   const supplierList = useRegistryList(data.suppliers || [], supplierColumns, 'name', 'suppliers')
+  // A line of the "i" of a supplier opens the account in Contas a Pagar (the same screen, so its details open there).
+  const openAccount = (id) => { sessionStorage.setItem('gmac-payable-open', id); setSupplierHistory(null); setDetailId(id); props.navigationProps.onNavigate('Contas a Pagar') }
   useEffect(() => {
     if (mode !== 'accounts') return
     // A shortcut of the home screen is temporary; the menu goes back to what was chosen in the list.
@@ -194,14 +220,14 @@ export default function PayablesScreen({ mode = 'accounts', accountFilters, ...p
       <div className="payable-pagination"><span>{filtered.length} {filtered.length === 1 ? 'conta' : 'contas'} · {money(sumOf(filtered))}</span><label>Por página<select aria-label="Por página" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>{[20, 50, 100, 500].map((n) => <option key={n}>{n}</option>)}</select></label><button className="payable-icon" title="Página anterior" aria-label="Página anterior" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={18} /></button><span>{currentPage} / {pages}</span><button className="payable-icon" title="Próxima página" aria-label="Próxima página" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}><ChevronRight size={18} /></button></div></>}
       {mode === 'bi' && <MiniBI rows={data.items} banks={banks} onOpen={setDetailId} onError={setError} />}
       {mode === 'suppliers' && <><RegistryToolbar list={supplierList} total={data.suppliers.length} singular="fornecedor" plural="fornecedores" placeholder="Nome, CPF/CNPJ, e-mail ou telefone" />
-        <div className="payable-table-scroll"><table className="payable-table payable-registry-table registry-table registry-table--suppliers"><thead><tr>{supplierColumns.filter((column) => !column.hidden).map((column) => <SortHeader key={column.key} column={column} list={supplierList} className={`registry-col-${column.key}`} />)}<th className="registry-col-actions">Ações</th></tr></thead><tbody>{supplierList.rows.map((row) => <tr key={row.id}><td className="registry-name"><strong>{row.name}</strong>{row.notes && <small title={row.notes}>{row.notes}</small>}</td><td data-label="CPF/CNPJ" className="registry-document"><span><span className="registry-doc-type">{String(row.document).length === 11 ? 'CPF' : 'CNPJ'}</span>{documentLabel(row.document)}</span></td><td data-label="E-mail">{row.email || <span className="registry-empty">—</span>}</td><td data-label="Telefone">{row.phone || <span className="registry-empty">—</span>}</td><td className="registry-actions"><div className="payable-registry-actions"><button className="payable-icon" title="Editar" aria-label={`Editar ${row.name}`} onClick={() => setRegistry({ source: row })}><Pencil size={16} /></button><button className="payable-icon payable-danger" title="Excluir" aria-label={`Excluir ${row.name}`} onClick={() => setConfirm({ title: 'Excluir cadastro', text: row.name, onConfirm: async () => { await payableRequest(`/suppliers/${row.id}`, 'DELETE'); await refresh(); setConfirm(null) } })}><Trash2 size={16} /></button><RegistryInfoButton name={row.name} onClick={() => setSupplierHistory(row)} /></div></td></tr>)}{!supplierList.rows.length && <tr><td colSpan={5} className="payable-empty">{data.suppliers.length ? 'Nenhum fornecedor encontrado para a busca.' : 'Nenhum cadastro.'}</td></tr>}</tbody></table></div></>}
+        <div className="payable-table-scroll"><table className="payable-table payable-registry-table registry-table registry-table--suppliers"><thead><tr>{supplierColumns.filter((column) => !column.hidden).map((column) => <SortHeader key={column.key} column={column} list={supplierList} className={`registry-col-${column.key}`} />)}<th className="registry-col-actions">Ações</th></tr></thead><tbody>{supplierList.rows.map((row) => <tr key={row.id}><td className="registry-name"><strong>{row.name}</strong>{row.notes && <small title={row.notes}>{row.notes}</small>}</td><td data-label="CPF/CNPJ" className="registry-document"><span><span className="registry-doc-type">{String(row.document).length === 11 ? 'CPF' : 'CNPJ'}</span>{documentLabel(row.document)}</span></td><td data-label="E-mail">{row.email || <span className="registry-empty">—</span>}</td><td data-label="Telefone">{row.phone || <span className="registry-empty">—</span>}</td><td className="registry-actions"><div className="payable-registry-actions"><button className="payable-icon" title="Editar" aria-label={`Editar ${row.name}`} onClick={() => setRegistry({ source: row })}><Pencil size={16} /></button><button className="payable-icon payable-danger" title="Excluir" aria-label={`Excluir ${row.name}`} onClick={() => setConfirm({ title: 'Excluir cadastro', text: row.name, onConfirm: async () => { await payableRequest(`/suppliers/${row.id}`, 'DELETE'); await refresh(); setConfirm(null) } })}><Trash2 size={16} /></button><RegistryInfoButton name={row.name} label={canSeeAccounts ? 'Histórico e contas a pagar' : undefined} onClick={() => setSupplierHistory(row)} /></div></td></tr>)}{!supplierList.rows.length && <tr><td colSpan={5} className="payable-empty">{data.suppliers.length ? 'Nenhum fornecedor encontrado para a busca.' : 'Nenhum cadastro.'}</td></tr>}</tbody></table></div></>}
     </>}
     {detailId && <PayableDetails id={detailId} key={detailId} refreshVersion={version} onClose={() => setDetailId('')} onAction={action} />}
     {form && <PayableForm key={form.formKey || "form"} {...form} suppliers={data.suppliers} classifications={data.classifications} cfops={data.cfops} items={data.items} onClose={() => { if (form.reading) return nextNote(); setForm(null); offerRecurrences(form.nextRows) }} onSupplierCreated={() => refresh().catch(() => {})} onSaved={async (items, close) => { await refresh(); if (form.reading) return nextNote(); if (close) { setForm(null); if (form.edit) setDetailId(items[0].id); offerRecurrences(form.nextRows) } }} />}
     {payRows && <PayablePayment {...payRows} onClose={() => setPayRows(null)} onSaved={async (row, partial, lot) => { await refresh(); setNotice(lot ? `${payRows.rows.length} ${payRows.rows.length === 1 ? 'conta baixada' : 'contas baixadas'} no Lote ${lot.number}.` : ''); setPayRows(null); setSelected([]); const recurring = partial ? [] : payRows.rows.filter((r) => r.kind === 'recurring'); if (!(recurring.length && offerRecurrences(recurring)) && row) setDetailId(row.id) }} />}
     {deleting && <DeleteAccountModal type="payable" id={deleting} key={deleting} onClose={() => setDeleting(null)} onDeleted={async () => { setDeleting(null); setDetailId(''); setSelected(selected.filter((id) => id !== deleting)); await refresh() }} />}
     {bulkAction && <BulkActionModal type="payable" action={bulkAction} ids={selection.map((row) => row.id)} classifications={data.classifications} cards={cards} onClose={() => setBulkAction(null)} onDone={async () => { setBulkAction(null); setSelected([]); await refresh() }} />}
-    {supplierHistory && <RegistryHistoryModal registry="suppliers" record={supplierHistory} onClose={() => setSupplierHistory(null)} />}{confirm && <ConfirmAction {...confirm} onClose={confirm.onCancel || (() => setConfirm(null))}>{confirm.text && <p>{confirm.text}</p>}</ConfirmAction>}
+    {supplierHistory && <RegistryHistoryModal registry="suppliers" record={supplierHistory} title={canSeeAccounts ? `Fornecedor · ${supplierHistory.name}` : ''} tabs={canSeeAccounts ? [supplierAccountsTab(supplierHistory, data.items, openAccount)] : null} onClose={() => setSupplierHistory(null)} />}{confirm && <ConfirmAction {...confirm} onClose={confirm.onCancel || (() => setConfirm(null))}>{confirm.text && <p>{confirm.text}</p>}</ConfirmAction>}
     {history && <PayableModal title="Histórico geral · Contas a Pagar" wide onClose={() => setHistory(null)}><HistoryRows rows={history} /></PayableModal>}
     {registry && <SupplierForm {...registry} onClose={() => setRegistry(null)} onSave={async () => { await refresh(); setRegistry(null) }} />}
   </AdminWorkspace>

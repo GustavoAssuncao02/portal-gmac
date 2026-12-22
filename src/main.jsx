@@ -1,7 +1,7 @@
 import { StrictMode, Suspense, createContext, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import OperatorDashboard, { operatorEmployeeKey } from './OperatorDashboard.jsx'
-import EmployeeActivityModal from './EmployeeActivityModal.jsx'
+import { EmployeeInfoModal } from './PauseUsage.jsx'
 import PasswordRecovery from './PasswordRecovery.jsx'
 import PasswordHistoryModal from './PasswordHistoryModal.jsx'
 import OrderDetails from './OrderDetails.jsx'
@@ -111,6 +111,7 @@ import { StockCategoriesModal, useStockCategories } from './StockCategories.jsx'
 import { adminMaterialIcons, iconIn, materialIcons } from '../server/materialIcons.js'
 import MachineHistoryModal from './MachineHistoryModal.jsx'
 import RegistryHistoryModal, { RegistryInfoButton } from './RegistryHistoryModal.jsx'
+import RegistryWorkModal from './RegistryWorkModal.jsx'
 import { upper } from './displayCase.js'
 import SeparationsScreen from './SeparationsScreen.jsx'
 import ReceivedInvoicesScreen from './ReceivedInvoicesScreen.jsx'
@@ -1209,7 +1210,7 @@ const worksInOffice = (type) => type === 'administrative' || type === 'both'
 const employeeType = (operator, staff) => operator && staff ? 'both' : staff ? 'administrative' : 'operator'
 const employeeTypeLabel = (type) => [operatesMachines(type) && 'Operador', worksInOffice(type) && 'Administrativo'].filter(Boolean).join(' e ')
 
-function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs }) {
+function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offers = [], orders = [], onRefresh, onSelectOrder, onViewOffer }) {
   const isEmployee = kind === 'employee'
   const isClient = kind === 'client'
   const [records, setRecords] = useState([])
@@ -1413,8 +1414,8 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
           {!locked(record) && <><button className="payable-icon" type="button" title="Editar" aria-label={`Editar ${record.name}`} onClick={() => !isEmployee && !isClient && Number(record.id) === 0 ? onNavigate('Configurações') : editRecord(record)}><Pencil size={16} /></button>
           {isEmployee && record.hasActivity ? <button className={`payable-icon${record.active === false ? ' payable-icon--inactive' : ''}`} type="button" title={record.active === false ? 'Reativar' : 'Desativar'} aria-label={`${record.active === false ? 'Reativar' : 'Desativar'} ${record.name}`} onClick={() => toggleActive(record)}><Power size={16} /></button>
             : <button className="payable-icon payable-danger" type="button" title="Excluir" aria-label={`Excluir ${record.name}`} onClick={() => deleteRecord(record.id)}><Trash2 size={16} /></button>}</>}
-          {!isEmployee && <RegistryInfoButton name={record.name} onClick={() => setChangeHistory(record)} />}
-          {isEmployee && <button className="payable-icon" type="button" title="Histórico de atividades" aria-label={`Ver histórico de ${record.name}`} onClick={() => setActivityEmployee(record)}><Info size={16} /></button>}
+          {!isEmployee && <RegistryInfoButton name={record.name} label={isClient ? 'Histórico, OS e ofertas' : undefined} onClick={() => setChangeHistory(record)} />}
+          {isEmployee && <RegistryInfoButton name={record.name} label="Histórico, atividades e pausas" onClick={() => setActivityEmployee(record)} />}
         </div></td>}
       </tr>)}
       {!list.rows.length && <tr><td colSpan={shownColumns.length + (readOnly ? 0 : 1)} className="payable-empty">{records.length ? 'Nenhum cadastro encontrado para a busca.' : 'Nenhum cadastro.'}</td></tr>}
@@ -1449,9 +1450,12 @@ function RegistrationScreen({ kind, collapsed, onToggle, activeNav, onNavigate, 
         {formError && <p className="admin-tool-error" role="alert">{formError}</p>}
       </fieldset></form>
     </PayableModal>}
-    {activityEmployee && <EmployeeActivityModal employee={activityEmployee} onClose={() => setActivityEmployee(null)} />}
+    {/* Funcionários (2026-12-22): the history of the registration, the activities and the pauses, in tabs (src/PauseUsage.jsx). */}
+    {activityEmployee && <EmployeeInfoModal record={activityEmployee} onSelectOrder={onSelectOrder} onClose={() => setActivityEmployee(null)} />}
     {passwordHistory && <PasswordHistoryModal onClose={() => setPasswordHistory(false)} />}
-    {changeHistory && <RegistryHistoryModal registry={isClient ? 'clients' : 'admins'} record={changeHistory} onClose={() => setChangeHistory(null)} />}
+    {/* Clientes (2026-12-22): the history, the OS and the offers of the client, in tabs (src/RegistryWorkModal.jsx). */}
+    {changeHistory && (isClient ? <RegistryWorkModal registry="clients" label="Cliente" record={changeHistory} offers={offers} orders={orders} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onViewOffer={onViewOffer} onClose={() => setChangeHistory(null)} />
+      : <RegistryHistoryModal registry="admins" record={changeHistory} onClose={() => setChangeHistory(null)} />)}
   </AdminWorkspace>
 }
 
@@ -2984,7 +2988,10 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
 
 function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offers, orders, selectedOfferId, selectedOrderCode, onRefresh, onSelectOffer, onViewOffer, onCloseOffer, offerView, onSelectOrder, onCloseOrder, onOrderReopened, reopenedCode, onOpenPayables, payableFilters, workflowError, workflowLoading, materialRequestTarget, onRequestLocated, panelFilter }) {
   const toolProps = { Sidebar, WorkspaceTabs, navigationProps: { collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs } }
-  if (['Contas a Pagar', 'Business Intelligence', 'Fornecedores'].includes(activeNav)) return <PayablesScreen {...toolProps} accountFilters={payableFilters} mode={{ 'Contas a Pagar': 'accounts', 'Business Intelligence': 'bi', 'Fornecedores': 'suppliers' }[activeNav]} />
+  // The "i" of Clientes, Solicitantes and Compradores shows their OS and offers (src/RegistryWorkModal.jsx).
+  const workProps = { offers, orders, onRefresh, onSelectOrder, onViewOffer }
+  // Fornecedores: the "i" lists the accounts payable of the supplier, which the administrative employees do not see.
+  if (['Contas a Pagar', 'Business Intelligence', 'Fornecedores'].includes(activeNav)) return <PayablesScreen {...toolProps} accountFilters={payableFilters} canSeeAccounts={user?.role !== 'staff'} mode={{ 'Contas a Pagar': 'accounts', 'Business Intelligence': 'bi', 'Fornecedores': 'suppliers' }[activeNav]} />
   if (['Grupos de contas', 'Classificações'].includes(activeNav)) return <AccountPlanScreen key={activeNav} {...toolProps} mode={activeNav === 'Grupos de contas' ? 'groups' : 'classifications'} />
   if (activeNav === 'DRE') return <DreScreen {...toolProps} />
   if (activeNav === 'Ajustes da DRE') return <DreAdjustmentsScreen {...toolProps} />
@@ -3007,12 +3014,12 @@ function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavig
   if (activeNav === 'Produtividade' && user?.role !== 'staff') return <ProductivityScreen {...toolProps} onSelectOrder={onSelectOrder} />
   if (activeNav === 'Orçamentos Nestlé') return <NestleQuotesScreen {...toolProps} offers={offers} orders={orders} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onSelectOffer={onSelectOffer} onViewOffer={onViewOffer} />
   if (activeNav === 'Setores') return <SimpleRegistryScreen key="sectors" {...toolProps} title="Setores" singular="setor" endpoint="/sectors" nameLabel="Nome do setor" countLabel="Em uso por" count={(item) => [[item.employees, 'funcionário', 'funcionários'], [item.machines, 'máquina', 'máquinas'], [item.laborServices, 'serviço', 'serviços']].filter(([total]) => total).map(([total, one, many]) => `${total} ${total === 1 ? one : many}`).join(' · ') || '—'} />
-  if (activeNav === 'Solicitantes') return <RequestersScreen key="requesters" {...toolProps} />
-  if (activeNav === 'Compradores') return <RequestersScreen key="buyers" {...toolProps} kind={contactKinds.buyers} />
+  if (activeNav === 'Solicitantes') return <RequestersScreen key="requesters" {...toolProps} {...workProps} />
+  if (activeNav === 'Compradores') return <RequestersScreen key="buyers" {...toolProps} {...workProps} kind={contactKinds.buyers} />
   if (activeNav === 'Modelos de e-mail') return <EmailTemplatesScreen {...toolProps} />
   if (activeNav === 'Bancos') return <SimpleRegistryScreen key="banks" {...toolProps} title="Bancos" singular="banco" endpoint="/banks" nameLabel="Nome do banco" fields={[['agency', 'Agência', 20], ['account', 'Conta', 30]]} countLabel="Baixas registradas" count={(item) => item.settlements} />
   if (activeNav === 'CFOP') return <SimpleRegistryScreen key="cfops" {...toolProps} title="CFOP" singular="CFOP" endpoint="/cfops" nameLabel="CFOP" fields={[['description', 'Descrição', 120]]} />
-  if (activeNav === 'Razões de pausas') return <SimpleRegistryScreen key="pause-reasons" {...toolProps} title="Razões de pausas" singular="razão de pausa" article="a" endpoint="/pause-reasons" nameLabel="Razão da pausa" chart />
+  if (activeNav === 'Razões de pausas') return <SimpleRegistryScreen key="pause-reasons" {...toolProps} title="Razões de pausas" singular="razão de pausa" article="a" endpoint="/pause-reasons" nameLabel="Razão da pausa" chart onSelectOrder={onSelectOrder} />
   if (activeNav === 'Configurações') return <AccountSettings {...toolProps} user={user} onUpdateUser={onUpdateUser} />
   if (activeNav === 'Dashboard') return <AdminHome user={user} orders={orders} offers={offers} workflowError={workflowError} workflowLoading={workflowLoading} onRefresh={onRefresh} onNavigate={onNavigate} onSelectOrder={onSelectOrder} onSelectOffer={onSelectOffer} onOpenPayables={onOpenPayables} loadPayables={user?.role === 'staff' ? null : loadOverviewPayables} loadInventory={loadOverviewInventory} Sidebar={Sidebar} WorkspaceTabs={WorkspaceTabs} navigationProps={{ collapsed, onToggle, activeNav, onLogout, tabs, onCloseTab, onReorderTabs }} />
   if (activeNav === 'Máquinas') return <Machines collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
@@ -3020,9 +3027,9 @@ function Dashboard({ user, onUpdateUser, collapsed, onToggle, activeNav, onNavig
   if (activeNav === 'Estoque Administrativo') return <InventoryScreen key="admin" kind="admin" canLink={user?.role !== 'staff'} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} onSelectOrder={onSelectOrder} />
   if (activeNav === 'Estoque') return <InventoryScreen key="factory" canLink={user?.role !== 'staff'} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} onSelectOrder={onSelectOrder} />
   if (activeNav === 'Calculadora de pesos e medidas') return <Calculator collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
-  if (activeNav === 'Funcionários') return <RegistrationScreen key="employee" kind="employee" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
+  if (activeNav === 'Funcionários') return <RegistrationScreen key="employee" kind="employee" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} onSelectOrder={onSelectOrder} />
   if (activeNav === 'Administradores') return <RegistrationScreen key="admin" kind="admin" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
-  if (activeNav === 'Clientes') return <RegistrationScreen key="client" kind="client" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
+  if (activeNav === 'Clientes') return <RegistrationScreen key="client" kind="client" collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offers={offers} orders={orders} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onViewOffer={onViewOffer} />
   if (activeNav === 'Ofertas e serviços') return <Offers orders={orders} collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offers={offers} onRefresh={onRefresh} onSelectOffer={onSelectOffer} onViewOffer={onViewOffer} onSelectOrder={onSelectOrder} workflowError={workflowError} user={user} />
   if (activeNav === 'Oferta') return <OfferOverviewScreen collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === offerView.id)} orders={orders} showHistory={offerView.showHistory} loading={workflowLoading} onSelectOrder={onSelectOrder} onRefresh={onRefresh} onBack={onCloseOffer} />
   if (activeNav === 'Detalhes da oferta') return <OfferDetailsV2 collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} tabs={tabs} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} offer={offers.find((item) => item.id === selectedOfferId)} onRefresh={onRefresh} onSelectOrder={onSelectOrder} onViewHistory={() => onViewOffer(selectedOfferId, { showHistory: true })} />

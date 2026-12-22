@@ -6,6 +6,17 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.54',
+    date: '2026-12-22',
+    notes: [
+      'Cadastros',
+      '• Janela do botão “i” maior, com as abas “Histórico”, “OS” e “OF” em Clientes, Solicitantes e Compradores.',
+      '• Nova aba “Contas a pagar” no botão “i” de Fornecedores.',
+      '• Nova aba “Uso” no botão “i” de Razões de pausas, com cada pausa registrada.',
+      '• Novas abas “Histórico”, “Atividades” e “Pausas” no botão “i” de Funcionários.',
+    ],
+  },
+  {
     version: '1.0.53',
     date: '2026-12-21',
     notes: [

@@ -79,7 +79,9 @@ const emailedOf = (offer) => (offer?.proposalEmails || []).length > 0
 // "Tipo de serviço" (Interno/Externo, 2026-12-21): the OS says where it is now (Ver OS can switch it); an offer, or an item of
 // it, that has no OS yet says what was chosen in its details, and nothing while it was not chosen.
 const locationName = (code) => serviceLocations.find(([key]) => key === code)?.[1] || ''
-const valueOf = (record) => record?.labelQuote?.pending || !record?.proposal ? null : osValueOf(record.proposal)
+// The value of an offer (its proposal) or of an OS; also the column Valor of the "i" of Cadastros (src/registryWork.js).
+export const workValue = (record) => record?.labelQuote?.pending || !record?.proposal ? null : osValueOf(record.proposal)
+const valueOf = workValue
 
 // The facts of an offer: its OS give the numbers and notes that only an OS has (any of them).
 export function offerFacts(offer, orders = []) {

@@ -28,6 +28,8 @@ import { blockedMessage, createLoginThrottle } from './loginThrottle.js'
 import { removeOrderReceivables } from './receivables.js'
 import { cancelInvoice, invoiceTitle } from './orderInvoices.js'
 import { pauseReasonNames, sectorRows, SWITCH_PAUSE_REASON } from './registries.js'
+import { pauseUsage } from './pauseUsage.js'
+import { actorOf, recordRegistryChange } from './registryHistory.js'
 import { formatQuantity } from './materialUnits.js'
 import { recordPasswordChange } from './passwordReset.js'
 import { quoteNumberOf } from './workNumbers.js'
@@ -375,6 +377,35 @@ export default function createOperationsRouter(pool) {
     if (request.adminRole !== 'admin' && employees.some(isStaff)) throw new OperationError(403, 'Somente administradores cadastram, alteram, desativam ou excluem funcionários administrativos.')
   }
 
+  // Cadastros › Funcionários, the "i" (2026-12-22): the changes of the registration are recorded from now on, after the
+  // save (server/registryHistory.js). The password and the access code show only as changed, never their value.
+  const typeLabels = { operator: 'Operador', administrative: 'Administrativo', both: 'Operador e Administrativo' }
+  async function employeeView(employee) {
+    if (!employee) return null
+    const [sectors, machines, laborServices] = await Promise.all([sectorRows(), machineRows(), laborServiceRows()])
+    const names = (rows, ids) => ids.map((id) => rows.find((row) => String(row.id) === String(id))?.name).filter(Boolean)
+    const allowed = allowedResources(employee.allowedResources)
+    const resources = !isOperator(employee) ? '' : allowed ? [...names(machines, allowed.machines), ...names(laborServices, allowed.laborServices)].join(', ') : 'Todas as máquinas e serviços'
+    return { name: employee.name, cpf: employee.cpf, email: employee.email || '', birthDate: employee.birthDate || '', employeeType: typeLabels[employee.type] || '', sectors: names(sectors, employee.sectorIds || []).join(', '), resources, panelAccount: isStaff(employee) && employee.panelAccount === true ? 'Sim' : '', active: employee.active === false ? 'Desativado' : 'Ativo' }
+  }
+  async function recordEmployeeChange(request, type, before, after) {
+    try {
+      const [old, now] = await Promise.all([employeeView(before), employeeView(after)])
+      // A password or a code given for the first time comes with the change of type, which the history already shows.
+      const changed = (field) => type === 'edited' && before[field] && after[field] && after[field] !== before[field]
+      const extra = [changed('passwordHash') && { field: 'password', before: '', after: '' }, changed('accessCode') && { field: 'accessCode', before: '', after: '' }].filter(Boolean)
+      await mutateStore((store) => { recordRegistryChange(store, { registry: 'employees', recordId: (after || before).id, type, actor: actorOf(request), before: old, after: now, extra }) })
+    } catch (error) { console.error('Falha ao registrar o histórico do cadastro:', error.message) }
+  }
+
+  // The "i" of the employee: every pause the employee made (server/pauseUsage.js).
+  router.get('/employees/:id/pauses', requireAdmin, async (request, response) => {
+    try {
+      if (!(await employeeRows()).some((item) => String(item.id) === request.params.id)) throw new OperationError(404, 'Funcionário não encontrado.')
+      response.set('Cache-Control', 'no-store').json({ items: await pauseUsage(pool, await readStore(), (event) => String(event.employeeId) === request.params.id) })
+    } catch (error) { sendError(response, error) }
+  })
+
   router.post('/employees', requireAdmin, async (request, response) => {
     try {
       onlyAdministratorsFor(request, { type: request.body?.type })
@@ -394,6 +425,7 @@ export default function createOperationsRouter(pool) {
           return created
         })
       }
+      await recordEmployeeChange(request, 'created', null, employee)
       response.status(201).json({ item: publicEmployee(employee, { withCode: true }) })
     } catch (error) { sendError(response, duplicateEntry(error)) }
   })
@@ -425,6 +457,7 @@ export default function createOperationsRouter(pool) {
       // A new password or a change of type ends the administrative sessions already open.
       if (isStaff(fields) !== isStaff(previous) || fields.passwordHash !== previous.passwordHash) await revokeAccountSessions(staffAccountId(previous.id))
       if (isStaff(previous) && isStaff(fields) && fields.passwordHash !== previous.passwordHash) await recordPasswordChange('admin', { ...employee, id: staffAccountId(previous.id) }, { id: request.adminId, name: request.adminName })
+      await recordEmployeeChange(request, 'edited', previous, { ...previous, ...employee })
       response.json({ item: publicEmployee(employee, { withCode: true }) })
     } catch (error) { sendError(response, duplicateEntry(error)) }
   })
@@ -432,7 +465,8 @@ export default function createOperationsRouter(pool) {
   router.delete('/employees/:id', requireAdmin, async (request, response) => {
     try {
       if (request.adminId === staffAccountId(request.params.id)) throw new OperationError(409, 'Você não pode excluir sua própria conta.')
-      onlyAdministratorsFor(request, (await employeeRows()).find((item) => String(item.id) === request.params.id))
+      const removed = (await employeeRows()).find((item) => String(item.id) === request.params.id)
+      onlyAdministratorsFor(request, removed)
       if ((await employeesWithActivity(pool)).has(String(request.params.id))) throw new OperationError(409, 'Este funcionário já tem registros no sistema. Desative o cadastro em vez de excluir.')
       if (pool) {
         const [result] = await pool.execute('DELETE FROM employees WHERE id = ?', [request.params.id])
@@ -444,6 +478,7 @@ export default function createOperationsRouter(pool) {
         store.employees.splice(index, 1)
       })
       await revokeAccountSessions(staffAccountId(request.params.id))
+      if (removed) await recordEmployeeChange(request, 'deleted', removed, null)
       response.status(204).end()
     } catch (error) { sendError(response, error) }
   })
@@ -461,6 +496,7 @@ export default function createOperationsRouter(pool) {
       if (pool) await pool.execute('UPDATE employees SET active = ? WHERE id = ?', [active ? 1 : 0, request.params.id])
       else await mutateStore((store) => { Object.assign(store.employees.find((item) => String(item.id) === request.params.id), { active }) })
       if (!active) await revokeAccountSessions(staffAccountId(previous.id))
+      await recordEmployeeChange(request, 'edited', previous, { ...previous, active })
       response.json({ item: publicEmployee({ ...previous, active }, { withCode: true }) })
     } catch (error) { sendError(response, error) }
   })
