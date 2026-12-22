@@ -11,6 +11,7 @@ import { invalidUnitMessage, materialUnit, unitPriceLabel, validMaterialUnit, va
 import { quantityUnitMessage, quantityUnitOf, validQuantityUnit } from './quantityUnits.js'
 import { upperText } from './workText.js'
 import { hasOwnTitle } from './offerItems.js'
+import { orderDiscountPercent, orderDiscountShare, orderDiscountValue } from './proposalMath.js'
 
 // `logDetails`: what the refusal involved, for the system logs (never shown on the screen).
 const fail = (status, message, logDetails) => { const error = new Error(message); error.status = status; if (logDetails) error.logDetails = logDetails; throw error }
@@ -168,10 +169,21 @@ export function editOrder(order, state, body, catalog = {}) {
   // Proposals with an OS value keep the service value as the cost; the profit is what the customer pays beyond it.
   // Older ones kept the price in the service value.
   if (proposal.osValue != null) fields.proposal.osValue = numeric(proposal.osValue, 'Valor da OS', { max: 1e12 })
+  // A Valor da OS changed here is the one charged from now on, also when the OS has the PDF of a proposal (server/proposalMath.js).
+  if (fields.proposal.osValue != null && Number(fields.proposal.osValue) !== Number(order.proposal?.osValue)) fields.proposal.osValueEdited = true
+  // Desconto in R$ (2026-12-22): its % is worked out on the value before it (server/proposalMath.js).
+  // Only a discount really changed is saved: the same value written again leaves the proposal (and its history) as it was.
+  if (proposal.discountValue != null && proposal.discountValue !== '') {
+    const typed = Math.round(numeric(proposal.discountValue, 'Desconto (R$)', { max: 1e12 }) * 100) / 100
+    if (Math.abs(typed - orderDiscountValue(order.proposal || {})) >= 0.005) {
+      fields.proposal.discountValue = Math.round(typed / orderDiscountShare(fields.proposal) * 100) / 100
+      fields.proposal.discount = Math.min(100, orderDiscountPercent({ ...fields.proposal, discountValue: typed }))
+    }
+  }
   if (proposal.totalTime != null) fields.proposal.totalTime = text(proposal.totalTime)
   fields.proposal.profit = fields.proposal.osValue != null ? Math.round((fields.proposal.osValue - fields.proposal.serviceValue) * 100) / 100 : fields.proposal.serviceValue - fields.proposal.materials - fields.proposal.labor
   // The profit is only recalculated when a value of the proposal changes; older proposals kept it computed another way.
-  if (['serviceValue', 'materials', 'labor', 'margin', 'discount', 'osValue'].every((key) => Number(fields.proposal[key] ?? 0) === Number(order.proposal?.[key] ?? 0)) && order.proposal?.profit != null) fields.proposal.profit = order.proposal.profit
+  if (['serviceValue', 'materials', 'labor', 'margin', 'discount', 'discountValue', 'osValue'].every((key) => Number(fields.proposal[key] ?? 0) === Number(order.proposal?.[key] ?? 0)) && order.proposal?.profit != null) fields.proposal.profit = order.proposal.profit
   const attachmentIds = source.attachmentIds
   if (!Array.isArray(attachmentIds) || new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.some((id) => !order.attachments?.some((item) => item.id === id))) fail(400, 'Anexos inválidos.')
   fields.attachments = (order.attachments || []).filter((item) => attachmentIds.includes(item.id))

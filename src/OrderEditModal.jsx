@@ -18,6 +18,7 @@ import { lockPageScroll } from './scrollLock.js'
 import { activeInvoices } from '../server/partialBilling.js'
 import { invoiceTitle } from './OrderInvoiceModal.jsx'
 import { hasOwnTitle, itemUnderTitle, workTitle } from '../server/offerItems.js'
+import { orderDiscountPercent, orderDiscountValue } from '../server/proposalMath.js'
 
 function useDialog(dialog) {
   useEffect(() => {
@@ -99,7 +100,7 @@ export function orderEditDraft(order) {
   const stages = source.operation.stages.map((stage) => stageCodeOf(stage) || stage.name)
   const resources = { materials: [], laborEntries: [], ...source.resources, ...serviceDetails(source.resources), stages, kind: source.resources?.kind || source.proposal?.kind || 'service' }
   resources.stageLayout = readStageLayout(resources, contractOf(source))
-  return { order: { ...source, resources, proposal: { key: 'A', title: '', materials: 0, labor: 0, serviceValue: 0, margin: 0, discount: 0, ...source.proposal }, attachmentIds: (source.attachments || []).map((item) => item.id) }, stageCounts: Object.fromEntries(stages.map((code, index) => [code, source.operation.stageCounts[source.operation.stages[index].key] || 0])), expectedUpdatedAt: source.updatedAt || source.createdAt, expectedOperation: { status: source.operation.status, stages: source.operation.stages, stageCounts: source.operation.stageCounts, activeSessionIds: activeSessions(source.operation).map((session) => session.id) } }
+  return { order: { ...source, resources, proposal: { key: 'A', title: '', materials: 0, labor: 0, serviceValue: 0, margin: 0, discount: 0, ...source.proposal, discountValue: orderDiscountValue(source.proposal) }, attachmentIds: (source.attachments || []).map((item) => item.id) }, stageCounts: Object.fromEntries(stages.map((code, index) => [code, source.operation.stageCounts[source.operation.stages[index].key] || 0])), expectedUpdatedAt: source.updatedAt || source.createdAt, expectedOperation: { status: source.operation.status, stages: source.operation.stages, stageCounts: source.operation.stageCounts, activeSessionIds: activeSessions(source.operation).map((session) => session.id) } }
 }
 
 export default function OrderEditModal({ order, confirmCompleted, onSave, onUpload, onClose }) {
@@ -181,6 +182,7 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
   }
   const field = (label, key, options = {}) => <label className="os-edit-field" key={key}>{label}<input value={data[key] || ''} onChange={(event) => update(key, event.target.value)} {...options} /></label>
   const numberField = (label, key) => <label className="os-edit-field" key={key}>{label}<input type="number" min="0" max={{ margin: 1000, discount: 100 }[key]} step="0.01" value={data.proposal[key] ?? ''} onChange={(event) => proposal(key, event.target.value)} required /></label>
+  const discountField = <label className="os-edit-field" key="discountValue">Desconto (R$)<input type="number" min="0" step="0.01" aria-label="Desconto (R$)" value={data.proposal.discountValue ?? ''} onChange={(event) => proposal('discountValue', event.target.value)} required /><small className="os-edit-hint">{Number(data.proposal.discountValue) > 0 ? `${String(orderDiscountPercent(data.proposal)).replace('.', ',')}% do valor antes do desconto` : 'Sem desconto'}</small></label>
   return <dialog ref={dialog} className="os-history-modal os-edit-modal" aria-labelledby="os-edit-title" onCancel={(event) => { event.preventDefault(); close() }} {...backdropClose(close)}>
     <header className="os-history-heading"><div><h2 id="os-edit-title">Editar ordem de serviço</h2><p>{[order.code, upper(workTitle(order)), upper(itemUnderTitle(order))].filter(Boolean).join(' · ')}</p></div><button className="os-icon-button" type="button" onClick={close} disabled={busy} aria-label="Fechar edição" title="Fechar edição"><X size={18} /></button></header>
     <div className="os-edit-tabs" role="tablist" aria-label="Dados da edição">{[['data', 'Dados da OS'], ['resources', 'Recursos'], ['process', 'Processo'], ['proposal', 'Proposta e anexos']].map(([key, label]) => <button key={key} type="button" id={`os-edit-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`os-edit-panel-${key}`} tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)} onKeyDown={(event) => {
@@ -245,7 +247,7 @@ export default function OrderEditModal({ order, confirmCompleted, onSave, onUplo
               <label className="os-edit-field">Título da proposta<input value={data.proposal.title || ''} maxLength={160} onChange={(event) => proposal('title', event.target.value)} /></label>
               {/* Opened with a Prazo de execução, the OS has one date, the Prazo de entrega of its data. */}
               {!order.executionDays && <label className="os-edit-field">Prazo acordado<input type="date" value={data.proposal.deadline?.slice(0, 10) || ''} onChange={(event) => proposal('deadline', event.target.value)} required /></label>}
-              {data.proposal.osValue != null && numberField('Valor da OS (R$)', 'osValue')}{numberField('Valor do serviço (R$)', 'serviceValue')}{numberField('Materiais (R$)', 'materials')}{numberField('Mão de obra (R$)', 'labor')}{numberField('Margem (%)', 'margin')}{numberField('Desconto (%)', 'discount')}
+              {data.proposal.osValue != null && numberField('Valor da OS (R$)', 'osValue')}{numberField('Valor do serviço (R$)', 'serviceValue')}{numberField('Materiais (R$)', 'materials')}{numberField('Mão de obra (R$)', 'labor')}{numberField('Margem (%)', 'margin')}{discountField}
               <label className="os-edit-field">Tempo de máquina<input value={data.proposal.machine || ''} maxLength={160} onChange={(event) => proposal('machine', event.target.value)} /></label><label className="os-edit-field">Tempo de serviço<input value={data.proposal.serviceTime || ''} maxLength={160} onChange={(event) => proposal('serviceTime', event.target.value)} /></label>{data.proposal.totalTime != null && <label className="os-edit-field">Horas totais<input value={data.proposal.totalTime} maxLength={160} onChange={(event) => proposal('totalTime', event.target.value)} /></label>}
             </div><h3>Anexos</h3><ul className="os-edit-attachments">{(order.attachments || []).filter((item) => data.attachmentIds.includes(item.id)).map((item) => <li key={item.id}><span>{item.name}</span><button className="os-icon-button" type="button" aria-label={`Remover anexo ${item.name}`} title="Remover anexo" onClick={() => update('attachmentIds', data.attachmentIds.filter((id) => id !== item.id))}><Trash2 size={16} /></button></li>)}</ul>
           </>}

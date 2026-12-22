@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { proposalCosts, proposalPricing, osValueOf, hoursText } from '../server/proposalMath.js'
+import { amountWithPercent, letterAmounts, orderDiscountPercent, orderDiscountValue, proposalCosts, proposalPricing, osValueOf, hoursText, quoteTotalOf } from '../server/proposalMath.js'
 import { orderValue } from '../server/receivables.js'
 import { orderCosts } from '../server/payables.js'
 import { proposalSections } from '../server/offers.js'
@@ -23,11 +23,38 @@ test('costs and hours: machine hours and labor (hora homem) hours are kept apart
 
 test('the OS value is the cost plus the gross profit, less the discount', () => {
   // The case of the proposal screen: R$ 1.532,40 of materials and R$ 300,00 of labor, 15% of gross profit.
-  assert.deepEqual(proposalPricing({ materials: 1532.4, labor: 300, margin: 15, discount: 0 }), { serviceValue: 1832.4, osValue: 2107.26, profit: 274.86 })
-  assert.deepEqual(proposalPricing({ materials: 1000, labor: 500, margin: 20, discount: 10 }), { serviceValue: 1500, osValue: 1620, profit: 120 })
-  assert.deepEqual(proposalPricing({ materials: 1000, labor: 0, margin: 0, discount: 0 }), { serviceValue: 1000, osValue: 1000, profit: 0 })
+  // `grossValue` is the value before the discount; `discountValue` the discount in R$ and `discount` its % (2026-12-22).
+  assert.deepEqual(proposalPricing({ materials: 1532.4, labor: 300, margin: 15, discount: 0 }), { serviceValue: 1832.4, grossValue: 2107.26, discountValue: 0, discount: 0, osValue: 2107.26, profit: 274.86 })
+  assert.deepEqual(proposalPricing({ materials: 1000, labor: 500, margin: 20, discount: 10 }), { serviceValue: 1500, grossValue: 1800, discountValue: 180, discount: 10, osValue: 1620, profit: 120 })
+  assert.deepEqual(proposalPricing({ materials: 1000, labor: 0, margin: 0, discount: 0 }), { serviceValue: 1000, grossValue: 1000, discountValue: 0, discount: 0, osValue: 1000, profit: 0 })
   assert.equal(proposalPricing({ materials: 100, labor: 0, margin: 10, discount: 50 }).profit, -45, 'a deep discount shows as a loss')
-  assert.deepEqual(proposalPricing({}), { serviceValue: 0, osValue: 0, profit: 0 })
+  assert.deepEqual(proposalPricing({}), { serviceValue: 0, grossValue: 0, discountValue: 0, discount: 0, osValue: 0, profit: 0 })
+})
+
+test('the discount in R$ shows the % of the value before it, and never passes it', () => {
+  assert.deepEqual(proposalPricing({ materials: 3000, labor: 1000, margin: 0, discountValue: 200 }), { serviceValue: 4000, grossValue: 4000, discountValue: 200, discount: 5, osValue: 3800, profit: -200 })
+  assert.deepEqual(proposalPricing({ materials: 1000, labor: 500, margin: 20, discountValue: 180 }), proposalPricing({ materials: 1000, labor: 500, margin: 20, discount: 10 }), 'the same discount in R$ and in %')
+  assert.equal(proposalPricing({ materials: 100, labor: 0, margin: 0, discountValue: 500 }).osValue, 0, 'a discount larger than the value stops at it')
+  assert.equal(proposalPricing({ materials: 100, labor: 0, margin: 0, discountValue: -5 }).discountValue, 0)
+  assert.equal(amountWithPercent(200, 5).replace(/\s/g, ' '), 'R$ 200,00 (5%)')
+  assert.equal(amountWithPercent(150, 3.33).replace(/\s/g, ' '), 'R$ 150,00 (3,33%)')
+  // The letters A and B: the items at full price, the discount and the interest apart.
+  const document = { items: [{ quantity: 2, unitPrice: 2000 }], discountValue: 200, interestValue: 120 }
+  assert.deepEqual(letterAmounts(document), { original: 4000, discountValue: 200, interestValue: 120, total: 3920, discount: 5, interest: 3 })
+  assert.deepEqual(letterAmounts({ items: [{ quantity: 1, unitPrice: 900 }] }), { original: 900, discountValue: 0, interestValue: 0, total: 900, discount: 0, interest: 0 }, 'a document from before has neither')
+})
+
+test('Editar OS: the discount in R$ of an OS, from the % of the proposals made before it', () => {
+  assert.equal(orderDiscountValue({ osValue: 1620, discount: 10 }), 180)
+  assert.equal(orderDiscountValue({ serviceValue: 1000, discount: 10 }), 100, 'before the OS value, the % was on the service value')
+  assert.equal(orderDiscountValue({ osValue: 3800, discount: 5, discountValue: 200 }), 200)
+  assert.equal(orderDiscountValue({ osValue: 900 }), 0)
+  assert.equal(orderDiscountPercent({ osValue: 3800, discountValue: 200 }), 5)
+  assert.equal(orderDiscountPercent({ serviceValue: 1000, discountValue: 100 }), 10)
+  // The OS of one item of several shows its part of the discount of the whole proposal.
+  const item = { offerItemShare: true, osValue: 1900, discountValue: 200, document: { total: 3800 } }
+  assert.equal(orderDiscountValue(item), 100)
+  assert.equal(orderDiscountPercent({ ...item, discountValue: 100 }), 5)
 })
 
 test('the amount charged: document total, then OS value, then the price kept by older proposals', () => {
@@ -43,6 +70,16 @@ test('the amount charged: document total, then OS value, then the price kept by 
   assert.deepEqual([costs.valueCents, costs.estimatedCostCents, costs.costCents, costs.marginCents], [210726, 183240, 183240, 27486])
 })
 
+test('a Valor da OS changed in Editar OS is charged, also when the OS has the PDF of a proposal', () => {
+  const proposal = { osValue: 700, serviceValue: 530, document: { total: 700 } }
+  assert.equal(osValueOf({ ...proposal, osValue: 680 }), 700, 'kept but not changed in Editar OS: the PDF')
+  const edited = { ...proposal, osValue: 680, osValueEdited: true }
+  assert.equal(osValueOf(edited), 680)
+  assert.equal(quoteTotalOf(edited), 700, 'the quote itself is still the one of the PDF')
+  assert.deepEqual(orderValue({ proposal: edited }), { serviceCents: 68000, discount: 0, valueCents: 68000 })
+  assert.equal(quoteTotalOf({ osValue: 500 }), 500)
+})
+
 test('the customer PDF charges the OS value and never shows the cost', () => {
   const offer = { service: 'Eixo', company: 'Cliente', cnpj: '12345678000190', labelNumber: 'E1', quantity: 10, deadline: '2026-12-20', description: 'x', attachments: [] }
   const conditions = (proposal) => proposalSections(offer, proposal, { materials: [], laborEntries: [] }).find((section) => section.name === 'Condições da proposta')
@@ -54,7 +91,7 @@ test('the customer PDF charges the OS value and never shows the cost', () => {
 test('generating a proposal document derives costs and hours from the offer and charges the OS value', () => {
   // R$ 500,00 + R$ 1.032,40 of materials and R$ 300,00 of labor: cost R$ 1.832,40, all of it machine time; 15% of gross profit.
   const item = { quantity: 10, resources: { kind: 'service', materials: [{ quantity: 12.5, unitPrice: 40 }, { quantity: 8, unitPrice: 129.05 }], laborEntries: [{ type: 'machine', hours: 30, hourlyRate: 10 }] } }
-  assert.deepEqual(proposalPricing({ ...proposalCosts(item.resources), margin: 15, discount: 0 }), { serviceValue: 1832.4, osValue: 2107.26, profit: 274.86 })
+  assert.deepEqual(proposalPricing({ ...proposalCosts(item.resources), margin: 15, discount: 0 }), { serviceValue: 1832.4, grossValue: 2107.26, discountValue: 0, discount: 0, osValue: 2107.26, profit: 274.86 })
   // The values sent by the form are not trusted: costs and hours come from the offer.
   const option = { key: 'A', title: 'Opção A', deadline: '2027-01-01', margin: 15, discount: 0, serviceValue: 1, materials: 2, labor: 3, machine: 'x', serviceTime: '999 horas', totalTime: 'y' }
   // Letter model: 10 pieces at R$ 210,73 is R$ 2.107,30, the card's R$ 2.107,26 rounded per piece; the chosen margin stays.

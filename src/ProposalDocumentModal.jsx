@@ -5,7 +5,7 @@ import { PayableModal } from './PayableModal.jsx'
 import MoneyInput from './MoneyInput.jsx'
 import ProposalSettingsModal from './ProposalSettingsModal.jsx'
 import { payableRequest } from './payablesApi.js'
-import { itemTotal, LABOR_SITUATIONS, laborHours, laborParts, laborRowTotal, letterTotal, PRICE_LIST_MODELS, rateFor, round2, situationLabels, situationNames, tableTotals } from '../server/proposalMath.js'
+import { amountWithPercent, itemTotal, LABOR_SITUATIONS, laborHours, laborParts, laborRowTotal, letterAmounts, letterTotal, PRICE_LIST_MODELS, rateFor, round2, situationLabels, situationNames, tableTotals } from '../server/proposalMath.js'
 import { PAYMENT_DAYS_MAX, paymentDaysText } from '../server/clientPaymentTerm.js'
 import { upper } from './displayCase.js'
 import { sameWorkText } from '../server/workText.js'
@@ -103,6 +103,29 @@ function paymentHint(client, days) {
 const internalDescription = 'Vem só com o título da oferta. A descrição da oferta é interna e não vai para o PDF.'
 const moreForTheClient = `${internalDescription} Se o cliente precisar de mais detalhes, escreva aqui.`
 
+// Desconto e juros (2026-12-22), at the end of the letters A and B: in R$ over the Preço global, with the % beside. Zero is not
+// printed; with a value the PDF shows the Valor original, the discount or the interest and the Valor final.
+const letterDocument = (draft) => ({ items: draft.items.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) || 0 })), discountValue: Number(draft.discountValue) || 0, interestValue: Number(draft.interestValue) || 0 })
+function LetterAdjustments({ draft, set }) {
+  const amounts = letterAmounts(letterDocument(draft)), adjusted = amounts.discountValue > 0 || amounts.interestValue > 0
+  const tooMuch = amounts.discountValue > 0 && amounts.discountValue >= amounts.original
+  const share = (value, percent) => value > 0 ? `${String(percent).replace('.', ',')}% do valor original` : 'Não aparece no PDF'
+  return <section className="proposal-doc-section proposal-adjustments"><h3>Desconto e juros</h3>
+    <p className="payable-hint">Valores zerados não aparecem no PDF. Preenchidos, o PDF mostra o valor original, o desconto ou os juros e o valor final.</p>
+    <div className="proposal-doc-grid">
+      <label>Desconto<MoneyInput aria-label="Desconto" value={draft.discountValue || ''} onChange={(value) => set('discountValue', value)} /><small className="payable-hint">{share(amounts.discountValue, amounts.discount)}</small></label>
+      <label>Juros<MoneyInput aria-label="Juros" value={draft.interestValue || ''} onChange={(value) => set('interestValue', value)} /><small className="payable-hint">{share(amounts.interestValue, amounts.interest)}</small></label>
+    </div>
+    {adjusted && <dl className="proposal-adjust-summary" aria-label="Valores da proposta">
+      <div><dt>Valor original</dt><dd>{money(amounts.original)}</dd></div>
+      {amounts.discountValue > 0 && <div><dt>Desconto</dt><dd>− {amountWithPercent(amounts.discountValue, amounts.discount)}</dd></div>}
+      {amounts.interestValue > 0 && <div><dt>Juros</dt><dd>+ {amountWithPercent(amounts.interestValue, amounts.interest)}</dd></div>}
+      <div className="proposal-adjust-final"><dt>Valor final</dt><dd>{money(amounts.total)}</dd></div>
+    </dl>}
+    {tooMuch && <p className="admin-tool-error" role="alert">O desconto deve ser menor que o valor original da proposta.</p>}
+  </section>
+}
+
 function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient, labelCalc = null }) {
   const issuer = settings.issuers.find((item) => item.id === draft.issuerId)
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
@@ -166,6 +189,7 @@ function LetterForm({ model, draft, setDraft, settings, catalog, paymentClient, 
         <label>Contato<input maxLength={40} value={draft.technician?.phone || ''} onChange={(event) => set('technician', { ...draft.technician, phone: event.target.value })} /></label>
       </div>
     </section>
+    <LetterAdjustments draft={draft} set={set} />
   </div>
 }
 
@@ -297,22 +321,28 @@ function TableForm({ model, draft, setDraft, settings, assignments, setAssignmen
 // `initialModel` opens a model right away (the Etiqueta sheet; "Trocar modelo" goes to the others).
 // `number`: another quote made with the data of the system (2026-12-14) keeps the number of the one before ("keep") or takes a
 // new one ("new"); without it, the usual rule of each model.
-export default function ProposalDocumentModal({ offer, option, onClose, onSaved, orderCode = null, initialModel = null, models = null, number = null }) {
+// `fromOrder` (2026-12-22, Propostas of Ver OS): { code, base: 'fresh' | 'current', number: 'keep' | 'new' }, a new proposal of
+// an OS already open (server/orderProposals.js); with `orderCode` too, the new quote of an etiqueta OS.
+export default function ProposalDocumentModal({ offer, option, onClose, onSaved, orderCode = null, initialModel = null, models = null, number: numberChoice = null, fromOrder = null }) {
+  const number = numberChoice || fromOrder?.number || null, orderProposal = fromOrder && !orderCode ? fromOrder.code : null
   const saved = offer.proposal?.document
   const [model, setModel] = useState(null), [draft, setDraft] = useState(null), [settings, setSettings] = useState(null), [catalog, setCatalog] = useState(null), [paymentClient, setPaymentClient] = useState(null)
   const [labelCalc, setLabelCalc] = useState(null), [assignments, setAssignments] = useState({}), [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(false), [settingsOpen, setSettingsOpen] = useState(false)
   const formId = useId()
-  // The document charges the OS value of the option: cost plus gross profit, less the discount.
-  const value = option ? Number(option.osValue || 0) : 0
+  // The document charges the OS value of the option: cost plus gross profit, less the discount. The letters A and B come with
+  // the items at the value before the discount, and the discount apart (2026-12-22).
+  const value = option ? Number(option.osValue || 0) : 0, grossValue = option ? Number(option.grossValue ?? option.osValue ?? 0) : 0, discountValue = option ? Number(option.discountValue) || 0 : 0
 
   async function load(key, fresh = false) {
     setLoading(true); setError(''); setAssignments({})
     try {
-      const query = orderCode ? `/orders/${encodeURIComponent(orderCode)}/label-quote-draft?model=${key}${fresh ? '&fresh=1' : ''}` : `/offers/${offer.id}/proposal-draft?model=${key}&value=${value.toFixed(2)}&deadline=${encodeURIComponent(option?.deadline || offer.deadline || '')}${fresh ? '&fresh=1' : ''}${number ? `&number=${number}` : ''}`
+      const query = orderCode ? `/orders/${encodeURIComponent(orderCode)}/label-quote-draft?model=${key}${fresh || fromOrder?.base === 'fresh' ? '&fresh=1' : ''}${fromOrder?.number ? `&number=${fromOrder.number}` : ''}`
+        : orderProposal ? `/orders/${encodeURIComponent(orderProposal)}/proposal-draft?model=${key}&base=${fresh ? 'fresh' : fromOrder.base}&number=${fromOrder.number}`
+          : `/offers/${offer.id}/proposal-draft?model=${key}&value=${grossValue.toFixed(2)}&discount=${discountValue.toFixed(2)}&deadline=${encodeURIComponent(option?.deadline || offer.deadline || '')}${fresh ? '&fresh=1' : ''}${number ? `&number=${number}` : ''}`
       const [data, status] = await Promise.all([payableRequest(query), payableRequest('/fiscal/status').catch(() => null)])
       const next = data.draft
       // Units are limited to unit, kg and metre; older proposals with other units reopen as unit.
-      if (next.items) next.items = next.items.map((item) => ({ ...item, unit: proposalUnit(item.unit), unitPrice: apiMoney(item.unitPrice) }))
+      if (next.items) Object.assign(next, { items: next.items.map((item) => ({ ...item, unit: proposalUnit(item.unit), unitPrice: apiMoney(item.unitPrice) })), discountValue: apiMoney(next.discountValue), interestValue: apiMoney(next.interestValue) })
       setDraft(next); setSettings(data.settings); setCatalog(status); setPaymentClient(data.paymentClient || null); setUsedNumbers(data.usedNumbers || {}); setKeptNumber(data.keptNumber ? { number: data.keptNumber, next: data.nextNumber } : null); setOwnNumber(data.ownNumber || null); setLabelCalc(data.labelCalc || null); setModel(key)
     } catch (caught) { setError(caught.message) } finally { setLoading(false) }
   }
@@ -325,14 +355,16 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
       if (missing) return setError(missing)
     }
     setBusy(true); setError('')
-    const document = draft.items ? { ...draft, scope: draft.scope.map((line) => line.trim()).filter(Boolean), items: draft.items.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) || 0 })) } : draft
+    const document = draft.items ? { ...draft, scope: draft.scope.map((line) => line.trim()).filter(Boolean), ...letterDocument(draft) } : draft
     const repeated = repeatedOn ? { repeatNumber: draft.number } : {}
     const learned = Object.entries(assignments).map(([id, rowId]) => ({ name: draft.usage.find((item) => item.id === id)?.name, rowId })).filter((item) => item.name && item.rowId)
     try {
+      const kept = ownNumber && ownNumber === numberOf(document) ? { keepNumber: true } : {}
       const result = orderCode
-        ? await payableRequest(`/orders/${encodeURIComponent(orderCode)}/label-quote-document`, 'POST', { model, document, assignments: learned, ...repeated })
-        : await payableRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model, document, option, assignments: learned, ...repeated, ...(ownNumber && ownNumber === numberOf(document) ? { keepNumber: true } : {}) })
-      await onSaved(orderCode ? result : result.item, model)
+        ? await payableRequest(`/orders/${encodeURIComponent(orderCode)}/label-quote-document`, 'POST', { model, document, assignments: learned, ...repeated, ...(fromOrder ? { fromProposals: true, ...kept } : {}) })
+        : orderProposal ? await payableRequest(`/orders/${encodeURIComponent(orderProposal)}/proposal-document`, 'POST', { model, document, assignments: learned, base: fromOrder.base, ...repeated, ...kept })
+          : await payableRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model, document, option, assignments: learned, ...repeated, ...kept })
+      await onSaved(orderCode || orderProposal ? result : result.item, model)
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
 
@@ -346,16 +378,18 @@ export default function ProposalDocumentModal({ offer, option, onClose, onSaved,
   // Letter models charge what is typed in their items. A price list (Nestlé) charges the contract prices: its total is
   // shown against the option, as it becomes the Valor da OS of the option once the PDF is generated. The etiqueta quote of
   // an OS is not compared (its OS had no option).
-  const documentTotal = draft?.items ? draft.items.reduce((total, item) => total + itemTotal({ quantity: item.quantity, unitPrice: Number(item.unitPrice) || 0 }), 0)
-    : draft && settings && PRICE_LIST_MODELS.includes(model) && !orderCode ? tableTotals(tableDocument(model, draft, settings)).total : null
+  const amounts = draft?.items ? letterAmounts(letterDocument(draft)) : null
+  const documentTotal = amounts ? amounts.total
+    : draft && settings && PRICE_LIST_MODELS.includes(model) && !orderCode && !orderProposal ? tableTotals(tableDocument(model, draft, settings)).total : null
   const current = proposalModels.find((item) => item.key === model)
   const numberOf = (document) => String((document?.items ? document.quoteNumber : document?.number) ?? '').trim()
   const numberNote = number && ownNumber && ownNumber === numberOf(draft) ? `Esta cotação fica com o mesmo número da anterior: ${ownNumber}. A anterior continua guardada em “Ver cotações”.` : number === 'keep' && draft && !ownNumber ? 'Este modelo usa outra numeração, por isso a cotação sai com um número novo.' : ''
-  const differs = documentTotal != null && value > 0 && Math.abs(documentTotal - value) > 0.005
+  // A letter differs when its items are not at the value of the option (the discount typed in the form is not a difference).
+  const differs = documentTotal != null && value > 0 && Math.abs(documentTotal - value) > 0.005 && (!amounts || Math.abs(amounts.original - grossValue) > 0.005)
   const footer = model ? <>{differs && <p className="payable-hint proposal-total-differs" role="status">{PRICE_LIST_MODELS.includes(model) && !orderCode ? <>Esta planilha usa os preços do contrato: o total ({money(documentTotal)}) passa a ser o Valor da OS desta opção, no lugar de {money(value)}. Os custos da GMAC continuam os da oferta.</> : <>O total deste documento ({money(documentTotal)}) é diferente do Valor da OS desta opção ({money(value)}). Use «Recomeçar com dados do sistema» para voltar ao valor calculado; o recebimento da OS segue o total do documento.</>}</p>}<button className="admin-tool-button" type="button" disabled={busy} onClick={() => { setModel(null); setDraft(null) }}><ArrowLeft size={16} />Trocar modelo</button><button className="admin-tool-button" type="button" disabled={busy} onClick={() => load(model, true)}>Recomeçar com dados do sistema</button><button className="admin-tool-button admin-tool-button--primary" form={formId} type="submit" disabled={busy}><FileText size={16} />{busy ? 'Gerando...' : 'Gerar PDF'}</button></> : <button className="admin-tool-button" type="button" onClick={onClose}>Cancelar</button>
   // Rendered at the document root so the screen that opens it cannot restyle the form.
   return createPortal(<>
-    <PayableModal title={model ? `${orderCode ? 'Orçamento da etiqueta' : 'Proposta'} · ${current.title}` : orderCode ? 'Escolha o modelo do orçamento' : 'Escolha o modelo da proposta'} className="proposal-doc-modal" wide busy={busy} onClose={onClose} footer={footer}>
+    <PayableModal title={model ? `${orderCode ? fromOrder ? 'Novo orçamento da etiqueta' : 'Orçamento da etiqueta' : orderProposal ? 'Nova proposta' : 'Proposta'} · ${current.title}` : orderCode ? 'Escolha o modelo do orçamento' : 'Escolha o modelo da proposta'} className="proposal-doc-modal" wide busy={busy} onClose={onClose} footer={footer}>
       {!model ? <div className="proposal-model-step">
         <p>{orderCode ? 'Selecione o modelo do orçamento. As horas cobradas e o material consumido na OS já vêm preenchidos.' : 'Selecione o modelo do documento que será enviado ao cliente. Os dados do sistema já vêm preenchidos.'}</p>
         {saved && <p className="proposal-model-saved">Último documento gerado: <strong>{modelLabel(saved)}</strong> · {money(saved.total)}</p>}

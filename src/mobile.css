@@ -314,6 +314,10 @@
   .proposal-card-column > div { grid-template-columns: 20px minmax(0, 1fr) auto 14px; }
   .proposal-card-column label { font-size: 13px; }
   .proposal-card-column input { width: 130px; }
+  /* The notice above the buttons: side by side, the buttons (one per line) were wider than the screen and were cut. */
+  .proposal-bottom { flex-direction: column; align-items: stretch; gap: 12px; }
+  .proposal-notice { font-size: 13px; }
+  .proposal-actions { flex: 1 1 auto; width: 100%; }
   .proposal-actions, .proposal-generated-actions { flex-wrap: wrap; gap: 8px; }
   .proposal-actions button, .proposal-generated-actions button, .proposal-generated-actions a { flex: 1 1 100%; min-height: 44px; font-size: 14px; }
   .material-orders-table { border-radius: 6px; }

@@ -26,7 +26,7 @@ export const realChangedFields = (changes) => (changes?.changed || []).filter((k
 const fieldLabels = { title: 'Título da oferta', company: 'Cliente', cnpj: 'CNPJ/CPF', service: 'Serviço', description: 'Descrição da OS', itemDescription: 'Descrição do item', labelNumber: 'Etiqueta', quantity: 'Quantidade da OS', quantityUnit: 'Medida da quantidade', deadline: 'Prazo solicitado', requestedAt: 'Data da solicitação', resources: 'Materiais e processo', proposal: 'Proposta', attachments: 'Anexos', stages: 'Etapas', stageCounts: 'Peças por etapa' }
 const resourceLabels = { kind: 'Tipo', manufacturedFrom: 'Fabricado a partir de', tempering: 'Têmpera', urgency: 'Tipo de proposta', serviceLocation: 'Tipo de serviço', paintColor: 'Cor/Tipo', serviceDescription: 'Descrição do serviço', strictProcess: 'Processo Injessado' }
 const valueLabels = { service: 'Serviço', product: 'Produto', sample: 'Amostra', drawing: 'Desenho', normal: 'Normal', emergency: 'Emergencial', internal: 'Interno', external: 'Externo' }
-const proposalLabels = { value: 'Valor', deadline: 'Prazo de entrega', margin: 'Margem (%)', discount: 'Desconto (%)', materials: 'Custo de materiais', labor: 'Custo de mão de obra', machine: 'Tempo de máquina', serviceTime: 'Tempo de serviço' }
+const proposalLabels = { value: 'Valor', osValue: 'Valor da OS', deadline: 'Prazo de entrega', margin: 'Margem (%)', discount: 'Desconto (%)', discountValue: 'Desconto (R$)', materials: 'Custo de materiais', labor: 'Custo de mão de obra', machine: 'Tempo de máquina', serviceTime: 'Tempo de serviço' }
 
 const shown = (value) => {
   if (value == null || value === '') return 'vazio'
@@ -34,6 +34,8 @@ const shown = (value) => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value).split('-').reverse().join('/')
   return valueLabels[value] || String(value)
 }
+// The Valor da OS and the discount in R$ are said in reais (2026-12-22).
+const proposalShown = (field, value) => ['osValue', 'discountValue'].includes(field) && value != null && value !== '' ? Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : shown(value)
 const names = (rows, pick) => (rows || []).map(pick)
 const unitName = (value) => quantityUnits.find(([key]) => key === quantityUnitOf(value))[1]
 export const minutesText = (minutes) => minutes ? `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h` : ''}${minutes % 60 ? ` ${minutes % 60}min` : ''}`.trim() : 'sem tempo'
@@ -61,7 +63,7 @@ export function describeOrderChanges(changes, { oneDeadline = false } = {}) {
         ...Object.keys(resourceLabels).filter((field) => JSON.stringify(left?.[field] ?? null) !== JSON.stringify(right?.[field] ?? null)).map((field) => `${resourceLabels[field]}: ${shown(left?.[field])} → ${shown(right?.[field])}`),
         ...Object.keys({ ...left?.stageTimes, ...right?.stageTimes }).filter((code) => (left?.stageTimes?.[code] ?? null) !== (right?.stageTimes?.[code] ?? null)).map((code) => `Tempo previsto de ${stageLabel(code)}: ${minutesText(left?.stageTimes?.[code])} → ${minutesText(right?.stageTimes?.[code])}`)]
     }
-    if (key === 'proposal') return Object.keys(proposalLabels).filter((field) => !(said && field === 'deadline') && JSON.stringify(left?.[field] ?? null) !== JSON.stringify(right?.[field] ?? null)).map((field) => `${proposalLabels[field]}: ${shown(left?.[field])} → ${shown(right?.[field])}`)
+    if (key === 'proposal') return Object.keys(proposalLabels).filter((field) => !(said && field === 'deadline') && JSON.stringify(left?.[field] ?? null) !== JSON.stringify(right?.[field] ?? null)).map((field) => `${proposalLabels[field]}: ${proposalShown(field, left?.[field])} → ${proposalShown(field, right?.[field])}`)
     if (key === 'quantityUnit') return [`Medida da quantidade: ${unitName(left)} → ${unitName(right)}`]
     return [`${fieldLabels[key] || key}: ${shown(left)} → ${shown(right)}`]
   })

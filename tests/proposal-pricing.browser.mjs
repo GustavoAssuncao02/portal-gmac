@@ -39,7 +39,7 @@ try {
   const profit = async () => plain(await card.locator('.proposal-profit b').innerText())
 
   // The values of the example: R$ 1.832,40 of cost, 15% of gross profit, R$ 2.107,26 charged.
-  assert.deepEqual(await Promise.all(['Materiais', 'Mão de obra', 'Valor do serviço', '% de lucro bruto', 'Desconto'].map(value)), ['R$ 1.532,40', 'R$ 300,00', 'R$ 1.832,40', '15,0%', '0,0%'])
+  assert.deepEqual(await Promise.all(['Materiais', 'Mão de obra', 'Valor do serviço', '% de lucro bruto', 'Desconto'].map(value)), ['R$ 1.532,40', 'R$ 300,00', 'R$ 1.832,40', '15,0%', 'R$ 0,00 (0%)'])
   // The machine hours are not counted as labor hours; the total is their sum.
   assert.deepEqual(await Promise.all(['Tempo de máquina', 'Tempo de serviço', 'Horas totais'].map(value)), ['30 horas', '0 horas', '30 horas'])
   assert.equal(await price(), 'R$ 2.107,26')
@@ -47,7 +47,7 @@ try {
   assert.match(plain(await card.locator('.proposal-price').innerText()), /^Valor da OS valor cobrado do cliente R\$ 2\.107,26$/)
 
   // Only the delivery term, the gross profit and the discount are edited.
-  assert.deepEqual(await card.locator('.proposal-edit-button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))).then((labels) => labels.sort()), ['Editar deadline', 'Editar discount', 'Editar margin'])
+  assert.deepEqual(await card.locator('.proposal-edit-button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))).then((labels) => labels.sort()), ['Editar deadline', 'Editar discountValue', 'Editar margin'])
   await page.screenshot({ path: 'test-results/proposal-pricing-card.png', fullPage: true })
   const edit = async (name, text) => { await card.getByRole('button', { name: `Editar ${name}`, exact: true }).click(); await card.locator('.proposal-inline-edit').fill(text); await card.locator('.proposal-inline-edit').press('Enter') }
   // The options never cross: with B at 20%, A is blocked above 17% (3 points apart) and keeps its value.
@@ -56,12 +56,14 @@ try {
   await page.getByRole('alert').filter({ hasText: 'A opção A precisa ficar pelo menos 3 pontos abaixo da B (20%)' }).waitFor()
   await edit('margin', '17')
   assert.deepEqual([await value('% de lucro bruto'), await price(), await profit(), await value('Valor do serviço')], ['17,0%', 'R$ 2.143,91', 'R$ 311,51', 'R$ 1.832,40'])
-  await edit('discount', '10')
-  assert.deepEqual([await value('Desconto'), await price(), await profit()], ['10,0%', 'R$ 1.929,52', 'R$ 97,12'])
-  await edit('discount', '150')
-  assert.equal(await value('Desconto'), '100,0%', 'the discount stops at 100%')
-  assert.equal(await price(), 'R$ 0,00')
-  await edit('discount', '0')
+  // The discount is typed in R$ (2026-12-22), with the % of the value before it beside.
+  await edit('discountValue', '214,39')
+  assert.deepEqual([await value('Desconto'), await price(), await profit()], ['R$ 214,39 (10%)', 'R$ 1.929,52', 'R$ 97,12'])
+  await edit('discountValue', '3.000,00')
+  assert.equal(await value('Desconto'), 'R$ 214,39 (10%)', 'a discount as large as the value is not taken')
+  await page.getByRole('alert').filter({ hasText: 'O desconto da opção A precisa ser menor que o valor dela antes do desconto (R$ 2.143,91).' }).waitFor()
+  await edit('discountValue', '0')
+  assert.equal(await value('Desconto'), 'R$ 0,00 (0%)')
   await edit('margin', '15')
   assert.equal(await price(), 'R$ 2.107,26')
   await edit('deadline', '2027-01-01')

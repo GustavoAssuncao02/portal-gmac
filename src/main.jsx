@@ -92,6 +92,7 @@ import { WorkFilterChips, WorkFiltersButton } from './WorkFilters.jsx'
 import { describeWorkFilters, emptyWorkFilters, matchesWorkFilters, normalizeWorkFilters, offerFacts, orderFacts } from './workFilters.js'
 import { createWorkSearch, workSearchPlaceholder } from './workSearch.js'
 import ProposalDocumentModal, { modelLabel } from './ProposalDocumentModal.jsx'
+import { parseMoney } from './MoneyInput.jsx'
 import { EmailAgainConfirm, ProposalAgainConfirm } from './ProposalRepeatConfirm.jsx'
 import { DesiredDate, ExecutionTermField, ExecutionTermModal } from './ExecutionTerm.jsx'
 import { isDay, termDays, termOf, termOrder, termText } from '../server/executionTerm.js'
@@ -129,7 +130,7 @@ import { MENU_GROUPS, groupKey, menuOrder, pageAllowed, pageLabel } from '../ser
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { newId } from './newId.js'
 import { Boxes, WalletMinimal, FileInput, Hourglass, TableProperties, LayoutGrid, Eye, FileStack, Hash, Link2, PackageMinus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Warehouse, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
-import { proposalCosts, proposalPricing, osValueOf, hoursText, marginLimits, PROPOSAL_MARGIN_GAP } from '../server/proposalMath.js'
+import { amountWithPercent, proposalCosts, proposalPricing, osValueOf, hoursText, marginLimits, PROPOSAL_MARGIN_GAP } from '../server/proposalMath.js'
 import { stageLabel, serviceDetails, serviceDescriptionText, readStageLayout, baseStageCode, nextPassageCode, stagePlanProblem, stagePlanPlace, offerServiceChoices, serviceChoices, serviceChoicesProblem, serviceChoicesPlace, setStageCatalog, onStageCatalogChange, defaultStageResource, stageContract, stageContractRow } from '../server/serviceStages.js'
 import { contractMaterialUnit, contractOf, contractTitles } from '../server/contractTables.js'
 import { findInventoryMaterial, materialsStock, normalizeSearch, purchaseMaterialRequests } from './offerResources.js'
@@ -2417,11 +2418,13 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
     { ...defaultProposal, key: 'D', margin: 30, tone: 'red', icon: 'ϟ', title: 'Opção D', tag: 'Personalizável', description: 'Defina os valores e o prazo desta opção.' },
   ].map((proposal) => {
     const saved = current?.proposalDraft?.options?.find((option) => option.key === proposal.key), quote = current?.proposal
-    const restored = saved ? { ...proposal, margin: saved.margin, discount: saved.discount, deadline: saved.deadline } : proposal
+    // The discount in R$ (2026-12-22); an option saved before has only the %, turned into R$ on the value of the option.
+    const restored = saved ? { ...proposal, margin: saved.margin, discount: saved.discount, ...(saved.discountValue != null ? { discountValue: saved.discountValue } : {}), deadline: saved.deadline } : proposal
     if (!laterThanDraft(current) || quote.key !== proposal.key) return restored
     const resources = combinedResources(current), quoted = { ...restored, ...quote, kind: resources.kind ?? quote.kind ?? 'service', stages: resources.stages ?? quote.stages ?? [] }
     // The % the quote was made with, not the one its value has over the costs of today.
-    return withSystem ? { ...quoted, margin: quote.option?.margin ?? (saved ? saved.margin : quote.margin), discount: quote.option?.discount ?? (saved ? saved.discount : quote.discount) } : quoted
+    const discountValue = quote.option ? quote.option.discountValue : saved ? saved.discountValue : quote.discountValue
+    return withSystem ? { ...quoted, margin: quote.option?.margin ?? (saved ? saved.margin : quote.margin), discount: quote.option?.discount ?? (saved ? saved.discount : quote.discount), discountValue } : quoted
   })
   const [proposals, setProposals] = useState(() => optionCards(offer, repriced))
   // Each option starts from the average of the proposals accepted with it; an option already saved in the offer keeps its
@@ -2464,9 +2467,12 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
   // sets by itself: the card shows that total and the gross profit over it, while its % and discount stay as saved.
   // Costs stay the GMAC ones. Changing the % or the discount goes back to the computed value, for a new PDF.
   const printed = offer?.proposal?.document && !repriced ? offer.proposal : null
-  const asPrinted = (proposal) => printed && proposal.key === printed.key && Number(proposal.margin) === Number(printed.margin) && Number(proposal.discount || 0) === Number(printed.discount || 0)
+  // The discount is typed in R$ (2026-12-22): while it is typed the card keeps the text; an option from before has only the %.
+  const typedDiscount = (proposal) => proposal.discountValue == null || proposal.discountValue === '' ? null : typeof proposal.discountValue === 'string' ? Number(parseMoney(proposal.discountValue) || 0) : Number(proposal.discountValue)
+  const pricingOf = (proposal) => proposalPricing({ materials: costs.materials, labor: costs.labor, margin: proposal.margin, discount: proposal.discount, discountValue: typedDiscount(proposal) })
+  const asPrinted = (proposal) => printed && proposal.key === printed.key && Number(proposal.margin) === Number(printed.margin) && Math.abs(pricingOf(proposal).discountValue - pricingOf(printed).discountValue) < 0.005
   const visibleProposals = proposals.map((proposal) => {
-    const pricing = proposalPricing({ materials: costs.materials, labor: costs.labor, margin: proposal.margin, discount: proposal.discount })
+    const pricing = pricingOf(proposal)
     const charged = asPrinted(proposal) ? { osValue: osValueOf(printed), profit: Math.round((osValueOf(printed) - pricing.serviceValue) * 100) / 100 } : {}
     return { ...proposal, materials: costs.materials, labor: costs.labor, machine: hoursText(costs.machineHours), serviceTime: hoursText(costs.serviceHours), totalTime: hoursText(costs.totalHours), ...pricing, ...charged }
   })
@@ -2478,7 +2484,26 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
     setProposals((current) => current.map((proposal) => proposal.key === key ? { ...proposal, [field]: value } : proposal))
   }
 
+  // Opening (or leaving with Esc) the discount only shows its value in the box: nothing changed yet.
+  const typeDiscount = (key, value) => setProposals((current) => current.map((proposal) => proposal.key === key ? { ...proposal, discountValue: value } : proposal))
   function saveEditedValue(key, field, value) {
+    // The discount in R$: less than the value of the option before it; a text that is not a value goes back to what it was.
+    if (field === 'discountValue') {
+      const parsed = parseMoney(String(value ?? '').trim()), option = visibleProposals.find((proposal) => proposal.key === key)
+      const amount = parsed === null ? null : Number(parsed || 0)
+      // Unchanged: the option stays as it was (an option from before keeps its %).
+      if (amount !== null && Math.abs(amount - Number(editingCell?.initial ?? 0)) < 0.005) { typeDiscount(key, editingCell?.raw); setEditingCell(null); return }
+      if (amount === null || amount >= option.grossValue && amount > 0) {
+        typeDiscount(key, editingCell?.raw)
+        setEditingCell(null)
+        setError(amount === null ? 'Informe o desconto em reais, como 200,00.' : `O desconto da opção ${key} precisa ser menor que o valor dela antes do desconto (${formatMoney(option.grossValue)}).`)
+        return
+      }
+      setError('')
+      updateProposal(key, field, Math.round(amount * 100) / 100)
+      setEditingCell(null)
+      return
+    }
     const limits = { margin: 1000, discount: 100 }
     const nextValue = field in limits ? Math.min(limits[field], Math.max(0, Number(String(value).replace(',', '.')) || 0)) : value
     if (field === 'margin') {
@@ -2505,15 +2530,20 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
       const days = (value) => termOf(value.replace(/\D/g, '').slice(0, 3)), keep = (value) => saveEditedValue(proposal.key, field, days(value) || editingCell.initial || offer.deadline)
       return <input className="proposal-inline-edit" type="number" inputMode="numeric" min="1" max="999" step="1" aria-label={`Prazo de entrega da opção ${proposal.key}, em dias`} value={termDays(proposal.deadline) ?? ''} autoFocus onClick={(event) => event.stopPropagation()} onChange={(event) => updateProposal(proposal.key, field, days(event.target.value))} onBlur={(event) => keep(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') keep(event.currentTarget.value); if (event.key === 'Escape') saveEditedValue(proposal.key, field, editingCell.initial) }} />
     }
+    // The discount keeps what is being typed ("200,"), not the value worked out from it.
+    if (isEditing && field === 'discountValue') {
+      const typed = proposals.find((item) => item.key === proposal.key)?.discountValue, shown = typeof typed === 'number' ? String(typed).replace('.', ',') : typed ?? ''
+      return <span className="proposal-inline-money"><span aria-hidden="true">R$</span><input className="proposal-inline-edit" type="text" inputMode="decimal" aria-label={`Desconto da opção ${proposal.key}, em reais`} value={shown} autoFocus onClick={(event) => event.stopPropagation()} onChange={(event) => updateProposal(proposal.key, field, event.target.value)} onBlur={(event) => saveEditedValue(proposal.key, field, event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') saveEditedValue(proposal.key, field, event.currentTarget.value); if (event.key === 'Escape') { typeDiscount(proposal.key, editingCell.raw); setEditingCell(null) } }} /></span>
+    }
     if (isEditing) return <input className="proposal-inline-edit" type={inputType} value={proposal[field]} autoFocus onClick={(event) => event.stopPropagation()} onChange={(event) => updateProposal(proposal.key, field, event.target.value)} onBlur={(event) => saveEditedValue(proposal.key, field, event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') saveEditedValue(proposal.key, field, event.currentTarget.value); if (event.key === 'Escape') setEditingCell(null) }} />
-    return <><strong>{displayValue}</strong><button className="proposal-edit-button" type="button" onClick={(event) => { event.stopPropagation(); setEditingCell({ key: proposal.key, field, initial: proposal[field] }) }} aria-label={`Editar ${field}`}><Icon name="edit" /></button></>
+    return <><strong>{displayValue}</strong><button className="proposal-edit-button" type="button" onClick={(event) => { event.stopPropagation(); const raw = proposals.find((item) => item.key === proposal.key)?.[field]; if (field === 'discountValue') typeDiscount(proposal.key, proposal.discountValue); setEditingCell({ key: proposal.key, field, initial: proposal[field], raw }) }} aria-label={`Editar ${field}`}><Icon name="edit" /></button></>
   }
 
   // Keeps the four options and the chosen one, so the quote can be finished later or by someone else.
   async function saveDraft() {
     setDraftSaving(true); setError('')
     try {
-      await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/proposal-draft`, jsonOptions('PUT', { selectedKey, options: proposals.map(({ key, margin, discount, deadline }) => ({ key, margin: Number(margin), discount: Number(discount), deadline: String(deadline ?? '') })) }))
+      await apiRequest(`/api/offers/${encodeURIComponent(offer.id)}/proposal-draft`, jsonOptions('PUT', { selectedKey, options: visibleProposals.map(({ key, margin, discount, discountValue, deadline }) => ({ key, margin: Number(margin), discount: Number(discount), discountValue: Number(discountValue) || 0, deadline: String(deadline ?? '') })) }))
       setUnsaved(false)
       changedHere.current = false
       await onRefresh().catch(() => {})
@@ -2582,7 +2612,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
     await onRefresh()
     // The option takes what was saved with the PDF: a price list states its own total, so its % is the real one.
     const saved = item?.proposal
-    if (saved) setProposals((current) => current.map((proposal) => proposal.key === saved.key ? { ...proposal, margin: saved.margin, discount: saved.discount, deadline: saved.deadline } : proposal))
+    if (saved) setProposals((current) => current.map((proposal) => proposal.key === saved.key ? { ...proposal, margin: saved.margin, discount: saved.discount, discountValue: saved.discountValue ?? undefined, deadline: saved.deadline } : proposal))
     setGenerated(true)
     setAgain(null)
     setLayoutOpen(false)
@@ -2611,7 +2641,7 @@ function ProposalBuilder({ collapsed, onToggle, activeNav, onNavigate, onLogout,
         {several && <ItemValuesTable offer={offer} option={selectedProposal} printedShares={asPrinted(selectedProposal) ? offer.proposal.items : null} />}
         {error && <p ref={errorRef} className="workflow-error" role="alert">{error}</p>}
         <h2 className="proposal-section-heading">Escolha uma das propostas abaixo ou personalize os valores</h2>
-        <div className="proposal-card-grid">{visibleProposals.map((proposal) => <article className={`proposal-card proposal-card--${proposal.tone} ${selectedKey === proposal.key ? 'proposal-card--selected' : ''}`} key={proposal.key} onClick={() => { setSelectedKey(proposal.key); if (proposal.key !== selectedKey) { setGenerated(false); setUnsaved(true) } }}><div className="proposal-card-heading"><div><span className="proposal-card-label">PROPOSTA {proposal.key}</span><div className="proposal-card-intro"><span className="proposal-card-icon">{proposal.icon}</span><div><strong>{proposal.title}</strong><p>{proposal.description}</p></div></div></div><span className="proposal-card-tag">{proposal.tag}</span></div><div className="proposal-card-content"><div className="proposal-card-column"><div><span>◇</span><label>Materiais</label><strong>{formatMoney(proposal.materials)}</strong></div><div><span>♧</span><label>Mão de obra</label><strong>{formatMoney(proposal.labor)}</strong></div><div><span>＄</span><label>Valor do serviço</label><strong>{formatMoney(proposal.serviceValue)}</strong></div><div><span>▥</span><label>% de lucro bruto</label>{renderEditable(proposal, 'margin', `${Number(proposal.margin).toFixed(1).replace('.', ',')}%`, 'number')}</div>{marginStats && (() => { const stat = marginStats.find((item) => item.key === proposal.key); return stat && <small className="proposal-margin-hint">{stat.accepted ? `Média de ${stat.accepted} ${stat.accepted === 1 ? 'proposta aceita' : 'propostas aceitas'}` : 'Ainda sem propostas aceitas'}{stat.rate != null ? ` · ${stat.rate}% de aceite (${stat.won} de ${stat.won + stat.declined})` : ''}</small> })()}<div><span>◇</span><label>Desconto</label>{renderEditable(proposal, 'discount', `${Number(proposal.discount).toFixed(1).replace('.', ',')}%`, 'number')}</div></div><div className="proposal-card-column"><div><span>◷</span><label>Prazo de entrega</label>{renderEditable(proposal, 'deadline', termText(proposal.deadline))}</div><div><span>⚙</span><label>Tempo de máquina</label><strong>{proposal.machine}</strong></div><div><span>◷</span><label>Tempo de serviço</label><strong>{proposal.serviceTime}</strong></div><div><span>◔</span><label>Horas totais</label><strong>{proposal.totalTime}</strong></div></div></div><div className="proposal-price"><strong>Valor da OS<small>valor cobrado do cliente</small></strong><b>{formatMoney(proposal.osValue)}</b></div><div className="proposal-profit"><strong>Lucro bruto esperado</strong><b>{formatMoney(proposal.profit)}</b></div></article>)}</div>
+        <div className="proposal-card-grid">{visibleProposals.map((proposal) => <article className={`proposal-card proposal-card--${proposal.tone} ${selectedKey === proposal.key ? 'proposal-card--selected' : ''}`} key={proposal.key} onClick={() => { setSelectedKey(proposal.key); if (proposal.key !== selectedKey) { setGenerated(false); setUnsaved(true) } }}><div className="proposal-card-heading"><div><span className="proposal-card-label">PROPOSTA {proposal.key}</span><div className="proposal-card-intro"><span className="proposal-card-icon">{proposal.icon}</span><div><strong>{proposal.title}</strong><p>{proposal.description}</p></div></div></div><span className="proposal-card-tag">{proposal.tag}</span></div><div className="proposal-card-content"><div className="proposal-card-column"><div><span>◇</span><label>Materiais</label><strong>{formatMoney(proposal.materials)}</strong></div><div><span>♧</span><label>Mão de obra</label><strong>{formatMoney(proposal.labor)}</strong></div><div><span>＄</span><label>Valor do serviço</label><strong>{formatMoney(proposal.serviceValue)}</strong></div><div><span>▥</span><label>% de lucro bruto</label>{renderEditable(proposal, 'margin', `${Number(proposal.margin).toFixed(1).replace('.', ',')}%`, 'number')}</div>{marginStats && (() => { const stat = marginStats.find((item) => item.key === proposal.key); return stat && <small className="proposal-margin-hint">{stat.accepted ? `Média de ${stat.accepted} ${stat.accepted === 1 ? 'proposta aceita' : 'propostas aceitas'}` : 'Ainda sem propostas aceitas'}{stat.rate != null ? ` · ${stat.rate}% de aceite (${stat.won} de ${stat.won + stat.declined})` : ''}</small> })()}<div><span>◇</span><label>Desconto</label>{renderEditable(proposal, 'discountValue', amountWithPercent(proposal.discountValue, proposal.discount))}</div></div><div className="proposal-card-column"><div><span>◷</span><label>Prazo de entrega</label>{renderEditable(proposal, 'deadline', termText(proposal.deadline))}</div><div><span>⚙</span><label>Tempo de máquina</label><strong>{proposal.machine}</strong></div><div><span>◷</span><label>Tempo de serviço</label><strong>{proposal.serviceTime}</strong></div><div><span>◔</span><label>Horas totais</label><strong>{proposal.totalTime}</strong></div></div></div><div className="proposal-price"><strong>Valor da OS<small>valor cobrado do cliente</small></strong><b>{formatMoney(proposal.osValue)}</b></div><div className="proposal-profit"><strong>Lucro bruto esperado</strong><b>{formatMoney(proposal.profit)}</b></div></article>)}</div>
         <div className="proposal-bottom"><div className="proposal-notice"><span>ⓘ</span><div><strong>Confira os valores</strong><p>Materiais, mão de obra e horas vêm dos detalhes da oferta. Ajuste o prazo, o % de lucro bruto e o desconto: o Valor da OS é o que será cobrado do cliente no PDF.</p></div></div><div className="proposal-actions"><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Detalhes da oferta')}>× <strong>Cancelar</strong></button><button className="proposal-cancel-button" type="button" disabled={draftSaving || accepted || offer.status === 'rejected'} onClick={saveDraft}><Save size={17} aria-hidden="true" /><strong>{draftSaving ? 'Salvando...' : 'Salvar'}</strong></button><button className="proposal-send-button" type="button" onClick={() => openModels()}><Icon name="send" /><strong>Gerar proposta em PDF</strong></button><button className="proposal-cancel-button proposal-email-button" type="button" disabled={!generated || !offer.proposal} title={generated && offer.proposal ? 'Enviar a proposta por e-mail' : 'Gere a proposta em PDF para enviar por e-mail'} onClick={() => offer.proposalEmails?.length ? setEmailAgainAsked(true) : setEmailOpen(true)}><Mail size={17} aria-hidden="true" /><strong>Enviar E-mail</strong></button></div></div>
         {(offer.proposalDraft || unsaved) && <p className={`proposal-draft-status${unsaved ? ' proposal-draft-status--unsaved' : ''}`} role="status">{unsaved ? 'Alterações ainda não salvas.' : <CircleCheck size={16} aria-hidden="true" />}{offer.proposalDraft && ` ${unsaved ? 'Última vez: proposta' : 'Proposta'} ${offer.proposalDraft.selectedKey} salva por ${offer.proposalDraft.savedByName} em ${new Date(offer.proposalDraft.savedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' })}.`}</p>}
         {generated && <div className="proposal-generated-actions"><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta{offer.proposal?.document ? ` · ${modelLabel(offer.proposal.document)}` : ''}</DownloadLink><button className="proposal-cancel-button" type="button" onClick={() => onNavigate('Ofertas e serviços')}>Retornar às ofertas</button>{!accepted && offer.status !== 'rejected' && <button className="proposal-cancel-button proposal-decline-button" type="button" disabled={saving} onClick={() => setDeclining(true)}>Cliente recusou a proposta</button>}{offer.status === 'rejected' ? <><span className="proposal-declined-note">Proposta {offer.proposalDecline?.key || offer.proposal?.key} recusada pelo cliente{offer.proposalDecline?.reason ? ` · ${offer.proposalDecline.reason}` : ''}</span>{offer.proposalDecline && <button className="proposal-cancel-button" type="button" onClick={() => setUndoing(true)}>Desfazer recusa</button>}</> : <button className="proposal-send-button" type="button" disabled={saving || accepted} onClick={() => setAccepting(true)}>{accepted ? several ? `${itemOrderCodes(offer).length} OS ${itemOrderCodes(offer).length === 1 ? 'gerada' : 'geradas'}` : `OS ${offer.orderCode} gerada` : 'Aceitar Oferta'}</button>}{accepted && <><button className="proposal-cancel-button" type="button" onClick={() => several && itemOrderCodes(offer).length > 1 ? setChoosingOrders(true) : onSelectOrder(several ? itemOrderCodes(offer)[0] : offer.orderCode)}>Ver OS</button><button className="proposal-cancel-button proposal-decline-button" type="button" onClick={() => setUnaccepting(true)}>Desfazer aceite</button></>}</div>}

@@ -28,6 +28,39 @@ export function tableTotals(document) {
 
 export const itemTotal = (item) => round2((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0))
 export const letterTotal = (document) => sum((document.items || []).map(itemTotal))
+// Desconto e juros of the models A and B (2026-12-22), in R$: the items keep the full price (the Valor original) and the
+// client pays the Valor final. `discount`/`interest` are the % of each over the Valor original. A document from before has
+// neither: its final value is the sum of its items.
+const percentOf = (part, whole) => whole > 0 ? Math.round(part / whole * 10000) / 100 : 0
+export function letterAmounts(document) {
+  const original = letterTotal(document), discountValue = round2(document.discountValue), interestValue = round2(document.interestValue)
+  return { original, discountValue, interestValue, total: round2(original - discountValue + interestValue), discount: percentOf(discountValue, original), interest: percentOf(interestValue, original) }
+}
+// The value of a quote itself: the total of its document (what the client received), even when the OS charges another value
+// changed in Editar OS.
+export const quoteTotalOf = (proposal) => Number(proposal?.document?.total) > 0 ? round2(proposal.document.total) : osValueOf(proposal)
+
+// The discount of the proposal of an OS in R$ (Editar OS, 2026-12-22) and its % of the value before it: the Valor da OS plus the
+// discount, less the interest. A proposal from before the Valor da OS applied the % to its service value; one from before
+// 2026-12-22 has only the %, turned into R$ here.
+// The OS of one item of several keeps the discount of the whole proposal: it shows its part (`orderDiscountShare`).
+const missing = (value) => value == null || value === ''
+export const orderDiscountShare = (proposal = {}) => proposal.offerItemShare && Number(proposal.document?.total) > 0 && !missing(proposal.osValue) ? Number(proposal.osValue) / Number(proposal.document.total) : 1
+export function orderDiscountValue(proposal = {}) {
+  if (!missing(proposal.discountValue)) return round2(Number(proposal.discountValue) * orderDiscountShare(proposal))
+  const percent = Number(proposal.discount) || 0
+  if (!(percent > 0 && percent < 100)) return 0
+  if (missing(proposal.osValue)) return round2((Number(proposal.serviceValue) || 0) * percent / 100)
+  return round2(Number(proposal.osValue) / (1 - percent / 100) - Number(proposal.osValue))
+}
+// `discountValue` here is the discount of the OS itself, as Editar OS shows it.
+export function orderDiscountPercent(proposal = {}) {
+  const discount = Number(proposal.discountValue) || 0
+  const before = missing(proposal.osValue) ? Number(proposal.serviceValue) || 0 : (Number(proposal.osValue) || 0) + discount - (Number(proposal.interestValue) || 0) * orderDiscountShare(proposal)
+  return percentOf(discount, before)
+}
+// "R$ 200,00 (5%)": a value and the % it is of the original value.
+export const amountWithPercent = (value, percent) => `${Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} (${Number(percent || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%)`
 
 // Costs and hours of an offer, from its planned materials and labor. Machine hours and labor (hora homem) hours are
 // kept apart; the total is their sum.
@@ -43,18 +76,29 @@ export const hoursText = (hours) => `${(Number(hours) || 0).toLocaleString('pt-B
 
 // Pricing of a proposal option. The service value is the cost (materials + labor); the OS value is what the customer
 // pays: the cost plus the gross profit (margin on the cost), less the discount. The gross profit is what is left.
-export function proposalPricing({ materials, labor, margin, discount }) {
+// The discount is in R$ since 2026-12-22 (`discountValue`, never more than the value before it, `grossValue`); `discount`
+// is then the % it is of that value. An option saved before has only the % (`discount`), turned into R$ here.
+export function proposalPricing({ materials, labor, margin, discount, discountValue }) {
   const serviceValue = round2((Number(materials) || 0) + (Number(labor) || 0))
-  const osValue = round2(serviceValue * (1 + (Number(margin) || 0) / 100) * (1 - (Number(discount) || 0) / 100))
-  return { serviceValue, osValue, profit: round2(osValue - serviceValue) }
+  const grossValue = round2(serviceValue * (1 + (Number(margin) || 0) / 100))
+  if (discountValue == null || discountValue === '') {
+    const osValue = round2(serviceValue * (1 + (Number(margin) || 0) / 100) * (1 - (Number(discount) || 0) / 100))
+    return { serviceValue, grossValue, discountValue: round2(grossValue - osValue), discount: Number(discount) || 0, osValue, profit: round2(osValue - serviceValue) }
+  }
+  const given = Math.min(grossValue, Math.max(0, round2(discountValue)))
+  const osValue = round2(grossValue - given)
+  return { serviceValue, grossValue, discountValue: given, discount: percentOf(given, grossValue), osValue, profit: round2(osValue - serviceValue) }
 }
 
 // Amount charged for a saved proposal. A generated document states the contract total; proposals saved before the OS value
 // existed kept the price in the service value, less the discount.
+// `osValueEdited` (2026-12-22): the Valor da OS changed in Editar OS is what the OS charges, also with a document; until then
+// the value typed there was kept but never used (the total of the PDF went on being charged).
 export function osValueOf(proposal) {
   if (!proposal) return 0
   // The OS of one item of an offer with several (server/offerItems.js) charges its part, not the document of the offer.
   if (proposal.offerItemShare && proposal.osValue != null) return round2(proposal.osValue)
+  if (proposal.osValueEdited && proposal.osValue != null) return round2(proposal.osValue)
   if (Number(proposal.document?.total) > 0) return round2(proposal.document.total)
   if (proposal.osValue != null) return round2(proposal.osValue)
   return round2((Number(proposal.serviceValue) || 0) * (1 - (Number(proposal.discount) || 0) / 100))

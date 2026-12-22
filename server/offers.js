@@ -149,8 +149,9 @@ const within = (value, min, max) => typeof value === 'number' && value >= min &&
 // Only what is chosen on the proposal screen is kept: the costs come from the offer and are worked out again on opening.
 function proposalDraft(body) {
   const options = proposalKeys.map((key) => (Array.isArray(body?.options) ? body.options : []).find((option) => option?.key === key))
-  if (!proposalKeys.includes(body?.selectedKey) || options.some((option) => !option || !within(option.margin, 0, 1000) || !within(option.discount, 0, 100) || typeof option.deadline !== 'string')) return null
-  return { selectedKey: body.selectedKey, options: options.map(({ key, margin, discount, deadline }) => ({ key, margin, discount, deadline: clean(deadline, 40) })) }
+  // The discount is in R$ since 2026-12-22 (`discountValue`); `discount` keeps the % it is of the value before it.
+  if (!proposalKeys.includes(body?.selectedKey) || options.some((option) => !option || !within(option.margin, 0, 1000) || !within(option.discount, 0, 100) || option.discountValue != null && !within(option.discountValue, 0, 1e9) || typeof option.deadline !== 'string')) return null
+  return { selectedKey: body.selectedKey, options: options.map(({ key, margin, discount, discountValue, deadline }) => ({ key, margin, discount, ...(discountValue != null ? { discountValue: Math.round(discountValue * 100) / 100 } : {}), deadline: clean(deadline, 40) })) }
 }
 
 export function nextCode(prefix, rows) {

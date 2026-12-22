@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { osValueOf } from './proposalMath.js'
+import { quoteTotalOf } from './proposalMath.js'
 import { currentQuote, documentNumber, sentQuoteOf, sentEmail, validWhen } from './quoteStatus.js'
 import { mainDifferences, shownDifferences } from './quoteData.js'
 
@@ -14,12 +14,12 @@ export function replaceProposal(offer, proposal, byName = null) {
   const { document, generatedAt, generatedBy, basis, spans } = offer.proposal || {}, at = new Date().toISOString()
   // A proposal from before the models has no document of its own: it stays in the list without a PDF. The placeholder of an
   // etiqueta still without its quote was never a quote.
-  if (document || generatedAt) offer.quoteHistory = [{ id: randomUUID(), generatedAt: generatedAt || null, generatedByName: generatedBy || null, total: osValueOf(offer.proposal), replacedAt: at, replacedByName: byName, document: document || null, ...(document ? { option: quoteOption(offer.proposal) } : {}), ...(basis ? { basis } : {}), ...(spans ? { spans: spans.map((span) => span.to ? span : { ...span, to: at }) } : {}) }, ...(offer.quoteHistory || [])]
+  if (document || generatedAt) offer.quoteHistory = [{ id: randomUUID(), generatedAt: generatedAt || null, generatedByName: generatedBy || null, total: quoteTotalOf(offer.proposal), replacedAt: at, replacedByName: byName, document: document || null, ...(document ? { option: quoteOption(offer.proposal) } : {}), ...(basis ? { basis } : {}), ...(spans ? { spans: spans.map((span) => span.to ? span : { ...span, to: at }) } : {}) }, ...(offer.quoteHistory || [])]
   offer.proposal = proposal
 }
 
 // The option a quote was made with. Chosen again, the margin of the proposal is worked out again over the costs of today.
-export const quoteOption = ({ option, key, title, deadline, margin, discount }) => option || { key, title, deadline, margin, discount }
+export const quoteOption = ({ option, key, title, deadline, margin, discount, discountValue }) => option || { key, title, deadline, margin, discount, ...(discountValue != null ? { discountValue } : {}) }
 
 // A change that makes the quote no longer valid (2026-12-12): correcting a letter of the description of OF-2026-0117 erased a
 // quote the client already had, and nobody noticed. The change is only made when the person confirmed it for this quote
@@ -62,7 +62,7 @@ const KEPT_SINCE = '2026-12-12T03:00:00.000Z'
 export function quotesOf(store, offer) {
   const api = `/api/offers/${encodeURIComponent(offer.id)}`
   const view = ({ document, basis: _basis, option: _option, ...quote }, url) => ({ ...quote, number: documentNumber(document) || quote.number || '', model: document?.model || quote.model || null, current: false, sentAt: null, sentByName: null, file: document ? { url, name: quoteFileName(document, offer) } : null })
-  const current = offer.proposal?.document ? { ...view({ id: 'current', generatedAt: offer.proposal.generatedAt || null, generatedByName: offer.proposal.generatedBy || null, total: osValueOf(offer.proposal), document: offer.proposal.document, spans: offer.proposal.spans, ...(offer.proposal.chosenAt ? { chosenAt: offer.proposal.chosenAt, chosenByName: offer.proposal.chosenByName || null } : {}) }, `${api}/proposal.pdf`), current: true } : null
+  const current = offer.proposal?.document ? { ...view({ id: 'current', generatedAt: offer.proposal.generatedAt || null, generatedByName: offer.proposal.generatedBy || null, total: quoteTotalOf(offer.proposal), document: offer.proposal.document, spans: offer.proposal.spans, ...(offer.proposal.chosenAt ? { chosenAt: offer.proposal.chosenAt, chosenByName: offer.proposal.chosenByName || null } : {}) }, `${api}/proposal.pdf`), current: true } : null
   const known = [...(current ? [current] : []), ...(offer.quoteHistory || []).map((quote) => view(quote, `${api}/quotes/${quote.id}/pdf`))]
   // The quote of an etiqueta already kept a line of each version, without its document.
   for (const order of (store.orders || []).filter((item) => item.offerId === offer.id)) for (const version of order.labelQuote?.versions || []) {

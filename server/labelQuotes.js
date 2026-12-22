@@ -1,9 +1,9 @@
 import express from 'express'
 import { readStore, changeOffer } from './offers.js'
-import { buildDraft, claimNestleNumber, claimQuoteNumber, clientOfOffer, documentProposal, fromSaved, normalizeDocument, paymentClientView, proposalSettings, remember, rememberClientPaymentDays, savedTitle, usedNestleNumbers } from './proposalDocuments.js'
+import { buildDraft, claimNestleNumber, claimQuoteNumber, clientOfOffer, documentProposal, fromSaved, normalizeDocument, ownQuoteNumber, paymentClientView, proposalSettings, remember, rememberClientPaymentDays, savedTitle, usedNestleNumbers } from './proposalDocuments.js'
 import { actorOf } from './registryHistory.js'
 import { renderProposalDocument } from './proposalPdf.js'
-import { osValueOf, proposalCosts, proposalMargins, round2 } from './proposalMath.js'
+import { osValueOf, proposalCosts, proposalMargins, quoteTotalOf, round2 } from './proposalMath.js'
 import { stageMinutes } from './pieces.js'
 import { stageLabel } from './serviceStages.js'
 import { recordOrderEvent } from './orderHistory.js'
@@ -54,7 +54,7 @@ export function labelQuoteView(order, operation, offer) {
     completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), models: labelQuoteModels(order),
     hours: codes.map((code) => { const realHours = real.find((row) => row.code === code)?.hours || 0; return { code, stage: stageLabel(code), resource: order.resources?.stageResources?.[code]?.name || '', estimatedHours: round2((Number(estimate.stages?.[code] ?? order.resources?.stageTimes?.[code]) || 0) / 60), realHours, charged: chargedParts(order, code, realHours) } }),
     materials: (order.resources?.materials || []).map((material) => ({ id: material.id, name: material.name, detail: material.detail || '', unit: materialUnit(material.unit), estimated: Number(estimate.materials?.[material.id] ?? material.requestedQuantity ?? material.quantity) || 0, quantity: Number(material.quantity) || 0, fromStock: fromStock(material), pending: Number(material.purchaseQuantity) || 0, linked: material.inventoryId != null })),
-    quote: { pending: Boolean(order.labelQuote?.pending), generatedAt: order.labelQuote?.generatedAt || null, generatedByName: order.labelQuote?.generatedByName || null, total: order.labelQuote?.pending ? null : osValueOf(order.proposal), document: order.labelQuote?.pending ? null : order.proposal?.document ? { model: order.proposal.document.model, number: order.proposal.document.quoteNumber || order.proposal.document.labelNumber || order.proposal.document.number || '' } : null, versions },
+    quote: { pending: Boolean(order.labelQuote?.pending), generatedAt: order.labelQuote?.generatedAt || null, generatedByName: order.labelQuote?.generatedByName || null, total: order.labelQuote?.pending ? null : quoteTotalOf(order.proposal), document: order.labelQuote?.pending ? null : order.proposal?.document ? { model: order.proposal.document.model, number: order.proposal.document.quoteNumber || order.proposal.document.labelNumber || order.proposal.document.number || '' } : null, versions },
     emails: (offer?.proposalEmails || []).map(({ id, sentAt, sentByName, subject, to }) => ({ id, sentAt, sentByName, subject, to })),
   }
 }
@@ -123,10 +123,11 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     const [rows] = await pool.execute('SELECT data FROM order_operations WHERE order_code = ?', [order.code])
     return rows.length ? json(rows[0].data) : order.operation || null
   }
-  // Material and quote change only while the OS waits for its NF-e: every piece done, OS not concluded yet.
-  function assertWaiting(operation) {
+  // Material and quote change only while the OS waits for its NF-e: every piece done, OS not concluded yet. `anyTime`: a new
+  // quote asked in Propostas of Ver OS (2026-12-22), also after the conclusion; what was already billed does not change.
+  function assertWaiting(operation, { anyTime = false } = {}) {
     if (operation?.status !== 'completed') fail(labelQuoteWaiting, 409)
-    if (operation.completionAcknowledgedAt) fail('Esta OS já foi concluída: o orçamento da etiqueta não pode mais mudar.', 409)
+    if (operation.completionAcknowledgedAt && !anyTime) fail('Esta OS já foi concluída: o orçamento da etiqueta não pode mais mudar.', 409)
   }
 
   router.get('/orders/:code/label-quote', handle(async (request, response) => {
@@ -251,22 +252,28 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     if (fresh.usage) fresh.usage = fresh.usage.map((item) => ({ ...item, source: item.kind === 'labor' ? 'Horas cobradas da OS' : 'Consumido na OS' }))
     if (letter) fresh.labelPricing = { margin }
     const draft = reopened ? { ...fromSaved(saved, proposalSettings(store)), ...savedTitle(saved, source), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), ...(letter ? { labelPricing: { margin } } : {}), usage: fresh.usage } : fresh
-    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(calc ? { labelCalc: calc } : {}), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, order.offerId) } : {}) })
+    // A new quote from Propostas of Ver OS may keep the number of the one before ("keep").
+    const offer = store.offers.find((item) => item.id === order.offerId), own = request.query.number === 'keep' && offer ? ownQuoteNumber(offer, model) : null
+    if (own) Object.assign(draft, model === 'nestle' ? { number: own } : { quoteNumber: own })
+    response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(own ? { ownNumber: own } : {}), ...(calc ? { labelCalc: calc } : {}), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, order.offerId) } : {}) })
   }))
 
   router.post('/orders/:code/label-quote-document', handle(async (request, response) => {
-    const { model, document: input, assignments, repeatNumber } = request.body || {}
+    const { model, document: input, assignments, repeatNumber, keepNumber, fromProposals } = request.body || {}
     const before = await readStore()
     const operation = await operationOf(labelOrder(before, request.params.code))
-    assertWaiting(operation)
+    assertWaiting(operation, { anyTime: fromProposals === true })
     if (!labelQuoteModels(labelOrder(before, request.params.code)).includes(model)) fail('Modelo de orçamento inválido.')
     const document = await normalizeDocument(model, input, before, { labelOptional: labelOrder(before, request.params.code).labelWithoutNumber === true })
     await renderProposalDocument(document)
     await changeOffer(request, (store) => {
       const order = labelOrder(store, request.params.code)
       const offer = store.offers.find((item) => item.id === order.offerId)
-      claimQuoteNumber(store, document)
-      claimNestleNumber(store, document, order.offerId, repeatNumber)
+      const number = String((model === 'nestle' ? document.number : document.quoteNumber) ?? '').trim()
+      if (keepNumber !== true || !offer || number !== ownQuoteNumber(offer, model)) {
+        claimQuoteNumber(store, document)
+        claimNestleNumber(store, document, order.offerId, repeatNumber)
+      }
       const proposal = { ...documentProposal({ item: order, option: { key: 'A', title: 'Etiqueta', deadline: order.proposal?.deadline || order.deadline }, document, model, stages: order.resources?.stages || [], generatedBy: request.adminName || null }), strictProcess: order.proposal?.strictProcess ?? true }
       const version = { model, number: document.quoteNumber || document.labelNumber || document.number || '', total: document.total, generatedAt: proposal.generatedAt, generatedByName: request.adminName || 'Administrador' }
       order.proposal = proposal
@@ -275,7 +282,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
       if (offer) { replaceProposal(offer, structuredClone(proposal), request.adminName); offer.labelQuote = { pending: false, generatedAt: version.generatedAt }; offer.updatedAt = version.generatedAt }
       remember(store, model, document, assignments)
       order.updatedAt = version.generatedAt
-      recordOrderEvent(order, 'label_quote_generated', request.adminName, `Orçamento da etiqueta gerado${version.number ? ` (nº ${version.number})` : ''}: ${money(document.total)}.`)
+      recordOrderEvent(order, 'label_quote_generated', request.adminName, `${fromProposals === true ? 'Novo orçamento da etiqueta gerado na OS' : 'Orçamento da etiqueta gerado'}${version.number ? ` (nº ${version.number})` : ''}: ${money(document.total)}.`)
     }, undefined, labelOrder(before, request.params.code).offerId)
     const store = await readStore()
     const order = labelOrder(store, request.params.code)

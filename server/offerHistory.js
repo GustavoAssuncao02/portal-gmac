@@ -6,7 +6,7 @@ import { termLabel } from './executionTerm.js'
 import { upperText } from './workText.js'
 import { requestDay } from './retroactiveEntry.js'
 import { MAIN_ITEM, isMultiItem, itemOrderCodes, offerItemList, offerLocked } from './offerItems.js'
-import { osValueOf } from './proposalMath.js'
+import { amountWithPercent, quoteTotalOf } from './proposalMath.js'
 import { quotesOf } from './quoteHistory.js'
 import { materialText, minutesText } from './quoteData.js'
 import { inAnalysis } from './offerAnalysis.js'
@@ -59,7 +59,7 @@ function picture(offer) {
       }
     }),
     attachments: (offer.attachments || []).map(({ id, name }) => ({ id, name })),
-    options: offer.proposalDraft?.options ? { selectedKey: offer.proposalDraft.selectedKey, options: offer.proposalDraft.options.map(({ key, margin, discount, deadline }) => ({ key, margin: Number(margin) || 0, discount: Number(discount) || 0, deadline: deadline || '' })) } : null,
+    options: offer.proposalDraft?.options ? { selectedKey: offer.proposalDraft.selectedKey, options: offer.proposalDraft.options.map(({ key, margin, discount, discountValue, deadline }) => ({ key, margin: Number(margin) || 0, discount: Number(discount) || 0, ...(discountValue != null ? { discountValue: Number(discountValue) || 0 } : {}), deadline: deadline || '' })) } : null,
     quote: quote ? { number: quoteNumber(quote.document), generatedAt: quote.generatedAt || null, keptAt: quote.systemOnly?.map((entry) => entry.at).sort().at(-1) || null, takenAt: quote.dataTakenAt || null } : null,
   }
 }
@@ -132,14 +132,16 @@ export function pictureChanges(older, newer) {
   for (const item of removed) lines.push({ area: 'items', label: 'Item removido', from: `${upperText(item.service)} · ${item.quantity}` })
   lines.push(...rowLines(['Anexo', 'incluído', 'removido', 'alterado'], before.attachments.map(({ id, name }) => ({ id, text: name })), after.attachments.map(({ id, name }) => ({ id, text: name })), 'attachments'))
   if (after.options && JSON.stringify(before.options) !== JSON.stringify(after.options)) {
-    const chosen = (value) => { const option = value.options.find((item) => item.key === value.selectedKey); return `${value.selectedKey} · lucro bruto ${percent(option?.margin)}${option?.discount ? ` · desconto ${percent(option.discount)}` : ''}` }
+    // The discount in R$ (2026-12-22) with its %; an option saved before has only the %.
+    const discountText = (option) => option?.discountValue != null ? amountWithPercent(option.discountValue, option.discount) : percent(option?.discount)
+    const chosen = (value) => { const option = value.options.find((item) => item.key === value.selectedKey); return `${value.selectedKey} · lucro bruto ${percent(option?.margin)}${option?.discountValue || option?.discount ? ` · desconto ${discountText(option)}` : ''}` }
     if (!before.options) lines.push({ area: 'options', label: 'Opção escolhida', to: chosen(after.options) })
     else {
       if (before.options.selectedKey !== after.options.selectedKey) lines.push({ area: 'options', label: 'Opção escolhida', from: chosen(before.options), to: chosen(after.options) })
       for (const option of after.options.options) {
         const old = before.options.options.find((item) => item.key === option.key) || option
         if (old.margin !== option.margin) lines.push({ area: 'options', label: `Opção ${option.key} · lucro bruto`, from: percent(old.margin), to: percent(option.margin) })
-        if (old.discount !== option.discount) lines.push({ area: 'options', label: `Opção ${option.key} · desconto`, from: percent(old.discount), to: percent(option.discount) })
+        if ((old.discountValue ?? old.discount) !== (option.discountValue ?? option.discount) && discountText(old) !== discountText(option)) lines.push({ area: 'options', label: `Opção ${option.key} · desconto`, from: discountText(old), to: discountText(option) })
         // An option without its deadline takes the requested one by itself, and one with the requested date follows it: only a
         // date changed by hand is a change.
         const followed = old.deadline === before.deadline && option.deadline === after.deadline
@@ -174,14 +176,14 @@ const codesText = (codes) => codes.length > 1 ? `${codes.slice(0, -1).join(', ')
 const quoteEvent = (proposal, at, name, previous) => {
   const number = quoteNumber(proposal.document)
   return event('quote', at, name, number ? `Cotação nº ${number} gerada` : 'Proposta gerada', {
-    lines: [...(proposal.document ? [{ label: 'Modelo', to: modelNames[proposal.document.model] || proposal.document.model }] : []), ...(proposal.key && proposal.document?.model !== 'etiqueta' ? [{ label: 'Opção', to: proposal.key }] : []), { label: 'Valor', to: money(osValueOf(proposal)) }, ...(previous ? [{ label: 'No lugar da cotação', to: previous === number ? 'Anterior, com o mesmo número' : `Nº ${previous}` }] : [])],
+    lines: [...(proposal.document ? [{ label: 'Modelo', to: modelNames[proposal.document.model] || proposal.document.model }] : []), ...(proposal.key && proposal.document?.model !== 'etiqueta' ? [{ label: 'Opção', to: proposal.key }] : []), { label: 'Valor', to: money(quoteTotalOf(proposal)) }, ...(previous ? [{ label: 'No lugar da cotação', to: previous === number ? 'Anterior, com o mesmo número' : `Nº ${previous}` }] : [])],
     quoteAt: proposal.generatedAt || at,
   })
 }
 // Another quote of the offer became the main one (server/quoteChoice.js).
 const dataChoices = { same: 'Iguais aos da cotação', quote: 'Trocados pelos da cotação', part: 'Título e pessoas trocados pelos da cotação; o resto continua como está na OS', system: 'Mantidos, diferentes dos da cotação' }
 const chosenEvent = (proposal, at, name, previous) => event('quote-chosen', at, name, previous ? 'Cotação principal trocada' : 'Cotação anterior voltou a valer', {
-  lines: [{ label: 'Cotação principal', from: previous ? `${quoteNumber(previous.document) ? `Nº ${quoteNumber(previous.document)}` : 'Sem número'} · ${money(osValueOf(previous))}` : 'nenhuma', to: `${quoteNumber(proposal.document) ? `Nº ${quoteNumber(proposal.document)}` : 'Sem número'} · ${money(osValueOf(proposal))}` }, { label: 'Dados do sistema', to: dataChoices[proposal.dataChoice] || dataChoices.same }],
+  lines: [{ label: 'Cotação principal', from: previous ? `${quoteNumber(previous.document) ? `Nº ${quoteNumber(previous.document)}` : 'Sem número'} · ${money(quoteTotalOf(previous))}` : 'nenhuma', to: `${quoteNumber(proposal.document) ? `Nº ${quoteNumber(proposal.document)}` : 'Sem número'} · ${money(quoteTotalOf(proposal))}` }, { label: 'Dados do sistema', to: dataChoices[proposal.dataChoice] || dataChoices.same }],
   quoteAt: proposal.generatedAt || at,
 })
 const emailEvent = (email) => event('email', email.sentAt, email.sentByName, 'Proposta enviada por e-mail', {

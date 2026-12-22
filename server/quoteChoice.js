@@ -1,5 +1,5 @@
 import { combinedResources, isMultiItem, itemProposal, offerItemList, offerLocked, proposalItemShares } from './offerItems.js'
-import { hoursText, osValueOf, proposalCosts, proposalPricing, round2 } from './proposalMath.js'
+import { hoursText, letterAmounts, osValueOf, proposalCosts, proposalPricing, quoteTotalOf, round2 } from './proposalMath.js'
 import { inOrder, mainDifferences, quoteDifferences, shownDifferences, takeQuoteData } from './quoteData.js'
 import { quoteOption, quotesOf, replaceProposal } from './quoteHistory.js'
 import { documentNumber, quoteSpans } from './quoteStatus.js'
@@ -23,15 +23,21 @@ export function documentProposal({ item, option = {}, document, model, stages, g
   const key = ['A', 'B', 'C', 'D'].includes(option.key) ? option.key : 'A'
   // An offer with several items sums all of them (server/offerItems.js); one item, its own resources as before.
   const costs = proposalCosts(combinedResources(item)), margin = Math.min(1000, Math.max(0, Number(option.margin) || 0)), discount = Math.min(100, Math.max(0, Number(option.discount) || 0))
-  const pricing = proposalPricing({ ...costs, margin, discount })
+  const pricing = proposalPricing({ ...costs, margin, discount, discountValue: option.discountValue })
   // The margin and discount chosen in the card describe the document only while it charges the OS value they produce;
   // a price list (Nestlé, Etiqueta) or an edited price states its own, so the real margin on the cost is kept instead.
-  const pieces = offerItemList(item).reduce((total, entry) => total + (Number(entry.quantity) || 1), 0) || 1
-  const asChosen = Math.abs(document.total - pricing.osValue) <= Math.max(0.05, pieces * 0.005)
-  const realMargin = pricing.serviceValue > 0 ? Math.round((document.total - pricing.serviceValue) / pricing.serviceValue * 1000) / 10 : margin
+  const pieces = offerItemList(item).reduce((total, entry) => total + (Number(entry.quantity) || 1), 0) || 1, close = (left, right) => Math.abs(left - right) <= Math.max(0.05, pieces * 0.005)
+  const marginOver = (value) => pricing.serviceValue > 0 ? Math.round((value - pricing.serviceValue) / pricing.serviceValue * 1000) / 10 : margin
+  // Desconto e juros of the models A and B (2026-12-22): the items have the price before the discount, so the margin is the
+  // one of the items and the discount and the interest are the ones typed in the document.
+  const adjusted = document.originalTotal != null, amounts = adjusted ? letterAmounts(document) : null
+  const asChosen = adjusted ? close(amounts.original, pricing.grossValue) : close(document.total, pricing.osValue)
+  const charged = adjusted
+    ? { discount: amounts.discount, discountValue: amounts.discountValue, interest: amounts.interest, interestValue: amounts.interestValue, margin: asChosen ? margin : marginOver(amounts.original) }
+    : { discount: asChosen ? pricing.discount : 0, discountValue: asChosen ? pricing.discountValue : 0, margin: asChosen ? margin : marginOver(document.total) }
   return {
     key, title: text(option.title, 80) || `Opção ${key}`, deadline: text(option.deadline, 80),
-    serviceValue: pricing.serviceValue, osValue: document.total, discount: asChosen ? discount : 0, margin: asChosen ? margin : realMargin, profit: round2(document.total - pricing.serviceValue),
+    serviceValue: pricing.serviceValue, osValue: document.total, ...charged, profit: round2(document.total - pricing.serviceValue),
     machine: hoursText(costs.machineHours), serviceTime: hoursText(costs.serviceHours), totalTime: hoursText(costs.totalHours), materials: costs.materials, labor: costs.labor,
     stages, kind: item.resources?.kind ?? 'service', layout: model, document, generatedAt: new Date().toISOString(), generatedBy,
   }
@@ -88,12 +94,13 @@ function quoteDays(offer, quote, rows) {
 }
 
 const name = (quote) => quote.number ? `nº ${quote.number}` : 'sem número'
-const named = (proposal) => proposal ? { number: documentNumber(proposal.document), total: osValueOf(proposal) } : null
+const named = (proposal) => proposal ? { number: documentNumber(proposal.document), total: quoteTotalOf(proposal) } : null
 
 // The OS already open: the value and the number become the ones of the quote; the costs, the stages and the agreed deadline
 // of the OS stay. Nothing already billed or posted is touched. `same`: the quote is the same one, only its data were taken.
+// `lead`: what started the change, said first in the history of the OS (a new proposal generated in Ver OS, 2026-12-22).
 const OF_ORDER = ['serviceValue', 'materials', 'labor', 'machine', 'serviceTime', 'totalTime', 'stages', 'kind', 'strictProcess', 'deadline']
-function updateOrders(store, offer, { before = null, same = false, taken, byName }) {
+export function updateOrders(store, offer, { before = null, same = false, taken, byName, lead = '' }) {
   const orders = ordersOf(store, offer), at = new Date().toISOString()
   for (const order of orders) {
     const changes = []
@@ -116,11 +123,13 @@ function updateOrders(store, offer, { before = null, same = false, taken, byName
     const own = order.offerItem ? itemProposal(offer, offer.proposal, order.offerItem.id) : offer.proposal
     const kept = Object.fromEntries(OF_ORDER.filter((key) => order.proposal?.[key] !== undefined).map((key) => [key, order.proposal[key]]))
     const osValue = osValueOf(own), cost = Number(kept.serviceValue) || 0, previous = { number: documentNumber(order.proposal?.document), total: osValueOf(order.proposal) }
-    order.proposal = { ...orderProposal(own), ...kept, osValue, profit: round2(osValue - cost), ...(cost > 0 ? { margin: Math.round((osValue - cost) / cost * 1000) / 10, discount: 0 } : {}) }
+    // A document with Desconto e juros (2026-12-22) keeps them: the margin is the one of its items, before them.
+    const adjusted = own.document?.originalTotal != null && (Number(own.discountValue) > 0 || Number(own.interestValue) > 0), priced = adjusted ? round2(Number(own.document.originalTotal) / (Number(own.document.total) || 1) * osValue) : osValue
+    order.proposal = { ...orderProposal(own), ...kept, osValue, profit: round2(osValue - cost), ...(cost > 0 ? { margin: Math.round((priced - cost) / cost * 1000) / 10, ...(adjusted ? {} : { discount: 0, discountValue: 0 }) } : {}) }
     // The OS has the date of the delivery; its offer goes on with the days it agreed.
     if (!order.offerItem) Object.assign(offer.proposal, order.proposal, termDays(offer.deadline) === null ? {} : { deadline: own.deadline })
     const now = { number: documentNumber(offer.proposal.document), total: osValue }
-    recordOrderEvent(order, 'quote_changed', byName, `${before ? `Cotação ${name(previous)} (${money(previous.total)}) trocada pela ${name(now)} (${money(now.total)}).` : `Cotação ${name(now)} (${money(now.total)}) escolhida.`}${changes.length ? ` ${changes.join('; ')}.` : ''}`)
+    recordOrderEvent(order, 'quote_changed', byName, `${lead ? `${lead} ` : ''}${before ? `Cotação ${name(previous)} (${money(previous.total)}) trocada pela ${name(now)} (${money(now.total)}).` : `Cotação ${name(now)} (${money(now.total)}) escolhida.`}${changes.length ? ` ${changes.join('; ')}.` : ''}`)
   }
 }
 

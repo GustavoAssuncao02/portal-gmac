@@ -19,7 +19,7 @@ export function QuoteHistoryButton({ onClick }) {
   return <button className="quote-history-button" type="button" title="Ver as cotações anteriores" aria-label="Ver as cotações anteriores" aria-haspopup="dialog" onClick={onClick}><Info size={15} aria-hidden="true" /></button>
 }
 
-function QuoteRow({ quote, onOpen }) {
+export function QuoteRow({ quote, onOpen }) {
   const details = <>
     <span className="quote-row-main"><strong>{quote.number ? `Nº ${quote.number}` : 'Sem número'}</strong>{quote.model && <span>{quoteModels[quote.model]}</span>}</span>
     <span className="quote-row-dates">

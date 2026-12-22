@@ -305,3 +305,20 @@
 /* Título da oferta (2026-12-16): the OS keeps the title of its offer, with its item (the peça/serviço) below it. */
 .os-title-item { margin: 2px 0 0; color: #5a7391; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
 td small.os-title-item { display: block; margin: 1px 0 2px; color: #345878; font-weight: 700; }
+/* Propostas (2026-12-22): the quotes of the offer in the narrow column, the one that is valid for the OS first. */
+.os-proposals .os-section-heading { gap:8px; }
+.os-proposals .os-section-heading .quote-history-button { margin:0; }
+.os-proposals .os-purchase-add { display:inline-flex; align-items:center; gap:6px; }
+.order-proposal-list { display:grid; gap:8px; }
+.order-proposal-entry { display:grid; gap:4px; }
+.order-proposal-badge { justify-self:start; padding:2px 8px; border-radius:999px; background:#e8f6ed; color:#168344; font-size:11px; font-weight:700; }
+.os-proposals .quote-row { grid-template-columns:minmax(0,1fr) auto; padding:10px 12px; }
+.os-proposals .quote-row-dates { grid-row:2; grid-column:1 / -1; }
+.os-proposals .quote-row-total { grid-row:1; grid-column:2; }
+.os-proposals .quote-row-open { grid-row:3; grid-column:1 / -1; justify-self:start; }
+.order-proposal-entry--current .quote-row { border-color:#9fd0b2; }
+.order-proposal-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.order-proposal-actions .os-button { display:inline-flex; align-items:center; gap:6px; }
+.order-proposal-action { display:grid; gap:2px; }
+.order-proposal-action small { color:#5b7389; font-size:12px; line-height:1.4; }
+.payable-modal.order-new-proposal fieldset + fieldset { margin-top:14px; }

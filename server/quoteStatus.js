@@ -1,4 +1,4 @@
-import { osValueOf } from './proposalMath.js'
+import { quoteTotalOf } from './proposalMath.js'
 
 // What the screens say about the quote of an offer (2026-12-12, OF-2026-0117): which one is valid, if it was already sent, by
 // whom, and, when none is valid any more, the last one that was. Shared with the browser: no server-only module here.
@@ -35,7 +35,7 @@ export const quoteKey = (proposal) => String(proposal?.generatedAt || 'sem-data'
 export function currentQuote(offer) {
   const proposal = offer?.proposal
   if (!proposal || proposal.labelQuotePending) return null
-  return withEmail(offer, { key: quoteKey(proposal), number: documentNumber(proposal.document), model: proposal.document?.model || null, total: osValueOf(proposal), generatedAt: proposal.generatedAt || null, generatedByName: proposal.generatedBy || null, ...(proposal.spans ? { spans: proposal.spans } : {}), ...(proposal.chosenAt ? { chosenAt: proposal.chosenAt, chosenByName: proposal.chosenByName || null } : {}) })
+  return withEmail(offer, { key: quoteKey(proposal), number: documentNumber(proposal.document), model: proposal.document?.model || null, total: quoteTotalOf(proposal), generatedAt: proposal.generatedAt || null, generatedByName: proposal.generatedBy || null, ...(proposal.spans ? { spans: proposal.spans } : {}), ...(proposal.chosenAt ? { chosenAt: proposal.chosenAt, chosenByName: proposal.chosenByName || null } : {}) })
 }
 
 // Without a valid quote, the last one the offer had: from the history or, when it was lost before the history existed, from

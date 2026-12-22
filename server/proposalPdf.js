@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { integerInWords, moneyInWords } from './moneyWords.js'
-import { round2, rateFor, tableTotals, itemTotal, letterTotal, situationLabels } from './proposalMath.js'
+import { round2, rateFor, tableTotals, itemTotal, letterAmounts, letterTotal, situationLabels } from './proposalMath.js'
 import { brandColors, brandPaths } from './proposalBrand.js'
 import { documentKind } from './clientDocument.js'
 import { paymentDaysText } from './clientPaymentTerm.js'
@@ -36,6 +36,7 @@ function fonts(doc) {
 
 const fixed = (value, digits = 2) => Number(value || 0).toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 export const brl = (value) => `R$ ${fixed(value)}`
+const percentText = (value) => `${Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 const longDate = (value) => { const [year, month, day] = String(value).split('-').map(Number); return `${String(day).padStart(2, '0')} de ${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][month - 1]} de ${year}` }
 const shortDate = (value) => String(value || '').split('-').reverse().join('/')
 
@@ -703,7 +704,8 @@ export async function renderLetter(document) {
   })
 
   const items = document.items || []
-  const total = letterTotal(document)
+  // Desconto e juros (2026-12-22): the items at full price, then the lines of the adjustment; the global price is the final one.
+  const amounts = letterAmounts(document), total = amounts.total
   section('3. Composição e preço global', 70)
   if (document.model === 'model-a') {
     // A single composition line, highlighted.
@@ -767,6 +769,20 @@ export async function renderLetter(document) {
     })
     closeGroup()
     y += 10
+  }
+  // Valor original, desconto, juros and valor final, only when there is a discount or interest (zero is not printed).
+  const adjustments = [amounts.discountValue > 0 && ['Desconto', `${brl(amounts.discountValue)} (${percentText(amounts.discount)})`], amounts.interestValue > 0 && ['Juros', `${brl(amounts.interestValue)} (${percentText(amounts.interest)})`]].filter(Boolean)
+  if (adjustments.length) {
+    const lines = [['Valor original', brl(amounts.original)], ...adjustments, ['Valor final', brl(total)]]
+    ensure(lines.length * 17 + 8)
+    lines.forEach(([label, value], index) => {
+      const last = index === lines.length - 1
+      if (last) hLine(doc, 330, LETTER.right, y, 0.6, INK.line)
+      put(doc, label, 330, 440, y + 3.5, { font: last ? f.calibriBold : f.calibri, size: 10.5, color: last ? INK.navy : INK.muted, align: 'left' })
+      put(doc, value, 440, LETTER.right - 6, y + 3.5, { font: last ? f.calibriBold : f.calibri, size: 10.5, color: last ? INK.navy : INK.text, align: 'right' })
+      y += 17
+    })
+    y += 8
   }
   // Global price, right after the composition (the original "Preço Global" text is kept).
   const sentence = [['Pelo cumprimento do escopo, a GMAC deverá ser remunerada com', f.calibri], [` ${brl(total).replace(' ', ' ')}`, f.calibriBold], [' (', f.calibri], [moneyInWords(total), f.calibri], [').', f.calibri]]

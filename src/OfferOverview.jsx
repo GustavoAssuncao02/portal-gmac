@@ -14,7 +14,7 @@ import { offerRequesterNames, requestersLabel } from '../server/offerRequesters.
 import { isMultiItem, itemOrderCodes, offerItemList, hasOwnTitle, titleItemsText, workTitle } from '../server/offerItems.js'
 import { labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { formatQuantity, materialUnit } from '../server/materialUnits.js'
-import { osValueOf, proposalCosts } from '../server/proposalMath.js'
+import { amountWithPercent, orderDiscountValue, osValueOf, proposalCosts } from '../server/proposalMath.js'
 import { quoteNumberOf } from '../server/workNumbers.js'
 import { lastQuote } from '../server/quoteStatus.js'
 import { requestDay } from '../server/retroactiveEntry.js'
@@ -134,7 +134,7 @@ export default function OfferOverview({ offer, orders = [], showHistory = false,
       <div className="os-detail-primary">
         <section className="os-section os-proposal"><div className="os-section-heading"><h3>Proposta</h3>{proposal?.key && !offer.labelQuote && <span className="os-proposal-option">Opção {proposal.key}</span>}</div>
           {proposal && !pendingQuote ? <><Facts className="os-proposal-summary" items={[['Valor', currency(osValueOf(proposal))], [isDay(offer.deadline) ? 'Prazo acordado' : 'Prazo de execução', termText(proposal.deadline)]]} />
-            <Facts className="os-proposal-values offer-overview-values" items={[['Materiais', currency(costs.materials)], ['Mão de obra', currency(costs.labor)], ['Lucro bruto', currency(osValueOf(proposal) - cost)], ['Margem', `${number(proposal.margin)}%`], ['Desconto', `${number(proposal.discount)}%`]]} /></>
+            <Facts className="os-proposal-values offer-overview-values" items={[['Materiais', currency(costs.materials)], ['Mão de obra', currency(costs.labor)], ['Lucro bruto', currency(osValueOf(proposal) - cost)], ['Margem', `${number(proposal.margin)}%`], ['Desconto', orderDiscountValue(proposal) > 0 ? amountWithPercent(orderDiscountValue(proposal), proposal.discount) : `${number(proposal.discount)}%`], ...(Number(proposal.interestValue) > 0 ? [['Juros', amountWithPercent(proposal.interestValue, proposal.interest)]] : [])]} /></>
             : <><p className="os-empty offer-overview-noquote">{pendingQuote ? 'O orçamento da etiqueta é gerado no fim do serviço, com as horas e o material usados.' : lastQuote(offer) ? 'Nenhuma cotação vale hoje. As anteriores estão no “i” do Nº da cotação e no histórico ao lado.' : 'A proposta ainda não foi gerada.'}</p>
               <Facts className="os-proposal-values offer-overview-values" items={[['Materiais', currency(costs.materials)], ['Mão de obra', currency(costs.labor)], ['Total previsto', currency(cost)]]} /></>}
         </section>

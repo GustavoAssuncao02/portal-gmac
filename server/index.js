@@ -7,6 +7,7 @@ import mysql from 'mysql2/promise'
 import createOffersRouter, { mutateStore } from './offers.js'
 import createOperationsRouter from './operations.js'
 import createLabelQuotesRouter from './labelQuotes.js'
+import createOrderProposalsRouter from './orderProposals.js'
 import createEmailTemplatesRouter from './emailTemplates.js'
 import createEmailContactsRouter from './emailContacts.js'
 import { adminIdentity, createAccountService, createAccountsRouter, loadAdminSessions, requireAdmin, restrictStaffFinance } from './accounts.js'
@@ -181,6 +182,7 @@ siteQuotes.app.use('/api/offer-requests', createOfferRequestsRouter({ pool, acco
 app.use('/api', createOffersRouter(pool, requireAdmin, accounts))
 app.use('/api', createOperationsRouter(pool))
 app.use('/api', createLabelQuotesRouter({ pool, requireAdmin, accounts }))
+app.use('/api', createOrderProposalsRouter({ pool, requireAdmin, accounts }))
 app.use('/api', createEmailTemplatesRouter(requireAdmin))
 app.use('/api', createEmailContactsRouter(accounts, requireAdmin))
 app.use('/api', createAccountsRouter(accounts, { userActivity }))

@@ -3794,6 +3794,23 @@ button {
   font-weight: 700;
 }
 
+.proposal-card-column > div > .proposal-inline-money {
+  display: flex;
+  grid-column: 3 / 5;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: #4d6782;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.proposal-inline-money .proposal-inline-edit {
+  flex: 1;
+  width: 96px;
+}
+
 .proposal-pill {
   padding: 5px 8px;
   border: 1px solid #d8dfe8;

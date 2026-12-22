@@ -5,7 +5,7 @@ import OrderEditModal, { OrderActionModal, orderEditDraft } from './OrderEditMod
 import { activeEmployeeNames, activeSessions } from '../server/operationSessions.js'
 import { pieceWorkTimes, timeEditableEvents } from '../server/operationEventTime.js'
 import { piecesText } from './pieceWorkText.js'
-import { osValueOf, proposalCosts, hoursText } from '../server/proposalMath.js'
+import { amountWithPercent, orderDiscountShare, orderDiscountValue, osValueOf, proposalCosts, hoursText, round2 } from '../server/proposalMath.js'
 import { labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { pollWhileVisible } from './polling.js'
 import { Info, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -33,6 +33,7 @@ import { labelQuoteRequired } from '../server/labelQuoteRules.js'
 import { isMultiItem, offerItemList, offerItemText, hasOwnTitle, workTitle } from '../server/offerItems.js'
 import { activeInvoices, billedInParts, billedPieces, isPartialInvoice, piecesText as billedText, piecesToBill, readyPieces } from '../server/partialBilling.js'
 import { lockPageScroll } from './scrollLock.js'
+import OrderProposals from './OrderProposals.jsx'
 import { termOf } from '../server/executionTerm.js'
 import './partialBilling.css'
 
@@ -61,7 +62,7 @@ const payableState = (row) => row.inactive ? 'Desativada' : row.payment ? 'Paga'
 // with the OS price.
 // The purchase of a material request of the OS is listed but already counted in the material.
 const signedCents = (cents) => `${cents < 0 ? '−' : '+'} ${fromCents(Math.abs(cents))}`
-function OrderCosts({ code }) {
+function OrderCosts({ code, stamp }) {
   const [data, setData] = useState(null), [error, setError] = useState(''), [version, setVersion] = useState(0)
   useEffect(() => {
     let active = true
@@ -71,7 +72,7 @@ function OrderCosts({ code }) {
       if (active) { setData(body.item); setError('') }
     }).catch((caught) => { if (active) setError(caught.message) })
     return () => { active = false }
-  }, [code, version])
+  }, [code, version, stamp])
   const pending = Boolean(data?.labelQuotePending)
   const materialDelta = data ? data.materialCostCents - data.materialEstimatedCents : 0, extraCount = data?.extraCount ?? data?.payables.length ?? 0
   const launched = [materialDelta ? `${signedCents(materialDelta)} no material` : '', data?.extraCostCents ? `+ ${fromCents(data.extraCostCents)} de custos adicionais${data.pendingCostCents ? ` (${fromCents(data.pendingCostCents)} a pagar)` : ''}` : ''].filter(Boolean)
@@ -673,6 +674,14 @@ function StageList({ order, operation, onSave }) {
   </>
 }
 
+// Desconto (and Juros) of the proposal (2026-12-22): in R$ with its %, as the letters A and B print them; a discount changed
+// in Editar OS shows as it was typed. The OS of one item of several shows its part. Zero, in a proposal from before, stays "0%".
+function proposalAdjustments(proposal) {
+  const discount = orderDiscountValue(proposal), interest = round2((Number(proposal.interestValue) || 0) * orderDiscountShare(proposal))
+  const shown = discount > 0 ? amountWithPercent(discount, proposal.discount) : proposal.document?.originalTotal != null ? 'Sem desconto' : `${number(proposal.discount)}%`
+  return [['Desconto', shown], ...(interest > 0 ? [['Juros', amountWithPercent(interest, proposal.interest)]] : [])]
+}
+
 // Nº da cotação (server/workNumbers.js), with the model of the proposal it came from and the "i" of the quotes before it
 // (server/quoteHistory.js). Without any quote there is nothing to list.
 function quoteNumberFact(order, offer, onHistory) {
@@ -748,7 +757,7 @@ export default function OrderDetails({ order, offer, offerOrders = [], activeTim
           ['Valor da OS', order.labelQuote?.pending ? labelQuotePendingText : currency(osValueOf(proposal))], order.executionDays ? ['Prazo de execução', termOf(order.executionDays)] : ['Prazo acordado', date(proposal.deadline)],
         ]} />
         <h4>Composição e condições</h4><Facts className="os-proposal-values" items={[
-          ['Materiais', currency(proposal.materials)], ['Mão de obra', currency(proposal.labor)], ['Valor do serviço', currency(serviceCost)], ['Lucro bruto', currency(osValueOf(proposal) - serviceCost)], ['Desconto', `${number(proposal.discount)}%`], ['Margem', `${number(proposal.margin)}%`],
+          ['Materiais', currency(proposal.materials)], ['Mão de obra', currency(proposal.labor)], ['Valor do serviço', currency(serviceCost)], ['Lucro bruto', currency(osValueOf(proposal) - serviceCost)], ...proposalAdjustments(proposal), ['Margem', `${number(proposal.margin)}%`],
         ]} />
         <h4>Planejamento</h4><Facts className="os-planning-facts" items={[
           ['Tipo', (proposal.kind || order.resources?.kind) === 'product' ? 'Produto' : 'Serviço'], ['Forma de lançamento', order.resources?.entryMode === 'piece' ? 'Por peça' : 'Total do pedido'], ['Tempo de máquina', proposal.machine || 'Não informado'], ['Tempo de serviço', proposal.serviceTime || 'Não informado'], ['Horas totais', proposal.totalTime || hoursText(proposalCosts(order.resources).totalHours)],
@@ -760,12 +769,13 @@ export default function OrderDetails({ order, offer, offerOrders = [], activeTim
         {/* An etiqueta OS has no proposal (2026-12-07): no button until the quote is generated in "Não faturado", then it downloads the quote. */}
         {!order.labelQuote?.pending && <button className="os-button os-download-button" type="button" onClick={() => downloadFile(`/api/offers/${order.offerId}/proposal.pdf`, `proposta-${order.code}.pdf`).catch((caught) => window.alert(caught.message))}><Icon name="orders" />{order.labelQuote ? 'Baixar PDF do orçamento' : 'Baixar PDF da proposta'}</button>}
       </section>
-      <OrderCosts code={order.code} />
+      <OrderCosts code={order.code} stamp={order.updatedAt} />
       <ServiceLocation order={order} onChanged={onRefresh} />
       <OrderAttachments order={order} onUpload={onUpload} onChanged={onRefresh} Icon={Icon} />
       <PurchaseOrders order={order} onChanged={onRefresh} Icon={Icon} />
       <OrderInvoices order={order} onChanged={onRefresh} Icon={Icon} />
       <ReturnNotes order={order} onChanged={onRefresh} Icon={Icon} />
+      {order.offerId && <OrderProposals order={order} offer={offer} offerOrders={offerOrders} onChanged={onRefresh} />}
     </div></div>
     {unaccepting && <UndoAcceptModal offer={severalOrders ? offer : undefined} orderCode={order.code} several={severalOrders} initial={[order.code]} onConfirm={async (codes) => { const response = await fetch(`/api/offers/${encodeURIComponent(order.offerId)}/unaccept`, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(codes ? { orderCodes: codes } : order.offerItem ? { orderCodes: [order.code] } : {}) }); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Não foi possível desfazer o aceite.'); await onRefresh?.(); onBack() }} onClose={() => setUnaccepting(false)} />}
     {quotesOpen && <QuoteHistoryModal offerId={order.offerId} orderCode={order.code} onClose={() => setQuotesOpen(false)} onChanged={onRefresh} />}

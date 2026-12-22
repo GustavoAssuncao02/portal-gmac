@@ -6,6 +6,7 @@ import { adminIdentity } from './accounts.js'
 import { readFiscalCatalog, plain } from './fiscalCatalog.js'
 import { defaultIssuers, nestleLabor, nestleMaterials, etiquetaLabor, etiquetaMaterials } from './proposalDefaults.js'
 import { renderProposalDocument, tableTotals, letterTotal, round2 } from './proposalPdf.js'
+import { letterAmounts } from './proposalMath.js'
 import { todayBahia } from './payableRules.js'
 import { materialUnit } from './materialUnits.js'
 import { quantityUnitPdf } from './quantityUnits.js'
@@ -265,7 +266,7 @@ const numberOf = (document) => String((document.model === 'nestle' ? document.nu
 // capital and the rest in small letters (server/workText.js), and the PDF prints what the form has.
 // Every model opens only with the title of the offer (titleScope and proposalTitle, server/offerItems.js): the descrição is
 // internal. `proposalScope` is what was typed in the form of the last proposal of the offer (rememberScope).
-export async function buildDraft({ model, store, offer, value, deadline, client = null }) {
+export async function buildDraft({ model, store, offer, value, deadline, client = null, discountValue = 0 }) {
   if (!documentModels.includes(model)) fail('Modelo de proposta inválido.')
   const settings = proposalSettings(store)
   const source = offer
@@ -286,6 +287,8 @@ export async function buildDraft({ model, store, offer, value, deadline, client 
       deliveryTerm: printedTerm(deadline), paymentDays: client?.paymentDays || null, validityDays: settings.validityDays, important: settings.important,
       fiscal: { cnae: asList(previous?.cnae).length ? asList(previous.cnae) : asList(suggestedActivity(source, catalog, issuer.cnpj)), nbs: asList(previous?.nbs), ncm: asList(previous?.ncm) },
       technician: issuerTechnician(issuer),
+      // The items at full price and the discount of the option apart (2026-12-22), printed below the Preço global.
+      ...(Number(discountValue) > 0 && Number(discountValue) < total ? { discountValue: round2(discountValue) } : {}),
     }
   }
   const table = settings.tables[model]
@@ -417,8 +420,14 @@ export async function normalizeDocument(model, input, store, { labelOptional = f
     if (!Number.isFinite(margin) || margin < 0 || margin > 1000) fail('Informe o lucro bruto do orçamento entre 0 e 1000%.')
     document.labelPricing = { margin: Math.round(margin * 100) / 100 }
   }
-  document.total = letterTotal(document)
-  if (!(document.total > 0)) fail('O valor total da proposta deve ser maior que zero.')
+  // Desconto e juros (2026-12-22), in R$ over the items at full price; zero is not printed. The client pays the Valor final.
+  document.originalTotal = letterTotal(document)
+  const discountValue = amount(input.discountValue, 'Desconto', { required: false }) || 0, interestValue = amount(input.interestValue, 'Juros', { required: false }) || 0
+  if (discountValue) document.discountValue = discountValue
+  if (interestValue) document.interestValue = interestValue
+  if (!(document.originalTotal > 0)) fail('O valor total da proposta deve ser maior que zero.')
+  if (discountValue >= document.originalTotal) fail('O desconto deve ser menor que o valor original da proposta.')
+  document.total = letterAmounts(document).total
   return document
 }
 
@@ -498,6 +507,15 @@ export async function rememberClientPaymentDays({ accounts, offer, document, act
   }
 }
 
+// The discount of the option card goes to the document reopened (it is edited in both places). A document saved before
+// 2026-12-22 has the discount already inside the prices of its items: it is not taken off again.
+function reopenedDiscount(saved, query) {
+  if (tableModels.includes(saved.model) || query === undefined) return {}
+  if (saved.originalTotal == null) return { discountValue: 0 }
+  const value = round2(Number(query) || 0)
+  return { discountValue: value > 0 && value < letterTotal(saved) ? value : 0 }
+}
+
 // The valid quote was made with another quantity, other materials or hours (an old quote chosen again, server/quoteChoice.js):
 // made again, the form comes with what the system has in everything that makes or names the service. What was typed besides it
 // (validity, technician, CNAE, observation...) is kept.
@@ -546,7 +564,7 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     const model = String(request.query.model || '')
     const client = await clientOfOffer(accounts, offer)
     // "Recomeçar com dados do sistema" starts again from the title, without the Escopo typed before.
-    const fresh = await buildDraft({ model, store, offer: request.query.fresh ? { ...offer, proposalScope: '' } : offer, value: request.query.value, deadline: request.query.deadline, client })
+    const fresh = await buildDraft({ model, store, offer: request.query.fresh ? { ...offer, proposalScope: '' } : offer, value: request.query.value, deadline: request.query.deadline, client, discountValue: Number(request.query.discount) || 0 })
     // Reopening the saved document keeps what was typed, but a new PDF takes the next quote number and today's date
     // (2026-12-04: a proposal made again days later still printed the date of the first one), and what was corrected only in
     // the system comes corrected (server/systemOnlyChange.js).
@@ -559,7 +577,7 @@ export default function createProposalDocumentsRouter(requireAdmin, accounts = n
     const saved = reopened && withSystemOnly({ ...fromSaved(offer.proposal.document, proposalSettings(store)), ...savedTitle(offer.proposal.document, offer) }, offer, fresh)
     // Another term chosen in the option since that document: the form comes with it.
     const anotherTerm = reopened && saved.deliveryTerm !== undefined && request.query.deadline && String(request.query.deadline) !== String(offer.proposal.deadline || '')
-    const draft = reopened ? { ...saved, ...(anotherTerm ? { deliveryTerm: fresh.deliveryTerm } : {}), ...(changesPrice(quoteDifferences(offer)) ? systemPart(fresh) : {}), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), usage: fresh.usage } : fresh
+    const draft = reopened ? { ...saved, ...(anotherTerm ? { deliveryTerm: fresh.deliveryTerm } : {}), ...(changesPrice(quoteDifferences(offer)) ? systemPart(fresh) : {}), date: fresh.date, ...(fresh.quoteNumber ? { quoteNumber: fresh.quoteNumber } : {}), ...(model === 'nestle' ? { number: fresh.number } : {}), ...reopenedDiscount(saved, request.query.discount), usage: fresh.usage } : fresh
     response.set('Cache-Control', 'no-store').json({ draft, settings: proposalSettings(store), paymentClient: paymentClientView(client), ...(own ? { ownNumber: own } : {}), ...(usedNumbers ? { usedNumbers, ...(kept && !own && kept !== nextNumber ? { keptNumber: kept, nextNumber } : {}) } : {}) })
   }))
 

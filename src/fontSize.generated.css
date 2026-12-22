@@ -257,6 +257,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-plan-fields input, :root:is([data-font-size="small"], [data-font-size="large"]) .os-stage-plan-fields select { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-return-number small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .os-title-item { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .order-proposal-badge { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .order-proposal-action small { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-eyebrow { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-heading h1 { font-size: calc(28px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .home-heading p { font-size: calc(12px * var(--account-font-scale)); }
@@ -608,6 +610,9 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-doc-prefix { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-doc-total { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-doc-total strong { font-size: calc(18px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-adjust-summary div { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-adjust-summary .proposal-adjust-final { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-adjust-summary .proposal-adjust-final dd { font-size: calc(16px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-fiscal-rule { font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .fiscal-picker-list button { font-size: inherit; font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .fiscal-picker-list small { font-size: calc(11px * var(--account-font-scale)); }
@@ -1679,6 +1684,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-card-column strong { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-card-column em { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-inline-edit { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-card-column > div > .proposal-inline-money { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-pill { font-size: calc(10px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-profit { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-price { font-size: calc(13px * var(--account-font-scale)); }
@@ -2167,6 +2173,7 @@
 @media screen and (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .offer-attachment-button { font-size: calc(14px * var(--account-font-scale)); } }
 @media screen and (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-card-intro strong { font-size: calc(16px * var(--account-font-scale)); } }
 @media screen and (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-card-column label { font-size: calc(13px * var(--account-font-scale)); } }
+@media screen and (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-notice { font-size: calc(13px * var(--account-font-scale)); } }
 @media screen and (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .proposal-actions button, :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-generated-actions button, :root:is([data-font-size="small"], [data-font-size="large"]) .proposal-generated-actions a { font-size: calc(14px * var(--account-font-scale)); } }
 @media screen and (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .material-orders-table td { font-size: calc(14px * var(--account-font-scale)); } }
 @media screen and (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .material-orders-table td::before { font-size: calc(12px * var(--account-font-scale)); } }

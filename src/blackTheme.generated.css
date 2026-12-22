@@ -1259,6 +1259,15 @@
 :root[data-theme="dark"][data-tone="black"] td small.os-title-item {
     color: #bfc2c5
 }
+:root[data-theme="dark"][data-tone="black"] .order-proposal-badge {
+    background: #1a3022
+}
+:root[data-theme="dark"][data-tone="black"] .order-proposal-entry--current .quote-row {
+    border-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"] .order-proposal-action small {
+    color: #bec2c5
+}
 :root[data-theme="dark"][data-tone="black"] .dashboard-shell.admin-home-shell {
     background: #1a1b1c
 }
@@ -3131,6 +3140,19 @@
     color: #ebebec
 }
 :root[data-theme="dark"][data-tone="black"] .proposal-doc-total strong {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .proposal-adjust-summary {
+    border: 1px solid #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .proposal-adjust-summary div {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .proposal-adjust-summary .proposal-adjust-final {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .proposal-adjust-summary .proposal-adjust-final dd {
     color: #ebebec
 }
 :root[data-theme="dark"][data-tone="black"] .proposal-fiscal {
@@ -8732,6 +8754,9 @@
     border: 1px solid #303133;
     color: #ebebec;
     background: #1a1b1c
+}
+:root[data-theme="dark"][data-tone="black"] .proposal-card-column > div > .proposal-inline-money {
+    color: #bec2c5
 }
 :root[data-theme="dark"][data-tone="black"] .proposal-pill {
     border: 1px solid #303133;

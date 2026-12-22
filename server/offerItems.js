@@ -161,14 +161,17 @@ export function splitTotal(total, weights) {
 }
 
 // The value of each item in a proposal option: the costs of the item with the margin and the discount of the option (the
-// same for every item). With the document generated, the items share its total: a model B with one line per item gives
+// same % for every item). With the document generated, the items share its total: a model B with one line per item gives
 // each item the total of its line; otherwise each item gets its part of the total, in the proportion of its value.
 export function proposalItemShares(offer, proposal = {}) {
   const list = offerItemList(offer)
   const priced = list.map((item) => { const costs = proposalCosts(item.resources || {}); return { costs, ...proposalPricing({ ...costs, margin: proposal.margin, discount: proposal.discount }) } })
   const lines = proposal.document?.model === 'model-b' && Array.isArray(proposal.document.items) && proposal.document.items.length === list.length ? proposal.document.items : null
   const total = proposal.document || proposal.osValue != null ? osValueOf({ ...proposal, offerItemShare: false }) : priced.reduce((acc, item) => acc + item.osValue, 0)
-  const values = lines ? lines.map((line) => round2((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0))) : splitTotal(total, priced.map((item) => item.osValue || item.serviceValue))
+  // A discount or interest of the document (2026-12-22) is on the whole total: the lines share the final total in their proportion.
+  const lineTotals = lines ? lines.map((line) => round2((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0))) : null
+  const adjusted = lineTotals && (Number(proposal.document.discountValue) > 0 || Number(proposal.document.interestValue) > 0)
+  const values = lineTotals ? (adjusted ? splitTotal(total, lineTotals) : lineTotals) : splitTotal(total, priced.map((item) => item.osValue || item.serviceValue))
   return list.map((item, index) => ({ id: item.id, index, osValue: values[index], serviceValue: priced[index].serviceValue, materials: priced[index].costs.materials, labor: priced[index].costs.labor, machine: hoursText(priced[index].costs.machineHours), serviceTime: hoursText(priced[index].costs.serviceHours), totalTime: hoursText(priced[index].costs.totalHours) }))
 }
 
