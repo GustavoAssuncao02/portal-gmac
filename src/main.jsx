@@ -1898,6 +1898,8 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
   const [laborEntries, setLaborEntries] = useState(offer?.resources?.laborEntries || [])
   const [materialSuggestionsOpen, setMaterialSuggestionsOpen] = useState(false)
   const [attachmentError, setAttachmentError] = useState('')
+  // Tipo, Tipo de proposta and Tipo de serviço not chosen when "Fazer proposta" was clicked: they turn red until chosen.
+  const [requiredShown, setRequiredShown] = useState(false)
   const [saving, setSaving] = useState(false)
   const resourceDraft = useRef({ materials, laborEntries, stages, stageLayout, kind, ...details, stageTimes, stageResources, entryMode, stageTimesPerPiece })
   const persistedResources = useRef(resourceDraft.current)
@@ -1936,6 +1938,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     setEditingMaterialId(null)
     setMaterialFormOpen(false)
   }, [offer?.id, resourcesVersion, sheet])
+  useEffect(() => { setRequiredShown(false) }, [offer?.id])
   // Changed in another item of the offer, the Descrição da oferta follows here, unless it is being typed.
   useEffect(() => {
     const description = offerDetails(offer?.resources, offer).description, before = persistedResources.current.description
@@ -2224,6 +2227,8 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
   const labelOffer = offer && labelQuoteOffer(offer)
   async function goToProposal() {
     if (!offer) return
+    // The required choices still missing turn red (2026-12-22), whatever the message below says first.
+    setRequiredShown(Boolean(serviceChoicesProblem(resourceDraft.current)))
     if (!stages.length) {
       setAttachmentError(labelOffer ? 'Selecione pelo menos uma etapa do serviço antes de abrir a OS.' : 'Selecione pelo menos uma etapa do serviço antes de fazer a proposta.')
       return
@@ -2292,6 +2297,9 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
     onNavigate('Ofertas e serviços')
   }
 
+  // The class of a required choice: red while it is missing after "Fazer proposta" was clicked.
+  const choiceMissing = (value) => requiredShown && value == null ? 'offer-choice-missing' : undefined
+
   if (!offer) return <div className="dashboard-shell offer-details-shell"><Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} /><main className="offer-details-main"><WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} /><p>Selecione uma oferta na lista para ver os detalhes.</p><button type="button" onClick={() => onNavigate('Ofertas e serviços')}>Voltar às ofertas</button></main></div>
 
   return (
@@ -2330,11 +2338,11 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
             <div className="offer-resource-subsection offer-process-settings">
               {pieceHistory && emptyResources && <div className="piece-history-banner" role="status"><div><strong>Esta peça já foi feita antes.</strong><span>É possível preencher os materiais, as etapas e os tempos com base no histórico{pieceHistory.samples ? ` (média de ${pieceHistory.samples} ${pieceHistory.samples === 1 ? 'registro' : 'registros'})` : ` (última vez: ${pieceHistory.source || 'oferta anterior'})`}.</span></div><button type="button" className="offer-add-resource-button" disabled={saving} onClick={async () => { if (await saveResources(pieceHistory.resources)) setPieceHistory(null) }}>Preencher com o histórico</button></div>}
               <ServiceStageEditor layout={stageLayout} stages={stages} onToggle={toggleStage} onOrderChange={reorderStages} onRepeat={repeatStage} onRemove={removePassage} disabled={locked} stageTimes={perPiece ? stageTimesPerPiece : stageTimes} pieces={perPiece ? Number(offer.quantity) || 1 : null} onStageTime={changeStageTime} stageResources={stageResources} resourceOptions={{ machines, laborServices }} onStageResource={changeStageResource} sheet={sheet ? { title: contractTitles[sheet], rates: sheetRates } : null} />
-              <fieldset><legend>Tipo *</legend><div className="offer-kind-options"><label><input type="radio" name="offer-kind" checked={kind === 'service'} onChange={() => selectKind('service')} />Serviço</label><label><input type="radio" name="offer-kind" checked={kind === 'product'} onChange={() => selectKind('product')} />Produto</label></div></fieldset>
+              <fieldset className={choiceMissing(kind)}><legend>Tipo *</legend><div className="offer-kind-options"><label><input type="radio" name="offer-kind" checked={kind === 'service'} aria-invalid={Boolean(choiceMissing(kind)) || undefined} onChange={() => selectKind('service')} />Serviço</label><label><input type="radio" name="offer-kind" checked={kind === 'product'} aria-invalid={Boolean(choiceMissing(kind)) || undefined} onChange={() => selectKind('product')} />Produto</label></div></fieldset>
               <fieldset><legend>Fabricado a partir de</legend><div className="offer-kind-options">{[['sample', 'Amostra'], ['drawing', 'Desenho']].map(([key, label]) => <label key={key}><input type="radio" name="manufactured-from" checked={details.manufacturedFrom === key} onChange={() => updateDetails('manufacturedFrom', key)} />{label}</label>)}</div></fieldset>
               <fieldset><legend>Têmpera</legend><div className="offer-kind-options">{[[true, 'Sim'], [false, 'Não']].map(([key, label]) => <label key={label}><input type="radio" name="tempering" checked={details.tempering === key} onChange={() => updateDetails('tempering', key)} />{label}</label>)}</div></fieldset>
-              <fieldset><legend>Tipo de proposta *</legend><div className="offer-kind-options">{[['normal', 'Normal'], ['emergency', 'Emergencial']].map(([key, label]) => <label key={key}><input type="radio" name="offer-urgency" checked={details.urgency === key} onChange={() => updateDetails('urgency', key)} />{label}</label>)}</div></fieldset>
-              <fieldset><legend>Tipo de serviço *</legend><div className="offer-kind-options">{[['internal', 'Interno'], ['external', 'Externo']].map(([key, label]) => <label key={key}><input type="radio" name="offer-service-location" checked={details.serviceLocation === key} onChange={() => updateDetails('serviceLocation', key)} />{label}</label>)}</div></fieldset>
+              <fieldset className={choiceMissing(details.urgency)}><legend>Tipo de proposta *</legend><div className="offer-kind-options">{[['normal', 'Normal'], ['emergency', 'Emergencial']].map(([key, label]) => <label key={key}><input type="radio" name="offer-urgency" checked={details.urgency === key} aria-invalid={Boolean(choiceMissing(details.urgency)) || undefined} onChange={() => updateDetails('urgency', key)} />{label}</label>)}</div></fieldset>
+              <fieldset className={choiceMissing(details.serviceLocation)}><legend>Tipo de serviço *</legend><div className="offer-kind-options">{[['internal', 'Interno'], ['external', 'Externo']].map(([key, label]) => <label key={key}><input type="radio" name="offer-service-location" checked={details.serviceLocation === key} aria-invalid={Boolean(choiceMissing(details.serviceLocation)) || undefined} onChange={() => updateDetails('serviceLocation', key)} />{label}</label>)}</div></fieldset>
               {stages.includes('painting') && <label className="offer-service-field">Cor/Tipo<input className="upper-input" value={details.paintColor} maxLength={160} onChange={(event) => updateDetails('paintColor', event.target.value, false)} onBlur={() => saveResources()} /></label>}
               <label className="offer-service-field">Descrição da oferta{several && <small>Vale para todos os itens</small>}<textarea className="upper-input" aria-label="Descrição da oferta" value={details.description} maxLength={5000} rows={4} required onChange={(event) => updateDetails('description', event.target.value, false)} onBlur={() => saveResources()} /></label>
               <label className="offer-service-field">{several ? `Descrição do item ${offer.itemIndex + 1}` : 'Descrição do item'}<textarea className="upper-input" aria-label="Descrição do item" value={details.itemDescription} maxLength={5000} rows={2} placeholder="Opcional: só o que é deste item" onChange={(event) => updateDetails('itemDescription', event.target.value, false)} onBlur={() => saveResources()} /></label>

@@ -10,7 +10,7 @@ export const releaseNotes = [
     date: '2026-12-22',
     notes: [
       'Cadastros',
-      '• Janela do botão “i” maior, com as abas “Histórico”, “OS” e “OF” em Clientes, Solicitantes e Compradores.',
+      '• Janela do botão “i”, com as abas “Histórico”, “OS” e “OF” em Clientes, Solicitantes e Compradores.',
       '• Nova aba “Contas a pagar” no botão “i” de Fornecedores.',
       '• Nova aba “Uso” no botão “i” de Razões de pausas, com cada pausa registrada.',
       '• Novas abas “Histórico”, “Atividades” e “Pausas” no botão “i” de Funcionários.',
@@ -25,6 +25,8 @@ export const releaseNotes = [
       'Editar OS',
       '• Desconto informado em reais, com o percentual ao lado.',
       '• O “Valor da OS” alterado passa a valer também nas OS com proposta em PDF.',
+      'Ofertas e serviços',
+      '• Campos obrigatórios não marcados destacados em vermelho ao fazer a proposta.',
     ],
   },
   {

@@ -11325,6 +11325,9 @@
 :root[data-theme="dark"] .offer-process-settings input[type="checkbox"], :root[data-theme="dark"] .offer-process-settings input[type="radio"] {
     accent-color: #80b7f0
 }
+:root[data-theme="dark"] .offer-process-settings fieldset.offer-choice-missing legend, :root[data-theme="dark"] .offer-process-settings fieldset.offer-choice-missing .offer-kind-options label {
+    color: #ec898f
+}
 :root[data-theme="dark"] .offer-stage-group {
     border-left: 3px solid #36516f
 }

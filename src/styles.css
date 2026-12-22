@@ -7273,6 +7273,9 @@ button {
 .offer-stage-options, .offer-kind-options { display: flex; flex-wrap: wrap; gap: 12px 20px; }
 .offer-stage-options label, .offer-kind-options label { display: inline-flex; align-items: center; gap: 7px; color: #31587f; font-size: 13px; }
 .offer-process-settings input[type="checkbox"], .offer-process-settings input[type="radio"] { flex: 0 0 16px; width: 16px; height: 16px; margin: 0; accent-color: #0c4c91; }
+/* A required choice still missing when "Fazer proposta" is clicked (2026-12-22): its title and options in red until chosen. */
+.offer-process-settings fieldset.offer-choice-missing legend,
+.offer-process-settings fieldset.offer-choice-missing .offer-kind-options label { color: #c4202b; }
 .offer-stage-groups { display: grid; gap: 18px; }
 .offer-stage-group { padding-left: 12px; border-left: 3px solid #d8e6f3; }
 .offer-stage-group h3 { margin: 0 0 10px; color: #0c4c91; font-size: 13px; }

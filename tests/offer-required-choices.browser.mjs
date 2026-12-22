@@ -41,24 +41,34 @@ try {
       await page.getByRole('button', { name: 'Fazer proposta', exact: true }).waitFor()
     }
     const required = ['Tipo *', 'Tipo de proposta *', 'Tipo de serviço *']
+    // 2026-12-22: what is still missing after "Fazer proposta" is in red (title and options), until it is chosen.
+    const red = () => Promise.all(required.map(async (name) => /offer-choice-missing/.test(await group(name).getAttribute('class') || '')))
+    const colorOf = (name, part) => group(name).locator(part).first().evaluate((element) => getComputedStyle(element).color)
 
     await open(offer)
     for (const name of required) assert.equal(await checked(name), 0, `${name} comes unchecked`)
+    assert.deepEqual(await red(), [false, false, false], 'nothing in red before Fazer proposta')
     for (const name of ['Fabricado a partir de', 'Têmpera']) assert.equal(await checked(name), 0, `${name}: optional, without the asterisk`)
     const proposal = page.getByRole('button', { name: 'Fazer proposta', exact: true })
     await proposal.click()
     await page.getByRole('alert').getByText('Selecione os campos obrigatórios: Tipo, Tipo de proposta e Tipo de serviço.').waitFor()
+    assert.deepEqual(await red(), [true, true, true])
+    for (const name of required) assert.deepEqual([await colorOf(name, 'legend'), await colorOf(name, 'label')], ['rgb(196, 32, 43)', 'rgb(196, 32, 43)'], `${name}: title and options in red`)
+    assert.equal(await colorOf('Têmpera', 'legend') === 'rgb(196, 32, 43)', false, 'an optional field stays as it was')
     await group('Tipo *').scrollIntoViewIfNeeded()
     await page.screenshot({ path: `test-results/offer-required-choices-${viewport.width}.png` })
 
     // Choosing one does not choose the others, and the choice stays after reading the offer again.
     await choose('Tipo *', 'Produto')
     assert.deepEqual([await checked('Tipo de proposta *'), await checked('Tipo de serviço *')], [0, 0])
+    assert.deepEqual(await red(), [false, true, true], 'chosen: no longer in red')
     await choose('Tipo de proposta *', 'Emergencial')
     await proposal.click()
     await page.getByRole('alert').getByText('Selecione o campo obrigatório: Tipo de serviço.').waitFor()
+    assert.deepEqual(await red(), [false, false, true])
     await page.goto(fixture.url)
     await open(offer)
+    assert.deepEqual(await red(), [false, false, false], 'opened again: in red only after Fazer proposta')
     assert.deepEqual([await group('Tipo *').getByRole('radio', { name: 'Produto', exact: true }).isChecked(), await group('Tipo de proposta *').getByRole('radio', { name: 'Emergencial', exact: true }).isChecked(), await checked('Tipo de serviço *')], [true, true, 0])
     await choose('Tipo de serviço *', 'Interno')
     await page.screenshot({ path: `test-results/offer-required-choices-chosen-${viewport.width}.png` })
