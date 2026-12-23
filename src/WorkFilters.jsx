@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { FilterChips, FilterFlag, FilterToggle, FilterWindow, FiltersButton } from './FilterWindow.jsx'
-import { clearWorkFilter, dateLabels, describeWorkFilters, emptyWorkFilters, hasLabels, listLabels, normalizeWorkFilters, workFilterOptions, workFilterScreens, workFiltersProblem } from './workFilters.js'
+import { FilterChips, FilterFlag, FilterToggle, FilterWindow, FiltersButton, MultiChoice } from './FilterWindow.jsx'
+import { clearWorkFilter, dateLabels, describeWorkFilters, emptyWorkFilters, hasLabels, listLabels, normalizeWorkFilters, peopleLabels, workFilterOptions, workFilterScreens, workFiltersProblem } from './workFilters.js'
 
 // "Filtros" of Ofertas e serviços, Serviços em andamento and Serviços concluídos (2026-12-15): the button says how many are
 // in use and opens the window; below the list tools, a chip for each one, with its "×", and "Limpar filtros".
@@ -81,6 +81,10 @@ function WorkFiltersModal({ screen, filters, facts, preview, onClose, onApply })
     <section className="work-filters-section">
       <h3>Cliente, pessoas e proposta</h3>
       <div className="work-filter-lists">{config.lists.map((key) => select(key, options[key] || []))}</div>
+    </section>
+    <section className="work-filters-section">
+      <h3>{config.people.includes('senders') ? 'Lançamento, alteração e envio' : 'Lançamento e alteração'}</h3>
+      <div className="work-filter-lists">{config.people.map((key) => <MultiChoice key={key} label={peopleLabels[key]} options={options[key]} value={draft[key]} onChange={(value) => setDraft((current) => ({ ...current, [key]: value }))} />)}</div>
     </section>
   </FilterWindow>
 }

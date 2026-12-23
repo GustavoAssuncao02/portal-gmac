@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FilterChips, FilterFlag, FilterToggle, FilterWindow, FiltersButton, MultiChoice } from './FilterWindow.jsx'
-import { asksSettled, clearFinanceFilter, describeFinanceFilters, emptyFinanceFilters, financeChoices, financeFiltersProblem, financeFilterScreens, flagLabels, normalizeFinanceFilters, yesNoFlags } from '../server/financeFilterRules.js'
+import { asksSettled, authorLists, clearFinanceFilter, describeFinanceFilters, emptyFinanceFilters, financeChoices, financeFiltersProblem, financeFilterScreens, flagLabels, normalizeFinanceFilters, yesNoFlags } from '../server/financeFilterRules.js'
 import { classificationLabel } from '../server/accountPlanRules.js'
 import { bankOptionLabel } from './BankSelect.jsx'
 import { upper } from './displayCase.js'
@@ -47,7 +47,9 @@ function FinanceFiltersWindow({ screen, filters, initial, choices, preview, onCl
   const put = (field, value) => setDraft((current) => ({ ...current, [field]: value }))
   const set = (field) => (event) => put(field, event.target.value)
   const setHas = (key, value) => setDraft((current) => { const has = { ...current.has }; if (value) has[key] = value; else delete has[key]; return { ...current, has } })
-  const { state } = config
+  const { state } = config, authorKeys = new Set(authorLists.map(([key]) => key))
+  const listsOf = (rows) => <div className="finance-filter-lists">{rows.map(([key, label, all]) => <MultiChoice key={key} label={label} all={all} options={choices[key] || []} value={draft[key]} onChange={(value) => put(key, value)} />)}</div>
+  const authors = config.lists.filter(([key]) => authorKeys.has(key))
   return <FilterWindow description="Valem junto com a busca. Deixe em branco o que não quiser filtrar." problem={problem} preview={problem ? null : preview(draft)} onClose={onClose} onApply={() => onApply(draft)} onClear={() => setDraft((current) => ({ ...emptyFinanceFilters(screen), ...initial, search: current.search }))}>
     <section className="work-filters-section">
       <h3>Período</h3>
@@ -72,8 +74,12 @@ function FinanceFiltersWindow({ screen, filters, initial, choices, preview, onCl
     </section>
     <section className="work-filters-section">
       <h3>{config.titles?.lists || listTitles[screen]}</h3>
-      <div className="finance-filter-lists">{config.lists.map(([key, label, all]) => <MultiChoice key={key} label={label} all={all} options={choices[key] || []} value={draft[key]} onChange={(value) => put(key, value)} />)}</div>
+      {listsOf(config.lists.filter(([key]) => !authorKeys.has(key)))}
     </section>
+    {authors.length > 0 && <section className="work-filters-section">
+      <h3>Lançamento e alteração</h3>
+      {listsOf(authors)}
+    </section>}
     <section className="work-filters-section">
       <h3>{config.titles?.flags || 'Documentos e baixa'}</h3>
       <div className="work-filter-flags">{config.flags.map((key) => <FilterFlag key={key} label={flagLabels[key]} words={yesNoFlags.has(key) ? ['Sim', 'Não'] : undefined} value={draft.has[key]} onChange={(value) => setHas(key, value)} />)}</div>

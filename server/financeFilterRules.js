@@ -5,10 +5,13 @@ import { brDay, daysText, between, filterNumber, listText, lowerFirst, moneyText
 // What is read of each row comes from its side (`reads`): payableReads and receivableReads in server/payableRules.js and
 // movementReads in src/treasuryMovements.js. Every list accepts more than one choice; an empty one filters nothing.
 // Notas fiscais recebidas has the same window (2026-12-19), with receivedReads in src/receivedInvoiceFilters.js.
+// Who posted and who changed each account (2026-12-23, server/recordAuthors.js). The notes received have neither: they come from
+// the SEFAZ by themselves and nobody changes them.
+export const authorLists = [['authors', 'Lançado por'], ['editors', 'Alterado por']]
 const lists = {
-  payables: [['people', 'Fornecedor'], ['classifications', 'Classificação', 'Todas'], ['kinds', 'Tipo da conta'], ['banks', 'Banco da baixa'], ['methods', 'Forma de pagamento', 'Todas'], ['cards', 'Cartão de crédito']],
-  receivables: [['people', 'Cliente'], ['classifications', 'Classificação', 'Todas'], ['kinds', 'Tipo do recebimento'], ['banks', 'Banco do recebimento'], ['methods', 'Forma de recebimento', 'Todas']],
-  treasury: [['people', 'Favorecido / Pagador'], ['classifications', 'Classificação', 'Todas'], ['kinds', 'Tipo da conta'], ['banks', 'Banco'], ['methods', 'Forma', 'Todas'], ['cards', 'Cartão de crédito'], ['origins', 'Origem', 'Todas']],
+  payables: [['people', 'Fornecedor'], ['classifications', 'Classificação', 'Todas'], ['kinds', 'Tipo da conta'], ['banks', 'Banco da baixa'], ['methods', 'Forma de pagamento', 'Todas'], ['cards', 'Cartão de crédito'], ...authorLists],
+  receivables: [['people', 'Cliente'], ['classifications', 'Classificação', 'Todas'], ['kinds', 'Tipo do recebimento'], ['banks', 'Banco do recebimento'], ['methods', 'Forma de recebimento', 'Todas'], ...authorLists],
+  treasury: [['people', 'Favorecido / Pagador'], ['classifications', 'Classificação', 'Todas'], ['kinds', 'Tipo da conta'], ['banks', 'Banco'], ['methods', 'Forma', 'Todas'], ['cards', 'Cartão de crédito'], ['origins', 'Origem', 'Todas'], ...authorLists],
   received: [['people', 'Empresa emitente', 'Todas'], ['companies', 'Empresa destinatária', 'Todas'], ['methods', 'Forma de pagamento', 'Todas']],
 }
 const dates = (settled) => ({ due: 'Data de vencimento', issue: 'Data de emissão', created: 'Data de cadastro no sistema', settled })
@@ -42,7 +45,7 @@ export const yesNoFlags = new Set(['lot', 'reconciled', 'partial', 'dueInformed'
 // They exist only in what was already paid or received.
 const settledFlags = ['receipt', 'lot', 'reconciled']
 
-export const financeListKeys = ['people', 'companies', 'classifications', 'kinds', 'banks', 'methods', 'cards', 'origins']
+export const financeListKeys = ['people', 'companies', 'classifications', 'kinds', 'banks', 'methods', 'cards', 'origins', 'authors', 'editors']
 // Before the window each filter was a single choice with these names; some screens (Baixa em Lote, Fluxo de caixa, BI) and the
 // cards of Início still use them.
 const single = { people: ['supplierId', 'clientId'], classifications: ['classificationId'], kinds: ['kind'], banks: ['bankId'], cards: ['cardId'] }

@@ -13,6 +13,7 @@ import { machineRows, sectorLabel } from './machines.js'
 import { laborServiceRows } from './laborServices.js'
 import { requireAdmin, adminIdentity, revokeAccountSessions } from './accounts.js'
 import { liveWorkText, orderHistory, recordOrderEvent } from './orderHistory.js'
+import { orderEditors } from './recordAuthors.js'
 import { pieceCatalog, pieceKey, pieceSuggestion, pieceLeadTime } from './pieces.js'
 import { contractOf } from './contractTables.js'
 import { sheetRows } from './stageLabor.js'
@@ -58,6 +59,8 @@ export async function renameLegacyPauseReason(pool) {
   })
 }
 const json = (value) => typeof value === 'string' ? JSON.parse(value) : value
+// The changes of an OS kept with its production records.
+const officeChanges = new Set(['order_edited', 'order_reopened'])
 const clean = (value, max = 160) => String(value ?? '').trim().slice(0, max)
 
 class OperationError extends Error {
@@ -513,26 +516,34 @@ export default function createOperationsRouter(pool, accounts = null) {
     return orders.map((order) => ({ ...order, operation: publicOperation(order, pool ? stored.get(order.code) : order.operation) }))
   }
 
-  // Who worked on each OS (the start and resume records), for the filter by employee of the completed services.
-  async function orderCollaborators(orders) {
-    const byOrder = new Map()
+  // Who worked on each OS (the start and resume records), for the filter by employee of the completed services, and who edited
+  // it, reopened it or corrected its times, for the filter "Alterado por" (server/recordAuthors.js).
+  async function orderPeople(orders) {
+    const byOrder = new Map(), editors = new Map()
+    const edited = (code, names) => { if (names.length) editors.set(code, [...(editors.get(code) || []), ...names]) }
     const add = (code, id, name) => {
       if (id == null || id === 'null' || id === '') return
       if (!byOrder.has(code)) byOrder.set(code, new Map())
       byOrder.get(code).set(String(id), name && name !== 'null' ? name : 'Funcionário')
     }
     if (pool) {
-      const [rows] = await pool.execute("SELECT DISTINCT order_code AS code, JSON_UNQUOTE(JSON_EXTRACT(data, '$.employeeId')) AS id, JSON_UNQUOTE(JSON_EXTRACT(data, '$.employeeName')) AS name FROM order_operation_events WHERE JSON_UNQUOTE(JSON_EXTRACT(data, '$.type')) IN ('started', 'resumed')")
-      for (const row of rows) add(row.code, row.id, row.name)
-    } else for (const order of orders) for (const event of order.operationEvents || []) if (['started', 'resumed'].includes(event.type)) add(order.code, event.employeeId, event.employeeName)
-    return byOrder
+      const [rows] = await pool.execute("SELECT DISTINCT order_code AS code, JSON_UNQUOTE(JSON_EXTRACT(data, '$.type')) AS type, JSON_UNQUOTE(JSON_EXTRACT(data, '$.employeeId')) AS id, JSON_UNQUOTE(JSON_EXTRACT(data, '$.employeeName')) AS name, CAST(JSON_EXTRACT(data, '$.timeEdits[*].adminName') AS CHAR) AS corrected FROM order_operation_events WHERE JSON_UNQUOTE(JSON_EXTRACT(data, '$.type')) IN ('started', 'resumed', 'order_edited', 'order_reopened') OR JSON_EXTRACT(data, '$.timeEdits') IS NOT NULL")
+      for (const row of rows) {
+        if (['started', 'resumed'].includes(row.type)) add(row.code, row.id, row.name)
+        edited(row.code, [...(officeChanges.has(row.type) ? [row.name] : []), ...(json(row.corrected) || [])])
+      }
+    } else for (const order of orders) for (const event of order.operationEvents || []) {
+      if (['started', 'resumed'].includes(event.type)) add(order.code, event.employeeId, event.employeeName)
+      edited(order.code, [...(officeChanges.has(event.type) ? [event.employeeName] : []), ...(event.timeEdits || []).map((edit) => edit.adminName)])
+    }
+    return { collaborators: byOrder, editors }
   }
 
   router.get('/operations/orders', requireAdmin, async (_request, response) => {
     try {
       const orders = await operationOrders()
-      const collaborators = await orderCollaborators(orders)
-      response.json({ items: orders.map((order) => ({ ...order, collaborators: [...(collaborators.get(order.code) || new Map())].map(([id, name]) => ({ id, name })) })) })
+      const { collaborators, editors } = await orderPeople(orders)
+      response.json({ items: orders.map((order) => ({ ...order, changedBy: orderEditors(order, editors.get(order.code)), collaborators: [...(collaborators.get(order.code) || new Map())].map(([id, name]) => ({ id, name })) })) })
     } catch (error) { sendError(response, error) }
   })
 

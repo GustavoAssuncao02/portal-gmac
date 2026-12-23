@@ -57,6 +57,9 @@ try {
   // The OS history also lists its creation (order_created, at the acceptance time); only the operator's events are checked here.
   const operatorEvents = (await request(`${route}/events`)).data.items.filter((event) => event.type !== 'order_created')
   assert.deepEqual(operatorEvents.map((event) => [event.type, event.at, event.originalAt]), [['started', start.at, undefined], ['paused', saved.at, pause.at]])
+  // Who corrected it is who changed the OS (the filter "Alterado por"); who worked on it is not.
+  const listed = (await request('/operations/orders')).data.items.find((item) => item.code === order.code)
+  assert.deepEqual([listed.changedBy, listed.collaborators.map((item) => item.name)], [[saved.timeEdits[0].adminName.toLocaleUpperCase('pt-BR')], ['Ana Teste']])
   // The activity filter by date uses the corrected time.
   const day = (await request(`/employees/${employee.id}/activities?period=date&date=2026-10-01`)).data.items
   assert.deepEqual(day.map((event) => event.type), ['paused', 'started'])

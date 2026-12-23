@@ -7,6 +7,7 @@ import { offerRequesterNames } from '../server/offerRequesters.js'
 import { pendingOrderMaterials } from '../server/pendingMaterials.js'
 import { activeInvoices } from '../server/partialBilling.js'
 import { currentServiceLocation, serviceLocations } from '../server/serviceLocation.js'
+import { orderAuthor, personNames } from '../server/recordAuthors.js'
 import { between, daysText, brDay, filled, filterNumber, fold, listText, lowerFirst, moneyText as money, rangeProblem } from '../server/filterValues.js'
 
 export { filterNumber }
@@ -33,6 +34,10 @@ export const hasLabels = {
 // What "Com" and "Sem" say on the chips: "Com nota de entrada", "Sem OS gerada" reads badly, so some have their own words.
 const hasWords = { order: ['Com OS', 'Sem OS'], emailed: ['Proposta enviada por e-mail', 'Proposta não enviada por e-mail'], emergency: ['Emergencial', 'Não emergencial'], pendingMaterial: ['Com material pendente', 'Sem material pendente'], multiItem: ['Com vários itens', 'Com um item'] }
 export const listLabels = { client: 'Cliente', requester: 'Solicitante', buyer: 'Comprador', origin: 'Origem', model: 'Modelo da proposta', option: 'Opção da proposta', kind: 'Tipo', location: 'Tipo de serviço', machine: 'Máquina ou serviço previsto' }
+// Who did each thing (2026-12-23, server/recordAuthors.js): lists that accept more than one person. The names of the proposal are
+// of every one the offer had, not only of the current one.
+export const peopleLabels = { authors: 'Lançado por', editors: 'Alterado por', quoters: 'Proposta gerada por', senders: 'Enviado por' }
+const peopleKeys = Object.keys(peopleLabels)
 const modelLabels = { 'model-a': 'Modelo A', 'model-b': 'Modelo B', nestle: 'Nestlé', etiqueta: 'Etiqueta' }
 
 // What each screen offers. The value is the proposal's on Ofertas and the OS's on the services.
@@ -40,14 +45,15 @@ const servicesDates = ['requested', 'inserted', 'quote', 'order', 'deadline', 'd
 const servicesHas = ['quote', 'emailed', 'label', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'administrative', 'emergency']
 const lists = ['client', 'requester', 'buyer', 'origin', 'model', 'option', 'kind', 'location', 'machine']
 export const workFilterScreens = {
-  offers: { dates: ['requested', 'inserted', 'quote', 'proposalDeadline', 'deadline', 'order'], has: ['quote', 'emailed', 'label', 'order', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'multiItem'], lists, valueLabel: 'Valor da proposta' },
-  services: { dates: servicesDates, has: [...servicesHas, 'pendingMaterial'], lists, valueLabel: 'Valor da OS' },
-  completed: { dates: [...servicesDates, 'completed'], has: servicesHas, lists, valueLabel: 'Valor da OS' },
+  offers: { dates: ['requested', 'inserted', 'quote', 'proposalDeadline', 'deadline', 'order'], has: ['quote', 'emailed', 'label', 'order', 'purchaseOrder', 'entryInvoice', 'invoice', 'returnNote', 'attachments', 'multiItem'], lists, people: peopleKeys, valueLabel: 'Valor da proposta' },
+  services: { dates: servicesDates, has: [...servicesHas, 'pendingMaterial'], lists, people: ['authors', 'editors'], valueLabel: 'Valor da OS' },
+  completed: { dates: [...servicesDates, 'completed'], has: servicesHas, lists, people: ['authors', 'editors'], valueLabel: 'Valor da OS' },
 }
 
 export const emptyWorkFilters = Object.freeze({
   dateField: 'requested', from: '', to: '', valueMin: '', valueMax: '', marginMin: '', marginMax: '', quantityMin: '', quantityMax: '',
   stages: [], stagesMode: 'all', has: {}, client: '', requester: '', buyer: '', origin: '', model: '', option: '', kind: '', location: '', machine: '',
+  authors: [], editors: [], quoters: [], senders: [],
 })
 // A saved state of an older version, or broken, never breaks the screen.
 export function normalizeWorkFilters(saved, screen = 'offers') {
@@ -55,10 +61,11 @@ export function normalizeWorkFilters(saved, screen = 'offers') {
   const config = workFilterScreens[screen] || workFilterScreens.offers
   const text = (value) => typeof value === 'string' || typeof value === 'number' ? String(value) : ''
   const result = { ...emptyWorkFilters }
-  for (const key of Object.keys(emptyWorkFilters)) if (!['stages', 'has', 'stagesMode', 'dateField'].includes(key)) result[key] = text(source[key])
+  for (const key of Object.keys(emptyWorkFilters)) if (!['stages', 'has', 'stagesMode', 'dateField', ...peopleKeys].includes(key)) result[key] = text(source[key])
   result.dateField = config.dates.includes(source.dateField) ? source.dateField : config.dates[0]
   result.stagesMode = source.stagesMode === 'any' ? 'any' : 'all'
   result.stages = Array.isArray(source.stages) ? [...new Set(source.stages.map(String))] : []
+  for (const key of peopleKeys) result[key] = config.people.includes(key) && Array.isArray(source[key]) ? personNames(source[key]) : []
   result.has = Object.fromEntries(Object.entries(source.has && typeof source.has === 'object' ? source.has : {}).filter(([key, value]) => config.has.includes(key) && ['yes', 'no'].includes(value)))
   return result
 }
@@ -110,6 +117,10 @@ export function offerFacts(offer, orders = []) {
     },
     client: offer.company || '', requesters: offerRequesterNames(offer), buyer: offer.buyer || '', origin: offer.origin || 'Inserida manualmente',
     model: modelOf(offer), option: proposal?.key || '', kind: offerKindOf(offer), locations,
+    people: {
+      authors: personNames(offer.origin === 'Site' ? 'Site' : offer.createdByName), editors: offer.changedBy || [],
+      quoters: personNames([proposal?.generatedBy, ...(offer.quoteHistory || []).map((quote) => quote.generatedByName)]), senders: personNames((offer.proposalEmails || []).map((email) => email.sentByName)),
+    },
   }
 }
 
@@ -132,6 +143,7 @@ export function orderFacts(order, offers = []) {
     },
     client: order.company || '', requesters: offer ? offerRequesterNames(offer) : [], buyer: offer?.buyer || '', origin: offer?.origin || (offer ? 'Inserida manualmente' : ''),
     model: modelOf(order), option: proposal?.key || '', kind: kindOf(order.resources, proposal), locations: [locationName(currentServiceLocation(order))],
+    people: { authors: personNames(orderAuthor(order)), editors: order.changedBy || [], quoters: [], senders: [] },
   }
 }
 
@@ -175,6 +187,7 @@ export function matchesWorkFilters(facts, filters) {
   if (filters.kind && facts.kind !== filters.kind) return false
   if (filters.location && !(facts.locations || []).includes(filters.location)) return false
   if (filters.machine && !facts.machines.some((name) => same(name, filters.machine))) return false
+  for (const key of peopleKeys) if (filters[key]?.length && !filters[key].some((name) => facts.people[key].includes(name))) return false
   return true
 }
 
@@ -194,6 +207,7 @@ export function workFilterOptions(factsList) {
     kind: ['Serviço', 'Produto'].filter((key) => factsList.some((facts) => facts.kind === key)),
     location: serviceLocations.map(([, name]) => name).filter((name) => factsList.some((facts) => (facts.locations || []).includes(name))),
     machine: sorted(factsList.flatMap((facts) => facts.machines)),
+    ...Object.fromEntries(peopleKeys.map((key) => [key, sorted(factsList.flatMap((facts) => facts.people[key])).map((name) => ({ value: name, label: name }))])),
     stages: groups.map((group) => [group, [...codes].filter((code) => groupOf(code) === group).map((code) => [code, stageLabel(code)]).sort((left, right) => left[1].localeCompare(right[1], 'pt-BR'))]).filter(([, list]) => list.length),
   }
 }
@@ -222,6 +236,7 @@ export function describeWorkFilters(filters, screen = 'offers') {
     const shown = key === 'model' ? modelLabels[filters[key]] || filters[key] : key === 'option' ? `Opção ${filters[key]}` : filters[key]
     result.push({ key, text: `${listLabels[key]}: ${shown}` })
   }
+  for (const key of config.people) if (filters[key]?.length) result.push({ key, text: `${peopleLabels[key]}: ${listText(filters[key], 3)}` })
   return result
 }
 
@@ -229,7 +244,7 @@ export function describeWorkFilters(filters, screen = 'offers') {
 export function clearWorkFilter(filters, key) {
   if (key === 'date') return { ...filters, from: '', to: '' }
   if (['value', 'margin', 'quantity'].includes(key)) return { ...filters, [`${key}Min`]: '', [`${key}Max`]: '' }
-  if (key === 'stages') return { ...filters, stages: [] }
+  if (key === 'stages' || peopleKeys.includes(key)) return { ...filters, [key]: [] }
   if (key.startsWith('has:')) { const has = { ...filters.has }; delete has[key.slice(4)]; return { ...filters, has } }
   return { ...filters, [key]: '' }
 }

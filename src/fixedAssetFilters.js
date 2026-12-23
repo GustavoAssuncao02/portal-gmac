@@ -1,6 +1,8 @@
 import { foldSearch, searchWords } from './workSearch.js'
 import { upper } from './displayCase.js'
 import { between, daysText, filterNumber, listText, moneyText, rangeProblem } from '../server/filterValues.js'
+import { personChoices } from '../server/recordAuthors.js'
+import { authorLists } from '../server/financeFilterRules.js'
 import { WRITTEN_OFF, assetNumber, situationLabel, situationOf, warrantyState, writeOffLabel } from '../server/fixedAssetRules.js'
 
 // Patrimônio: the search, the situations and the "Filtros avançados" of the list (src/FixedAssetsScreen.jsx).
@@ -10,15 +12,18 @@ export const inTab = (asset, tab) => tab === 'active' ? !asset.writeOff : situat
 
 // The lists of the window: [field of the filter, label, all, field of the asset].
 export const assetLists = [['categories', 'Categoria', 'Todas', 'category'], ['places', 'Setor ou local', 'Todos', 'place'], ['people', 'Responsável', 'Todos', 'responsible'], ['suppliers', 'Fornecedor', 'Todos', 'supplier']]
+// Who registered and who changed each asset (server/recordAuthors.js): [key, label, all].
+export const assetAuthorLists = authorLists.map(([key, label]) => [key, label, 'Todos'])
+const authorsOf = { authors: (asset) => personChoices(asset.postedBy), editors: (asset) => personChoices(asset.changedBy) }
 export const warrantyFilters = [['', 'Todas'], ['valid', 'Na garantia'], ['expired', 'Vencida'], ['none', 'Não informada']]
 export const assetFlags = [['photo', 'Foto', (asset) => asset.photoId], ['responsible', 'Responsável', (asset) => asset.responsible], ['place', 'Setor ou local', (asset) => asset.place], ['value', 'Valor', (asset) => asset.valueCents != null], ['invoice', 'Nota fiscal', (asset) => asset.invoiceNumber], ['files', 'Anexos', (asset) => asset.files.length]]
-export const emptyAssetFilters = () => ({ categories: [], places: [], people: [], suppliers: [], start: '', end: '', valueMin: '', valueMax: '', warranty: '', has: {} })
+export const emptyAssetFilters = () => ({ categories: [], places: [], people: [], suppliers: [], authors: [], editors: [], start: '', end: '', valueMin: '', valueMax: '', warranty: '', has: {} })
 
 // What was kept from another visit, or nothing.
 export function normalizeAssetFilters(saved) {
   const base = emptyAssetFilters()
   if (!saved || typeof saved !== 'object') return base
-  for (const [key] of assetLists) if (Array.isArray(saved[key])) base[key] = saved[key].filter((item) => typeof item === 'string')
+  for (const [key] of [...assetLists, ...assetAuthorLists]) if (Array.isArray(saved[key])) base[key] = saved[key].filter((item) => typeof item === 'string')
   for (const key of ['start', 'end', 'valueMin', 'valueMax']) if (typeof saved[key] === 'string') base[key] = saved[key]
   if (warrantyFilters.some(([key]) => key === saved.warranty)) base.warranty = saved.warranty
   for (const [key] of assetFlags) if (['yes', 'no'].includes(saved.has?.[key])) base.has[key] = saved.has[key]
@@ -33,6 +38,7 @@ export function assetChoices(items, categories) {
     for (const asset of items) if (asset[field] && !found.has(valueOf(asset, field))) found.set(valueOf(asset, field), upper(asset[field]))
     choices[key] = [...found].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, 'pt-BR'))
   }
+  for (const [key] of assetAuthorLists) choices[key] = [...new Map(items.flatMap(authorsOf[key]))].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, 'pt-BR'))
   return choices
 }
 export function assetFiltersProblem(filters) {
@@ -41,6 +47,7 @@ export function assetFiltersProblem(filters) {
 }
 export function matchesAsset(asset, filters, today) {
   if (assetLists.some(([key, , , field]) => filters[key].length && !filters[key].includes(valueOf(asset, field)))) return false
+  if (assetAuthorLists.some(([key]) => filters[key].length && !authorsOf[key](asset).some(([name]) => filters[key].includes(name)))) return false
   if (filters.start && !(asset.purchaseDate >= filters.start) || filters.end && !(asset.purchaseDate && asset.purchaseDate <= filters.end)) return false
   const low = filterNumber(filters.valueMin), high = filterNumber(filters.valueMax)
   if ((low != null || high != null) && (asset.valueCents == null || low != null && asset.valueCents < Math.round(low * 100) || high != null && asset.valueCents > Math.round(high * 100))) return false
@@ -50,7 +57,7 @@ export function matchesAsset(asset, filters, today) {
 // The filters in use, in words: the chips of the list and the notes of the exported file.
 export function describeAssetFilters(filters, choices) {
   const chips = []
-  for (const [key, label] of assetLists) if (filters[key].length) chips.push({ key, text: `${label}: ${listText(filters[key].map((value) => choices[key]?.find((item) => item.value === value)?.label || 'Não encontrado'), 3)}` })
+  for (const [key, label] of [...assetLists, ...assetAuthorLists]) if (filters[key].length) chips.push({ key, text: `${label}: ${listText(filters[key].map((value) => choices[key]?.find((item) => item.value === value)?.label || 'Não encontrado'), 3)}` })
   if (filters.start || filters.end) chips.push({ key: 'dates', text: `Compra: ${daysText(filters.start, filters.end)}` })
   const low = filterNumber(filters.valueMin), high = filterNumber(filters.valueMax)
   if (low != null || high != null) chips.push({ key: 'values', text: `Valor: ${between(low, high, moneyText)}` })

@@ -9,6 +9,7 @@ import { readStore, mutateStore } from './offers.js'
 import { exportPdf, exportWorkbook } from './reports.js'
 import { planNumbering, planNumbers, currentNumbering, cents, invoiceNumber, validDate, todayBahia, daysUntil, makeInstallments, shiftMonth, treasuryEntry, duplicateError, duplicateAccepted, MAX_SERIES, receivableKindLabels, receivableKindOf, receivableReads, receivableStatus, filterReceivables } from './payableRules.js'
 import { financeFilterNotes } from './financeFilterRules.js'
+import { accountAuthors } from './recordAuthors.js'
 import { notificationSettings } from './accounts.js'
 import { assertNotReconciled, reconciledRecords, reconciledTransaction } from './bankStatements.js'
 import { byId, once } from './byId.js'
@@ -38,10 +39,10 @@ function event(store, actor, type, accountId, details = {}) { store.receivableEv
 function find(store, id) { const row = store.receivables.find((item) => item.id === id); if (!row) fail('Conta a receber não encontrada.', 404); return row }
 // The name follows a classification renamed later.
 const classificationNameOf = (store, row) => (store.classifications || []).find((item) => item.id === row.classificationId)?.name || row.classificationName || ''
-// What the view of an account looks up (its classification, whether a bank movement is tied to it) and today: worked out
+// What the view of an account looks up (its classification, whether a bank movement is tied to it, who posted and changed it) and today: worked out
 // once for all the accounts of an answer.
-const viewLookups = (store) => ({ today: todayBahia(), classifications: once(() => byId(store.classifications)), reconciled: once(() => reconciledRecords(store, 'receivable')), lots: once(() => byId(store.settlementLots)) })
-const view = (row, store, found = viewLookups(store)) => ({ ...row, classificationName: found.classifications().get(row.classificationId)?.name || row.classificationName || '', attachments: row.attachments || [], status: receivableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents, fullIssCents: (row.issCents || 0) + (row.partialIssCents || 0) } : {}), reconciled: found.reconciled().has(row.id), ...(row.lotId ? { lot: lotRef(found.lots().get(row.lotId)) } : {}) })
+const viewLookups = (store) => ({ today: todayBahia(), classifications: once(() => byId(store.classifications)), reconciled: once(() => reconciledRecords(store, 'receivable')), lots: once(() => byId(store.settlementLots)), authors: once(() => accountAuthors(store.receivableEvents)) })
+const view = (row, store, found = viewLookups(store)) => ({ ...row, classificationName: found.classifications().get(row.classificationId)?.name || row.classificationName || '', attachments: row.attachments || [], status: receivableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents, fullIssCents: (row.issCents || 0) + (row.partialIssCents || 0) } : {}), reconciled: found.reconciled().has(row.id), ...found.authors().get(row.id), ...(row.lotId ? { lot: lotRef(found.lots().get(row.lotId)) } : {}) })
 const views = (rows, store, found = viewLookups(store)) => rows.map((row) => view(row, store, found))
 function claimFiles(store, ids, actor) {
   if (!Array.isArray(ids) || new Set(ids).size !== ids.length) fail('Anexos inválidos.')

@@ -1,5 +1,6 @@
 import { fold } from './filterValues.js'
 import { asksSettled, financeMatcher } from './financeFilterRules.js'
+import { personChoices } from './recordAuthors.js'
 
 export const DAY = 86400000
 // Número da nota fiscal (2026-12-04): every import of notes, Pagar and Receber, keeps only its digits, without the zeros
@@ -152,6 +153,7 @@ export function accountReads(settlementOf, { person, cents, kinds, kindOf, incom
       kinds: (row) => [[kindOf(row), kinds[kindOf(row)]]],
       banks: (row) => settlementOf(row) ? [[settlementOf(row).bankId || 'none', settlementOf(row).bankName || noBank]] : [],
       methods: (row) => settlementOf(row)?.method ? [[settlementOf(row).method, methodName(settlementOf(row).method, incoming)]] : [],
+      authors: (row) => personChoices(row.postedBy), editors: (row) => personChoices(row.changedBy),
     },
     order: { kinds: Object.keys(kinds), methods: Object.keys(settlementMethods) },
     flags: {

@@ -10,6 +10,7 @@ import { amountWithPercent, quoteTotalOf } from './proposalMath.js'
 import { quotesOf } from './quoteHistory.js'
 import { materialText, minutesText } from './quoteData.js'
 import { inAnalysis } from './offerAnalysis.js'
+import { offerEditors } from './recordAuthors.js'
 
 // Histórico da oferta (2026-12-12, "Ver oferta"): what happened to an offer until it became an OS: created, filled in,
 // changed, quoted, sent by e-mail, accepted, refused. Every route that changes an offer goes through changeOffer
@@ -309,5 +310,6 @@ export function offerHistory(store, offer) {
   return { items: items.reverse(), partial: !Array.isArray(offer.history) || offer.historyPartial === true }
 }
 
-// The list of the offers goes to every screen: the history stays on the server, read only by "Ver oferta".
-export const withoutHistory = ({ history: _history, historyPartial: _partial, pastEvents: _past, ...offer }) => offer
+// The list of the offers goes to every screen: the history stays on the server, read only by "Ver oferta"; of it, only who
+// changed the offer goes along (`changedBy`, for the filter "Alterado por").
+export const withoutHistory = (offer) => { const { history: _history, historyPartial: _partial, pastEvents: _past, ...rest } = offer, changedBy = offerEditors(offer); return changedBy.length ? { ...rest, changedBy } : rest }

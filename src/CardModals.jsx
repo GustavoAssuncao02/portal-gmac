@@ -8,7 +8,7 @@ import { LimitMeter } from './CardCharts.jsx'
 import { cardName } from './CardField.jsx'
 import { FilterChips, FilterToggle, FilterWindow, FiltersButton, MultiChoice } from './FilterWindow.jsx'
 import { SortHeader, useTableSort } from './RegistryList.jsx'
-import { clearPurchaseFilter, describePurchaseFilters, emptyPurchaseFilters, installmentText, matchesPurchase, purchaseChoices, purchaseColumns, purchaseFiltersProblem, purchaseLists, purchaseSituations, searchPurchases } from './cardPurchases.js'
+import { clearPurchaseFilter, describePurchaseFilters, emptyPurchaseFilters, installmentText, matchesPurchase, purchaseAuthors, purchaseChoices, purchaseColumns, purchaseFiltersProblem, purchaseLists, purchaseSituations, searchPurchases } from './cardPurchases.js'
 import { dateLabel, decimal, money, payableRequest } from './payablesApi.js'
 import { upper } from './displayCase.js'
 import { settlementMethods, todayBahia } from '../server/payableRules.js'
@@ -128,13 +128,15 @@ function MoveModal({ row, card, rows, onClose, onSaved }) {
 
 function PurchaseFilters({ choices, filters, preview, onApply, onClose }) {
   const [draft, setDraft] = useState(filters), problem = purchaseFiltersProblem(draft), put = (key, value) => setDraft({ ...draft, [key]: value }), set = (key) => (event) => put(key, event.target.value)
+  const lists = (rows) => <div className="work-filter-lists card-purchase-lists">{rows.map(([key, label, every]) => <MultiChoice key={key} label={label} all={every} options={choices[key]} value={draft[key]} onChange={(value) => put(key, value)} />)}</div>
   return <FilterWindow description="Compras desta fatura. Os campos em branco não filtram." problem={problem} preview={problem ? null : preview(draft)} onClose={onClose} onApply={() => onApply(draft)} onClear={() => setDraft(emptyPurchaseFilters())}>
-    <section className="work-filters-section"><h3>Fornecedor, classificação e tipo</h3><div className="work-filter-lists card-purchase-lists">{purchaseLists.map(([key, label, every]) => <MultiChoice key={key} label={label} all={every} options={choices[key]} value={draft[key]} onChange={(value) => put(key, value)} />)}</div></section>
+    <section className="work-filters-section"><h3>Fornecedor, classificação e tipo</h3>{lists(purchaseLists)}</section>
     <section className="work-filters-section"><h3>Emissão e valor</h3><div className="card-purchase-ranges">
       <label className="work-filter-field">Emissão de<input type="date" value={draft.start} onChange={set('start')} /></label><label className="work-filter-field">Emissão até<input type="date" value={draft.end} min={draft.start || undefined} onChange={set('end')} /></label>
       <label className="work-filter-field">Valor mínimo (R$)<input type="text" inputMode="decimal" placeholder="0,00" value={draft.valueMin} onChange={set('valueMin')} /></label><label className="work-filter-field">Valor máximo (R$)<input type="text" inputMode="decimal" placeholder="0,00" value={draft.valueMax} onChange={set('valueMax')} /></label>
     </div></section>
     <section className="work-filters-section"><h3>Situação</h3><FilterToggle className="card-purchase-situation" label="Situação" options={purchaseSituations} value={draft.situation} onChange={(value) => put('situation', value)} /></section>
+    <section className="work-filters-section"><h3>Lançamento e alteração</h3>{lists(purchaseAuthors)}</section>
   </FilterWindow>
 }
 

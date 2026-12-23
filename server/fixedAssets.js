@@ -9,6 +9,7 @@ import { employeeRecords, isPanel } from './employeeAccess.js'
 import { MAX_QUANTITY, assetCategoryIcons, assetNumber, defaultAssetCategories, labelLayouts, limits, nextAssetNumber, plateNumber, situationLabel, situationOf, situations, totalCents, writeOffLabel, writeOffReasons } from './fixedAssetRules.js'
 import { assetLabelsPdf } from './fixedAssetLabels.js'
 import { cents, todayBahia, validDate } from './payableRules.js'
+import { assetAuthors } from './recordAuthors.js'
 import { ensureLists, mutateStore, readStore } from './store.js'
 import { receiveFile, sendStoredFile, uploadLimits } from './uploads.js'
 
@@ -32,7 +33,7 @@ const record = (store, actor, type, asset, extra = {}) => store.fixedAssetEvents
 const inOrder = (left, right) => left.number.localeCompare(right.number, 'pt-BR', { numeric: true })
 
 const overview = (store) => {
-  const items = [...store.fixedAssets].sort(inOrder).map(({ requestId, ...asset }) => asset)
+  const authors = assetAuthors(store.fixedAssetEvents), items = [...store.fixedAssets].sort(inOrder).map(({ requestId, ...asset }) => ({ ...asset, ...authors.get(asset.id) }))
   return { today: todayBahia(), items, categories: categoriesOf(store), nextNumber: nextAssetNumber(items) }
 }
 function categoriesView(store) {

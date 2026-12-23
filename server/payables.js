@@ -11,6 +11,7 @@ import { assertNotReconciled, reconciledRecords, reconciledTransaction } from '.
 import { orderValue } from './receivables.js'
 import { settlementBank, bankNames } from './banks.js'
 import { financeFilterNotes } from './financeFilterRules.js'
+import { accountAuthors } from './recordAuthors.js'
 import { classificationList, entryClassification } from './accountPlan.js'
 import { sortedByName } from './byName.js'
 import { byId, once } from './byId.js'
@@ -144,7 +145,7 @@ function payment(body, valueCents, bulk = false, methods = billMethods, store = 
 }
 // Payment of a Tesouraria entry: the full value, on the informed date, with any way of paying.
 const treasuryPayment = (body, valueCents, store) => payment({ date: body.date, method: body.method, note: body.note, bankId: body.bankId }, valueCents, false, Object.keys(settlementMethods), store)
-// What the view of an account looks up (its supplier, its classifications, the stock entry it pays) and today: worked out
+// What the view of an account looks up (its supplier, its classifications, the stock entry it pays, who posted and changed it) and today: worked out
 // once for all the accounts of an answer.
 const viewLookups = (store) => ({
   separations: once(() => byId(store.separations)),
@@ -155,6 +156,7 @@ const viewLookups = (store) => ({
   lots: once(() => byId(store.settlementLots)),
   cards: once(() => byId(store.creditCards)),
   reconciled: once(() => reconciledRecords(store, 'payable')),
+  authors: once(() => accountAuthors(store.payableEvents)),
 })
 // Names follow a classification renamed later.
 function classificationView(row, found) {
@@ -170,7 +172,7 @@ function cfopText(row, found) {
 }
 function view(row, store, found = viewLookups(store)) {
   const supplier = found.suppliers().get(String(row.supplierId))
-  return { ...row, supplierDocument: supplier?.document || null, supplierName: supplier?.name || row.supplierName, ...classificationView(row, found), cfopText: cfopText(row, found), status: payableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), reconciled: found.reconciled().has(row.id), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents } : {}), ...(row.lotId ? { lot: lotRef(found.lots().get(row.lotId)) } : {}), ...(row.cardId ? { card: cardRef(found.cards().get(row.cardId), row.cardInvoice) } : {}) }
+  return { ...row, supplierDocument: supplier?.document || null, supplierName: supplier?.name || row.supplierName, ...classificationView(row, found), cfopText: cfopText(row, found), status: payableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), reconciled: found.reconciled().has(row.id), ...found.authors().get(row.id), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents } : {}), ...(row.lotId ? { lot: lotRef(found.lots().get(row.lotId)) } : {}), ...(row.cardId ? { card: cardRef(found.cards().get(row.cardId), row.cardInvoice) } : {}) }
 }
 const views = (rows, store, found = viewLookups(store)) => rows.map((row) => view(row, store, found))
 export const payableViews = (store, rows) => views(rows, store)

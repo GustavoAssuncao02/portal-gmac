@@ -7,7 +7,7 @@ import { AssetVisual, useMiniPhotos } from './FixedAssetPhoto.jsx'
 import { FilterChips, FilterFlag, FilterToggle, FilterWindow, FiltersButton, MultiChoice } from './FilterWindow.jsx'
 import { SortHeader, useTableSort } from './RegistryList.jsx'
 import { StockCategoriesModal } from './StockCategories.jsx'
-import { assetChoices, assetFiltersProblem, assetFlags, assetLists, assetTabs, clearAssetFilter, describeAssetFilters, emptyAssetFilters, inTab, matchesAsset, normalizeAssetFilters, searchAssets, warrantyFilters } from './fixedAssetFilters.js'
+import { assetAuthorLists, assetChoices, assetFiltersProblem, assetFlags, assetLists, assetTabs, clearAssetFilter, describeAssetFilters, emptyAssetFilters, inTab, matchesAsset, normalizeAssetFilters, searchAssets, warrantyFilters } from './fixedAssetFilters.js'
 import { takeAsset } from './fixedAssetLink.js'
 import { money } from './payablesApi.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
@@ -108,13 +108,15 @@ function AssetFiltersWindow({ filters, choices, preview, onApply, onClose }) {
   const [draft, setDraft] = useState(filters), problem = assetFiltersProblem(draft)
   const put = (field, value) => setDraft((current) => ({ ...current, [field]: value })), set = (field) => (event) => put(field, event.target.value)
   const setHas = (key, value) => setDraft((current) => { const has = { ...current.has }; if (value) has[key] = value; else delete has[key]; return { ...current, has } })
+  const lists = (rows) => <div className="work-filter-lists">{rows.map(([key, label, all]) => <MultiChoice key={key} label={label} all={all} options={choices[key] || []} value={draft[key]} onChange={(value) => put(key, value)} />)}</div>
   return <FilterWindow description="Valem junto com a busca. Deixe em branco o que não quiser filtrar." problem={problem} preview={problem ? null : preview(draft)} onClose={onClose} onApply={() => onApply(draft)} onClear={() => setDraft(emptyAssetFilters())}>
-    <section className="work-filters-section"><h3>Categoria, local, responsável e fornecedor</h3><div className="work-filter-lists">{assetLists.map(([key, label, all]) => <MultiChoice key={key} label={label} all={all} options={choices[key] || []} value={draft[key]} onChange={(value) => put(key, value)} />)}</div></section>
+    <section className="work-filters-section"><h3>Categoria, local, responsável e fornecedor</h3>{lists(assetLists)}</section>
     <section className="work-filters-section"><h3>Compra</h3><div className="asset-filter-purchase">
       <label className="work-filter-field">Comprado de<input type="date" value={draft.start} onChange={set('start')} /></label><label className="work-filter-field">Comprado até<input type="date" value={draft.end} min={draft.start || undefined} onChange={set('end')} /></label>
       <label className="work-filter-field">Valor mínimo (R$)<input type="text" inputMode="decimal" placeholder="0,00" value={draft.valueMin} onChange={set('valueMin')} /></label><label className="work-filter-field">Valor máximo (R$)<input type="text" inputMode="decimal" placeholder="0,00" value={draft.valueMax} onChange={set('valueMax')} /></label>
     </div></section>
     <section className="work-filters-section"><h3>Garantia</h3><FilterToggle className="asset-filter-warranty" label="Garantia" options={warrantyFilters} value={draft.warranty} onChange={(value) => put('warranty', value)} /></section>
     <section className="work-filters-section"><h3>Dados do cadastro</h3><div className="work-filter-flags">{assetFlags.map(([key, label]) => <FilterFlag key={key} label={label} value={draft.has[key]} onChange={(value) => setHas(key, value)} />)}</div></section>
+    <section className="work-filters-section"><h3>Lançamento e alteração</h3>{lists(assetAuthorLists)}</section>
   </FilterWindow>
 }

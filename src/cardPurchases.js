@@ -1,7 +1,8 @@
 import { foldSearch, searchWords } from './workSearch.js'
 import { upper } from './displayCase.js'
 import { between, brDay, daysText, filterNumber, listText, moneyText, rangeProblem } from '../server/filterValues.js'
-import { classificationParts, payableKindLabels } from '../server/payableRules.js'
+import { classificationParts, payableKindLabels, payableReads } from '../server/payableRules.js'
+import { authorLists } from '../server/financeFilterRules.js'
 
 // Cartões › Fatura: the list "Compras" of one invoice, with its columns, its search and its "Filtros" (src/CardModals.jsx).
 export const installmentText = (row) => row.kind === 'installment' ? `${row.installmentNumber} de ${row.installmentCount}` : row.kind === 'recurring' ? payableKindLabels.recurring : ''
@@ -13,20 +14,23 @@ export const purchaseColumns = [
 
 // The lists of the window: [field of the filter, label, all].
 export const purchaseLists = [['suppliers', 'Fornecedor', 'Todos'], ['classifications', 'Classificação', 'Todas'], ['kinds', 'Tipo da conta', 'Todos']]
+// Who posted and who changed each purchase, as in Contas a Pagar.
+export const purchaseAuthors = authorLists.map(([key, label]) => [key, label, 'Todos'])
+const everyList = [...purchaseLists, ...purchaseAuthors]
 export const purchaseSituations = [['', 'Todas'], ['open', 'Em aberto'], ['paid', 'Pagas']]
-export const emptyPurchaseFilters = () => ({ suppliers: [], classifications: [], kinds: [], start: '', end: '', valueMin: '', valueMax: '', situation: '' })
+export const emptyPurchaseFilters = () => ({ suppliers: [], classifications: [], kinds: [], authors: [], editors: [], start: '', end: '', valueMin: '', valueMax: '', situation: '' })
 
 // Two ways of writing the same supplier (capitals, accents) are the same choice; a divided purchase has all its classifications.
-const valuesOf = { suppliers: (row) => [[foldSearch(row.supplierName), upper(row.supplierName)]], classifications: (row) => classificationParts(row).map((part) => [part.classificationId, part.classificationName]), kinds: (row) => [[row.kind, payableKindLabels[row.kind]]] }
+const valuesOf = { suppliers: (row) => [[foldSearch(row.supplierName), upper(row.supplierName)]], classifications: (row) => classificationParts(row).map((part) => [part.classificationId, part.classificationName]), kinds: (row) => [[row.kind, payableKindLabels[row.kind]]], authors: payableReads.lists.authors, editors: payableReads.lists.editors }
 export function purchaseChoices(rows) {
-  return Object.fromEntries(purchaseLists.map(([key]) => [key, [...new Map(rows.flatMap(valuesOf[key]))].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))]))
+  return Object.fromEntries(everyList.map(([key]) => [key, [...new Map(rows.flatMap(valuesOf[key]))].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))]))
 }
 export function purchaseFiltersProblem(filters) {
   if (filters.start && filters.end && filters.start > filters.end) return 'Emissão: o início é depois do fim.'
   return rangeProblem('Valor', filters.valueMin, filters.valueMax)
 }
 export function matchesPurchase(row, filters) {
-  if (purchaseLists.some(([key]) => filters[key].length && !valuesOf[key](row).some(([value]) => filters[key].includes(value)))) return false
+  if (everyList.some(([key]) => filters[key].length && !valuesOf[key](row).some(([value]) => filters[key].includes(value)))) return false
   if (filters.start && row.issueDate < filters.start || filters.end && row.issueDate > filters.end) return false
   const low = filterNumber(filters.valueMin), high = filterNumber(filters.valueMax)
   if (low != null && row.valueCents < Math.round(low * 100) || high != null && row.valueCents > Math.round(high * 100)) return false
@@ -34,7 +38,7 @@ export function matchesPurchase(row, filters) {
 }
 // The filters in use, in words: the chips above the table.
 export function describePurchaseFilters(filters, choices) {
-  const chips = purchaseLists.filter(([key]) => filters[key].length).map(([key, label]) => ({ key, text: `${label}: ${listText(filters[key].map((value) => choices[key].find((item) => item.value === value)?.label || 'Não encontrado'), 3)}` }))
+  const chips = everyList.filter(([key]) => filters[key].length).map(([key, label]) => ({ key, text: `${label}: ${listText(filters[key].map((value) => choices[key].find((item) => item.value === value)?.label || 'Não encontrado'), 3)}` }))
   if (filters.start || filters.end) chips.push({ key: 'dates', text: `Emissão: ${daysText(filters.start, filters.end)}` })
   const low = filterNumber(filters.valueMin), high = filterNumber(filters.valueMax)
   if (low != null || high != null) chips.push({ key: 'values', text: `Valor: ${between(low, high, moneyText)}` })
