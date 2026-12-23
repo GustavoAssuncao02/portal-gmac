@@ -109,6 +109,8 @@
 .finance-choice-question { margin:20px 0 0; color:#234768; font-size:14px; font-weight:600; }.receivable-schedule-form { margin-top:18px; }
 @media(max-width:560px) { .finance-choice--pair { grid-template-columns:minmax(0,1fr); } }
 .receivable-origin { margin:0; padding:12px 14px; border-left:3px solid #7090ad; background:#f4f8fc; font-size:13px; line-height:1.5; }
+/* The account of an OS typed in Ver OS: how much of the Valor da OS already has an account. */
+.receivable-order-total { display:flex; flex-wrap:wrap; gap:4px 22px; padding:10px 14px; border-left:3px solid #7090ad; background:#f4f8fc; color:#3f5a74; font-size:13px; }.receivable-order-total strong { font-variant-numeric:tabular-nums; }.receivable-order-total p { flex:1 0 100%; margin:2px 0 0; color:#8a5200; font-weight:600; }
 .receivable-reconciled { display:flex; align-items:center; gap:4px; margin-top:5px; color:#137b44; font-size:11px; }
 .receivable-order-facts { margin-bottom:18px; }
 :is(.bank-transactions,.bank-days) :is(td:first-child,th:first-child) { width:auto; white-space:nowrap; }

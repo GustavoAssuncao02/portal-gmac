@@ -1173,6 +1173,59 @@
 :root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-purchase-file small {
     color: #bec2c5
 }
+:root[data-theme="dark"][data-tone="black"] .os-receivables {
+    border-top: 1px dashed #303133
+}
+:root[data-theme="dark"][data-tone="black"] .os-detail .os-receivables h4 {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivables li + li {
+    border-top: 1px solid #303133
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivable-head svg {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivable-head small {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivables p {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivable-status {
+    border: 1px solid #303133;
+    background: #232425;
+    color: #bfc2c5
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivable-status--received {
+    border-color: #303133;
+    background: #1a3022
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivable-status--overdue {
+    border-color: #303133;
+    background: #301c1a
+}
+:root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-receivables {
+    border-top-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-receivables li + li {
+    border-top-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-detail .os-receivables h4, :root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-receivables p, :root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-receivable-head small {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-receivable-head svg {
+    color: #bec1c5
+}
+:root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-receivable-status {
+    border-color: #303133;
+    color: #bec1c5
+}
+:root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-receivable-status--received {
+    border-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"][data-theme="dark"] .os-receivable-status--overdue {
+    border-color: #303133
+}
 :root[data-theme="dark"][data-tone="black"] .os-invoice-action {
     border: 1px solid #303133;
     background: #1a1b1c;
@@ -2434,6 +2487,11 @@
 :root[data-theme="dark"][data-tone="black"] .receivable-origin {
     border-left: 3px solid #303133;
     background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .receivable-order-total {
+    border-left: 3px solid #303133;
+    background: #232425;
+    color: #bfc2c5
 }
 :root[data-theme="dark"][data-tone="black"] .bank-account-bar {
     color: #bec2c5
@@ -11005,6 +11063,25 @@
 }
 :root[data-theme="dark"][data-tone="black"] .os-purchase-file small {
     color: #c6c9cb
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivables {
+    border-top-color: #303233
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivables li + li {
+    border-top-color: #262728
+}
+:root[data-theme="dark"][data-tone="black"] .os-detail .os-receivables h4, :root[data-theme="dark"][data-tone="black"] .os-receivables p, :root[data-theme="dark"][data-tone="black"] .os-receivable-head small {
+    color: #c6c9cb
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivable-status {
+    border-color: #3c3e40;
+    background: #1d1e1f
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivable-status--received {
+    background: #112d22
+}
+:root[data-theme="dark"][data-tone="black"] .os-receivable-status--overdue {
+    background: #2e1716
 }
 :root[data-theme="dark"][data-tone="black"] .os-invoice-pending em {
     background: #29200c

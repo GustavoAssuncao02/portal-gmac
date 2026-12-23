@@ -1353,6 +1353,63 @@
 :root[data-theme="dark"][data-theme="dark"] .os-purchase-file small {
     color: #b0c2d3
 }
+:root[data-theme="dark"] .os-receivables {
+    border-top: 1px dashed #36516f
+}
+:root[data-theme="dark"] .os-detail .os-receivables h4 {
+    color: #b2c2d1
+}
+:root[data-theme="dark"] .os-receivables li + li {
+    border-top: 1px solid #36516f
+}
+:root[data-theme="dark"] .os-receivable-head svg {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .os-receivable-head small {
+    color: #b2c2d1
+}
+:root[data-theme="dark"] .os-receivables p {
+    color: #b2c2d1
+}
+:root[data-theme="dark"] .os-receivable-status {
+    border: 1px solid #36516f;
+    background: #203c59;
+    color: #b0c2d4
+}
+:root[data-theme="dark"] .os-receivable-status--received {
+    border-color: #36516f;
+    background: #203c2a;
+    color: #89ebb0
+}
+:root[data-theme="dark"] .os-receivable-status--overdue {
+    border-color: #36516f;
+    background: #3c2320;
+    color: #eb9189
+}
+:root[data-theme="dark"][data-theme="dark"] .os-receivables {
+    border-top-color: #36516f
+}
+:root[data-theme="dark"][data-theme="dark"] .os-receivables li + li {
+    border-top-color: #36516f
+}
+:root[data-theme="dark"][data-theme="dark"] .os-detail .os-receivables h4, :root[data-theme="dark"][data-theme="dark"] .os-receivables p, :root[data-theme="dark"][data-theme="dark"] .os-receivable-head small {
+    color: #b0c2d3
+}
+:root[data-theme="dark"][data-theme="dark"] .os-receivable-head svg {
+    color: #a9c1da
+}
+:root[data-theme="dark"][data-theme="dark"] .os-receivable-status {
+    border-color: #36516f;
+    color: #a9c1da
+}
+:root[data-theme="dark"][data-theme="dark"] .os-receivable-status--received {
+    border-color: #36516f;
+    color: #96deb5
+}
+:root[data-theme="dark"][data-theme="dark"] .os-receivable-status--overdue {
+    border-color: #36516f;
+    color: #ec9189
+}
 :root[data-theme="dark"] .os-invoice-action {
     border: 1px solid #36516f;
     background: #162b43;
@@ -2863,6 +2920,14 @@
 :root[data-theme="dark"] .receivable-origin {
     border-left: 3px solid #36516f;
     background: #203c59
+}
+:root[data-theme="dark"] .receivable-order-total {
+    border-left: 3px solid #36516f;
+    background: #203c59;
+    color: #b0c2d4
+}
+:root[data-theme="dark"] .receivable-order-total p {
+    color: #ecc389
 }
 :root[data-theme="dark"] .receivable-reconciled {
     color: #89ecb7

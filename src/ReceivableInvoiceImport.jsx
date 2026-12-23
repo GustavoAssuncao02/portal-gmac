@@ -15,7 +15,7 @@ const plainDocument = (value) => String(value || '').replace(/\D/g, '')
 export const documentLabel = (digits) => digits.length === 14 ? digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : digits.length === 11 ? digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : digits || 'sem CPF/CNPJ'
 const plainNumber = (value) => String(value || '').replace(/\D/g, '').replace(/^0+/, '')
 // Service invoices go to Receita de Serviços a Prazo; product invoices (NF-e) to Receita de Industrialização a Prazo.
-const DEFAULT_CODES = { nfse: '7.02', nfe: '7.04' }
+export const DEFAULT_CODES = { nfse: '7.02', nfe: '7.04' }
 
 // Reads one PDF; the server keeps the PDF of each invoice waiting to be attached.
 export async function readInvoicePdf(file) {

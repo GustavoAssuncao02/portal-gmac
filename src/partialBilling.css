@@ -27,7 +27,6 @@
 .partial-billing-billed p { margin: 8px 0 0; color: #4f6377; font-size: 12.5px; line-height: 1.5; }
 
 /* Ver OS › NF-e: the button and the pieces ready to bill beside the ones still in production. */
-.os-purchase-add.os-bill-ready { margin-left: 8px; }
 .os-billing-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; color: #17324f; font-size: 12.5px; }
 .os-billing-parts-track { flex: 1 1 160px; max-width: 260px; height: 10px; }
 

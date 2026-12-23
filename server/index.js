@@ -35,6 +35,7 @@ import createSeparationsRouter from './separations.js'
 import createReceivedInvoicesRouter, { ensureReceivedInvoices } from './receivedInvoices.js'
 import createReceivablesRouter from './receivables.js'
 import createOrderInvoicesRouter from './orderInvoices.js'
+import createOrderReceivablesRouter from './orderReceivables.js'
 import createAccountPlanRouter, { ensureAccountPlan } from './accountPlan.js'
 import createDreRouter from './dre.js'
 import createBankStatementsRouter from './bankStatements.js'
@@ -209,6 +210,7 @@ const receivablesRouter = createReceivablesRouter(accounts, requireAdmin, pool)
 app.use('/api', receivablesRouter)
 // NF-e da OS: outside the finance area, so administrative employees attach it and generate the account too.
 app.use('/api', createOrderInvoicesRouter({ pool, requireAdmin, accounts }))
+app.use('/api', createOrderReceivablesRouter({ requireAdmin, accounts }))
 app.use('/api', createAccountPlanRouter(accounts, requireAdmin))
 app.use('/api', createDreRouter(accounts, requireAdmin))
 app.use('/api', createBankStatementsRouter(accounts, requireAdmin))

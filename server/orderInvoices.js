@@ -6,7 +6,7 @@ import { dataDirectory } from './dataDirectory.js'
 import { readStore, mutateStore } from './offers.js'
 import { receiveFile, sendStoredFile, uploadLimits } from './uploads.js'
 import { readInvoices, invoicePdf } from './invoiceImport.js'
-import { invoiceDuplicates, invoiceLabel, orderValue, postInvoiceAccount, receivableStatus, receivableSummaries, receivablesDeleteBlock, removeReceivables, replaceInvoiceAccount, replaceableInvoiceAccount } from './receivables.js'
+import { invoiceDuplicates, invoiceLabel, orderValue, postInvoiceAccount, receivableStatus, receivableSummaries, receivablesDeleteBlock, removeReceivables, replaceInvoiceAccount, replaceableInvoiceAccount, typedForOrder } from './receivables.js'
 import { classificationList } from './accountPlan.js'
 import { operationStates } from './reportData.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
@@ -425,7 +425,8 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const idsOf = (invoice) => new Set([...(invoice.receivableIds || []), ...(invoice.existingReceivableIds || [])])
     const orders = Object.fromEntries(listed.map((order) => {
       const ids = new Set(activeInvoices(order).flatMap((invoice) => [...idsOf(invoice)]))
-      return [order.code, receiptState(receivables.filter((row) => ids.has(row.id)))]
+      // The accounts typed in Ver OS (server/orderReceivables.js) charge the OS too, with or without one of the note.
+      return [order.code, receiptState(receivables.filter((row) => ids.has(row.id) || typedForOrder(row, order.code)))]
     }))
     // Billed in parts (server/partialBilling.js): the state of each note, in the order they were attached ("1ª nota recebida").
     const notes = Object.fromEntries(listed.filter((order) => activeInvoices(order).some((invoice) => isPartialInvoice(invoice, order))).map((order) => [order.code, activeInvoices(order).map((invoice) => { const ids = idsOf(invoice); return receiptState(receivables.filter((row) => ids.has(row.id))) })]))

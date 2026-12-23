@@ -391,6 +391,67 @@ export async function postInvoiceAccount(store, actor, accounts, order, input, a
   return rows.map((row) => row.id)
 }
 
+// "Lançar conta a receber" of Ver OS › NF-e (2026-12-23, server/orderReceivables.js): an account typed by hand for an OS, as
+// many as needed (a down payment and the rest in installments, for example), before or after the note. Same rules as an
+// account typed in Contas a Receber, where it can be edited like any other: `origin` is 'manual' too, and only these
+// accounts have it together with `orderCode`. Administrative employees post it without the finance screens.
+export async function postOrderAccount(store, actor, accounts, order, body) {
+  init(store)
+  if (body.kind === 'recurring') fail('Um contrato recorrente é lançado em Contas a Receber.')
+  const common = { ...await fields(store, body, accounts), ...revenueClassification(store, body) }
+  const parts = partsOf(body, common, true)
+  assertDueDates(parts, common.issueDate)
+  const groupId = parts.length > 1 ? randomUUID() : null, createdAt = new Date().toISOString()
+  const plan = groupId ? checked(() => planNumbers(parts.length, planNumbering(body, parts.length))) : null
+  const rows = parts.map((part, index) => ({ origin: 'manual', orderCode: order.code, offerId: order.offerId || null, ...common, ...part, kind: groupId ? 'installment' : 'single', groupId, installmentNumber: plan ? plan.numbers[index] : 1, installmentCount: plan ? plan.total : 1, realNumbering: Boolean(plan?.real), seriesId: null, seriesIndex: null, seriesCount: null, originalTotalCents: groupId ? common.valueCents : part.valueCents, receipt: null, inactive: false, createdAt }))
+  const accepted = duplicates(store, rows, [], body.allowDuplicate === true)
+  const attachments = claimFiles(store, body.fileIds || [], actor)
+  for (const [index, row] of rows.entries()) {
+    row.attachments = [...attachments]
+    store.receivableSequence = (store.receivableSequence || 0) + 1
+    row.id = `REC-${String(store.receivableSequence).padStart(6, '0')}`
+    row.lastStatus = receivableStatus(row)
+    store.receivables.push(row)
+    event(store, actor, 'created', row.id, { details: { valueCents: row.valueCents, dueDate: row.dueDate, text: [`Lançada na ${order.code}`, groupId ? `Parcela ${row.installmentNumber} de ${row.installmentCount} de ${money(common.valueCents)}` : '', acceptedText(accepted[index] || [])].filter(Boolean).join(' · ') } })
+    for (const file of row.attachments) event(store, actor, 'attachment_added', row.id, { details: { name: file.name } })
+  }
+  return rows
+}
+export const typedForOrder = (row, orderCode) => row.orderCode === orderCode && row.origin === 'manual' && !row.inactive
+// What Ver OS shows: the accounts posted apart from the notes (each installment plan as one entry, with who posted it and
+// when) and how much of the Valor da OS already has an account, the ones of the notes included. A partial receipt keeps its
+// value in the account it came from. `deletable`: posted by mistake, `actor` may take it back here (removeOrderAccount).
+export function orderAccounts(store, order, actor) {
+  init(store)
+  const linked = linkedReceivables(store, order.code).filter((row) => !row.partialOf)
+  const full = (row) => row.valueCents + (row.partialPaidCents || 0)
+  const plans = new Map()
+  for (const row of linked) if (row.origin !== 'invoice') plans.set(row.groupId || row.id, [...(plans.get(row.groupId || row.id) || []), row])
+  const listed = new Set([...plans.values()].flat().map((row) => row.id)), authors = new Map()
+  if (listed.size) for (const item of store.receivableEvents) if (item.type === 'created' && listed.has(item.accountId)) authors.set(item.accountId, item)
+  return {
+    items: [...plans.values()].map((rows) => rows.sort((a, b) => a.installmentNumber - b.installmentNumber)).map((rows) => ({
+      id: rows[0].id, valueCents: rows.reduce((sum, row) => sum + full(row), 0), createdAt: rows[0].createdAt, createdBy: authors.get(rows[0].id)?.userName || '',
+      deletable: mayRemove(actor, rows[0], order.code, authors.get(rows[0].id)) && !deletionBlock(store, rows[0], rows),
+      parts: rows.map((row) => ({ id: row.id, valueCents: full(row), dueDate: row.dueDate, status: receivableStatus(row), partial: Boolean(row.partialPaidCents), installmentNumber: row.installmentNumber, installmentCount: row.installmentCount })),
+    })).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))),
+    postedCents: linked.reduce((sum, row) => sum + full(row), 0),
+  }
+}
+// Only the accounts typed in Ver OS: an administrator, any of them; an administrative employee, the ones he posted himself.
+const mayRemove = (actor, row, orderCode, posted) => typedForOrder(row, orderCode) && (actor?.role === 'admin' || actor?.id != null && String(posted?.userId ?? '') === String(actor.id))
+// "Excluir" of Ver OS › NF-e: the account with its whole installment plan, as in Contas a Receber (nothing received nor
+// reconciled). The history keeps it.
+export function removeOrderAccount(store, actor, order, id) {
+  init(store)
+  const row = store.receivables.find((item) => item.id === id)
+  if (!row || !typedForOrder(row, order.code)) fail('Conta a receber não encontrada nesta OS. Atualize a página.', 404)
+  const rows = groupOf(store, row), posted = store.receivableEvents.find((item) => item.type === 'created' && item.accountId === rows[0].id)
+  if (!mayRemove(actor, rows[0], order.code, posted)) fail('Somente quem lançou esta conta ou um administrador pode excluí-la.', 403)
+  removeReceivables(store, actor, [row.id], `Excluída na ${order.code}`)
+  return rows
+}
+
 // "A NF-e 969 substitui a nota 57?" (2026-12-11, OS-2026-0061): a note taken out of the OS with its account kept, and the
 // right note attached after. When the note matches that account as the same sale (same client, value, due dates and ISS)
 // and the account is still open, the account can become the new note's: number, issue date, description, classification
@@ -451,6 +512,17 @@ export function removeReceivables(store, actor, ids, text) {
 }
 // The accounts of a list of ids that still exist, as the NF-e of an OS shows them.
 export const receivableSummaries = (store, ids = []) => { init(store); return store.receivables.filter((row) => ids.includes(row.id) && !row.inactive).map((row) => ({ id: row.id, valueCents: row.valueCents, dueDate: row.dueDate, status: receivableStatus(row), installmentNumber: row.installmentNumber, installmentCount: row.installmentCount })) }
+
+// A file sent before its account is saved: it waits as an upload of this user until the account claims it (claimFiles).
+export async function receiveAccountFile(req, actor) {
+  const file = { id: randomUUID(), name: path.basename(clean(req.query.name, 200)), contentType: clean(req.query.type, 160) || 'application/octet-stream', userId: actor.id }
+  if (!file.name) fail('Nome de arquivo inválido.')
+  const received = await receiveFile(req, directory, file.id)
+  if (!received) fail('Selecione um arquivo.')
+  file.size = received.size
+  await mutateStore((store) => { init(store); store.receivableUploads.push(file) }).catch(async (error) => { await received.discard(); throw error })
+  return { id: file.id }
+}
 
 export default function createReceivablesRouter(accounts, requireAdmin, pool = null) {
   const router = express.Router()
@@ -731,15 +803,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
     for (const id of removed) await fs.rm(path.join(directory, id), { force: true }).catch(() => {})
     res.json({ removed: removed.length })
   }))
-  router.post('/receivables/uploads', handle(async (req, res) => {
-    const file = { id: randomUUID(), name: path.basename(clean(req.query.name, 200)), contentType: clean(req.query.type, 160) || 'application/octet-stream', userId: req.actor.id }
-    if (!file.name) fail('Nome de arquivo inválido.')
-    const received = await receiveFile(req, directory, file.id)
-    if (!received) fail('Selecione um arquivo.')
-    file.size = received.size
-    await mutateStore((store) => { init(store); store.receivableUploads.push(file) }).catch(async (error) => { await received.discard(); throw error })
-    res.status(201).json({ item: { id: file.id } })
-  }))
+  router.post('/receivables/uploads', handle(async (req, res) => { res.status(201).json({ item: await receiveAccountFile(req, req.actor) }) }))
   router.post('/receivables/:id/files', handle(async (req, res) => {
     const file = { id: randomUUID(), name: path.basename(clean(req.query.name, 200)), contentType: clean(req.query.type, 160) || 'application/octet-stream' }
     if (!file.name) fail('Nome de arquivo inválido.')
