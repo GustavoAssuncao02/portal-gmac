@@ -46,10 +46,11 @@ try {
     await form.getByRole('option', { name: /João Pereira da Silva/ }).click()
     assert.equal(await documentField.inputValue(), '529.982.247-25')
 
-    // A company that is not registered keeps the typed document, masked as CPF or CNPJ.
+    // A company that is not registered yet keeps the typed document, masked as CPF or CNPJ.
     await company.fill('Oficina Nova Ltda.')
-    await form.getByText('Cliente não cadastrado: informe o CNPJ/CPF.').waitFor()
+    await form.getByText('CPF já cadastrado para João Pereira da Silva.').waitFor()
     await documentField.fill('11444777000161')
+    await form.getByText('Cliente novo: será cadastrado automaticamente com o CNPJ/CPF informado.').waitFor()
     assert.equal(await documentField.inputValue(), '11.444.777/0001-61')
 
     // Typing a registered document while the company is empty fills the company.

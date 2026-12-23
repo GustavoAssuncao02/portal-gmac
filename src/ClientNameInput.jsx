@@ -5,15 +5,17 @@ import { clientMatches } from './clientMatches.js'
 import { samePiece } from './PieceNameInput.jsx'
 
 // Same behavior as the piece search: typing shows the registered clients (by name, CPF/CNPJ, city or note); choosing one fills its
-// document. A name that is not on the list is still accepted, typed with its document by hand.
+// document. A name that is not on the list is still accepted, typed with its document by hand: that client is registered with the offer (server/offerClients.js).
 export default function ClientNameInput({ value, documentValue, onChange, onSelect, clients, required, label }) {
   const [open, setOpen] = useState(false), listId = useId(), hintId = useId()
   const matches = clientMatches(clients, value)
   // Branches may have the same name: the one with the document typed is the known one.
   const sameName = clients.filter((client) => samePiece(client.name, value))
   const known = sameName.find((client) => documentDigits(client.document) === documentDigits(documentValue)) || sameName[0]
+  // Another name for a document already registered: the offer goes to that client, nothing new is registered.
+  const owner = !known && documentDigits(documentValue) ? clients.find((client) => documentDigits(client.document) === documentDigits(documentValue)) : null
   const choose = (client) => { onSelect(client); setOpen(false) }
-  const hint = !known ? 'Cliente não cadastrado: informe o CNPJ/CPF.' : documentDigits(documentValue) === documentDigits(known.document) ? `Cliente cadastrado · ${documentKind(known.document)} preenchido.` : 'Cliente cadastrado: escolha-o na lista para preencher o CNPJ/CPF.'
+  const hint = owner ? `${documentKind(owner.document)} já cadastrado para ${owner.name}.` : !known ? 'Cliente novo: será cadastrado automaticamente com o CNPJ/CPF informado.' : documentDigits(documentValue) === documentDigits(known.document) ? `Cliente cadastrado · ${documentKind(known.document)} preenchido.` : 'Cliente cadastrado: escolha-o na lista para preencher o CNPJ/CPF.'
   return <div className="material-autocomplete client-autocomplete">
     <div className="material-autocomplete-input">
       <input value={value} autoComplete="off" role="combobox" aria-label={label} aria-describedby={value.trim() ? hintId : undefined} aria-expanded={open} aria-controls={listId} required={required} placeholder="Digite para buscar os clientes cadastrados"

@@ -21,6 +21,7 @@ import { migrateSheetLabor, migrateStageLabor, stageLaborEntries } from './stage
 import { proposalMargins, PROPOSAL_MARGIN_GAP, declineReasons } from './proposalMath.js'
 import { requireAdminOrOperator } from './access.js'
 import { documentDigits, documentKind, isClientDocument } from './clientDocument.js'
+import { ensureClient, keepOrderClient, registeredClient } from './offerClients.js'
 import { materialsStock } from './materialStock.js'
 import { maxOfferRequesters } from './offerRequesters.js'
 import { clientRequesters, offerRequesterInput, registerOfferContact, registerOfferRequesters } from './requesters.js'
@@ -239,10 +240,12 @@ router.post('/offers', async (request, response) => {
   try {
     // Up to 5 requesters; each new one is registered in the client like a single one was.
     const requesterNames = offerRequesterInput(request.body)
+    // Everything typed is valid: a client that is not registered yet is registered with the offer.
+    const { client: offerClient, created: clientCreated } = await ensureClient(request.offerAccounts, { cnpj, company }, actorOf(request))
     let requestersCreated = 0, buyerCreated = false
     const offer = await mutateStore((store) => {
-      const requesters = registerOfferRequesters(store, request.offerClient, requesterNames, actorOf(request))
-      const buyerLink = registerOfferContact(store, 'buyers', request.offerClient, buyer, actorOf(request))
+      const requesters = registerOfferRequesters(store, offerClient, requesterNames, actorOf(request))
+      const buyerLink = registerOfferContact(store, 'buyers', offerClient, buyer, actorOf(request))
       requestersCreated = requesters.created
       buyerCreated = buyerLink.created
       // A manual offer starts as "Criando oferta": only "Fazer proposta" in its details (POST /offers/:id/finish) puts it
@@ -254,7 +257,7 @@ router.post('/offers', async (request, response) => {
       if (open) addNotification(store, { type: 'open-offer', offerId: item.id, authorId: author.id, title: 'Nova oferta em aberto', description: `${item.code} · ${item.company} · inserida por ${author.name}` })
       return item
     })
-    response.status(201).json({ item: offer, requesterCreated: requestersCreated > 0, requestersCreated, buyerCreated })
+    response.status(201).json({ item: offer, clientCreated, requesterCreated: requestersCreated > 0, requestersCreated, buyerCreated })
   } catch (error) { handleError(response, error) }
 })
 
@@ -485,14 +488,8 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   // administrator.
   configured.get(['/offers', '/orders', '/offers/:id/proposal.pdf'], requireAdmin)
   configured.post(['/offers', '/offers/:id/attachments', '/offers/:id/proposal'], requireAdmin)
-  // The registered client of a new offer (same CPF/CNPJ), whose requesters the offer's requester joins.
-  configured.post('/offers', async (request, _response, next) => {
-    try {
-      const document = documentDigits(request.body?.cnpj)
-      request.offerClient = accounts && document ? (await accounts.clients()).find((client) => documentDigits(client.document) === document) || null : null
-      next()
-    } catch (error) { next(error) }
-  })
+  // Where the client of a new offer (same CPF/CNPJ) is registered; the offer's requesters join it.
+  configured.post('/offers', (request, _response, next) => { request.offerAccounts = accounts; next() })
   // Whether "Deixar oferta em aberto e notificar" comes checked for this account: the CPFs are in OPEN_OFFER_DEFAULT_CPFS
   // (server environment, outside the public repository); the browser only gets the answer.
   configured.get('/offers/open-default', requireAdmin, async (request, response) => {
@@ -556,9 +553,11 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
     try {
       const requesterNames = offerRequesterInput(body)
       const document = documentDigits(fields.cnpj)
-      const client = accounts && document ? (await accounts.clients()).find((item) => documentDigits(item.document) === document) || null : null
       // Per piece, the totals of the materials change with the quantity and so does what is left to buy.
       const stored = (await readStore()).offers.find((entry) => entry.id === request.params.id)
+      // Another client, not registered yet, is registered as in a new offer; an offer that cannot be edited registers nothing.
+      const editable = stored && !stored.orderCode && !offerLocked(stored) && stored.status !== 'rejected'
+      const { client } = editable ? await ensureClient(accounts, fields, actorOf(request)) : { client: null }
       const current = stored && findOfferItem(stored, itemId) ? itemView(stored, itemId) : stored
       if (quantityPending) fields.quantity = Number(current?.quantity) || 1
       const inventory = current && Number(current.quantity) !== fields.quantity ? await stockOf(current) : null
@@ -1283,6 +1282,8 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         return created
       })
       if (!order) return response.status(409).json({ message: 'Gere a proposta em PDF antes de aceitar a oferta.' })
+      // An offer from before its client was registered with it (2026-12-23).
+      await keepOrderClient(accounts, Array.isArray(order) ? order[0] : order, actorOf(request))
       response.status(201).json(Array.isArray(order) ? { item: order[0], items: order } : { item: order })
     } catch (error) { handleError(response, error) }
   })
@@ -1291,7 +1292,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   const quoteHelpers = async (request) => {
     const clients = accounts ? await accounts.clients() : [], inventory = pool ? (await pool.query('SELECT id, name, unit, quantity_kg AS quantity FROM inventory_materials'))[0] : null
     return (store, offer) => {
-      const client = () => documentDigits(offer.cnpj) ? clients.find((item) => documentDigits(item.document) === documentDigits(offer.cnpj)) || null : null
+      const client = () => registeredClient(clients, offer.cnpj)
       return {
         people: { requesters: (names) => registerOfferRequesters(store, client(), names.slice(0, maxOfferRequesters), actorOf(request)).fields, buyer: (name) => registerOfferContact(store, 'buyers', client(), name, actorOf(request)) },
         resize: (target, quantity) => resizePerPiece(store, target, quantity, inventory),

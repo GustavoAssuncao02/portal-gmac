@@ -1657,11 +1657,14 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
     let created = false
     try {
       const { attachments, ...fields } = manualForm
-      const { item, requestersCreated = 0, buyerCreated } = await apiRequest('/api/offers', jsonOptions('POST', fields))
+      const { item, clientCreated, requestersCreated = 0, buyerCreated } = await apiRequest('/api/offers', jsonOptions('POST', fields))
       created = true
-      const requesterText = requestersCreated > 1 ? `${requestersCreated} solicitantes` : 'Solicitante'
-      const contacts = requestersCreated || buyerCreated ? (requestersCreated && buyerCreated ? `${requesterText} e comprador cadastrados automaticamente` : requestersCreated > 1 ? `${requesterText} cadastrados automaticamente` : `${requestersCreated ? 'Solicitante' : 'Comprador'} cadastrado automaticamente`) : ''
+      // "Cliente, 2 solicitantes e comprador cadastrados automaticamente".
+      const registered = [clientCreated && 'cliente', requestersCreated > 1 ? `${requestersCreated} solicitantes` : requestersCreated ? 'solicitante' : '', buyerCreated && 'comprador'].filter(Boolean)
+      const names = registered.join(', ').replace(/, ([^,]*)$/, ' e $1')
+      const contacts = names && `${names[0].toUpperCase()}${names.slice(1)} ${registered.length > 1 || requestersCreated > 1 ? 'cadastrados' : 'cadastrado'} automaticamente`
       if (contacts) setRequesterNotice(contacts)
+      if (clientCreated) readClients((data) => setClients(data.items || [])).catch(() => {})
       // One file per request, as the details screen sends them; a file that fails does not stop the others.
       const failed = []
       for (const file of attachments) {

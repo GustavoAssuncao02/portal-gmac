@@ -7,7 +7,7 @@ import { maxOfferRequesters, requestersLabel } from '../server/offerRequesters.j
 import { upperText } from '../server/workText.js'
 
 // Same behavior as the client search, limited to the requesters of the chosen client. A name that is not on the list is
-// still accepted: when the client is registered, the requester is registered with the offer. The buyer field is the same,
+// still accepted: the requester is registered with the offer, and so is a client that is new. The buyer field is the same,
 // with `kind` naming the buyers (Cadastros > Compradores) and `who` describing the person.
 export default function RequesterNameInput({ value, onChange, client, requesters, label, kind = contactKinds.requesters, who = 'quem pediu o serviço' }) {
   const [open, setOpen] = useState(false), listId = useId(), hintId = useId()
@@ -15,7 +15,7 @@ export default function RequesterNameInput({ value, onChange, client, requesters
   const query = normalizeSearch(value)
   const matches = own.filter((requester) => !query || normalizeSearch(requester.name).includes(query)).slice(0, 8)
   const known = own.find((requester) => samePiece(requester.name, value))
-  const hint = !client ? `Cliente não cadastrado: o ${kind.singular} fica só nesta oferta.` : known ? `${kind.Singular} cadastrado de ${client.name}.` : `Novo ${kind.singular}: será cadastrado em ${client.name} ao adicionar a solicitação.`
+  const hint = !client ? `Cliente novo: o ${kind.singular} será cadastrado com ele.` : known ? `${kind.Singular} cadastrado de ${client.name}.` : `Novo ${kind.singular}: será cadastrado em ${client.name} ao adicionar a solicitação.`
   return <div className="material-autocomplete client-autocomplete">
     <div className="material-autocomplete-input">
       <input className="upper-input" value={value} autoComplete="off" role="combobox" aria-label={label} aria-describedby={value.trim() ? hintId : undefined} aria-expanded={open && Boolean(client)} aria-controls={listId} maxLength={160}

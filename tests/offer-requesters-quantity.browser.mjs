@@ -27,7 +27,8 @@ try {
     const service = `Tubo injetor ${viewport.width}`
     await page.getByRole('button', { name: 'Inserir oferta', exact: true }).click()
     const form = page.getByRole('dialog', { name: 'Inserir oferta' })
-    await form.getByLabel('CNPJ/CPF *', { exact: true }).fill('12345678000190')
+    // A client of its own in each size: a registered one opens the list of its requesters.
+    await form.getByLabel('CNPJ/CPF *', { exact: true }).fill(viewport.width < 760 ? '11444777000161' : '12345678000190')
     await form.getByLabel('Empresa *', { exact: true }).fill('Cliente teste')
 
     // Requesters: one field at first; "Adicionar solicitante" up to 5, the X removes one.

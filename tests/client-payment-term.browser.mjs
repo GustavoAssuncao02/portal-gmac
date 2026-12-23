@@ -15,6 +15,9 @@ page.on('pageerror', (error) => errors.push(error.message))
 
 try {
   const offer = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, cnpj: '11222333000181', company: 'Belgo Bekaert', service: 'Eixo do redutor' })).data.item
+  // As an offer from before its client was registered with it: here the client is typed in Cadastros.
+  const own = (await fixture.adminRequest('/clients')).data.items.find((item) => item.document === '11222333000181')
+  assert.equal((await fixture.adminRequest(`/clients/${own.id}`, 'DELETE')).status, 200)
   await fixture.adminRequest(`/offers/${offer.id}/resources`, 'PUT', { stages: ['painting'], materials: [], laborEntries: [], kind: 'service' })
 
   await page.goto(fixture.url)

@@ -14,6 +14,8 @@ export const releaseNotes = [
       'Máquinas e Serviços',
       '• Novo painel de análise de uso, aberto pelo nome da máquina ou do serviço.',
       '• Novo botão “i”, com o uso e o histórico de alterações do cadastro.',
+      'Ofertas e serviços',
+      '• Cadastro automático do cliente novo ao registrar a oferta.',
       'Business Intelligence',
       '• Tabela “Custo real e margem por OS” com 20 registros por página.',
       '• Gastos por classificação e por fornecedor com 20 itens visíveis e rolagem para os demais.',

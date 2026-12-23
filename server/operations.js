@@ -19,6 +19,7 @@ import { sheetRows } from './stageLabor.js'
 import { allowedResources, resourceAllowed } from './operatorResources.js'
 import { accessFields, employeeRecords, employeesWithActivity, isOperator, isPanel, isStaff, publicEmployee, staffAccountId } from './employeeAccess.js'
 import { editOrder } from './orderEditing.js'
+import { keepOrderClient } from './offerClients.js'
 import { pendingOrderMaterials } from './pendingMaterials.js'
 import { addNotification, completedServiceNotice } from './notificationEvents.js'
 import { activeSessions, activeSince, closeStageSegment, EDIT_PAUSE_REASON, endSession } from './operationSessions.js'
@@ -183,7 +184,7 @@ function operatorOrder(order, operation) {
   }
 }
 
-export default function createOperationsRouter(pool) {
+export default function createOperationsRouter(pool, accounts = null) {
   const router = express.Router()
   const wrongCodes = createLoginThrottle({ limit: 20, windowMs: 10 * 60000 })
   renameLegacyPauseReason(pool).catch((error) => console.error('Falha ao corrigir o motivo de pausa antigo:', error.message))
@@ -728,6 +729,8 @@ export default function createOperationsRouter(pool) {
         // Whoever was on a stage that left the OS (or got every piece) is paused, as a pause on the tablet.
         return [edited, ...paused.map((item) => ({ ...eventFor('paused', item.session, { reason: EDIT_PAUSE_REASON, durationMs: sessionDuration(item.session, at), adminId: request.adminId, details: `Pausado pela alteração da OS feita por ${editor}: ${why(item)}.` }), at }))]
       }, true)
+      // Another client chosen in the edition: registered when it is not yet (server/offerClients.js).
+      await keepOrderClient(accounts, result.order, actorOf(request))
       response.json({ item: { ...result.order, operation: result.operation }, event: result.events[0] })
     } catch (error) { sendError(response, error) }
   })

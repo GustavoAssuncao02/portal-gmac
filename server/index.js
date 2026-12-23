@@ -180,7 +180,7 @@ startClientCities(accounts)
 // gerais da API) e usam o mesmo SMTP. Sem TURNSTILE_SECRET_KEY elas respondem 503 e o resto do portal segue normal.
 siteQuotes.app.use('/api/offer-requests', createOfferRequestsRouter({ pool, accounts, sendMail: siteQuotes.sendMail, from: siteQuotes.from }))
 app.use('/api', createOffersRouter(pool, requireAdmin, accounts))
-app.use('/api', createOperationsRouter(pool))
+app.use('/api', createOperationsRouter(pool, accounts))
 app.use('/api', createLabelQuotesRouter({ pool, requireAdmin, accounts }))
 app.use('/api', createOrderProposalsRouter({ pool, requireAdmin, accounts }))
 app.use('/api', createEmailTemplatesRouter(requireAdmin))

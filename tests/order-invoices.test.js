@@ -61,7 +61,10 @@ test('the NF-e of an OS: only after the production, read, checked and posted as 
   assert.equal((await f.request(`${base}/discard`, 'POST', { ids: [unknown.data.unread[0].file.id] }, staff)).data.removed, 1)
   assert.equal((await store(f)).orderInvoiceUploads?.length || 0, 0, 'a PDF let go is not kept')
 
-  // The administrative employee reads it: the client is not registered yet, nothing is posted by reading.
+  // The administrative employee reads it: the client is not registered (an OS from before every client was registered with its
+  // offer), nothing is posted by reading.
+  const own = (await f.request('/clients', 'GET', undefined, admin)).data.items.find((row) => row.document === sampleNfse.document)
+  assert.equal((await f.request(`/clients/${own.id}`, 'DELETE', undefined, admin)).status, 200)
   const first = await read(os.code, 'NFS 451.pdf', await invoicePdf([sampleNfse]))
   assert.equal(first.status, 200)
   const [note] = first.data.items
@@ -173,7 +176,7 @@ test('concluding without NF-e generates nothing and marks the OS; reopening canc
   assert.equal((await store(f)).receivables?.length || 0, 0)
 
   // Imported later, from Ver OS: the account is generated and the mark leaves.
-  const registered = (await f.request('/clients', 'POST', { name: 'Cliente Exemplo Serviços Ltda', document: sampleNfse.document, documentType: 'cnpj' }, admin)).data.item
+  const registered = (await f.request('/clients', 'GET', undefined, admin)).data.items.find((row) => row.document === sampleNfse.document) // registered with the offer
   const classificationId = (await f.request(`/orders/${os.code}/invoices`, 'GET', undefined, staff)).data.classifications.find((item) => item.code === '7.02').id
   const [note] = (await read(os.code, 'NFS 451.pdf', await invoicePdf([sampleNfse]))).data.items
   assert.equal((await f.request(`/orders/${os.code}/invoices`, 'POST', { notes: [noteOf(note, registered.id, classificationId)] }, staff)).status, 201)
@@ -226,7 +229,7 @@ test('an NF-e not read is attached without an account, and its account is genera
   // Later: the account typed from the data of the OS, with the PDF attached.
   const info = (await f.request(base, 'GET', undefined, staff)).data
   const classificationId = info.classifications.find((item) => item.code === '7.02').id
-  const registered = (await f.request('/clients', 'POST', { name: client.company, document: sampleNfse.document, documentType: 'cnpj' }, staff)).data.item
+  const registered = (await f.request('/clients', 'GET', undefined, staff)).data.items.find((row) => row.document === sampleNfse.document) // registered with the offer
   const note = { clientId: registered.id, documentNumber: '987', issueDate: '2026-11-30', description: `${os.code} · serviço`, value: '1000.00', iss: '', classificationId, installments: [{ dueDate: '2026-12-30', value: '1000.00' }] }
   const later = (id, body, headers = staff) => f.request(`${base}/${id}/receivable`, 'POST', body, headers)
   assert.equal((await later(invoice.id, { note }, operator)).status, 401, 'operators never see the NF-e')
@@ -318,7 +321,7 @@ test('a note cancelled with its account kept: the right note replaces it in the 
   const { f, admin, staff, order, read } = await setup(t)
   const os = await order()
   const base = `/orders/${os.code}/invoices`
-  const registered = (await f.request('/clients', 'POST', { name: 'Cliente Exemplo Serviços Ltda', document: sampleNfse.document, documentType: 'cnpj' }, admin)).data.item
+  const registered = (await f.request('/clients', 'GET', undefined, admin)).data.items.find((row) => row.document === sampleNfse.document) // registered with the offer
   const classifications = (await f.request(base, 'GET', undefined, staff)).data.classifications
   const services = classifications.find((item) => item.code === '7.02').id, sales = classifications.find((item) => item.code === '7.04').id
   const [wrong] = (await read(os.code, 'NFS 451.pdf', await invoicePdf([sampleNfse]))).data.items

@@ -60,7 +60,7 @@ test('Faturar peças prontas: the note of the ready pieces now, the OS goes on, 
   assert.equal((await read('nota.pdf', await invoicePdf([sampleNfse]))).status, 409, 'the NF-e of always waits for the conclusion')
   const first = await read('NFS 451.pdf', await invoicePdf([sampleNfse]), true)
   assert.equal(first.status, 200, JSON.stringify(first.data))
-  const registered = (await f.request('/clients', 'POST', { name: client.company, document: client.cnpj, documentType: 'cnpj' }, admin)).data.item
+  const registered = (await f.request('/clients', 'GET', undefined, admin)).data.items.find((row) => row.document === client.cnpj) // registered with the offer
   const classificationId = info.classifications.find((item) => item.code === '7.02').id
   const note = noteOf(first.data.items[0], registered.id, classificationId)
   assert.equal((await f.request(base, 'POST', { partial: { pieces: 6 }, notes: [note] }, admin)).status, 400, 'at most the ready pieces')
@@ -196,7 +196,7 @@ test('Faturar peças prontas with every piece: the NF-e of the whole OS, and the
   assert.deepEqual([info.order.completed, info.order.quantity, info.order.readyPieces, info.order.billedPieces, info.order.working.length], [false, 10, 10, 0, 1], 'the window names who is still working')
   const first = await read('NFS 451.pdf', await invoicePdf([sampleNfse]))
   assert.equal(first.status, 200, JSON.stringify(first.data))
-  const registered = (await f.request('/clients', 'POST', { name: client.company, document: client.cnpj, documentType: 'cnpj' }, admin)).data.item
+  const registered = (await f.request('/clients', 'GET', undefined, admin)).data.items.find((row) => row.document === client.cnpj) // registered with the offer
   const note = noteOf(first.data.items[0], registered.id, info.classifications.find((item) => item.code === '7.02').id)
   const posted = await f.request(base, 'POST', { partial: { pieces: 10 }, notes: [note] }, admin)
   assert.equal(posted.status, 201, JSON.stringify(posted.data))

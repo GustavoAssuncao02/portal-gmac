@@ -33,7 +33,7 @@ try {
   const session = { sessionId: started.data.operation.activeSession.id, sessionToken: started.data.sessionToken }
   await fixture.request(`${route}/stages/${started.data.operation.stages[0].key}`, 'POST', { ...session, quantity: os.quantity }, operator)
   await fixture.request(`${route}/complete`, 'POST', session, operator)
-  const client = (await api('/clients', 'POST', { name: 'Teste de fluxo', document: offerDraft.cnpj, documentType: 'cnpj' })).data.item
+  const client = (await api('/clients')).data.items.find((row) => row.document === offerDraft.cnpj) // registered with the offer
   const base = `/orders/${os.code}/invoices`
   const pdf = (number) => invoiceFor({ cnpj: offerDraft.cnpj, company: 'Teste de fluxo', number, valueCents: 100000, issued: today, due })
   const readResponse = await fetch(`${fixture.url}/api${base}/read?name=${encodeURIComponent('NFS 451.pdf')}`, { method: 'POST', headers: { ...admin, 'Content-Type': 'application/octet-stream' }, body: await pdf('2026000000451') })

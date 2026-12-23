@@ -59,11 +59,11 @@ test('an offer names its requester: new names join the client registry and the p
   assert.equal(registered.clientName, 'Nestlé')
   assert.equal(fresh.item.requesterId, registered.id)
 
-  // Without a registered client, or without a name, nothing is registered.
-  const loose = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, requester: 'Maria' })).data
-  assert.deepEqual([loose.requesterCreated, loose.item.requester, loose.item.requesterId], [false, 'MARIA', null])
+  // A client that is not registered yet is registered with the offer, and its requester with it; without a name, nothing is.
+  const newClient = (await fixture.adminRequest('/offers', 'POST', { ...offerDraft, requester: 'Maria' })).data
+  assert.deepEqual([newClient.clientCreated, newClient.requesterCreated, newClient.item.requester], [true, true, 'MARIA'])
   assert.equal((await fixture.adminRequest('/offers', 'POST', draft)).data.requesterCreated, false)
-  assert.equal((await fixture.adminRequest('/requesters')).data.items.length, 2)
+  assert.equal((await fixture.adminRequest('/requesters')).data.items.length, 3)
 
   // The proposal opens with the requester of the offer.
   for (const model of ['model-a', 'etiqueta']) assert.equal((await fixture.adminRequest(`/offers/${fresh.item.id}/proposal-draft?model=${model}`)).data.draft.requester, 'GUSTAVO ASSUNÇÃO DA SILVA')

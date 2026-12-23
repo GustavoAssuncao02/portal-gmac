@@ -47,7 +47,7 @@ try {
   await page.getByRole('button', { name: 'Novo cliente', exact: true }).click()
   const clientForm = page.getByRole('dialog', { name: 'Novo cliente' })
   await clientForm.getByLabel('Nome / razão social').fill('Empresa de teste')
-  await clientForm.getByRole('textbox', { name: 'CNPJ', exact: true }).fill('12345678000190')
+  await clientForm.getByRole('textbox', { name: 'CNPJ', exact: true }).fill('11444777000161')
   await clientForm.getByLabel('E-mail', { exact: true }).fill('empresa@example.invalid')
   await clientForm.getByLabel('Observação').fill('Cliente de teste')
   await clientForm.getByRole('button', { name: 'Salvar', exact: true }).click()
