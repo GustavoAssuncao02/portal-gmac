@@ -11,6 +11,8 @@ export const releaseNotes = [
     notes: [
       'Proposta comercial',
       '• Nova opção “Mostrar no PDF” para o desconto e os juros, desmarcada por padrão.',
+      'Melhorias gerais',
+      '• Reforço na segurança do acesso ao portal.',
     ],
   },
   {

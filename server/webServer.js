@@ -21,13 +21,14 @@ export function trustProxySetting(value) {
 }
 
 // The interface only loads files from its own address, so these restrictions do not change how the portal works.
-// Resource directives (script-src, object-src...) are left out on purpose: blob previews and the sandboxed
-// AI report inherit this policy and must keep running.
+// Script and navigation directives (script-src, default-src, frame-src...) are left out on purpose: blob previews and the
+// sandboxed AI report inherit this policy and must keep running. object-src 'none' is safe to add — the portal has no
+// <object>, <embed> or <applet> — and it closes a plugin-based injection vector without touching the previews.
 function securityHeaders(request, response, next) {
   response.set({
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
-    'Content-Security-Policy': "frame-ancestors 'self'; base-uri 'self'; form-action 'self'",
+    'Content-Security-Policy': "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'",
     'Referrer-Policy': 'same-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   })

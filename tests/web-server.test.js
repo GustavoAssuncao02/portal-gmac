@@ -103,7 +103,7 @@ test('every answer carries the protection headers and HTTPS is enforced only beh
     await response.arrayBuffer()
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff', route)
     assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN', route)
-    assert.equal(response.headers.get('content-security-policy'), "frame-ancestors 'self'; base-uri 'self'; form-action 'self'", route)
+    assert.equal(response.headers.get('content-security-policy'), "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'", route)
     assert.equal(response.headers.get('referrer-policy'), 'same-origin', route)
     assert.ok(response.headers.get('permissions-policy').includes('camera=()'), route)
     assert.equal(response.headers.get('x-powered-by'), null, route)

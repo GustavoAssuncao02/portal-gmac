@@ -21,6 +21,9 @@ const sessions = new Map()
 const safe = ({ id, name, birthDate, cpf, email, createdAt, role, panelAccount }) => ({ id, name, birthDate, cpf, email, createdAt, role: role || 'admin', ...(panelAccount ? { panelAccount: true } : {}) })
 const digits = (value) => String(value || '').replace(/\D/g, '')
 const fail = (status, message) => { const error = new Error(message); error.status = status; throw error }
+// Login com um CPF desconhecido faz uma comparação bcrypt contra este hash fixo, para a resposta levar quase o mesmo tempo
+// de uma senha errada de uma conta real: o tempo nunca revela se um CPF está cadastrado. O valor não corresponde a senha alguma.
+const timingHash = bcrypt.hashSync('gmac-timing-equalizer', 12)
 // Notices that come off for everybody and on for the CPFs of a list in the server environment (comma separated: the
 // repository is public): the Prazo para enviar a proposta (TCK-0012, PROPOSAL_DEADLINE_NOTICE_CPFS) and Ofertas recusadas
 // (2026-11-29, OPEN_OFFER_DEFAULT_CPFS: whoever registers the offers for the team passes the refusals on to the clients).
@@ -206,7 +209,11 @@ export function createAccountService(pool, env = process.env) {
     ? bcrypt.compare(password, user.passwordHash)
     : user.id === 0 && Boolean(env.DEMO_ADMIN_PASSWORD) && plainMatches(password, env.DEMO_ADMIN_PASSWORD)
   async function authenticate(cpf, password) {
-    for (const user of (await accounts()).filter((item) => digits(item.cpf) === cpf)) if (await passwordMatches(user, password)) return safe(user)
+    const matching = (await accounts()).filter((item) => digits(item.cpf) === cpf)
+    for (const user of matching) if (await passwordMatches(user, password)) return safe(user)
+    // Nenhuma conta acima gastou uma comparação bcrypt (CPF desconhecido, ou só a conta local sem hash): gasta uma mesmo
+    // assim, para uma senha errada e um CPF inexistente levarem quase o mesmo tempo (sem revelar quem tem conta).
+    if (!matching.some((user) => user.passwordHash)) await bcrypt.compare(String(password ?? ''), timingHash)
     return null
   }
   async function updateAccount(id, fields) {
