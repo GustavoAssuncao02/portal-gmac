@@ -40,6 +40,8 @@
 .proposal-doc-total { margin: 0; text-align: right; color: #29435e; font-size: 14px; }
 .proposal-doc-total strong { color: #0c4c91; font-size: 18px; }
 /* Desconto e juros of the letters A and B: the values the PDF prints below the Preço global. */
+.proposal-adjust-field { display: grid; align-content: start; gap: 8px; }
+.payable-modal .proposal-adjust-field label.proposal-doc-check { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; justify-self: start; }
 .proposal-adjust-summary { display: grid; gap: 4px; width: min(100%, 360px); margin: 12px 0 0 auto; padding: 10px 12px; border: 1px solid #d6e2ee; border-radius: 6px; background: #f7fafd; }
 .proposal-adjust-summary div { display: flex; justify-content: space-between; gap: 16px; color: #29435e; font-size: 13px; }
 .proposal-adjust-summary dt, .proposal-adjust-summary dd { margin: 0; }

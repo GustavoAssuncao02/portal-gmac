@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { integerInWords, moneyInWords } from './moneyWords.js'
-import { round2, rateFor, tableTotals, itemTotal, letterAmounts, letterTotal, situationLabels } from './proposalMath.js'
+import { printedLetter, round2, rateFor, tableTotals, letterTotal, situationLabels } from './proposalMath.js'
 import { brandColors, brandPaths } from './proposalBrand.js'
 import { documentKind } from './clientDocument.js'
 import { paymentDaysText } from './clientPaymentTerm.js'
@@ -703,14 +703,15 @@ export async function renderLetter(document) {
     y += height + 3
   })
 
-  const items = document.items || []
   // Desconto e juros (2026-12-22): the items at full price, then the lines of the adjustment; the global price is the final one.
-  const amounts = letterAmounts(document), total = amounts.total
+  // One not marked to appear is already inside the price of the items (2026-12-23).
+  const amounts = printedLetter(document), { items, total } = amounts
+  const unitText = (value) => round2(value) === value ? brl(value) : `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`
   section('3. Composição e preço global', 70)
   if (document.model === 'model-a') {
     // A single composition line, highlighted.
     const item = items[0]
-    const detail = `${quantityText(item)} × ${brl(item.unitPrice)}`
+    const detail = `${quantityText(item)} × ${unitText(item.unitPrice)}`
     const descriptionHeight = heightOf(item.description, { font: f.calibriBold, size: 11.5, w: 250 })
     const lineHeight = Math.max(30, descriptionHeight + 14)
     ensure(lineHeight)
@@ -718,7 +719,7 @@ export async function renderLetter(document) {
     put(doc, '3.1', LETTER.left, LETTER.left + 34, y + lineHeight / 2 - 6, { font: f.calibriBold, size: 11, color: INK.navy, align: 'center' })
     doc.font(f.calibriBold).fontSize(11.5).fillColor(INK.text).text(item.description, LETTER.left + 38, y + (lineHeight - descriptionHeight) / 2, { width: 250, lineGap: 1 })
     put(doc, detail, 330, 452, y + lineHeight / 2 - 6, { font: f.calibri, size: 10.5, color: INK.muted, align: 'right' })
-    put(doc, brl(itemTotal(item)), 452, LETTER.right - 6, y + lineHeight / 2 - 6.5, { font: f.calibriBold, size: 12, color: INK.navy, align: 'right' })
+    put(doc, brl(item.lineTotal), 452, LETTER.right - 6, y + lineHeight / 2 - 6.5, { font: f.calibriBold, size: 12, color: INK.navy, align: 'right' })
     y += lineHeight + 10
   } else {
     // Itemized table: numbers on the right; items with the same group get a subtotal.
@@ -761,11 +762,11 @@ export async function renderLetter(document) {
       put(doc, `3.${index + 1}`, ...cols.item, y + 4, { font: f.calibri, size: 10.5, color: INK.muted, align: 'center' })
       doc.font(f.calibri).fontSize(10.5).fillColor(INK.text).text(item.description, cols.description[0] + 6, y + 4, { width: cols.description[1] - cols.description[0] - 12, lineGap: 1 })
       put(doc, quantityText(item), ...cols.quantity, y + 4, { font: f.calibri, size: 10.5, color: INK.text, align: 'right', pad: 6 })
-      put(doc, brl(item.unitPrice), ...cols.unit, y + 4, { font: f.calibri, size: 10.5, color: INK.text, align: 'right', pad: 6 })
-      put(doc, brl(itemTotal(item)), ...cols.total, y + 4, { font: f.calibriBold, size: 10.5, color: INK.text, align: 'right', pad: 6 })
+      put(doc, unitText(item.unitPrice), ...cols.unit, y + 4, { font: f.calibri, size: 10.5, color: INK.text, align: 'right', pad: 6 })
+      put(doc, brl(item.lineTotal), ...cols.total, y + 4, { font: f.calibriBold, size: 10.5, color: INK.text, align: 'right', pad: 6 })
       y += height
       hLine(doc, LETTER.left, LETTER.right, y, 0.5, INK.line)
-      groupTotal = round2(groupTotal + itemTotal(item))
+      groupTotal = round2(groupTotal + item.lineTotal)
     })
     closeGroup()
     y += 10

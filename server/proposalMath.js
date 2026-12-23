@@ -36,6 +36,25 @@ export function letterAmounts(document) {
   const original = letterTotal(document), discountValue = round2(document.discountValue), interestValue = round2(document.interestValue)
   return { original, discountValue, interestValue, total: round2(original - discountValue + interestValue), discount: percentOf(discountValue, original), interest: percentOf(interestValue, original) }
 }
+// What the PDF prints (2026-12-23): the discount and the interest appear only when marked in the form (`showDiscount`,
+// `showInterest`). One not shown goes inside the price of the items, in proportion, so the lines still add up to the total.
+// A document from before the mark has neither field and goes on printing both, as the client received it.
+// A unit price that is not exact in cents keeps 4 decimals (3 pieces for R$ 100,00: R$ 33,3333).
+export function printedLetter(document) {
+  const amounts = letterAmounts(document), items = document.items || []
+  const discountValue = document.showDiscount === false ? 0 : amounts.discountValue, interestValue = document.showInterest === false ? 0 : amounts.interestValue
+  const original = round2(amounts.total + discountValue - interestValue)
+  const shown = { discountValue, interestValue, original, total: amounts.total, discount: percentOf(discountValue, original), interest: percentOf(interestValue, original) }
+  if (original === amounts.original || !(amounts.original > 0)) return { ...shown, items: items.map((item) => ({ ...item, lineTotal: itemTotal(item) })) }
+  let before = 0, placed = 0
+  return { ...shown, items: items.map((item) => {
+    before += itemTotal(item)
+    const until = round2(before * original / amounts.original), lineTotal = round2(until - placed), quantity = Number(item.quantity) || 0
+    placed = until
+    const unit = quantity ? lineTotal / quantity : 0, cents = round2(unit)
+    return { ...item, unitPrice: round2(cents * quantity) === lineTotal ? cents : Math.round(unit * 10000) / 10000, lineTotal }
+  }) }
+}
 // The value of a quote itself: the total of its document (what the client received), even when the OS charges another value
 // changed in Editar OS.
 export const quoteTotalOf = (proposal) => Number(proposal?.document?.total) > 0 ? round2(proposal.document.total) : osValueOf(proposal)

@@ -103,18 +103,18 @@ function paymentHint(client, days) {
 const internalDescription = 'Vem só com o título da oferta. A descrição da oferta é interna e não vai para o PDF.'
 const moreForTheClient = `${internalDescription} Se o cliente precisar de mais detalhes, escreva aqui.`
 
-// Desconto e juros (2026-12-22), at the end of the letters A and B: in R$ over the Preço global, with the % beside. Zero is not
-// printed; with a value the PDF shows the Valor original, the discount or the interest and the Valor final.
-const letterDocument = (draft) => ({ items: draft.items.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) || 0 })), discountValue: Number(draft.discountValue) || 0, interestValue: Number(draft.interestValue) || 0 })
+// Desconto e juros (2026-12-22), at the end of the letters A and B: in R$ over the Preço global, with the % beside. Each one
+// is printed only when its box is marked (2026-12-23, unmarked by default); otherwise it goes inside the price of the items.
+const letterDocument = (draft) => ({ items: draft.items.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) || 0 })), discountValue: Number(draft.discountValue) || 0, interestValue: Number(draft.interestValue) || 0, showDiscount: draft.showDiscount === true, showInterest: draft.showInterest === true })
 function LetterAdjustments({ draft, set }) {
   const amounts = letterAmounts(letterDocument(draft)), adjusted = amounts.discountValue > 0 || amounts.interestValue > 0
   const tooMuch = amounts.discountValue > 0 && amounts.discountValue >= amounts.original
-  const share = (value, percent) => value > 0 ? `${String(percent).replace('.', ',')}% do valor original` : 'Não aparece no PDF'
+  const share = (value, percent) => value > 0 ? `${String(percent).replace('.', ',')}% do valor original` : 'Sem valor informado'
   return <section className="proposal-doc-section proposal-adjustments"><h3>Desconto e juros</h3>
-    <p className="payable-hint">Valores zerados não aparecem no PDF. Preenchidos, o PDF mostra o valor original, o desconto ou os juros e o valor final.</p>
+    <p className="payable-hint">Com “Mostrar no PDF” marcado, o PDF exibe o valor original, o desconto ou os juros e o valor final. Desmarcado, o ajuste é incluído no preço dos itens, sem ser mencionado.</p>
     <div className="proposal-doc-grid">
-      <label>Desconto<MoneyInput aria-label="Desconto" value={draft.discountValue || ''} onChange={(value) => set('discountValue', value)} /><small className="payable-hint">{share(amounts.discountValue, amounts.discount)}</small></label>
-      <label>Juros<MoneyInput aria-label="Juros" value={draft.interestValue || ''} onChange={(value) => set('interestValue', value)} /><small className="payable-hint">{share(amounts.interestValue, amounts.interest)}</small></label>
+      <div className="proposal-adjust-field"><label>Desconto<MoneyInput aria-label="Desconto" value={draft.discountValue || ''} onChange={(value) => set('discountValue', value)} /><small className="payable-hint">{share(amounts.discountValue, amounts.discount)}</small></label><label className="proposal-doc-check"><input type="checkbox" aria-label="Mostrar o desconto no PDF" checked={draft.showDiscount === true} onChange={(event) => set('showDiscount', event.target.checked)} />Mostrar no PDF</label></div>
+      <div className="proposal-adjust-field"><label>Juros<MoneyInput aria-label="Juros" value={draft.interestValue || ''} onChange={(value) => set('interestValue', value)} /><small className="payable-hint">{share(amounts.interestValue, amounts.interest)}</small></label><label className="proposal-doc-check"><input type="checkbox" aria-label="Mostrar os juros no PDF" checked={draft.showInterest === true} onChange={(event) => set('showInterest', event.target.checked)} />Mostrar no PDF</label></div>
     </div>
     {adjusted && <dl className="proposal-adjust-summary" aria-label="Valores da proposta">
       <div><dt>Valor original</dt><dd>{money(amounts.original)}</dd></div>

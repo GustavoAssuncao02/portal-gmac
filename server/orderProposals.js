@@ -68,7 +68,7 @@ export function orderProposalView(store, order, offer) {
 function documentText(document, total) {
   if (!document) return `Valor ${money(total)}`
   const amounts = document.originalTotal != null ? letterAmounts(document) : null
-  return [`${modelNames[document.model] || 'Proposta'}${documentNumber(document) ? ` nº ${documentNumber(document)}` : ''}`, amounts && (amounts.discountValue || amounts.interestValue) ? `Valor original ${money(amounts.original)}` : '', amounts?.discountValue ? `Desconto ${amountWithPercent(amounts.discountValue, amounts.discount)}` : '', amounts?.interestValue ? `Juros ${amountWithPercent(amounts.interestValue, amounts.interest)}` : '', `${amounts && (amounts.discountValue || amounts.interestValue) ? 'Valor final' : 'Valor'} ${money(total ?? document.total)}`].filter(Boolean).join(' · ')
+  return [`${modelNames[document.model] || 'Proposta'}${documentNumber(document) ? ` nº ${documentNumber(document)}` : ''}`, amounts && (amounts.discountValue || amounts.interestValue) ? `Valor original ${money(amounts.original)}` : '', amounts?.discountValue ? `Desconto ${amountWithPercent(amounts.discountValue, amounts.discount)}${document.showDiscount === false ? ', não exibido no PDF' : ''}` : '', amounts?.interestValue ? `Juros ${amountWithPercent(amounts.interestValue, amounts.interest)}${document.showInterest === false ? ', não exibidos no PDF' : ''}` : '', `${amounts && (amounts.discountValue || amounts.interestValue) ? 'Valor final' : 'Valor'} ${money(total ?? document.total)}`].filter(Boolean).join(' · ')
 }
 
 // The "i" of Propostas: who did what with the proposal of the OS, and when. The quotes of the offer (generated, chosen
@@ -143,7 +143,7 @@ export default function createOrderProposalsRouter({ pool, requireAdmin, account
     const own = request.query.number === 'keep' ? ownQuoteNumber(offer, model) : null
     // As the model: what was typed in it, with today's date and the number chosen. Desconto e juros start at zero.
     const base = asModel ? { ...fromSaved(saved, settings), ...savedTitle(saved, source), date: todayBahia(), usage: fresh.usage, ...(model === 'nestle' ? { number: fresh.number } : { quoteNumber: fresh.quoteNumber }) } : fresh
-    const { discountValue: _discount, interestValue: _interest, originalTotal: _original, total: _total, ...draft } = base
+    const { discountValue: _discount, interestValue: _interest, showDiscount: _showDiscount, showInterest: _showInterest, originalTotal: _original, total: _total, ...draft } = base
     if (own) Object.assign(draft, model === 'nestle' ? { number: own } : { quoteNumber: own })
     response.set('Cache-Control', 'no-store').json({ draft, settings, paymentClient: paymentClientView(client), ...(own ? { ownNumber: own } : {}), ...(model === 'nestle' ? { usedNumbers: usedNestleNumbers(store, offer.id) } : {}), current: { osValue: osValueOf(offer.proposal), number: documentNumber(saved) } })
   }))

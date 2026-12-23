@@ -41,7 +41,7 @@ test('Fazer proposta: the discount in R$ goes to the letter apart from the items
   const option = { key: 'A', margin: 20, discount: 5.66, discountValue: 36, deadline: offer.deadline }
   const { draft } = ok(await f.adminRequest(`/offers/${offer.id}/proposal-draft?model=model-a&value=636&discount=36`))
   assert.deepEqual([draft.items[0].unitPrice, draft.discountValue, draft.interestValue], [636, 36, undefined])
-  const generated = ok(await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...draft, fiscal, interestValue: 0 }, option })).item
+  const generated = ok(await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...draft, fiscal, interestValue: 0, showDiscount: true }, option })).item
   const { document } = generated.proposal
   assert.deepEqual([document.originalTotal, document.discountValue, 'interestValue' in document, document.total], [636, 36, false, 600])
   assert.deepEqual([generated.proposal.osValue, generated.proposal.discountValue, generated.proposal.discount, generated.proposal.margin], [600, 36, 5.66, 20])
@@ -59,12 +59,32 @@ test('Fazer proposta: the discount in R$ goes to the letter apart from the items
   assert.ok(event.lines.some((line) => space(line.to || '').includes('desconto R$ 50,00 (7,86%)') || line.label === 'Opção A · desconto' && space(line.to) === 'R$ 50,00 (7,86%)'), JSON.stringify(event.lines))
 
   // Discount and interest together; a discount as large as the value is refused.
-  const both = ok(await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...reopened, fiscal, discountValue: 50, interestValue: 19.08 }, option: { ...option, discountValue: 50 } })).item
+  const both = ok(await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...reopened, fiscal, discountValue: 50, interestValue: 19.08, showInterest: true }, option: { ...option, discountValue: 50 } })).item
   assert.deepEqual([both.proposal.document.total, both.proposal.osValue, both.proposal.interestValue, both.proposal.interest], [605.08, 605.08, 19.08, 3])
   const again = await pdfText(`/api/offers/${offer.id}/proposal.pdf`)
   for (const expected of ['Desconto R$ 50,00 (7,86%)', 'Juros R$ 19,08 (3%)', 'Valor final R$ 605,08']) assert.ok(again.includes(expected), `${expected} em ${again}`)
   const refused = await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...reopened, fiscal, discountValue: 636 }, option })
   assert.deepEqual([refused.status, refused.data.message], [400, 'O desconto deve ser menor que o valor original da proposta.'])
+})
+
+test('a discount or interest not marked goes inside the price of the items, and is not in the PDF', async (t) => {
+  const { f, ok, create, pdfText } = await setup(t)
+  const offer = await create()
+  const option = { key: 'A', margin: 20, discount: 5.66, discountValue: 36, deadline: offer.deadline }
+  const { draft } = ok(await f.adminRequest(`/offers/${offer.id}/proposal-draft?model=model-a&value=636&discount=36`))
+  assert.equal(draft.showDiscount, undefined, 'unmarked by default')
+  const hidden = ok(await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...draft, fiscal }, option })).item
+  assert.deepEqual([hidden.proposal.osValue, hidden.proposal.discountValue, hidden.proposal.document.items[0].unitPrice, hidden.proposal.document.showDiscount], [600, 36, 636, false])
+  const text = await pdfText(`/api/offers/${offer.id}/proposal.pdf`)
+  assert.ok(text.includes('R$ 600,00'), text)
+  for (const absent of ['Desconto', 'Juros', 'Valor original', '636,00']) assert.ok(!text.includes(absent), `${absent} em ${text}`)
+  // Only the interest marked: the discount is inside the Valor original.
+  ok(await f.adminRequest(`/offers/${offer.id}/proposal-document`, 'POST', { model: 'model-a', document: { ...draft, fiscal, interestValue: 30, showInterest: true }, option }))
+  const mixed = await pdfText(`/api/offers/${offer.id}/proposal.pdf`)
+  for (const expected of ['Valor original R$ 600,00', 'Juros R$ 30,00 (5%)', 'Valor final R$ 630,00']) assert.ok(mixed.includes(expected), `${expected} em ${mixed}`)
+  assert.ok(!mixed.includes('Desconto'), mixed)
+  const { draft: again } = ok(await f.adminRequest(`/offers/${offer.id}/proposal-draft?model=model-a&value=636&discount=36`))
+  assert.deepEqual([again.items[0].unitPrice, again.showDiscount, again.showInterest], [636, false, true], 'reopened as it was marked')
 })
 
 test('a document saved before keeps the discount inside its prices: reopened, it is not taken off again', async (t) => {
@@ -101,7 +121,7 @@ test('Ver OS: a new proposal from zero or with the one of now as the model, for 
   assert.deepEqual([model.draft.items[0].unitPrice, model.draft.discountValue, model.draft.quoteNumber, model.ownNumber, model.draft.date], [636, undefined, '13483', '13483', todayBahia()])
   assert.equal((await f.adminRequest(`/orders/${order.code}/proposal-draft?model=nestle&base=fresh&number=new`)).status, 400, 'only the letters for this OS')
 
-  const saved = ok(await f.adminRequest(`/orders/${order.code}/proposal-document`, 'POST', { model: 'model-a', base: 'current', keepNumber: true, document: { ...model.draft, fiscal, discountValue: 0, interestValue: 64 } }))
+  const saved = ok(await f.adminRequest(`/orders/${order.code}/proposal-document`, 'POST', { model: 'model-a', base: 'current', keepNumber: true, document: { ...model.draft, fiscal, discountValue: 0, interestValue: 64, showInterest: true } }))
   assert.deepEqual([saved.order.proposal.osValue, saved.order.proposal.document.quoteNumber, saved.order.proposal.interestValue, saved.view.current.total], [700, '13483', 64, 700])
   const now = await listed(offer.id)
   assert.deepEqual([now.status, now.proposal.osValue, now.quoteHistory.map((quote) => [quote.number, quote.total, quote.replacedByName])], ['accepted', 700, [['13483', 600, 'Nilson']]])
@@ -123,7 +143,7 @@ test('Ver OS: a new proposal from zero or with the one of now as the model, for 
   assert.deepEqual(items.map((item) => [item.action, item.byName]), [['Nova proposta gerada na OS', 'Nilson'], ['Nova proposta gerada na OS', 'Nilson'], ['Proposta gerada', 'Nilson']])
   assert.deepEqual(items[0].lines.map(space), ['Modelo B nº 13484 · Valor R$ 732,00', 'Nova proposta gerada na OS do zero. Cotação nº 13483 (R$ 700,00) trocada pela nº 13484 (R$ 732,00).'])
   assert.equal(space(items[1].lines[0]), 'Modelo A nº 13483 · Valor original R$ 636,00 · Juros R$ 64,00 (10,06%) · Valor final R$ 700,00')
-  assert.equal(space(items[2].lines[0]), 'Modelo A nº 13483 · Valor original R$ 636,00 · Desconto R$ 36,00 (5,66%) · Valor final R$ 600,00')
+  assert.equal(space(items[2].lines[0]), 'Modelo A nº 13483 · Valor original R$ 636,00 · Desconto R$ 36,00 (5,66%), não exibido no PDF · Valor final R$ 600,00')
   assert.equal((await f.request(`/orders/${order.code}/proposal-history`, 'GET')).status, 401, 'administrators only')
 })
 

@@ -423,8 +423,9 @@ export async function normalizeDocument(model, input, store, { labelOptional = f
   // Desconto e juros (2026-12-22), in R$ over the items at full price; zero is not printed. The client pays the Valor final.
   document.originalTotal = letterTotal(document)
   const discountValue = amount(input.discountValue, 'Desconto', { required: false }) || 0, interestValue = amount(input.interestValue, 'Juros', { required: false }) || 0
-  if (discountValue) document.discountValue = discountValue
-  if (interestValue) document.interestValue = interestValue
+  // Each one is printed only when marked (2026-12-23); otherwise it goes inside the price of the items (printedLetter).
+  if (discountValue) Object.assign(document, { discountValue, showDiscount: input.showDiscount === true })
+  if (interestValue) Object.assign(document, { interestValue, showInterest: input.showInterest === true })
   if (!(document.originalTotal > 0)) fail('O valor total da proposta deve ser maior que zero.')
   if (discountValue >= document.originalTotal) fail('O desconto deve ser menor que o valor original da proposta.')
   document.total = letterAmounts(document).total

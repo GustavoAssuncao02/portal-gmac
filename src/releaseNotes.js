@@ -6,6 +6,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.55',
+    date: '2026-12-23',
+    notes: [
+      'Proposta comercial',
+      '• Nova opção “Mostrar no PDF” para o desconto e os juros, desmarcada por padrão.',
+    ],
+  },
+  {
     version: '1.0.54',
     date: '2026-12-22',
     notes: [

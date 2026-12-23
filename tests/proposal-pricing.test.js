@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { amountWithPercent, letterAmounts, orderDiscountPercent, orderDiscountValue, proposalCosts, proposalPricing, osValueOf, hoursText, quoteTotalOf } from '../server/proposalMath.js'
+import { amountWithPercent, letterAmounts, printedLetter, orderDiscountPercent, orderDiscountValue, proposalCosts, proposalPricing, osValueOf, hoursText, quoteTotalOf } from '../server/proposalMath.js'
 import { orderValue } from '../server/receivables.js'
 import { orderCosts } from '../server/payables.js'
 import { proposalSections } from '../server/offers.js'
@@ -42,6 +42,18 @@ test('the discount in R$ shows the % of the value before it, and never passes it
   const document = { items: [{ quantity: 2, unitPrice: 2000 }], discountValue: 200, interestValue: 120 }
   assert.deepEqual(letterAmounts(document), { original: 4000, discountValue: 200, interestValue: 120, total: 3920, discount: 5, interest: 3 })
   assert.deepEqual(letterAmounts({ items: [{ quantity: 1, unitPrice: 900 }] }), { original: 900, discountValue: 0, interestValue: 0, total: 900, discount: 0, interest: 0 }, 'a document from before has neither')
+})
+
+test('the printed letter: what is not marked goes inside the items, which still add up to the total', () => {
+  const items = [{ quantity: 3, unitPrice: 50 }, { quantity: 7, unitPrice: 11.11 }, { quantity: 1, unitPrice: 0 }]
+  const before = printedLetter({ items, discountValue: 10 })
+  assert.deepEqual([before.original, before.discountValue, before.items[0].unitPrice], [227.77, 10, 50], 'a document from before the mark prints it')
+  const hidden = printedLetter({ items, discountValue: 27.77, showDiscount: false, interestValue: 0.01, showInterest: false })
+  assert.deepEqual([hidden.original, hidden.total, hidden.discountValue, hidden.interestValue], [200.01, 200.01, 0, 0])
+  assert.equal(Math.round(hidden.items.reduce((total, item) => total + item.lineTotal, 0) * 100), 20001)
+  for (const item of hidden.items) assert.ok(Math.abs(item.quantity * item.unitPrice - item.lineTotal) < 0.005, JSON.stringify(item))
+  const odd = printedLetter({ items: [{ quantity: 3, unitPrice: 40 }], discountValue: 20, showDiscount: false })
+  assert.deepEqual([odd.items[0].unitPrice, odd.items[0].lineTotal], [33.3333, 100])
 })
 
 test('Editar OS: the discount in R$ of an OS, from the % of the proposals made before it', () => {
