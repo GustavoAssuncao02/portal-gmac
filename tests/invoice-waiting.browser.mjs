@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
-import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
+import { createWorkflowFixture, offerDraft as fixedDraft } from './workflowFixture.js'
+import { shiftMonth, todayBahia } from '../server/payableRules.js'
+
+// The deadline is counted from today: a fixed one leaves "Dentro do prazo" when its day passes.
+const offerDraft = { ...fixedDraft, deadline: shiftMonth(todayBahia(), 1) }
 
 // Serviços em andamento (2026-11-27): the OS whose production is finished leave the main table for the block
 // "Não faturado" at the end: open by default (collapsing is remembered), the one waiting longest first, yellow from 5

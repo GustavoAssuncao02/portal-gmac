@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
+import { createWorkflowFixture, offerDraft as fixedDraft } from './workflowFixture.js'
+import { shiftMonth, todayBahia } from '../server/payableRules.js'
+
+// The deadline is counted from today: a fixed one leaves "Dentro do prazo" when its day passes.
+const offerDraft = { ...fixedDraft, deadline: shiftMonth(todayBahia(), 1) }
 
 // Voltar para uma tela (2026-11-27): o painel de Serviços em andamento, depois do Ver OS, volta na mesma rolagem, com o
 // mesmo filtro, busca e ordenação; o mesmo ao trocar de aba (Ofertas e serviços). Outra OS abre do topo; fechar a aba

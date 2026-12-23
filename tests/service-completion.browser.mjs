@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
-import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
+import { createWorkflowFixture, offerDraft as fixedDraft } from './workflowFixture.js'
+import { shiftMonth, todayBahia } from '../server/payableRules.js'
+
+// The deadline is counted from today: a fixed one leaves "Dentro do prazo" when its day passes.
+const offerDraft = { ...fixedDraft, deadline: shiftMonth(todayBahia(), 1) }
 
 const modulePath = process.env.PLAYWRIGHT_MODULE
 const { chromium } = await import(modulePath ? pathToFileURL(modulePath).href : 'playwright')
