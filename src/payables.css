@@ -160,6 +160,8 @@
 .order-margins { margin-top:32px; padding-top:26px; border-top:1px solid #dce6ef; }.order-margins-heading { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px 24px; margin-bottom:14px; }.order-margins-heading h2 { margin:0 0 6px; }.order-margins-heading p { margin:0; }
 .admin-tools-main .order-margins-heading .payable-mobile-select { flex-direction:row; align-items:center; gap:8px; font-size:12px; }
 .order-margins-table tbody tr { cursor:default; }.order-margins-table :is(td:first-child,th:first-child) { width:auto; }.order-margins-table td small { display:block; margin-top:3px; color:#71859a; font-size:11px; font-weight:400; }
+.order-margins .payable-table-scroll { scroll-margin-top:72px; }.order-margins-pages { display:flex; align-items:center; justify-content:flex-end; gap:14px; padding:18px 0 0; font-size:12px; }.order-margins-pages > span:first-child { margin-right:auto; }
+.payable-chart-scroll { max-height:var(--chart-height,880px); padding-right:10px; overflow-y:auto; scrollbar-width:thin; }.payable-chart-total { margin:10px 0 0; font-size:12px; }
 .order-margin { font-weight:700; }.order-margin--ok { color:#137b44; }.order-margin--below { color:#9f6508; }.order-margin--negative { color:#b42c3c; }
 @media(max-width:760px) { .payable-adjustments { grid-template-columns:minmax(0,1fr); }.payable-quick-label { flex:0 0 auto; padding-left:6px; } }
 .receivable-sum--off { color:#b42c3c; }.payable-siblings button[aria-current] { padding-left:10px; border-left:3px solid #0c4c91; background:#f1f6fb; }

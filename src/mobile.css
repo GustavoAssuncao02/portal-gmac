@@ -398,6 +398,10 @@
   .payable-chart-bar > div { grid-column: 1 / -1; grid-row: 2; height: 12px; }
   .payable-chart-bar strong { font-size: 13px; }
   .payable-bi-lists button { font-size: 14px; }
+  .payable-chart-scroll { max-height: min(var(--chart-height, 880px), 70vh); }
+  .order-margins .payable-table-scroll { scroll-margin-top: 130px; }
+  .order-margins-pages { font-size: 13px; }
+  .order-margins-pages .payable-icon { width: 44px; height: 44px; }
 
   /* Reports and account settings: comfortable controls and predictable exports. */
   .reports-filter-fields { gap: 14px; }

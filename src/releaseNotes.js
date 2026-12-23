@@ -11,6 +11,9 @@ export const releaseNotes = [
     notes: [
       'Proposta comercial',
       '• Nova opção “Mostrar no PDF” para o desconto e os juros, desmarcada por padrão.',
+      'Business Intelligence',
+      '• Tabela “Custo real e margem por OS” com 20 registros por página.',
+      '• Gastos por classificação e por fornecedor com 20 itens visíveis e rolagem para os demais.',
       'Melhorias gerais',
       '• Reforço na segurança do acesso ao portal.',
     ],

@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { FileUp, Plus, Search, RotateCcw, Info, ArrowUpDown, ChevronLeft, ChevronRight, Check, Power, Pencil, Trash2, X } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
-import { RegistryToolbar, SortHeader, documentLabel, useRegistryList, SortableRows } from './RegistryList.jsx'
+import { RegistryToolbar, SortHeader, documentLabel, useRegistryList, useTableSort } from './RegistryList.jsx'
 import { PayableModal } from './PayableModal.jsx'
 import RegistryHistoryModal, { RegistryInfoButton } from './RegistryHistoryModal.jsx'
 import { RecordsSummary, RecordsTable, workDate } from './RegistryWorkModal.jsx'
@@ -84,9 +84,26 @@ function monthRange(mode) {
   const next = shiftMonth(start, 1), end = new Date(Date.parse(next) - 86400000).toISOString().slice(0, 10)
   return { start, end }
 }
+// Business Intelligence: 20 OS per page in the margins, and 20 items in sight in each chart (the others by scrolling inside it).
+const BI_LIMIT = 20
+// The height of the first 20 items: a long name takes two lines, so it is measured, again whenever the width or the font changes.
+function useChartHeight(rows) {
+  const list = useRef(null)
+  useLayoutEffect(() => {
+    const box = list.current
+    if (!box || rows.length <= BI_LIMIT) return undefined
+    const inSight = [...box.children].slice(0, BI_LIMIT)
+    const fit = () => box.style.setProperty('--chart-height', `${Math.ceil(inSight.at(-1).getBoundingClientRect().bottom - inSight[0].getBoundingClientRect().top)}px`)
+    const observer = new ResizeObserver(fit)
+    fit()
+    inSight.forEach((item) => observer.observe(item))
+    return () => observer.disconnect()
+  }, [rows])
+  return list
+}
 function BarChart({ title, rows, selected, onSelect, monthly = false }) {
-  const max = Math.max(1, ...rows.map((r) => r.value))
-  return <section className="payable-chart"><h2>{title}</h2>{!rows.length ? <p className="payable-muted">Nenhum registro no período.</p> : <div>{rows.map((row) => <button type="button" className="payable-chart-bar" key={row.id} aria-pressed={selected === row.id} onClick={() => onSelect(row.id)}><span>{monthly ? row.name.split('-').reverse().join('/') : row.name}</span><div><i style={{ width: `${Math.max(1, row.value / max * 100)}%` }} /></div><strong>{money(row.value)}</strong></button>)}</div>}</section>
+  const max = Math.max(1, ...rows.map((r) => r.value)), list = useChartHeight(rows)
+  return <section className="payable-chart"><h2>{title}</h2>{!rows.length ? <p className="payable-muted">Nenhum registro no período.</p> : <div ref={list} className={rows.length > BI_LIMIT ? 'payable-chart-scroll' : undefined}>{rows.map((row) => <button type="button" className="payable-chart-bar" key={row.id} aria-pressed={selected === row.id} onClick={() => onSelect(row.id)}><span>{monthly ? row.name.split('-').reverse().join('/') : row.name}</span><div><i style={{ width: `${Math.max(1, row.value / max * 100)}%` }} /></div><strong>{money(row.value)}</strong></button>)}</div>}{rows.length > BI_LIMIT && <p className="payable-muted payable-chart-total">{rows.length} itens no total</p>}</section>
 }
 // What moved the cost away from the proposal: the material at its real price and the extra costs linked to the OS.
 function costDetail(row) {
@@ -102,10 +119,17 @@ function useOrderMargins() {
   useEffect(() => { payableRequest('/payables/order-costs').then((result) => setRows(result.items)).catch((caught) => setError(caught.message)) }, [])
   return { rows, error, extrasOnly, setExtrasOnly, visible: (rows || []).filter((row) => !extrasOnly || row.payableCount > 0).sort((a, b) => b.code.localeCompare(a.code)) }
 }
+const marginColumns = [{ key: 'OS', label: 'OS', value: (row) => row.code }, { key: 'Valor da OS', label: 'Valor da OS', value: (row) => row.valueCents, numeric: true }, { key: 'Custo previsto', label: 'Custo previsto', value: (row) => row.estimatedCostCents, numeric: true }, { key: 'Custos lançados', label: 'Custos lançados', value: (row) => row.costCents, numeric: true }, { key: 'Margem real', label: 'Margem real', value: (row) => row.marginCents, numeric: true }, { key: 'Margem prevista', label: 'Margem prevista', value: (row) => row.expectedMarginPercent, numeric: true }]
 function OrderMargins({ rows, error, extrasOnly, setExtrasOnly, visible }) {
+  const sorted = useTableSort(visible, marginColumns), table = useRef(null), [page, setPage] = useState(1)
+  const pages = Math.max(1, Math.ceil(visible.length / BI_LIMIT)), current = Math.min(page, pages)
+  useResetOnChange([extrasOnly, sorted.sort], () => setPage(1))
+  // The buttons are below the 20 rows: the new page is read from its first row.
+  const goTo = (next) => { setPage(next); requestAnimationFrame(() => { if (table.current?.getBoundingClientRect().top < 0) table.current.scrollIntoView({ block: 'start' }) }) }
   return <section className="payable-chart order-margins"><div className="order-margins-heading"><div><h2>Custo real e margem por OS</h2><p className="payable-muted">Os custos lançados já incluem o custo previsto na proposta (materiais + mão de obra), com o material pelo preço real: o do estoque quando a OS foi aberta e o pago quando foi comprado para ela. Os custos adicionados no Ver OS e as contas a pagar ligadas à OS, pagas ou não, entram como custos adicionais, menos a compra do pedido de material da OS, que já está no material. As margens são calculadas sobre o custo, como na proposta.</p></div><label className="payable-mobile-select"><input type="checkbox" checked={extrasOnly} onChange={(event) => setExtrasOnly(event.target.checked)} />Somente OS com custos adicionais</label></div>
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
-    {!rows ? !error && <p className="payable-muted">Carregando...</p> : !visible.length ? <p className="payable-muted">{extrasOnly ? 'Nenhuma OS com custos adicionais. Para lançar um, abra o Ver OS e use "Adicionar custo".' : 'Nenhuma OS cadastrada.'}</p> : <div className="payable-table-scroll"><SortableRows rows={visible} columns={[{ key: "OS", label: "OS", value: (row) => row.code }, { key: "Valor da OS", label: "Valor da OS", value: (row) => row.valueCents, numeric: true }, { key: "Custo previsto", label: "Custo previsto", value: (row) => row.estimatedCostCents, numeric: true }, { key: "Custos lançados", label: "Custos lançados", value: (row) => row.costCents, numeric: true }, { key: "Margem real", label: "Margem real", value: (row) => row.marginCents, numeric: true }, { key: "Margem prevista", label: "Margem prevista", value: (row) => row.expectedMarginPercent, numeric: true }]}>{(sorted) => <table className="payable-table order-margins-table"><thead><tr><SortHeader column={sorted.columns[0]} list={sorted} /><SortHeader column={sorted.columns[1]} list={sorted} /><SortHeader column={sorted.columns[2]} list={sorted} /><SortHeader column={sorted.columns[3]} list={sorted} /><SortHeader column={sorted.columns[4]} list={sorted} /><SortHeader column={sorted.columns[5]} list={sorted} /></tr></thead><tbody>{sorted.rows.map((row) => <tr key={row.code}><td data-label="OS"><strong>{row.code}</strong><small>{upper(row.service)}{row.company ? ` · ${row.company}` : ''}</small></td><td data-label="Valor da OS">{money(row.valueCents)}</td><td data-label="Custo previsto">{money(row.estimatedCostCents)}</td><td data-label="Custos lançados">{money(row.costCents)}<small>{costDetail(row)}</small></td><td data-label="Margem real" className={`order-margin order-margin--${marginTone(row)}`}>{money(row.marginCents)}<small>{row.marginPercent == null ? '—' : `${String(row.marginPercent).replace('.', ',')}%`}</small></td><td data-label="Margem prevista">{String(row.expectedMarginPercent).replace('.', ',')}%</td></tr>)}</tbody></table>}</SortableRows></div>}
+    {!rows ? !error && <p className="payable-muted">Carregando...</p> : !visible.length ? <p className="payable-muted">{extrasOnly ? 'Nenhuma OS com custos adicionais. Para lançar um, abra o Ver OS e use "Adicionar custo".' : 'Nenhuma OS cadastrada.'}</p> : <><div className="payable-table-scroll" ref={table}><table className="payable-table order-margins-table"><thead><tr>{marginColumns.map((column) => <SortHeader key={column.key} column={column} list={sorted} />)}</tr></thead><tbody>{sorted.rows.slice((current - 1) * BI_LIMIT, current * BI_LIMIT).map((row) => <tr key={row.code}><td data-label="OS"><strong>{row.code}</strong><small>{upper(row.service)}{row.company ? ` · ${row.company}` : ''}</small></td><td data-label="Valor da OS">{money(row.valueCents)}</td><td data-label="Custo previsto">{money(row.estimatedCostCents)}</td><td data-label="Custos lançados">{money(row.costCents)}<small>{costDetail(row)}</small></td><td data-label="Margem real" className={`order-margin order-margin--${marginTone(row)}`}>{money(row.marginCents)}<small>{row.marginPercent == null ? '—' : `${String(row.marginPercent).replace('.', ',')}%`}</small></td><td data-label="Margem prevista">{String(row.expectedMarginPercent).replace('.', ',')}%</td></tr>)}</tbody></table></div>
+      {pages > 1 && <div className="order-margins-pages"><span>{visible.length} OS</span><button type="button" className="payable-icon" title="Página anterior" aria-label="Página anterior" disabled={current === 1} onClick={() => goTo(current - 1)}><ChevronLeft size={18} /></button><span>{current} / {pages}</span><button type="button" className="payable-icon" title="Próxima página" aria-label="Próxima página" disabled={current === pages} onClick={() => goTo(current + 1)}><ChevronRight size={18} /></button></div>}</>}
   </section>
 }
 // A bank keeps only the accounts paid from it (pending accounts have no bank yet).
