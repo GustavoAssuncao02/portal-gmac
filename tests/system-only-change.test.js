@@ -3,6 +3,11 @@ import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 import { systemOnlyChanges } from '../server/systemOnlyChange.js'
+import { todayBahia } from '../server/payableRules.js'
+
+// Deadlines counted from today: a fixed one makes the test fail when its day passes.
+const dayAhead = (days) => new Date(Date.parse(`${todayBahia()}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
+const printed = (day) => day.split('-').reverse().join('/')
 
 // 2026-12-14, OF-2026-0169: "MODURA" in the title of an offer already quoted could only be corrected by giving up the quote.
 // "Mudar só no sistema" corrects the portal and keeps the quote as the client has it; what makes the price still needs another.
@@ -20,7 +25,7 @@ async function setup(t) {
   const draftOf = async (id, model = 'model-a', deadline = '') => ok(await f.adminRequest(`/offers/${id}/proposal-draft?model=${model}&value=680&deadline=${deadline}`)).draft
   const generate = async (id, draft, option) => ok(await f.adminRequest(`/offers/${id}/proposal-document`, 'POST', { model: draft.model, document: { ...draft, fiscal }, option })).item
   const create = async (fields) => {
-    const offer = ok(await f.adminRequest('/offers', 'POST', { ...offerDraft, ...fields })).item
+    const offer = ok(await f.adminRequest('/offers', 'POST', { ...offerDraft, deadline: dayAhead(30), ...fields })).item
     ok(await f.adminRequest(`/offers/${offer.id}/resources`, 'PUT', plan))
     return offer
   }
@@ -73,25 +78,26 @@ test('the title corrected only in the system keeps the quote, and everything aft
 
 test('a deadline changed only in the system reaches the OS and the options saved', async (t) => {
   const { f, ok, listed, draftOf, generate, create, edit } = await setup(t)
+  const later = dayAhead(60), last = dayAhead(90)
   const offer = await create({ service: 'Eixo', description: 'Eixo', quantity: 2 })
-  const options = ['A', 'B', 'C', 'D'].map((key, index) => ({ key, margin: 15 + index * 5, discount: 0, deadline: key === 'D' ? '2027-03-01' : offer.deadline }))
+  const options = ['A', 'B', 'C', 'D'].map((key, index) => ({ key, margin: 15 + index * 5, discount: 0, deadline: key === 'D' ? last : offer.deadline }))
   ok(await f.adminRequest(`/offers/${offer.id}/proposal-draft`, 'PUT', { selectedKey: 'B', options }))
   const quoted = await generate(offer.id, await draftOf(offer.id, 'model-a', offer.deadline), { key: 'B', deadline: offer.deadline })
   const before = await listed(offer.id)
-  ok(await edit(before, { deadline: '2027-02-10' }, { keepQuote: quoted.proposal.generatedAt }))
+  ok(await edit(before, { deadline: later }, { keepQuote: quoted.proposal.generatedAt }))
   const kept = await listed(offer.id)
-  assert.deepEqual([kept.deadline, kept.proposal.deadline, kept.proposalDraft.options.map((option) => option.deadline)], ['2027-02-10', '2027-02-10', ['2027-02-10', '2027-02-10', '2027-02-10', '2027-03-01']])
-  assert.deepEqual(systemOnlyChanges(kept).map(({ label, quoted: pdf, now }) => [label, pdf, now]), [['Prazo solicitado', offer.deadline.split('-').reverse().join('/'), '10/02/2027']])
-  assert.equal((await draftOf(offer.id, 'model-a', '2027-02-10')).deliveryTerm, '10/02/2027')
+  assert.deepEqual([kept.deadline, kept.proposal.deadline, kept.proposalDraft.options.map((option) => option.deadline)], [later, later, [later, later, later, last]])
+  assert.deepEqual(systemOnlyChanges(kept).map(({ label, quoted: pdf, now }) => [label, pdf, now]), [['Prazo solicitado', offer.deadline.split('-').reverse().join('/'), printed(later)]])
+  assert.equal((await draftOf(offer.id, 'model-a', later)).deliveryTerm, printed(later))
   const [event] = ok(await f.adminRequest(`/offers/${offer.id}/history`)).items
   assert.deepEqual(event.lines.map((line) => line.label), ['Prazo solicitado', 'Cotação mantida'], 'the options that followed are not changes of their own')
 
   // Put back as the quote says: nothing different any more.
   ok(await edit(kept, { deadline: offer.deadline }, { keepQuote: quoted.proposal.generatedAt }))
   assert.deepEqual(systemOnlyChanges(await listed(offer.id)), [])
-  ok(await edit(await listed(offer.id), { deadline: '2027-02-10' }, { keepQuote: quoted.proposal.generatedAt }))
+  ok(await edit(await listed(offer.id), { deadline: later }, { keepQuote: quoted.proposal.generatedAt }))
   const order = ok(await f.adminRequest(`/offers/${offer.id}/accept`, 'POST', {})).item
-  assert.deepEqual([order.deadline, order.proposal.deadline], ['2027-02-10', '2027-02-10'])
+  assert.deepEqual([order.deadline, order.proposal.deadline], [later, later])
 })
 
 test('what makes the price never stays only in the system', async (t) => {

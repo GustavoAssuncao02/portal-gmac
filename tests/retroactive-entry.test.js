@@ -14,7 +14,7 @@ test('a manual offer and its OS can be entered with earlier dates', async (t) =>
   const fixture = await createWorkflowFixture()
   t.after(() => fixture.close())
   const today = todayBahia(), tomorrow = shiftDay(today, 1), past = shiftDay(today, -20), later = shiftDay(today, -15)
-  const create = (fields) => fixture.adminRequest('/offers', 'POST', { ...offerDraft, ...fields })
+  const create = (fields) => fixture.adminRequest('/offers', 'POST', { ...offerDraft, deadline: shiftDay(today, 30), ...fields })
 
   // Without the field (a screen of the previous version) it is today, as before.
   const plain = await create({})
@@ -63,7 +63,7 @@ test('a manual offer and its OS can be entered with earlier dates', async (t) =>
   // An offer requested today is not retroactive: its OS has the moment of the acceptance.
   const other = (await create({})).data.item
   await fixture.adminRequest(`/offers/${other.id}/resources`, 'PUT', { materials: [], laborEntries: [{ id: 'l1', type: 'machine', resource: 'Torno', hours: 2, hourlyRate: 30 }], stages: ['turning'], kind: 'service' })
-  await fixture.adminRequest(`/offers/${other.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', title: 'Proposta A', serviceValue: 350, materials: 0, labor: 60, margin: 15, discount: 0, deadline: '2026-12-21', machine: '2 horas', serviceTime: '0 horas' } })
+  await fixture.adminRequest(`/offers/${other.id}/proposal`, 'POST', { layout: 'classic', proposal: { key: 'A', title: 'Proposta A', serviceValue: 350, materials: 0, labor: 60, margin: 15, discount: 0, deadline: shiftDay(today, 31), machine: '2 horas', serviceTime: '0 horas' } })
   const current = (await fixture.adminRequest(`/offers/${other.id}/accept`, 'POST', { orderDate: shiftDay(today, -3) })).data.item
   assert.equal(current.registeredAt, undefined)
   assert.ok(Date.now() - Date.parse(current.createdAt) < 60000, 'the real moment of the acceptance')
