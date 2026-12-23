@@ -9,71 +9,22 @@ import { upper } from './displayCase.js'
 import { backdropClose } from './dialogBackdrop.js'
 import { lockPageScroll } from './scrollLock.js'
 import { ABSENCE_REASONS, DEFAULT_WEEK, MAX_VACATION_DAYS, WEEKDAYS, addDays, calendarDays, hasWork, weekdayOf } from '../server/productivityRules.js'
+import { HOUR, axis, clock, dateBr, dayNumber, dayText, daysIn, dm, hours, moment, niceTop, percent, periodTitle, plural, rangeOf, shiftMonth, shortWeekdays, todayIso } from './periodText.js'
 import './productivity.css'
 
 // Gestão Operacional › Produtividade (2026-12-15): how each employee used the hours of the day, within and outside the work
 // schedule, in the manner of the "Tempo de Uso" of the iPhone. Opens on this week (Sunday to Saturday); Dia, Mês and Período from the buttons above.
 // The rules are in server/productivityRules.js; only the administrators see it.
 const SCREEN = 'productivity'
-const zone = 'America/Bahia'
-const HOUR = 3600000
-const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-
-// ——— texts ———
-function hours(ms) {
-  const minutes = Math.round(Math.max(0, ms || 0) / 60000)
-  return minutes < 60 ? `${minutes}min` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}min`
-}
-const percent = (rate) => rate == null ? '—' : `${Math.round(rate * 100)}%`
-const clock = (value) => new Date(value).toLocaleTimeString('pt-BR', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
-const moment = (value) => new Date(value).toLocaleString('pt-BR', { timeZone: zone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-const plural = (count, one, many) => `${count.toLocaleString('pt-BR')} ${count === 1 ? one : many}`
-const shortWeekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
-const monthNames = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
-const dm = (date) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
-const dateBr = (date) => date.split('-').reverse().join('/')
-const dayText = (date) => `${shortWeekdays[weekdayOf(date)]}, ${dm(date)}`
-const dayNumber = (date) => Number(date.slice(8, 10))
-const monthOf = (date) => monthNames[Number(date.slice(5, 7)) - 1]
-const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1)
-function spanText(start, end) {
-  if (start === end) return `${dayNumber(start)} de ${monthOf(start)} de ${start.slice(0, 4)}`
-  if (start.slice(0, 4) !== end.slice(0, 4)) return `${dayNumber(start)} de ${monthOf(start)} de ${start.slice(0, 4)} a ${dayNumber(end)} de ${monthOf(end)} de ${end.slice(0, 4)}`
-  if (start.slice(5, 7) !== end.slice(5, 7)) return `${dayNumber(start)} de ${monthOf(start)} a ${dayNumber(end)} de ${monthOf(end)} de ${end.slice(0, 4)}`
-  return `${dayNumber(start)} a ${dayNumber(end)} de ${monthOf(end)} de ${end.slice(0, 4)}`
-}
 
 // ——— the period ———
 const MODES = [['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês'], ['range', 'Período']]
-const shiftMonth = (date, by) => { const [year, month] = date.split('-').map(Number); return new Date(Date.UTC(year, month - 1 + by, 1)).toISOString().slice(0, 10) }
-const daysIn = ({ start, end }) => Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1
-function rangeOf(mode, anchor, custom) {
-  if (mode === 'day') return { start: anchor, end: anchor }
-  if (mode === 'week') { const start = addDays(anchor, -weekdayOf(anchor)); return { start, end: addDays(start, 6) } }
-  if (mode === 'month') { const start = `${anchor.slice(0, 7)}-01`; return { start, end: addDays(shiftMonth(start, 1), -1) } }
-  return custom
-}
-function periodTitle(mode, range, today) {
-  if (mode === 'day') {
-    const name = WEEKDAYS[weekdayOf(range.start)]
-    return range.start === today ? `Hoje, ${name.toLowerCase()} ${dm(range.start)}` : range.start === addDays(today, -1) ? `Ontem, ${name.toLowerCase()} ${dm(range.start)}` : `${name}, ${range.start.split('-').reverse().join('/')}`
-  }
-  if (mode === 'month') return capitalize(`${monthOf(range.start)} de ${range.start.slice(0, 4)}`)
-  return `${mode === 'week' && range.start <= today && today <= range.end ? 'Esta semana · ' : ''}${spanText(range.start, range.end)}`
-}
 const previousName = { day: 'Dia anterior', week: 'Semana anterior' }
 
 // ——— charts ———
 // The productive hours in two parts, within and outside the schedule: "Horas produtivas" is always their sum.
 const PARTS = [['within', 'Produtivas no expediente'], ['outside', 'Produtivas fora do expediente'], ['idle', 'Ociosas'], ['lunch', 'Refeição']]
 const sumOf = (item) => item.productive + item.idle + item.lunch
-function niceTop(ms) {
-  const value = ms / HOUR
-  if (value <= 0) return HOUR
-  const magnitude = 10 ** Math.floor(Math.log10(value))
-  return [1, 2, 2.5, 5, 10].find((factor) => value <= factor * magnitude + 1e-9) * magnitude * HOUR
-}
-const axis = (ms) => `${(ms / HOUR).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}h`
 // With work on both sides of the schedule, also the sum of the two.
 const partLines = (item) => [item.within > 0 && item.outside > 0 && `Horas produtivas: ${hours(item.productive)}`, ...PARTS.filter(([key]) => item[key] > 0).map(([key, label]) => `${label}: ${hours(item[key])}`)]
 

@@ -13,23 +13,23 @@ const HOUR = 3600000, DAY = 86400000
 const colors = { productive: '#2563eb', within: '#2563eb', outside: '#8b5cf6', idle: '#b6c2d1', lunch: '#f59e0b' }
 const kinds = [['within', 'Produtivas no expediente'], ['outside', 'Produtivas fora do expediente'], ['idle', 'Ociosas'], ['lunch', 'Refeição']]
 const OUTSIDE = 'Das quais fora do expediente'
-const clock = (ms) => { const minutes = Math.round(Math.max(0, ms || 0) / 60000); return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}` }
-const hoursText = (ms) => { const minutes = Math.round(Math.max(0, ms || 0) / 60000); return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}min` }
-const percent = (rate) => rate == null ? '—' : `${Math.round(rate * 100)}%`
+export const clock = (ms) => { const minutes = Math.round(Math.max(0, ms || 0) / 60000); return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}` }
+export const hoursText = (ms) => { const minutes = Math.round(Math.max(0, ms || 0) / 60000); return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}min` }
+export const percent = (rate) => rate == null ? '—' : `${Math.round(rate * 100)}%`
 // In the tables an empty cell (shown as —) keeps the column of percentages aligned to the right.
 const cellPercent = (rate) => rate == null ? '' : percent(rate)
 const shortDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const dayText = (date) => `${shortDays[new Date(`${date}T12:00:00Z`).getUTCDay()]}, ${date.slice(8, 10)}/${date.slice(5, 7)}`
-const dateText = (date) => date.split('-').reverse().join('/')
+export const dateText = (date) => date.split('-').reverse().join('/')
 const time = (value) => value ? new Date(value).toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' }) : '—'
-const moment = (value) => value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Ainda aberta'
+export const moment = (value) => value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Ainda aberta'
 const statusText = { present: 'Com registro', absent: 'Sem registro', vacation: 'De férias', off: 'Sem expediente', extra: 'Trabalhou fora do expediente', future: 'Ainda não chegou' }
 const resourceKind = { machine: 'Máquina', service: 'Serviço' }
-function niceTop(ms) {
+export function niceTop(ms) {
   const value = Math.max(ms, 1) / HOUR, magnitude = 10 ** Math.floor(Math.log10(value))
   return [1, 2, 2.5, 5, 10].find((factor) => value <= factor * magnitude) * magnitude * HOUR
 }
-const axis = (ms) => `${(ms / HOUR).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}h`
+export const axis = (ms) => `${(ms / HOUR).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}h`
 const sumOf = (item) => kinds.reduce((sum, [key]) => sum + (item[key] || 0), 0)
 
 // The colors and their names (with the total when given), in one line at `y`.

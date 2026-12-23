@@ -4300,16 +4300,8 @@
 :root[data-theme="dark"] .stages-form-name small {
     color: #c1cfde
 }
-:root[data-theme="dark"] .machine-history-button {
-    border: 1px solid #36516f;
-    color: #a9c2da;
-    background: #203c59
-}
-:root[data-theme="dark"] .machine-history-button:hover {
-    background: #203c59
-}
-:root[data-theme="dark"] .machine-history-button:focus-visible {
-    outline: 2px solid #477aae
+:root[data-theme="dark"] .resource-uses-order {
+    color: #e1ebf6
 }
 :root[data-theme="dark"] .machine-history-status {
     color: #b3c2d1
@@ -4318,7 +4310,7 @@
     color: #89ebb8
 }
 @media (max-width: 760px) {
-    :root[data-theme="dark"] .machine-history-modal td[data-label]::before {
+    :root[data-theme="dark"] .resource-uses td[data-label]::before {
         color: #b7c2cd
     }
 }
@@ -4380,6 +4372,71 @@
 }
 :root[data-theme="dark"] .usage-event--idle i {
     box-shadow: inset 0 0 0 2px #06111d
+}
+:root[data-theme="dark"] .resource-name-button {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .resource-name-button:hover {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .resource-name-button:focus-visible {
+    outline: 2px solid #477aae
+}
+:root[data-theme="dark"] .ra-back {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .ra-back:hover {
+    background: #203c59
+}
+:root[data-theme="dark"] .ra-modes {
+    border: 1px solid #36516f;
+    background: #203c59
+}
+:root[data-theme="dark"] .ra-modes button {
+    color: #a9c2da
+}
+:root[data-theme="dark"] .ra-modes button[aria-pressed="true"] {
+    background: #162b43;
+    color: #e1ebf6;
+    box-shadow: 0 1px 3px #06111d2e
+}
+:root[data-theme="dark"] .ra-step {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .ra-step:hover:not(:disabled) {
+    background: #203c59
+}
+:root[data-theme="dark"] .resource-analysis button:focus-visible {
+    outline: 2px solid #477aae
+}
+:root[data-theme="dark"] .ra-error {
+    color: #ec9089
+}
+:root[data-theme="dark"] .ra-error button {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .ra-link {
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .ra-tip {
+    border: 1px solid #36516f;
+    background: #162b43;
+    box-shadow: 0 8px 22px #06111d29
+}
+:root[data-theme="dark"] .ra-day {
+    border-color: #36516f
+}
+:root[data-theme="dark"] .ra-lane-part:focus-visible {
+    outline: 2px solid #477aae
+}
+:root[data-theme="dark"] .ra-more {
+    color: #e1ebf6
 }
 :root[data-theme="dark"] .batch-card {
     border: 1px solid #36516f;

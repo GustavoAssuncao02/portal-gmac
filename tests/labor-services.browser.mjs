@@ -94,8 +94,9 @@ try {
     await operatorPage.close()
 
     await navigate('Servi\u00e7os')
-    await page.getByRole('button', { name: `Ver hist\u00f3rico de ${service.name}`, exact: true }).click()
-    const history = page.locator('.machine-history-modal')
+    await page.getByRole('button', { name: `Ver informa\u00e7\u00f5es de ${service.name}`, exact: true }).click()
+    await page.getByRole('tab', { name: 'Uso', exact: true }).click()
+    const history = page.locator('.resource-uses')
     await history.getByText(order.code, { exact: true }).waitFor()
     assert.match(await history.innerText(), /Ana Teste/)
     assert.match(await history.innerText(), /01:00:/)

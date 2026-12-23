@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { pollWhileVisible } from './polling.js'
-import { endings } from './MachineHistoryModal.jsx'
+import { endings } from './ResourceUses.jsx'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import './machineUsage.css'
 import { upper } from './displayCase.js'

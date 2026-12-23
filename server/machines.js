@@ -6,9 +6,10 @@ import { activityDateRange } from './employeeActivity.js'
 import { activeSessions } from './operationSessions.js'
 import { requireAdminOrOperator } from './access.js'
 import { registerSectorNames } from './registries.js'
-import { actorOf } from './registryHistory.js'
+import { actorOf, recordRegistryChange, resourceFields } from './registryHistory.js'
 import { machineDay, machineUsageReport } from './machineUsage.js'
 import { sortedByName } from './byName.js'
+import { addAnalysisRoutes } from './resourceAnalysisRoutes.js'
 
 export async function machineRows() { return (await readStore()).machines || [] }
 // A machine may serve more than one sector (the same T\u00eampera for Usinagem and Caldeiraria): `sectors` lists them and
@@ -98,6 +99,7 @@ export default function createMachinesRouter(requireAdmin, pool) {
       response.set('Cache-Control', 'no-store').json(machineDay(machine, orders, request.query.date))
     } catch (error) { next(error) }
   })
+  addAnalysisRoutes(router, { path: '/machines', kind: 'machine', requireAdmin, pool })
   router.get('/machines/:id/history', requireAdmin, async (request, response, next) => {
     try {
       const range = activityDateRange(request.query.period ?? 'all', request.query.date)
@@ -131,10 +133,16 @@ export default function createMachinesRouter(requireAdmin, pool) {
         // The sectors come from Cadastros > Setores, with its spelling.
         item.sectors = registerSectorNames(store, item.sectors, { actor: actorOf(request), note: `Cadastrado ao salvar a máquina ${item.name}.` })
         item.sector = sectorLabel(item.sectors)
-        if (method === 'post') { store.machines.push(item); return item }
+        if (method === 'post') {
+          store.machines.push(item)
+          recordRegistryChange(store, { registry: 'machines', recordId: item.id, type: 'created', actor: actorOf(request), after: resourceFields(item) })
+          return item
+        }
         const current = store.machines.find((row) => String(row.id) === request.params.id)
         if (!current) return null
+        const before = resourceFields(current)
         Object.assign(current, item)
+        recordRegistryChange(store, { registry: 'machines', recordId: current.id, type: 'edited', actor: actorOf(request), before, after: resourceFields(current) })
         return current
       })
       if (!found) return response.status(404).json({ message: 'Máquina não encontrada.' })
@@ -179,7 +187,8 @@ export default function createMachinesRouter(requireAdmin, pool) {
         const index = rows.findIndex((item) => String(item.id) === request.params.id)
         if (index < 0) return false
         if (store.orders.some((order) => activeSessions(order.operation).some((session) => String(session.machineId) === request.params.id))) return 'active'
-        rows.splice(index, 1)
+        const [removed] = rows.splice(index, 1)
+        recordRegistryChange(store, { registry: 'machines', recordId: removed.id, type: 'deleted', actor: actorOf(request), before: resourceFields(removed) })
         return true
       })
       if (result === 'active') return response.status(409).json({ message: 'Pause a sessão desta máquina antes de excluir.' })

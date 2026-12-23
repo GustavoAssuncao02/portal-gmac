@@ -88,8 +88,8 @@ export function datesBetween(start, end) {
   return dates
 }
 const at = (date, time) => dayStart(date) + minutesOf(time) * MINUTE
-const total = (list) => list.reduce((sum, item) => sum + item.end - item.start, 0)
-const clip = (list, from, to) => list.map((item) => ({ ...item, start: Math.max(item.start, from), end: Math.min(item.end, to) })).filter((item) => item.end > item.start)
+export const total = (list) => list.reduce((sum, item) => sum + item.end - item.start, 0)
+export const clip = (list, from, to) => list.map((item) => ({ ...item, start: Math.max(item.start, from), end: Math.min(item.end, to) })).filter((item) => item.end > item.start)
 export function merge(list) {
   const merged = []
   for (const { start, end } of [...list].filter((item) => item.end > item.start).sort((left, right) => left.start - right.start)) {
@@ -100,7 +100,7 @@ export function merge(list) {
   return merged
 }
 // Both lists merged (sorted, without overlaps).
-function intersect(left, right) {
+export function intersect(left, right) {
   const result = []
   let i = 0, j = 0
   while (i < left.length && j < right.length) {
@@ -111,7 +111,7 @@ function intersect(left, right) {
   }
   return result
 }
-function subtract(list, cut) {
+export function subtract(list, cut) {
   const result = []
   for (const item of list) {
     let cursor = item.start
@@ -154,7 +154,7 @@ export function endingReason(session) {
   if (session.endedBy === 'paused') return session.reason || NO_REASON
   return { stage_completed: 'Etapa concluída', completed: 'OS concluída', session_ended: 'OS concluída', admin_interrupted: 'Interrompido pelo escritório' }[session.endedBy] || NO_REASON
 }
-const endingLabels = { paused: 'Pausa', stage_completed: 'Etapa concluída', completed: 'OS concluída', session_ended: 'OS concluída', admin_interrupted: 'Interrompido pelo escritório', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço', resource_changed: 'Troca de máquina ou serviço' }
+export const endingLabels = { paused: 'Pausa', stage_completed: 'Etapa concluída', completed: 'OS concluída', session_ended: 'OS concluída', admin_interrupted: 'Interrompido pelo escritório', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço', resource_changed: 'Troca de máquina ou serviço' }
 
 // Every period of work of the OS (reportData.js workIntervals), with what the day needs: the piece, who entered it by hand
 // in the office (Lançar operação), the pieces registered in it. An open session runs until now.

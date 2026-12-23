@@ -3,7 +3,8 @@ import { useSavedState } from './savedListState.js'
 import { Plus, Pencil, Trash2, Info, Search, Save, X, Wrench } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import SectorPicker from './SectorPicker.jsx'
-import MachineHistoryModal from './MachineHistoryModal.jsx'
+import ResourceAnalysis, { useResourceAnalysis } from './ResourceAnalysis.jsx'
+import ResourceInfoModal from './ResourceInfoModal.jsx'
 import { pollWhileVisible } from './polling.js'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import { upper } from './displayCase.js'
@@ -17,7 +18,6 @@ async function request(path, options = {}) {
   if (!response.ok) throw new Error(data.message || 'Não foi possível carregar os serviços.')
   return data
 }
-const loadHistory = (id, query, signal) => request(`/${encodeURIComponent(id)}/history?${query}`, { signal, cache: 'no-store' })
 
 function ServiceDialog({ item, removing, onClose, onSave }) {
   const dialog = useRef(null)
@@ -54,13 +54,15 @@ function ServiceDialog({ item, removing, onClose, onSave }) {
   </dialog>
 }
 
-export default function LaborServicesScreen(props) {
+export default function LaborServicesScreen({ onSelectOrder, ...props }) {
   const [items, setItems] = useState([])
   const [search, setSearch] = useSavedState('labor-services', 'search', '')
   const [selectedId, setSelectedId] = useState(null)
   const [editing, setEditing] = useState(undefined)
   const [removing, setRemoving] = useState(null)
-  const [history, setHistory] = useState(null)
+  const [info, setInfo] = useState(null)
+  // The painel de análise of one service, opened by its name (2026-12-23).
+  const analysis = useResourceAnalysis('labor-services')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [retry, setRetry] = useState(0)
@@ -86,6 +88,7 @@ export default function LaborServicesScreen(props) {
     if (remove) setSelectedId(null)
     setRetry((value) => value + 1)
   }
+  if (analysis.view.id != null) return <AdminWorkspace {...props}><ResourceAnalysis key={analysis.view.id} kind="service" view={analysis.view} onChange={analysis.change} onOpen={analysis.open} onBack={analysis.close} onSelectOrder={onSelectOrder} /></AdminWorkspace>
   return <AdminWorkspace title="Serviços" {...props}>
     <div className="labor-services-toolbar"><label className="labor-services-search"><Search size={18} aria-hidden="true" /><input type="search" aria-label="Buscar serviço" placeholder="Buscar serviço ou setor..." value={search} onChange={(event) => setSearch(event.target.value)} /></label><div className="labor-services-commands">
       <button className="admin-tool-button admin-tool-button--primary" type="button" onClick={() => setEditing(null)}><Plus size={17} />Adicionar serviço</button>
@@ -95,8 +98,8 @@ export default function LaborServicesScreen(props) {
     {error && <div className="admin-tool-error" role="alert">{error}<button className="admin-tool-button" type="button" onClick={() => setRetry((value) => value + 1)}>Tentar novamente</button></div>}
     <section className="labor-services-list" aria-labelledby="labor-services-list-title"><header><h2 id="labor-services-list-title">Lista de serviços</h2><span>{items.length} cadastrados</span></header><SortableRows rows={visible} columns={[{ key: "Serviço", label: "Serviço", value: (item) => item.name }, { key: "Tipo", label: "Tipo", value: (item) => item.type }, { key: "Setor", label: "Setor", value: (item) => item.sector }, { key: "Valor/hora", label: "Valor/hora", value: (item) => Number(item.hourlyRate), numeric: true }, { key: "Tempo utilizado", label: "Tempo utilizado", value: (item) => item.usage || '00:00:00', numeric: true }, { key: "Ações", label: "Ações" }]}>{(sorted) => <table><thead><tr><SortHeader column={sorted.columns[0]} list={sorted} /><SortHeader column={sorted.columns[1]} list={sorted} /><SortHeader column={sorted.columns[2]} list={sorted} /><SortHeader column={sorted.columns[3]} list={sorted} /><SortHeader column={sorted.columns[4]} list={sorted} /><th>Ações</th></tr></thead><tbody>
       {loading ? <tr><td colSpan={6} className="reports-empty">Carregando serviços...</td></tr> : sorted.rows.map((item) => <tr key={item.id} className={selectedId === item.id ? 'selected' : ''} onClick={() => setSelectedId(item.id)}>
-        <td data-label="Serviço"><span className="labor-service-name"><Wrench size={18} aria-hidden="true" /><strong>{upper(item.name)}</strong></span></td><td data-label="Tipo">{item.type || '—'}</td><td data-label="Setor">{item.sector || '—'}</td><td data-label="Valor/hora">{money(item.hourlyRate)}</td><td data-label="Tempo utilizado">{item.usage || '00:00:00'}</td><td data-label="Ações"><div className="labor-service-actions">
-          <button type="button" aria-label={`Ver histórico de ${item.name}`} title="Histórico de uso" onClick={(event) => { event.stopPropagation(); setHistory(item) }}><Info size={17} /></button>
+        <td data-label="Serviço"><span className="labor-service-name"><Wrench size={18} aria-hidden="true" /><button type="button" className="resource-name-button" title="Abrir painel de análise" onClick={(event) => { event.stopPropagation(); analysis.open(item.id) }}>{upper(item.name)}</button></span></td><td data-label="Tipo">{item.type || '—'}</td><td data-label="Setor">{item.sector || '—'}</td><td data-label="Valor/hora">{money(item.hourlyRate)}</td><td data-label="Tempo utilizado">{item.usage || '00:00:00'}</td><td data-label="Ações"><div className="labor-service-actions">
+          <button type="button" aria-label={`Ver informações de ${item.name}`} title="Informações de uso" onClick={(event) => { event.stopPropagation(); setInfo(item) }}><Info size={17} /></button>
           <button type="button" aria-label={`Editar ${item.name}`} title="Editar serviço" onClick={(event) => { event.stopPropagation(); setEditing(item) }}><Pencil size={17} /></button>
           <button className="labor-service-danger" type="button" aria-label={`Remover ${item.name}`} title="Remover serviço" onClick={(event) => { event.stopPropagation(); setRemoving(item) }}><Trash2 size={17} /></button>
         </div></td>
@@ -104,6 +107,6 @@ export default function LaborServicesScreen(props) {
     </tbody></table>}</SortableRows></section>
     {editing !== undefined && <ServiceDialog item={editing} onSave={save} onClose={() => setEditing(undefined)} />}
     {removing && <ServiceDialog item={removing} removing onSave={save} onClose={() => setRemoving(null)} />}
-    {history && <MachineHistoryModal machine={history} subject="service" loadHistory={loadHistory} onClose={() => setHistory(null)} />}
+    {info && <ResourceInfoModal kind="service" record={info} onOpenAnalysis={() => { setInfo(null); analysis.open(info.id) }} onSelectOrder={onSelectOrder} onClose={() => setInfo(null)} />}
   </AdminWorkspace>
 }

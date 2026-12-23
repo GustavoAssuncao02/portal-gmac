@@ -8,8 +8,8 @@ import './payables.css'
 // Cadastros: the "i" next to the trash can opens who created, changed or deleted the registration and when, with each
 // field before and after (server/registryHistory.js). Same look as the history of Contas a Pagar.
 const typeLabels = { created: 'Cadastro criado', edited: 'Cadastro alterado', deleted: 'Cadastro excluído' }
-const fieldLabels = { name: 'Nome', email: 'E-mail', document: 'CPF/CNPJ', documentType: 'Tipo de documento', notes: 'Observação', city: 'Cidade / UF', paymentDays: 'Prazo de pagamento (dias)', cpf: 'CPF', birthDate: 'Nascimento', agency: 'Agência', account: 'Conta', client: 'Cliente', phone: 'Telefone', description: 'Descrição', employeeType: 'Tipo de funcionário', sectors: 'Setores', resources: 'Máquinas e serviços liberados', panelAccount: 'Conta de painel (TV)', active: 'Situação' }
-const nameLabels = { clients: 'Nome / razão social', suppliers: 'Nome / razão social', banks: 'Banco', sectors: 'Nome do setor', pauseReasons: 'Razão da pausa', cfops: 'CFOP', employees: 'Nome completo' }
+const fieldLabels = { name: 'Nome', email: 'E-mail', document: 'CPF/CNPJ', documentType: 'Tipo de documento', notes: 'Observação', city: 'Cidade / UF', paymentDays: 'Prazo de pagamento (dias)', cpf: 'CPF', birthDate: 'Nascimento', agency: 'Agência', account: 'Conta', client: 'Cliente', phone: 'Telefone', description: 'Descrição', employeeType: 'Tipo de funcionário', sectors: 'Setores', resources: 'Máquinas e serviços liberados', panelAccount: 'Conta de painel (TV)', active: 'Situação', type: 'Tipo', sector: 'Setor', hourlyRate: 'Valor/hora' }
+const nameLabels = { clients: 'Nome / razão social', suppliers: 'Nome / razão social', banks: 'Banco', sectors: 'Nome do setor', pauseReasons: 'Razão da pausa', cfops: 'CFOP', employees: 'Nome completo', machines: 'Nome da máquina', laborServices: 'Nome do serviço' }
 const phoneLabel = (digits) => digits.length === 11 ? digits.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3') : digits.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3')
 function valueLabel(field, value) {
   if (!value) return '—'
@@ -17,6 +17,7 @@ function valueLabel(field, value) {
   if (field === 'documentType') return value.toUpperCase()
   if (field === 'document' || field === 'cpf') return documentLabel(value)
   if (field === 'phone') return phoneLabel(value)
+  if (field === 'hourlyRate') return Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
   return value
 }
 const when = (at) => new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })
@@ -28,9 +29,10 @@ export function RegistryInfoButton({ name, onClick, label = 'Histórico de alter
 
 // `tabs` (2026-12-22, Clientes, Fornecedores, Solicitantes, Compradores, Razões de pausas and Funcionários): the window grows and the history becomes the
 // first of its tabs, beside what the registration has in the system: { key, label, count, render() }. The other registrations
-// keep only the history. `title` replaces "Histórico · nome" when there are tabs.
-export default function RegistryHistoryModal({ registry, record, onClose, title = '', tabs = null }) {
-  const [items, setItems] = useState(null), [error, setError] = useState(''), [tab, setTab] = useState('history'), id = useId()
+// keep only the history. `title` replaces "Histórico · nome" when there are tabs. `historyLast` (2026-12-23, Máquinas and Serviços):
+// the window opens on the first of `tabs` and the history closes the list. `scroll`: a tab that scrolls as a whole.
+export default function RegistryHistoryModal({ registry, record, onClose, title = '', tabs = null, historyLast = false }) {
+  const [items, setItems] = useState(null), [error, setError] = useState(''), [tab, setTab] = useState(historyLast && tabs ? tabs[0].key : 'history'), id = useId()
   // Closing gives the focus back to the "i" that opened the window (keyboard users go on from where they were). Read on the
   // first render: the window takes the focus as soon as it opens.
   const [opener] = useState(() => document.activeElement)
@@ -58,11 +60,11 @@ export default function RegistryHistoryModal({ registry, record, onClose, title 
   </>
   const footer = <button className="admin-tool-button admin-tool-button--primary" type="button" onClick={onClose}>Fechar</button>
   if (!tabs) return <PayableModal title={`Histórico · ${record.name}`} wide onClose={onClose} footer={footer}>{history}</PayableModal>
-  const all = [{ key: 'history', label: 'Histórico' }, ...tabs]
+  const historyTab = { key: 'history', label: 'Histórico', scroll: true }, all = historyLast ? [...tabs, historyTab] : [historyTab, ...tabs]
   const current = all.find((item) => item.key === tab) || all[0]
   const tabId = (key) => `${id}-${key}`
   return <PayableModal title={title || record.name} wide className="registry-info-modal" onClose={onClose} footer={footer}>
     <div className="registry-info-tabs" role="tablist" aria-label="Informações do cadastro">{all.map((item) => <button key={item.key} id={tabId(item.key)} type="button" role="tab" aria-selected={item.key === current.key} aria-controls={`${id}-panel`} onClick={() => setTab(item.key)}>{item.label}{item.count != null && <> <span className="registry-info-count">{item.count}</span></>}</button>)}</div>
-    <div id={`${id}-panel`} role="tabpanel" aria-labelledby={tabId(current.key)} className={`registry-info-panel${current.key === 'history' ? '' : ' registry-info-panel--table'}`}>{current.key === 'history' ? history : current.render()}</div>
+    <div id={`${id}-panel`} role="tabpanel" aria-labelledby={tabId(current.key)} className={`registry-info-panel${current.scroll ? '' : ' registry-info-panel--table'}`}>{current.key === 'history' ? history : current.render()}</div>
   </PayableModal>
 }

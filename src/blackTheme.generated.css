@@ -3627,22 +3627,14 @@
 :root[data-theme="dark"][data-tone="black"] .stages-form-name small {
     color: #cdcfd2
 }
-:root[data-theme="dark"][data-tone="black"] .machine-history-button {
-    border: 1px solid #303133;
-    color: #bec2c5;
-    background: #232425
-}
-:root[data-theme="dark"][data-tone="black"] .machine-history-button:hover {
-    background: #232425
-}
-:root[data-theme="dark"][data-tone="black"] .machine-history-button:focus-visible {
-    outline: 2px solid #47494c
+:root[data-theme="dark"][data-tone="black"] .resource-uses-order {
+    color: #ebebec
 }
 :root[data-theme="dark"][data-tone="black"] .machine-history-status {
     color: #bfc2c5
 }
 @media (max-width: 760px) {
-    :root[data-theme="dark"][data-tone="black"] .machine-history-modal td[data-label]::before {
+    :root[data-theme="dark"][data-tone="black"] .resource-uses td[data-label]::before {
         color: #bfc2c5
     }
 }
@@ -3695,6 +3687,68 @@
 }
 :root[data-theme="dark"][data-tone="black"] .usage-event--idle i {
     box-shadow: inset 0 0 0 2px #0a0a0b
+}
+:root[data-theme="dark"][data-tone="black"] .resource-name-button {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .resource-name-button:hover {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .resource-name-button:focus-visible {
+    outline: 2px solid #47494c
+}
+:root[data-theme="dark"][data-tone="black"] .ra-back {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .ra-back:hover {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .ra-modes {
+    border: 1px solid #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .ra-modes button {
+    color: #bec2c5
+}
+:root[data-theme="dark"][data-tone="black"] .ra-modes button[aria-pressed="true"] {
+    background: #1a1b1c;
+    color: #ebebec;
+    box-shadow: 0 1px 3px #0a0a0b2e
+}
+:root[data-theme="dark"][data-tone="black"] .ra-step {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .ra-step:hover:not(:disabled) {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .resource-analysis button:focus-visible {
+    outline: 2px solid #47494c
+}
+:root[data-theme="dark"][data-tone="black"] .ra-error button {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .ra-link {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .ra-tip {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    box-shadow: 0 8px 22px #0a0a0b29
+}
+:root[data-theme="dark"][data-tone="black"] .ra-day {
+    border-color: #303133
+}
+:root[data-theme="dark"][data-tone="black"] .ra-lane-part:focus-visible {
+    outline: 2px solid #47494c
+}
+:root[data-theme="dark"][data-tone="black"] .ra-more {
+    color: #ebebec
 }
 :root[data-theme="dark"][data-tone="black"] .batch-card {
     border: 1px solid #303133;
@@ -11036,6 +11090,23 @@
     --usage-grid: #28292a;
     --usage-text: #ebebec;
     --usage-muted: #b9bcbf
+}
+:root[data-theme="dark"][data-tone="black"] .resource-analysis {
+    --ra-idle: #313335;
+    --ra-other: #424446;
+    --ra-track: #232425;
+    --ra-grid: #28292a;
+    --ra-shade: #1f2021;
+    --ra-band: #202122;
+    --ra-surface: #1a1b1c;
+    --ra-text: #ebebec;
+    --ra-muted: #b9bcbf;
+    --ra-line: #292b2c;
+    --ra-selected: #262829;
+    --ra-level-0: #202122;
+    --ra-level-1: #173b36;
+    --ra-level-2: #1b4e3a;
+    --ra-level-ink-strong: #121313
 }
 :root[data-theme="dark"][data-tone="black"] .cash-flow {
     --cash-surface: #111212;

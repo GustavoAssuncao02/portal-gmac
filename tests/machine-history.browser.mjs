@@ -33,11 +33,12 @@ try {
     const opener = page.getByRole('button', { name: 'Abrir menu de navegação', exact: true })
     if (await opener.isVisible()) await opener.click()
     await openSidebarItem(page, 'Máquinas')
-    const icon = page.getByRole('button', { name: 'Ver histórico de uso de Torno histórico', exact: true })
+    const icon = page.getByRole('button', { name: 'Ver informações de Torno histórico', exact: true })
     await icon.waitFor()
-    assert.ok(await icon.evaluate((element) => element.getBoundingClientRect().left >= element.previousElementSibling.getBoundingClientRect().right))
     await icon.click()
-    const modal = page.getByRole('dialog', { name: 'TORNO HISTÓRICO', exact: true })
+    // The uses are a tab of the "i" since 2026-12-23.
+    const modal = page.getByRole('dialog', { name: 'Máquina · TORNO HISTÓRICO', exact: true }), uses = (dialog) => dialog.getByRole('tab', { name: 'Uso', exact: true }).click()
+    await uses(modal)
     await modal.getByText('Bruno Teste', { exact: true }).waitFor()
     assert.equal(await modal.getByLabel('Período').inputValue(), 'all')
     assert.equal(await modal.getByText('Ana Teste', { exact: true }).count(), 1)
@@ -56,10 +57,11 @@ try {
     await page.keyboard.press('Escape')
     await modal.waitFor({ state: 'hidden' })
     assert.equal(await icon.evaluate((element) => document.activeElement === element), true)
-    await page.getByRole('button', { name: 'Ver histórico de uso de Fresa sem uso', exact: true }).click()
-    const empty = page.getByRole('dialog', { name: 'FRESA SEM USO', exact: true })
+    await page.getByRole('button', { name: 'Ver informações de Fresa sem uso', exact: true }).click()
+    const empty = page.getByRole('dialog', { name: 'Máquina · FRESA SEM USO', exact: true })
+    await uses(empty)
     await empty.getByText('Nenhuma utilização registrada neste período.', { exact: true }).waitFor()
-    await empty.getByRole('button', { name: 'Fechar histórico', exact: true }).click()
+    await empty.getByRole('button', { name: 'Fechar janela', exact: true }).click()
     let failOnce = true
     await page.route('**/api/machines/torno/history?**', async (route) => {
       if (!failOnce) return route.continue()
@@ -67,6 +69,7 @@ try {
       await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Falha temporaria de teste' }) })
     })
     await icon.click()
+    await uses(modal)
     await modal.getByRole('alert').waitFor()
     await modal.getByRole('button', { name: 'Tentar novamente', exact: true }).click()
     await modal.getByText('Ana Teste', { exact: true }).waitFor()
@@ -79,7 +82,7 @@ try {
       await modal.getByText('Em uso', { exact: true }).waitFor({ state: 'hidden', timeout: 13000 })
       assert.equal(await modal.getByText('Ana Teste', { exact: true }).count(), 1)
     }
-    await modal.getByRole('button', { name: 'Fechar histórico', exact: true }).click()
+    await modal.getByRole('button', { name: 'Fechar janela', exact: true }).click()
     await page.screenshot({ path: `${directory}/${device || 'desktop'}-icon.png`, fullPage: true })
     await browser.close()
     browser = null

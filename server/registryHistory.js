@@ -4,9 +4,9 @@ import { readStore } from './store.js'
 
 // Cadastros: who created, changed or deleted each registration and when, with each field before and after. One list in
 // the store (registryEvents) for clients, administrators, sectors, banks, pause reasons, requesters, buyers and employees
-// (since 2026-12-22, server/operations.js). The suppliers already keep theirs in the Contas a Pagar history (payableEvents)
+// (since 2026-12-22, server/operations.js), machines and labor services (since 2026-12-23). The suppliers already keep theirs in the Contas a Pagar history (payableEvents)
 // and are read here in the same shape.
-export const registryNames = ['clients', 'admins', 'sectors', 'banks', 'pauseReasons', 'requesters', 'buyers', 'suppliers', 'cfops', 'employees']
+export const registryNames = ['clients', 'admins', 'sectors', 'banks', 'pauseReasons', 'requesters', 'buyers', 'suppliers', 'cfops', 'employees', 'machines', 'laborServices']
 // Not shown as changes: identifiers, dates kept by the system and secrets (a new password shows only as "Senha alterada").
 const hidden = new Set(['id', 'createdAt', 'updatedAt', 'passwordHash', 'password', 'source', 'clientId', 'role'])
 const text = (value) => value == null ? '' : String(value)
@@ -26,6 +26,9 @@ export function recordRegistryChange(store, { registry, recordId, type, actor = 
   store.registryEvents.push(event)
   return event
 }
+
+// What a person fills in on a machine or on a labor service (the rest is kept by the system: status, maintenance).
+export const resourceFields = (item) => ({ name: item.name || '', type: item.type || '', sector: item.sector || '', hourlyRate: Number(item.hourlyRate) || 0 })
 
 export const actorOf = (request) => request.adminName ? { id: request.adminId ?? null, name: request.adminName } : null
 

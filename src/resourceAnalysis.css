@@ -1,0 +1,296 @@
+/* Painel de análise of a machine or labor service (ResourceAnalysis.jsx) and the summary of its "i" (ResourceInfoModal.jsx).
+   The chart colors are tokens with hand-picked dark values, validated for color blindness: green = in use within the
+   schedule, blue = in use outside it, amber with stripes = maintenance, grey = idle. The map uses one hue, from light to
+   dark. Texts never take the chart colors. */
+.resource-analysis {
+  --ra-use: #067437;
+  --ra-outside: #4a86d8;
+  --ra-maintenance: #e6a634;
+  --ra-stripe: #b97c12;
+  --ra-idle: #d3dde8;
+  --ra-other: #9db0c3;
+  --ra-track: #edf2f7;
+  --ra-grid: #e6edf5;
+  --ra-shade: #f3f6fa;
+  --ra-band: #fdf0d9;
+  --ra-surface: #ffffff;
+  --ra-text: #17385f;
+  --ra-muted: #5d7690;
+  --ra-line: #dde6f0;
+  --ra-selected: #e8f1fb;
+  --ra-level-0: #f1f5f9;
+  --ra-level-1: #d5eadd;
+  --ra-level-2: #a3d3b4;
+  --ra-level-3: #62b07e;
+  --ra-level-4: #20804a;
+  --ra-level-5: #045c2b;
+  --ra-level-ink: #14304f;
+  --ra-level-ink-strong: #ffffff;
+  container: analysis / inline-size;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--ra-text);
+}
+:root[data-theme="dark"] .resource-analysis {
+  --ra-use: #3aae6b;
+  --ra-outside: #5b8def;
+  --ra-maintenance: #a36c1d;
+  --ra-stripe: #d39a45;
+  --ra-idle: #3a5470;
+  --ra-other: #56708c;
+  --ra-track: #203a57;
+  --ra-grid: #284360;
+  --ra-shade: #1b3350;
+  --ra-band: #2f3440;
+  --ra-surface: #162b43;
+  --ra-text: #e1ebf6;
+  --ra-muted: #a9bccf;
+  --ra-line: #2b4663;
+  --ra-selected: #234061;
+  --ra-level-0: #1d3652;
+  --ra-level-1: #1d4a44;
+  --ra-level-2: #226149;
+  --ra-level-3: #2b7d54;
+  --ra-level-4: #48b077;
+  --ra-level-5: #7fdca4;
+  --ra-level-ink: #e8f1fb;
+  --ra-level-ink-strong: #0c2033;
+}
+
+/* The name in the lists opens the panel. */
+.resource-name-button { min-width: 0; padding: 0; border: 0; background: none; color: #142f56; font: inherit; font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.resource-name-button:hover { color: #0c4c91; text-decoration: underline; text-underline-offset: 3px; }
+.resource-name-button:focus-visible { border-radius: 3px; outline: 2px solid #1b62aa; outline-offset: 3px; }
+
+.ra-back { display: inline-flex; align-items: center; justify-self: start; gap: 7px; min-height: 34px; padding: 5px 12px 5px 9px; border: 1px solid #cfdbe7; border-radius: 8px; background: #ffffff; color: #0c4c91; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ra-back:hover { background: #f1f6fb; }
+.ra-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
+.ra-heading h1 { margin: 0; color: var(--ra-text); font-size: 26px; line-height: 1.2; overflow-wrap: anywhere; }
+.ra-heading p { margin: 4px 0 0; color: var(--ra-muted); font-size: 13.5px; }
+.ra-heading .excel-menu-list { right: 0; left: auto; min-width: 230px; }
+.ra-now { display: flex; align-items: center; gap: 7px; }
+.ra-now i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ra-use); }
+.ra-heading .ra-now--use,
+.ra-heading .ra-now--maintenance,
+.resource-summary-heading .ra-now--use,
+.resource-summary-heading .ra-now--maintenance { color: var(--ra-text); font-weight: 600; }
+
+.ra-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.ra-modes { display: inline-flex; padding: 3px; border: 1px solid #cfdbe7; border-radius: 9px; background: #eef3f8; }
+.ra-modes button { min-height: 34px; padding: 5px 18px; border: 0; border-radius: 7px; background: transparent; color: #31587f; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ra-modes--small button { min-height: 30px; padding: 4px 12px; font-size: 13px; }
+.ra-modes button[aria-pressed="true"] { background: #ffffff; color: #0c4c91; box-shadow: 0 1px 3px rgba(12, 46, 84, 0.18); }
+.ra-period { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ra-period strong { min-width: 0; color: var(--ra-text); font-size: 16px; }
+.ra-step { display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0; border: 1px solid #cfdbe7; border-radius: 8px; background: #ffffff; color: #0c4c91; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ra-step--text { padding: 0 12px; }
+.ra-step:hover:not(:disabled) { background: #f1f6fb; }
+.ra-step:disabled { opacity: 0.45; cursor: default; }
+.resource-analysis button:focus-visible { outline: 2px solid #1b62aa; outline-offset: 2px; }
+
+.ra-content { display: grid; gap: 16px; min-width: 0; transition: opacity 0.15s; }
+.ra-stale { opacity: 0.55; }
+.ra-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: #b42318; font-size: 14px; }
+.ra-error p { margin: 0; }
+.ra-error button { min-height: 32px; padding: 4px 12px; border: 1px solid #cfdbe7; border-radius: 8px; background: #ffffff; color: #0c4c91; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ra-empty { margin: 4px 0; color: var(--ra-muted); font-size: 13.5px; }
+.ra-note { margin: 12px 0 0; color: var(--ra-muted); font-size: 12px; line-height: 1.45; }
+.ra-link { padding: 0; border: 0; background: none; color: #0c4c91; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
+.ra-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The numbers. */
+/* Six numbers in the panel (one or two lines, never one alone below), four in the summary. */
+.ra-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.resource-summary .ra-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ra-tile { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 14px 16px; border: 1px solid var(--ra-line); border-radius: 12px; background: var(--ra-surface); }
+.ra-tile span { color: var(--ra-muted); font-size: 12.5px; font-weight: 600; }
+.ra-tile strong { color: var(--ra-text); font-size: 23px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ra-tile small { color: var(--ra-muted); font-size: 12px; line-height: 1.4; }
+.ra-tile small svg { margin-right: 2px; vertical-align: -1px; }
+
+.ra-card { min-width: 0; padding: 18px 20px; border: 1px solid var(--ra-line); border-radius: 12px; background: var(--ra-surface); }
+.ra-card-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
+.ra-card-heading h2 { margin: 0; color: var(--ra-text); font-size: 17px; }
+.ra-card-heading p { margin: 3px 0 0; color: var(--ra-muted); font-size: 12.5px; line-height: 1.45; }
+.ra-subtitle { margin: 22px 0 10px; color: var(--ra-text); font-size: 14.5px; }
+.ra-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ra-single { display: grid; min-width: 0; }
+
+/* The marks. */
+.ra-part--within { background: var(--ra-use); }
+.ra-part--outside { background: var(--ra-outside); }
+.ra-part--maintenance { background: repeating-linear-gradient(135deg, var(--ra-stripe) 0 2px, var(--ra-maintenance) 2px 7px); }
+.ra-part--idle { background: var(--ra-idle); }
+.ra-swatch { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.ra-swatch--idle-band { background: var(--ra-band); box-shadow: inset 0 -3px 0 var(--ra-maintenance); }
+.ra-swatch--average { height: 0; border-top: 2px dashed var(--ra-muted); border-radius: 0; }
+.ra-legend { display: flex; flex-wrap: wrap; gap: 7px 20px; margin: 14px 0 0; padding: 0; list-style: none; color: var(--ra-text); font-size: 12.5px; }
+.ra-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.ra-legend strong { font-variant-numeric: tabular-nums; }
+
+.ra-chart { position: relative; min-width: 0; }
+.ra-plot { position: relative; height: 210px; margin: 8px 6px 0 42px; }
+.ra-gridline { position: absolute; left: 0; right: 0; border-top: 1px solid var(--ra-grid); pointer-events: none; }
+.ra-gridline span { position: absolute; right: calc(100% + 8px); top: -8px; color: var(--ra-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ra-columns { position: absolute; inset: 0; display: grid; align-items: end; }
+.ra-column { display: flex; align-items: flex-end; justify-content: center; height: 100%; min-width: 0; padding: 0 1px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
+.ra-column:disabled { cursor: default; }
+.ra-column:hover:not(:disabled),
+.ra-column[aria-pressed="true"] { background: var(--ra-selected); }
+.ra-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: min(44px, 70%); min-height: 2px; overflow: hidden; border-radius: 4px 4px 0 0; }
+.ra-stack i { display: block; flex: 0 1 auto; min-height: 1px; }
+.ra-chart--dense .ra-stack { width: min(24px, 78%); border-radius: 3px 3px 0 0; }
+.ra-axis { display: grid; margin: 6px 6px 0 42px; color: var(--ra-text); font-size: 11.5px; text-align: center; font-variant-numeric: tabular-nums; }
+.ra-axis > span { display: grid; justify-items: center; min-width: 0; padding: 1px 0; border-radius: 4px; line-height: 1.3; }
+.ra-axis small { color: var(--ra-muted); font-size: 10.5px; }
+.ra-axis--muted { opacity: 0.55; }
+.ra-axis--selected { background: var(--ra-selected); font-weight: 700; opacity: 1; }
+.ra-tip { position: absolute; z-index: 5; display: grid; gap: 2px; width: max-content; max-width: 240px; padding: 9px 12px; border: 1px solid #d6e1ec; border-radius: 8px; background: #ffffff; box-shadow: 0 8px 22px rgba(11, 49, 93, 0.16); color: var(--ra-text); font-size: 12px; line-height: 1.35; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); }
+.ra-tip strong { font-size: 13px; }
+.ra-tip span { color: var(--ra-muted); }
+
+/* One day: a lane per person, the lunch and the hours outside the schedule shaded. */
+.ra-day { scroll-margin: 12px; border-color: #9dbfe2; }
+.ra-day-actions { display: flex; gap: 6px; }
+.ra-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px 18px; margin: 0 0 16px; }
+.ra-facts dt { color: var(--ra-muted); font-size: 12px; font-weight: 600; }
+.ra-facts dd { margin: 2px 0 0; color: var(--ra-text); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ra-lane { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 32px; }
+.ra-lane-name { overflow: hidden; color: var(--ra-text); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ra-lane--stops .ra-lane-name { color: var(--ra-muted); }
+.ra-lane-track { position: relative; height: 22px; overflow: hidden; border: 1px solid var(--ra-line); border-radius: 5px; background: var(--ra-surface); }
+.ra-lane-shade { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--ra-shade) 0 5px, var(--ra-line) 5px 6px); }
+.ra-lane-part { position: absolute; top: 3px; bottom: 3px; min-width: 2px; border-radius: 3px; box-shadow: 0 0 0 1px var(--ra-surface); }
+.ra-lane-part:focus-visible { outline: 2px solid #1b62aa; outline-offset: 1px; }
+.ra-lane--axis { min-height: 20px; }
+.ra-lane-ticks { position: relative; height: 16px; color: var(--ra-muted); font-size: 11px; }
+.ra-lane-ticks span { position: absolute; transform: translateX(-50%); }
+.ra-lane-ticks span:first-child { transform: none; }
+.ra-lane-ticks span:last-child { transform: translateX(-100%); }
+.ra-table-scroll { margin-top: 16px; overflow-x: auto; }
+.ra-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ra-table th { padding: 8px 10px; border-bottom: 1px solid var(--ra-line); color: var(--ra-muted); font-size: 12px; text-align: left; white-space: nowrap; }
+.ra-table td { padding: 9px 10px; border-bottom: 1px solid var(--ra-grid); color: var(--ra-text); vertical-align: top; font-variant-numeric: tabular-nums; }
+.ra-table td small { display: block; margin-top: 2px; color: var(--ra-muted); font-size: 12px; }
+.ra-stops { margin-top: 16px; }
+.ra-stops h3 { margin: 0 0 6px; color: var(--ra-text); font-size: 13.5px; }
+.ra-stops ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.ra-stops li { display: grid; grid-template-columns: 110px 90px minmax(0, 1fr); gap: 10px; color: var(--ra-text); font-variant-numeric: tabular-nums; }
+
+/* The curve. */
+.ra-insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; list-style: none; }
+.ra-insight { display: grid; align-content: start; gap: 3px; padding: 10px 14px; border: 1px solid var(--ra-line); border-left: 4px solid var(--ra-other); border-radius: 8px; background: var(--ra-surface); }
+.ra-insight--idle { border-left-color: var(--ra-maintenance); }
+.ra-insight--busy { border-left-color: var(--ra-use); }
+.ra-insight strong { color: var(--ra-text); font-size: 14px; line-height: 1.35; }
+.ra-insight span { color: var(--ra-muted); font-size: 12.5px; line-height: 1.4; }
+.ra-plot--curve svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ra-curve-line { fill: none; stroke: var(--ra-use); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; }
+.ra-curve-area { fill: var(--ra-use); opacity: 0.14; }
+.ra-idle-band { position: absolute; top: 0; bottom: 0; border-bottom: 3px solid var(--ra-maintenance); background: var(--ra-band); }
+.ra-lunch-band { position: absolute; top: 0; bottom: 0; display: grid; justify-items: center; background: var(--ra-shade); }
+.ra-lunch-band small { padding-top: 6px; color: var(--ra-muted); font-size: 11px; }
+.ra-average { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--ra-muted); pointer-events: none; }
+.ra-average span { position: absolute; right: 0; bottom: 3px; padding: 0 5px; border-radius: 4px; background: var(--ra-surface); color: var(--ra-text); font-size: 11px; font-weight: 700; }
+.ra-curve-hits { position: absolute; inset: 0; display: grid; }
+.ra-curve-hits > span { position: relative; }
+.ra-curve-hits > span:hover { background: linear-gradient(var(--ra-muted), var(--ra-muted)) center / 1px 100% no-repeat; }
+.ra-curve-hits i { position: absolute; left: 50%; width: 10px; height: 10px; border: 2px solid var(--ra-surface); border-radius: 50%; background: var(--ra-use); opacity: 0; transform: translate(-50%, 50%); }
+.ra-curve-hits > span:hover i { opacity: 1; }
+.ra-curve-axis { position: relative; height: 18px; margin: 6px 6px 0 42px; color: var(--ra-muted); font-size: 11.5px; }
+.ra-curve-axis span { position: absolute; transform: translateX(-50%); }
+
+/* The map of the week. */
+.ra-map { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ra-map th { color: var(--ra-muted); font-size: 11.5px; font-weight: 600; text-align: center; }
+.ra-map th:first-child { width: 110px; color: var(--ra-text); font-size: 12.5px; text-align: left; }
+.ra-map td { padding: 0; text-align: center; }
+.ra-map td strong { font-size: 12.5px; }
+.ra-map-short { display: none; }
+.ra-cell { display: grid; place-items: center; height: 30px; border-radius: 4px; background: var(--ra-level-0); color: var(--ra-level-ink); }
+.ra-cell[data-level="1"] { background: var(--ra-level-1); }
+.ra-cell[data-level="2"] { background: var(--ra-level-2); }
+.ra-cell[data-level="3"] { background: var(--ra-level-3); }
+.ra-cell[data-level="4"] { background: var(--ra-level-4); color: var(--ra-level-ink-strong); }
+.ra-cell[data-level="5"] { background: var(--ra-level-5); color: var(--ra-level-ink-strong); }
+.ra-cell--lunch { background: repeating-linear-gradient(135deg, var(--ra-shade) 0 5px, var(--ra-line) 5px 6px); }
+.ra-cell--off { background: transparent; }
+.ra-legend .ra-cell { height: 12px; }
+.ra-legend .ra-cell[data-level="0"] { box-shadow: inset 0 0 0 1px var(--ra-line); }
+
+/* The lists with bars. */
+.ra-bars { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ra-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 5px 12px; padding: 7px 10px; border-radius: 8px; }
+.ra-bar-row--self { background: var(--ra-selected); }
+.ra-bar-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--ra-text); font-size: 13.5px; }
+.ra-bar-text b { flex: none; min-width: 24px; color: var(--ra-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ra-bar-text strong { min-width: 0; overflow-wrap: anywhere; }
+.ra-bar-value { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 8px; color: var(--ra-text); font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.ra-bar-value small { color: var(--ra-muted); font-size: 12px; }
+.ra-bar-track { grid-column: 1 / -1; height: 8px; overflow: hidden; border-radius: 4px; background: var(--ra-track); }
+.ra-bar-track i { display: block; height: 100%; border-radius: 4px; }
+.ra-bar-other { background: var(--ra-other); }
+.ra-bar-gap { display: grid; justify-items: start; padding: 0 10px; color: var(--ra-muted); }
+.ra-more { justify-self: start; margin-top: 8px; padding: 4px 10px; border: 0; background: none; color: #0c4c91; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ra-maintenance { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ra-maintenance li { display: grid; gap: 2px; padding-left: 12px; border-left: 4px solid var(--ra-maintenance); color: var(--ra-text); font-size: 13.5px; }
+.ra-maintenance span,
+.ra-maintenance small { color: var(--ra-muted); font-size: 12.5px; }
+.ra-records .registry-work-scroll { max-height: 430px; }
+.ra-difference { white-space: nowrap; }
+.ra-difference small { display: block; color: var(--ra-muted); font-size: 11.5px; }
+.ra-difference--over { font-weight: 700; }
+
+/* The tab Resumo of the "i". */
+.resource-summary-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.resource-summary-heading p { margin: 0; color: var(--ra-muted); font-size: 13.5px; }
+.resource-summary-heading .ra-now + p { margin-top: 3px; }
+.resource-summary .ra-insights { margin-bottom: 0; }
+
+@container analysis (max-width: 1150px) {
+  .ra-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container analysis (max-width: 860px) {
+  .resource-summary .ra-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ra-pair { grid-template-columns: minmax(0, 1fr); }
+  .ra-lane { grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
+}
+@container analysis (max-width: 600px) {
+  .ra-card { padding: 14px; }
+  .ra-heading h1 { font-size: 21px; }
+  .ra-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ra-bar-value { flex-direction: column; align-items: flex-end; }
+  .resource-analysis .ra-link { min-height: 0; padding: 3px 0; }
+  .ra-tile { padding: 11px 12px; }
+  .ra-tile strong { font-size: 19px; }
+  .ra-plot { height: 180px; margin-left: 34px; margin-right: 0; }
+  .ra-axis,
+  .ra-curve-axis { margin-left: 34px; margin-right: 0; }
+  .ra-toolbar { gap: 10px; }
+  .ra-period { width: 100%; }
+  .ra-period strong { flex: 1; font-size: 14.5px; text-align: center; }
+  .ra-step { min-width: 44px; height: 44px; }
+  .ra-modes button { min-height: 40px; }
+  .ra-chart--dense .ra-axis { font-size: 9.5px; }
+  .ra-chart--dense .ra-axis small { display: none; }
+  .ra-chart--dense .ra-axis > span:nth-child(even) { visibility: hidden; }
+  .ra-curve-axis span:nth-child(even) { display: none; }
+  .ra-insights { grid-template-columns: minmax(0, 1fr); }
+  .ra-map { border-spacing: 1px; font-size: 9.5px; }
+  .ra-map th { font-size: 9.5px; }
+  .ra-map th:first-child { width: 28px; font-size: 11px; }
+  .ra-map td strong { font-size: 10px; }
+  .ra-map-long { display: none; }
+  .ra-map-short { display: inline; }
+  .ra-lane { grid-template-columns: minmax(0, 1fr); gap: 2px; margin-bottom: 6px; }
+  .ra-lane--axis > span { display: none; }
+  .ra-table thead { display: none; }
+  .ra-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--ra-line); }
+  .ra-table td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .ra-table td::before { display: block; color: var(--ra-muted); font-size: 11.5px; content: attr(data-label); }
+  .ra-table td:first-child,
+  .ra-table td:nth-child(5),
+  .ra-table td:last-child { grid-column: 1 / -1; }
+  .ra-stops li { grid-template-columns: 100px 80px minmax(0, 1fr); }
+}

@@ -32,7 +32,7 @@ try {
 
   // Máquinas: the hourly rate has a column, and it sorts from the largest; a second click reverses.
   await nav('Máquinas', 'Gestão Operacional')
-  const machineNames = () => page.locator('.machine-row:not(.machine-row--header) .machine-name strong').allTextContents()
+  const machineNames = () => page.locator('.machine-row:not(.machine-row--header) .machine-name button').allTextContents()
   const rate = page.locator('.machine-row--header').getByRole('button', { name: 'Valor/hora', exact: true })
   await rate.waitFor()
   await page.locator('.machine-row:not(.machine-row--header)').first().waitFor()

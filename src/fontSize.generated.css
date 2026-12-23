@@ -705,7 +705,8 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .stages-form-position { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .stages-form-name strong { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .stages-form-name small { font-size: calc(12px * var(--account-font-scale)); }
-@media (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .machine-history-modal td[data-label]::before { font-size: calc(12px * var(--account-font-scale)); } }
+:root:is([data-font-size="small"], [data-font-size="large"]) .resource-uses-order { font-size: inherit; }
+@media (max-width: 760px) {:root:is([data-font-size="small"], [data-font-size="large"]) .resource-uses td[data-label]::before { font-size: calc(12px * var(--account-font-scale)); } }
 :root:is([data-font-size="small"], [data-font-size="large"]) .machine-usage-heading p { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .machine-usage-controls label { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .machine-usage-controls select, :root:is([data-font-size="small"], [data-font-size="large"]) .machine-usage-controls input { font-size: inherit; font-size: calc(14px * var(--account-font-scale)); }
@@ -742,6 +743,67 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .usage-event strong { font-size: calc(14px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .usage-event p { font-size: calc(13px * var(--account-font-scale)); }
 @media (max-width: 640px) {:root:is([data-font-size="small"], [data-font-size="large"]) .usage-tile strong { font-size: calc(18px * var(--account-font-scale)); } }
+:root:is([data-font-size="small"], [data-font-size="large"]) .resource-name-button { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-back { font-size: inherit; font-size: calc(13.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-heading h1 { font-size: calc(26px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-heading p { font-size: calc(13.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-modes button { font-size: inherit; font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-modes--small button { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-period strong { font-size: calc(16px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-step { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-error { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-error button { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-empty { font-size: calc(13.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-note { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-link { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-tile span { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-tile strong { font-size: calc(23px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-tile small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-card-heading h2 { font-size: calc(17px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-card-heading p { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-subtitle { font-size: calc(14.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-legend { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-gridline span { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-axis { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-axis small { font-size: calc(10.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-tip { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-tip strong { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-facts dt { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-facts dd { font-size: calc(16px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-lane-name { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-lane-ticks { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-table { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-table th { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-table td small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-stops h3 { font-size: calc(13.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-stops ul { font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-insight strong { font-size: calc(14px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-insight span { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-lunch-band small { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-average span { font-size: calc(11px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-curve-axis { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-map { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-map th { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-map th:first-child { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-map td strong { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-bar-text { font-size: calc(13.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-bar-text b { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-bar-value { font-size: calc(13.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-bar-value small { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-more { font-size: inherit; font-size: calc(13px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-maintenance li { font-size: calc(13.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-maintenance span, :root:is([data-font-size="small"], [data-font-size="large"]) .ra-maintenance small { font-size: calc(12.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .ra-difference small { font-size: calc(11.5px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .resource-summary-heading p { font-size: calc(13.5px * var(--account-font-scale)); }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-heading h1 { font-size: calc(21px * var(--account-font-scale)); } }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-tile strong { font-size: calc(19px * var(--account-font-scale)); } }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-period strong { font-size: calc(14.5px * var(--account-font-scale)); } }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-chart--dense .ra-axis { font-size: calc(9.5px * var(--account-font-scale)); } }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-map { font-size: calc(9.5px * var(--account-font-scale)); } }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-map th { font-size: calc(9.5px * var(--account-font-scale)); } }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-map th:first-child { font-size: calc(11px * var(--account-font-scale)); } }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-map td strong { font-size: calc(10px * var(--account-font-scale)); } }
+@container analysis (max-width: 600px) {:root:is([data-font-size="small"], [data-font-size="large"]) .ra-table td::before { font-size: calc(11.5px * var(--account-font-scale)); } }
 :root:is([data-font-size="small"], [data-font-size="large"]) .batch-card h2 { font-size: calc(17px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .batch-item { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .batch-total strong { font-size: calc(22px * var(--account-font-scale)); }

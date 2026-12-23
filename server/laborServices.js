@@ -6,9 +6,10 @@ import { activeSessions } from './operationSessions.js'
 import { requireAdminOrOperator } from './access.js'
 import { duration, hourReport, ordersWithOperations, workIntervals } from './reportData.js'
 import { registerSectorNames } from './registries.js'
-import { actorOf } from './registryHistory.js'
+import { actorOf, recordRegistryChange, resourceFields } from './registryHistory.js'
 import { machineSectors, sectorLabel } from './machines.js'
 import { sortedByName } from './byName.js'
+import { addAnalysisRoutes } from './resourceAnalysisRoutes.js'
 
 const defaults = [
   ['Tornearia', 'Usinagem', 85], ['Fresagem', 'Usinagem', 90],
@@ -45,6 +46,7 @@ export default function createLaborServicesRouter(requireAdmin, pool) {
       response.set('Cache-Control', 'no-store').json({ items: sortedByName(store.laborServices).map((row) => ({ ...row, usage: duration(totals.find((item) => item.id === String(row.id))?.ms || 0) })) })
     } catch (error) { next(error) }
   })
+  addAnalysisRoutes(router, { path: '/labor-services', kind: 'service', requireAdmin, pool })
   router.get('/labor-services/:id/history', requireAdmin, async (request, response, next) => {
     try {
       const range = activityDateRange(request.query.period ?? 'all', request.query.date)
@@ -64,8 +66,10 @@ export default function createLaborServicesRouter(requireAdmin, pool) {
         const row = method === 'post' ? { id: randomUUID(), createdAt: new Date().toISOString() } : store.laborServices.find((entry) => String(entry.id) === request.params.id)
         if (!row) return null
         const names = registerSectorNames(store, sectors, { actor: actorOf(request), note: `Cadastrado ao salvar o serviço ${name.trim()}.` })
+        const before = resourceFields(row)
         Object.assign(row, { name: name.trim(), type: type.trim(), sectors: names, sector: sectorLabel(names), hourlyRate: Number(hourlyRate) })
         if (method === 'post') store.laborServices.push(row)
+        recordRegistryChange(store, { registry: 'laborServices', recordId: row.id, type: method === 'post' ? 'created' : 'edited', actor: actorOf(request), before, after: resourceFields(row) })
         return row
       })
       if (!item) return response.status(404).json({ message: 'Serviço não encontrado.' })
@@ -79,7 +83,8 @@ export default function createLaborServicesRouter(requireAdmin, pool) {
         if (index < 0) return 'missing'
         const orders = await ordersWithOperations(store.orders, pool, { workOnly: true })
         if (orders.some((order) => activeSessions(order.operation).some((session) => String(session.laborServiceId) === request.params.id))) return 'active'
-        store.laborServices.splice(index, 1)
+        const [removed] = store.laborServices.splice(index, 1)
+        recordRegistryChange(store, { registry: 'laborServices', recordId: removed.id, type: 'deleted', actor: actorOf(request), before: resourceFields(removed) })
         return 'removed'
       })
       if (result === 'missing') return response.status(404).json({ message: 'Serviço não encontrado.' })

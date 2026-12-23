@@ -117,7 +117,7 @@ try {
       await capture(name)
       if (name === 'Máquinas') {
         await modal('Cadastro de maquina', 'Adicionar máquina', 'Fechar')
-        await modal('Historico da maquina', `Ver histórico de uso de ${machine.name}`, 'Fechar histórico')
+        await modal('Historico da maquina', `Ver informações de ${machine.name}`, 'Fechar janela')
       }
       if (name === 'Estoque') await modal('Cadastro de material', 'Adicionar material', 'Fechar janela')
       if (name === 'Fornecedores') await modal('Cadastro de fornecedor', 'Novo fornecedor', 'Fechar janela')

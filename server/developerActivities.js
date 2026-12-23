@@ -53,6 +53,8 @@ const sections = {
   'service-list': ['Serviços', { 'POST /export': 'Lista de serviços exportada' }],
   'finance-export': ['Gestão Financeira', { 'POST /': 'Lista da Gestão Financeira exportada' }],
   productivity: ['Produtividade', { 'PUT /schedule': 'Expediente da produtividade alterado', 'PUT /absences': 'Motivo de dia sem registro marcado', 'POST /vacations': 'Férias informadas', 'PUT /vacations/:id': 'Férias alteradas', 'DELETE /vacations/:id': 'Férias removidas', 'POST /export': 'Produtividade exportada' }],
+  machines: ['Máquinas', { 'POST /:id/analysis/export': 'Análise de uso exportada' }],
+  'labor-services': ['Serviços de hora homem', { 'POST /:id/analysis/export': 'Análise de uso exportada' }],
   'received-invoices': ['Notas fiscais recebidas', { 'POST /refresh': 'Consulta das notas fiscais recebidas', 'POST /certificates': 'Certificado digital adicionado', 'PUT /certificates/:id': 'Pedido automático de arquivos alterado', 'DELETE /certificates/:id': 'Certificado digital removido', 'POST /request-files': 'Ciência da Operação enviada', 'POST /download': 'Notas fiscais recebidas baixadas' }],
   'settlement-lots': ['Lotes', { 'POST /': 'Lote criado', 'PUT /:id': 'Nome do lote alterado', 'POST /:id/items': 'Lançamentos adicionados ao lote', 'POST /:id/remove': 'Lançamento removido do lote', 'DELETE /:id': 'Lote excluído' }],
   'credit-cards': ['Cartões', { 'POST /': 'Cartão cadastrado', 'PUT /:id': 'Cartão alterado', 'DELETE /:id': 'Cartão removido', 'POST /:id/activation': 'Situação do cartão alterada', 'PUT /:id/invoices/:id/closing': 'Fechamento da fatura alterado', 'POST /:id/invoices/:id/pay': 'Fatura do cartão paga', 'POST /:id/invoices/:id/reverse': 'Pagamento da fatura estornado', 'POST /:id/move': 'Compra movida de fatura' }],
