@@ -318,3 +318,8 @@
   .proposal-main .proposal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .proposal-main .proposal-generated-actions button { flex: 1 1 auto; }
 }
+
+/* Phones and tablets: the icon of a button keeps its size when the text takes two lines ("Planejar 2 etapas na frente de 1 OS"). */
+@media screen and (max-width: 1210px) {
+  button > svg { flex-shrink: 0; }
+}
