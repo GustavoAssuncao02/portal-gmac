@@ -3,7 +3,7 @@
   --cash-in: #2a78d6; --cash-out: #eb6834; --cash-surface: #ffffff; --cash-grid: #d6e0ea; --cash-baseline: #9fb3c7; --cash-axis: #6b84a0; --cash-ink: #243746; --cash-hover: #eef4fb;
   --cash-good: #166534; --cash-bad: #b42318; --cash-none: #6b7f92; --cash-tooltip: #ffffff; --cash-tooltip-line: #d3dfeb;
   --slice-1: #2a78d6; --slice-2: #eb6834; --slice-3: #1baf7a; --slice-4: #eda100; --slice-5: #e87ba4; --slice-6: #008300; --slice-other: #b8c3ce; --slice-none: #8794a3;
-  display: grid; gap: 22px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px;
 }
 :root[data-theme="dark"] .cash-flow {
   --cash-in: #3987e5; --cash-out: #d95926; --cash-surface: #0d1c2e; --cash-grid: #22374d; --cash-baseline: #4d6680; --cash-axis: #8ea5bd; --cash-ink: #d3e0ee; --cash-hover: #15283d;
@@ -17,7 +17,7 @@
 .cash-flow-period input { min-height: 38px; padding: 6px 10px; border: 1px solid #c9d7e5; border-radius: 5px; background: #fff; color: #1f2937; font: inherit; }
 .cash-flow-period strong { margin-left: 6px; font-size: 14px; color: #0b2545; }
 .cash-flow-period .payable-link { padding: 0; }
-.cash-flow-bank { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: #4d6378; }
+.admin-tools-main .cash-flow-bank { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: #4d6378; }
 .cash-flow-bank select { min-width: 220px; }
 .cash-flow .treasury-summary { margin-bottom: 0; }
 .cash-flow .payable-metric small { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }

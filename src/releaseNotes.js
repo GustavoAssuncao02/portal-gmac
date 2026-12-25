@@ -6,6 +6,20 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.56',
+    date: '2026-12-25',
+    notes: [
+      'Celular e tablet',
+      '• Telas e janelas ajustadas ao tamanho do iPhone e do iPad.',
+      '• Listas exibidas por inteiro no tablet, sem rolagem lateral.',
+      '• Botões, buscas e cartões com o mesmo padrão em todas as telas.',
+      'Ofertas e serviços',
+      '• “Detalhes da oferta” e “Fazer proposta” exibidas por completo no celular e no tablet.',
+      'Melhorias gerais',
+      '• Correções visuais em campos de busca e de valor, gráficos e temas escuros.',
+    ],
+  },
+  {
     version: '1.0.55',
     date: '2026-12-23',
     notes: [

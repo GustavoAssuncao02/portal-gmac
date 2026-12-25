@@ -32,14 +32,14 @@ export default function FinanceTrendChart({ payables }) {
   const current = `${todayBahia().slice(0, 7)}-01`
   const months = Array.from({ length: span + AHEAD }, (_, index) => shiftMonth(current, index - span + 1).slice(0, 7))
   const rows = monthlyTotals(payables, receivables || [], months)
-  const height = 260, pad = { top: 18, right: 104, bottom: 32, left: 76 }
+  const height = 260, roomForLabels = width >= 560, pad = { top: 18, right: roomForLabels ? 136 : 14, bottom: 32, left: 76 }
   const ticks = niceTicks(Math.max(...rows.flatMap((row) => [row.receivable, row.payable])))
   const top = ticks.at(-1), plotWidth = width - pad.left - pad.right, plotHeight = height - pad.top - pad.bottom
   const x = (index) => pad.left + (rows.length === 1 ? plotWidth / 2 : index * plotWidth / (rows.length - 1))
   const y = (cents) => pad.top + plotHeight - cents / top * plotHeight
   const path = (key) => rows.map((row, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(row[key]).toFixed(1)}`).join(' ')
   const labelEvery = Math.ceil(rows.length / Math.max(2, Math.floor(plotWidth / 56)))
-  const last = rows.at(-1), endLabels = Math.abs(y(last.receivable) - y(last.payable)) >= 16
+  const last = rows.at(-1), endLabels = roomForLabels && Math.abs(y(last.receivable) - y(last.payable)) >= 16
   const pick = (event) => { const bounds = event.currentTarget.getBoundingClientRect(); const index = Math.round((event.clientX - bounds.left - pad.left) / plotWidth * (rows.length - 1)); setActive(Math.min(rows.length - 1, Math.max(0, index))) }
   const keys = (event) => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return; event.preventDefault(); setActive((value) => event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : Math.min(rows.length - 1, Math.max(0, (value ?? rows.length - 1) + (event.key === 'ArrowLeft' ? -1 : 1)))) }
   const point = active == null ? null : rows[active]

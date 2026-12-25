@@ -149,6 +149,7 @@ import { lockPageScroll } from './scrollLock.js'
 import './styles.css'
 import './desktop.css'
 import './mobile.css'
+import './tablet.css'
 import './darkTheme.generated.css'
 import './blackTheme.generated.css'
 import './theme.css'
@@ -745,7 +746,7 @@ const machineColumns = [
   { key: 'status', label: 'Status', value: (machine) => machineStatusLabels[machine.status] || 'Ociosa' },
   { key: 'operator', label: 'Operador atual', value: (machine) => machine.operator === '\u2014' ? null : machine.operator },
   { key: 'started', label: 'Início de uso', value: (machine) => machine.started === '\u2014' ? null : machine.started, numeric: true },
-  { key: 'usage', label: <>Tempo de uso<br />Total hoje</>, value: (machine) => machine.usageMs || 0, numeric: true },
+  { key: 'usage', label: <>Tempo de uso <br />Total hoje</>, value: (machine) => machine.usageMs || 0, numeric: true },
 ]
 function Machines({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, onSelectOrder }) {
   const [machines, setMachines] = useState([])
@@ -2319,7 +2320,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
       <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
       <main className="offer-details-main">
         <WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
-        <div className="offer-details-header"><button className="offer-back-button" type="button" onClick={() => onNavigate('Ofertas e serviços')} aria-label="Voltar para ofertas"><ArrowLeft size={24} aria-hidden="true" /></button><h1>Detalhes da oferta {offer.code}</h1>{isCreating(offer) && !inAnalysis(fullOffer) && (offer.openForTeam && !offer.editingBy
+        <div className="offer-details-header"><button className="offer-back-button" type="button" onClick={() => onNavigate('Ofertas e serviços')} aria-label="Voltar para ofertas"><ArrowLeft size={24} aria-hidden="true" /></button><h1>Detalhes da oferta <span className="offer-details-code">{offer.code}</span></h1>{isCreating(offer) && !inAnalysis(fullOffer) && (offer.openForTeam && !offer.editingBy
           ? <span className="offer-details-creating" title="Oferta em aberto: quem abrir primeiro pela lista assume a oferta"><Icon name="edit" />Em aberto · Aguardando responsável</span>
           : <span className="offer-details-creating" title="Só depois de clicar em Fazer proposta a oferta fica disponível na lista para todos"><Icon name="edit" />Criando oferta{offer.editingBy?.name ? ` · ${offer.editingBy.name}` : ''}</span>)}<OfferHistoryButton onClick={onViewHistory} /></div>
         <OfferAnalysisStrip offer={fullOffer} onOpen={() => setShowingAnalysis(true)} />

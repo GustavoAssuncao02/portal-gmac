@@ -3859,7 +3859,7 @@
 :root[data-theme="dark"][data-tone="black"] .batch-axis {
     fill: #bec1c5
 }
-:root[data-theme="dark"][data-tone="black"] .batch-check {
+:root[data-theme="dark"][data-tone="black"] .admin-tools-main .batch-check {
     color: #bec2c5
 }
 :root[data-theme="dark"][data-tone="black"] .batch-picker-table thead th {
@@ -4007,7 +4007,7 @@
 :root[data-theme="dark"][data-tone="black"] .cash-flow-period strong {
     color: #ebebec
 }
-:root[data-theme="dark"][data-tone="black"] .cash-flow-bank {
+:root[data-theme="dark"][data-tone="black"] .admin-tools-main .cash-flow-bank {
     color: #bec2c5
 }
 :root[data-theme="dark"][data-tone="black"] .cash-flow-card h2 {
@@ -11029,6 +11029,161 @@
 @media screen and (max-width: 760px) {
     :root[data-theme="dark"][data-tone="black"] .employee-activity-table-scroll tr, :root[data-theme="dark"][data-tone="black"] .os-history-table-wrap tr {
         border-bottom: 1px solid #303133
+    }
+}
+@media screen and (max-width: 760px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .material-orders-table tr:hover {
+        background: #232425
+    }
+}
+@media screen and (max-width: 760px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .planning-backlog tbody tr {
+        border-bottom: 1px solid #303133
+    }
+}
+@media screen and (max-width: 760px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .machine-row .row-actions button {
+        border: 1px solid #303133;
+        background: #1a1b1c
+    }
+}
+@media screen and (max-width: 760px) {
+    :root[data-theme="dark"][data-tone="black"] .prod-modal .prod-schedule tbody tr {
+        border-bottom: 1px solid #303133
+    }
+}
+@media screen and (max-width: 760px) {
+    :root[data-theme="dark"][data-tone="black"] .prod-modal .prod-schedule tbody td::before {
+        color: #bec2c5
+    }
+}
+@media screen and (max-width: 760px) {
+    :root[data-theme="dark"][data-tone="black"] .offer-details-grid .offer-detail-facts > div:nth-child(n + 2) {
+        border-top: 1px solid #303133
+    }
+}
+@media screen and (max-width: 760px) {
+    :root[data-theme="dark"][data-tone="black"] .proposal-main .proposal-service-fact {
+        border-top: 1px solid #303133
+    }
+}
+@media screen and (max-width: 760px) {
+    :root[data-theme="dark"][data-tone="black"] .proposal-main .proposal-service-summary-copy {
+        border-top: 1px solid #303133
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.payable-table--lots, .registry-table, .ticket-table) thead tr {
+        border-bottom: 1px solid #303133;
+        background: #232425
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.payable-table--lots, .registry-table, .ticket-table) thead tr::before {
+        color: #bec2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.payable-table--lots, .registry-table, .ticket-table) thead th button {
+        border: 1px solid #303133;
+        background: #1a1b1c;
+        color: #ebebec
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.payable-table--lots, .registry-table, .ticket-table) tbody tr {
+        border-top: 1px solid #303133
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.payable-table--lots, .registry-table, .ticket-table) tbody td::before {
+        color: #bfc2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .machine-row .row-actions button {
+        border: 1px solid #303133;
+        background: #1a1b1c
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .machine-row:not(.machine-row--header) > span::before {
+        color: #bfc2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell :is(.machine-row--header, .inventory-row--header)::before {
+        color: #bec2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell :is(.machine-row--header, .inventory-row--header) .sort-header-button {
+        border: 1px solid #303133;
+        background: #1a1b1c;
+        color: #ebebec
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .inventory-row:not(.inventory-row--header) > :is(span, strong):not(.inventory-status)::before {
+        color: #bfc2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1150px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .material-orders-table tr {
+        border-bottom: 1px solid #303133
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1150px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .material-orders-table tr:hover {
+        background: #232425
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 1150px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .material-orders-table td::before {
+        color: #bfc2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.treasury-table, .account-plan-table, .asset-table, .card-table:where(:not(.card-purchases-table)), .dre-adjustments-table, .order-margins-table, .batch-picker-table) thead tr {
+        border-bottom: 1px solid #303133;
+        background: #232425
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.treasury-table, .account-plan-table, .asset-table, .card-table:where(:not(.card-purchases-table)), .dre-adjustments-table, .order-margins-table, .batch-picker-table) thead tr::before {
+        color: #bec2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.treasury-table, .account-plan-table, .asset-table, .card-table:where(:not(.card-purchases-table)), .dre-adjustments-table, .order-margins-table, .batch-picker-table) thead th button {
+        border: 1px solid #303133;
+        background: #1a1b1c;
+        color: #ebebec
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.treasury-table, .account-plan-table, .asset-table, .card-table:where(:not(.card-purchases-table)), .dre-adjustments-table, .order-margins-table, .batch-picker-table) tbody tr {
+        border-top: 1px solid #303133
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .admin-tools-main :is(.treasury-table, .account-plan-table, .asset-table, .card-table:where(:not(.card-purchases-table)), .dre-adjustments-table, .order-margins-table, .batch-picker-table) tbody td::before {
+        color: #bfc2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .developer-online-table tr {
+        border-top: 1px solid #303133
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+    :root[data-theme="dark"][data-tone="black"] .dashboard-shell .developer-online-table td::before {
+        color: #bec2c5
+    }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+    :root[data-theme="dark"][data-tone="black"] .offer-details-main .offer-material-row > :is(span, strong)::before {
+        color: #bfc2c5
     }
 }
 :root[data-theme="dark"][data-tone="black"] .operator-picker-sector h4 {

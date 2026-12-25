@@ -14,7 +14,8 @@
 .planning-date { display: inline-flex; align-items: center; gap: 6px; }
 .planning-date > button { display: grid; min-width: 40px; min-height: 40px; place-items: center; padding: 0 10px; border: 1px solid #cbd9e8; border-radius: 8px; background: #fff; color: #23476d; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .planning-date input { min-height: 40px; padding: 0 10px; border: 1px solid #cbd9e8; border-radius: 8px; background: #fff; color: #17375e; font: inherit; }
-.planning-period { color: #17375e; font-size: 15px; text-transform: capitalize; }
+.planning-period { color: #17375e; font-size: 15px; }
+.planning-period::first-letter { text-transform: uppercase; }
 .planning-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
 .planning-filters select { min-width: 180px; min-height: 40px; padding: 0 10px; border: 1px solid #cbd9e8; border-radius: 8px; background: #fff; color: #17375e; font: inherit; }
 .planning-loading, .planning-muted { margin: 0; color: #6b8096; font-size: 13px; }

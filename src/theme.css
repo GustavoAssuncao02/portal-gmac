@@ -94,3 +94,27 @@
 /* Calculadora de pesos e medidas: in the light theme the three panels have no frame (styles.css), but the dark themes give
    them a border and a background, so the content needs room from that border. */
 :root[data-theme="dark"] :is(.calculator-materials, .calculator-formats, .calculator-measures) { padding: 16px; }
+
+/* The dark themes give every field a border and every cell a line. A search box draws its own frame around the field, and on the
+   phone and on the tablet the cells of a list are the fields of a card, without lines between them. */
+:root[data-theme="dark"] .admin-tools-main :is(.payable-search, .labor-services-search, .money-input) input { border: 0; background: transparent; }
+:root[data-theme="dark"] .payable-status-filters span.payable-quick-label { background: none; }
+@media screen and (max-width: 760px) {
+  :root[data-theme="dark"] .dashboard-shell :is(.payable-table, .ticket-table, .developer-table) tbody td { border: 0; }
+  :root[data-theme="dark"] .offer-details-grid .offer-detail-facts > div { border-right: 0; }
+  :root[data-theme="dark"] .proposal-main .proposal-card-column + .proposal-card-column { border-left: 0; }
+  :root[data-theme="dark"] .proposal-main .proposal-service-fact { border-left: 0; }
+}
+@media screen and (max-width: 1150px) {
+  :root[data-theme="dark"] .dashboard-shell .material-orders-table tbody td { border: 0; }
+}
+@media screen and (min-width: 761px) and (max-width: 1210px) {
+  :root[data-theme="dark"] .dashboard-shell :is(.payable-table--lots, .registry-table, .ticket-table) tbody td { border: 0; }
+}
+@media screen and (min-width: 761px) and (max-width: 900px) {
+  :root[data-theme="dark"] .dashboard-shell :is(.treasury-table, .account-plan-table, .asset-table, .card-table, .dre-adjustments-table, .order-margins-table, .batch-picker-table, .developer-online-table) tbody td { border: 0; }
+}
+@media screen and (max-width: 1210px) {
+  :root[data-theme="dark"] .proposal-main .proposal-service-summary-copy { border-left: 0; }
+}
+:root[data-theme="dark"] .offer-materials-list > .offer-material-row:last-child { border-bottom: 0; }

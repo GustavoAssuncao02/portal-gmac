@@ -17,7 +17,7 @@
 .batch-line { fill:none; stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }.batch-line--now { stroke:#8aa3bd; stroke-dasharray:6 4; }.batch-line--after { stroke:#15803d; }
 .batch-dot { stroke:#fff; stroke-width:2; }.batch-dot--now { fill:#8aa3bd; }.batch-dot--after { fill:#15803d; }
 .batch-grid { stroke:#e3ebf3; stroke-width:1; shape-rendering:crispEdges; }.batch-axis { fill:#6b84a0; font-size:11px; font-variant-numeric:tabular-nums; }
-.batch-check { display:inline-flex; flex-direction:row; align-items:center; gap:8px; font-size:13px; color:#395a77; white-space:nowrap; }.batch-check input { width:16px; height:16px; margin:0; }
+.admin-tools-main .batch-check { display:inline-flex; flex-direction:row; align-items:center; gap:8px; font-size:13px; color:#395a77; white-space:nowrap; }.batch-check input { width:16px; height:16px; margin:0; }
 .batch-picker-scroll { max-height:420px; overflow:auto; margin-top:12px; }.batch-picker-table thead th { position:sticky; top:0; z-index:1; background:#fff; }.batch-due { display:block; color:#5b7690; font-size:11px; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .batch-chart-filters { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px 16px; margin-top:14px; }

@@ -477,3 +477,220 @@
   .dashboard-shell .home-task-check { flex-basis: 26px; width: 26px; height: 26px; min-height: 26px; }
   .dashboard-shell .home-tasks-heading { font-size: 12px; }
 }
+
+/* Revisão de todas as telas no celular (2026-12-25): blocks of the same kind have the same size and the same alignment, and
+   nothing passes the right edge. Each group below is one screen or one kind of block. */
+@media screen and (max-width: 760px) {
+  /* Any row of actions of a list ends on the right, as in Cadastros. */
+  .dashboard-shell .payable-table td.payable-actions-col { grid-column: 1 / -1; align-items: flex-end; text-align: right; }
+  .dashboard-shell .payable-table td.payable-actions-col .payable-registry-actions { justify-content: flex-end; }
+  .dashboard-shell .payable-table td > :is(.treasury-type, .email-template-badge, .payable-status strong) { align-self: flex-start; width: fit-content; }
+  .dashboard-shell .payable-table td.payable-actions-col { padding-right: 0; }
+  .dashboard-shell .email-templates-table td:nth-child(2) { grid-column: 1 / -1; grid-row: auto; text-align: left; }
+  .dashboard-shell .email-templates-table td:nth-child(2)::before { display: block; }
+  /* "Ordenar por" and the button beside it stand on the same line. */
+  .payable-mobile-controls { align-items: flex-end; }
+  .dashboard-shell .payable-heading-actions { align-items: stretch; }
+  .dashboard-shell .payable-heading-actions > .payable-icon { height: auto; min-height: 44px; }
+
+  /* Etapas: the name uses the whole line, then its machines, then the buttons on the right. */
+  .dashboard-shell .stages-group { grid-template-columns: 32px minmax(0, 1fr); gap: 8px 4px; padding: 12px 10px; }
+  .dashboard-shell .stages-group-body { display: contents; }
+  .dashboard-shell .stages-group h2 { flex-wrap: wrap; align-self: center; gap: 2px 10px; margin: 0; }
+  .dashboard-shell :is(.stages-list, .stages-sheet-note) { grid-column: 1 / -1; min-width: 0; }
+  .dashboard-shell .stages-row { grid-template-columns: 32px minmax(0, 1fr); gap: 8px 4px; padding: 8px 10px 10px 4px; }
+  .dashboard-shell .stages-row > :is(.stages-row-resources, .payable-registry-actions) { grid-column: 2; }
+  .dashboard-shell .stages-row > .payable-registry-actions { justify-content: flex-end; }
+  .dashboard-shell .stages-row-name strong { overflow-wrap: break-word; }
+  .dashboard-shell .stages-drag { width: 32px; }
+  .stages-chip { max-width: 100%; overflow-wrap: break-word; }
+
+  /* Ajustes da DRE, Fluxo de caixa and Tesouraria: every field takes the whole line. */
+  .dashboard-shell .dre-adjustments-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
+  .dashboard-shell .dre-adjustments-toolbar .treasury-date { flex-direction: column; align-items: stretch; gap: 6px; font-size: 13px; }
+  .dashboard-shell .dre-adjustments-toolbar .treasury-date input { width: 100%; }
+  .dashboard-shell .dre-adjustments-table .dre-value { text-align: left; }
+  .dashboard-shell .cash-flow-controls > .payable-status-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; padding-bottom: 0; }
+  .dashboard-shell .cash-flow-controls > .payable-status-filters button { justify-content: center; }
+  .dashboard-shell .cash-flow-period { width: 100%; }
+  .dashboard-shell .cash-flow-period input { flex: 1; }
+  .dashboard-shell .cash-flow-period strong { flex-basis: 100%; margin-left: 0; }
+  .dashboard-shell .admin-tools-main .cash-flow-bank { flex-direction: column; align-items: stretch; gap: 6px; }
+  .dashboard-shell .cash-flow-toolbar .payable-status-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-bottom: 0; }
+  .dashboard-shell .cash-flow-toolbar .payable-status-filters button { justify-content: center; padding: 6px 4px; font-size: 13px; }
+
+  /* Baixa em Lote. */
+  .dashboard-shell .payable-toolbar .batch-check { grid-column: 1 / -1; flex-direction: row; align-items: center; min-height: 44px; font-size: 14px; white-space: normal; }
+  .dashboard-shell .payable-toolbar .batch-check ~ .admin-tool-button { grid-column: 1 / -1; font-size: 14px; }
+
+  .dashboard-shell .batch-item { grid-template-columns: minmax(0, 1fr) 44px; }
+  .dashboard-shell .batch-actions > button { flex: 1; }
+
+  /* DRE: the two months compared fit beside the name of the line. */
+  .dashboard-shell .dre-month-picker { width: 100%; }
+  .dashboard-shell .dre-month-picker > input { flex: 1; }
+  .dashboard-shell .dre-table .dre-label { min-width: 132px; max-width: 142px; padding-right: 6px; padding-left: calc(10px + var(--dre-depth, 0) * 6px); }
+  .dashboard-shell .dre-table .dre-value { min-width: 0; padding: 9px 8px; }
+  .dashboard-shell .dre-table .dre-code { min-width: 0; margin-right: 6px; }
+
+  /* Classificações: the title of each group is tinted from side to side. */
+  .dashboard-shell .payable-table .account-plan-group-row th { width: 100%; }
+
+  /* Buscas de Serviços and Cadastros: the width of the list below them. */
+  .admin-tools-main.admin-tools-main .labor-services-search, .admin-tools-main.admin-tools-main .registry-search { width: 100%; max-width: none; }
+
+  /* Ofertas e serviços: the buttons go to the right edge of the card. */
+  .dashboard-shell .offers-table-row .offer-table-actions { padding-right: 0 !important; }
+  .dashboard-shell .offers-board .offer-filters > .offer-filter:last-of-type:nth-of-type(3n+1) { grid-column: 1 / -1; }
+  .dashboard-shell .offers-board .offer-filters > .offer-filter--late:nth-child(3n+1) { grid-column: 1 / -1; }
+
+  /* Orçamentos Nestlé. */
+  .dashboard-shell .nestle-tools { width: 100%; }
+  .dashboard-shell .nestle-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .dashboard-shell .nestle-filters .offer-filter { justify-content: center; height: 44px; padding: 0 6px; font-size: 12px; white-space: normal; }
+  .dashboard-shell .nestle-tools > .excel-menu { width: 100%; }
+  .dashboard-shell .nestle-tools > .excel-menu > .admin-tool-button { width: 100%; }
+
+  /* A lone last card of a pair takes the whole line instead of leaving a hole beside it. */
+  .dashboard-shell .payable-bi-summary > div > .payable-metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .dashboard-shell .payable-status-filters > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .dashboard-shell :is(.cash-flow-controls .payable-status-filters, .cash-flow-toolbar .payable-status-filters, .notes-tabs) > button:last-child { grid-column: auto; }
+  .dashboard-shell .home-heading-actions > .home-button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+  /* Início: the four numbers keep a distance from the border of their card. */
+  .dashboard-shell .home-metrics, .dashboard-shell .home-widget--w2 .home-metrics { padding: 18px 16px; }
+
+  /* Estoque, Estoque Administrativo and Pedidos de material: the buttons of the title fill the line. */
+  .inventory-header-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .inventory-header-actions > :only-child { grid-column: 1 / -1; }
+  .dashboard-shell .orders-header > .material-request-create { width: 100%; justify-content: center; }
+  /* The touched card is tinted as a whole, with no white hole beside a lone field. */
+  .dashboard-shell .material-orders-table tr:hover td { background: transparent; }
+  .dashboard-shell .material-orders-table tr:hover { background: #f7fbff; }
+
+  /* Máquinas. */
+  .machine-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .machine-filter { min-height: 44px; }
+
+  /* Separado. */
+  .dashboard-shell .separation-toolbar .separation-new { flex: 1 1 100%; }
+  .admin-tools-main.admin-tools-main label.separation-search input[type="search"] { font-size: 16px; }
+
+  /* Serviços em andamento e concluídos: "Modo de exibição" as wide as the search above it. */
+  .dashboard-shell .admin-os-header-tools > .admin-os-display-controls { flex: 1 1 100%; }
+  .dashboard-shell .admin-os-display-controls > button { flex: 1; justify-content: center; min-height: 44px; }
+
+  /* Planejamento. */
+  .dashboard-shell .planning-heading-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .dashboard-shell .planning-heading-actions > .admin-tool-button--primary { grid-column: 1 / -1; }
+  .dashboard-shell .planning-views { display: flex; width: 100%; }
+  .dashboard-shell .planning-views button { flex: 1 1 auto; min-width: 0; padding: 0 8px; }
+  .dashboard-shell .planning-date { display: flex; width: 100%; }
+  .dashboard-shell .planning-date input { flex: 1; }
+  .dashboard-shell .planning-backlog table, .dashboard-shell .planning-backlog tbody { display: block; }
+  .dashboard-shell .planning-backlog thead { display: none; }
+  .dashboard-shell .planning-backlog tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px; border-bottom: 1px solid #e4ebf3; }
+  .dashboard-shell .planning-backlog td { padding: 0; border: 0; }
+  .dashboard-shell .planning-backlog td .admin-tool-button { width: 100%; }
+
+  /* Produtividade. */
+  .dashboard-shell .prod-modes { display: flex; width: 100%; }
+  .dashboard-shell .prod-modes button { flex: 1 1 auto; }
+  .dashboard-shell .prod-period { flex: 1 1 100%; }
+  .dashboard-shell .prod-filters { width: 100%; }
+  .dashboard-shell .prod-filters label { flex: 1 1 100%; }
+  .dashboard-shell .prod-filters select { width: 100%; }
+  .dashboard-shell .prod-ranking-row { grid-template-columns: 22px minmax(0, 1fr); grid-template-areas: "pos name" "pos value" "pos bar"; }
+  .dashboard-shell .prod-ranking-value { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .dashboard-shell .prod-ranking-name :is(strong, small) { white-space: normal; }
+
+  /* Máquinas: the buttons of each row in a box, like the other lists. */
+  .dashboard-shell .machine-row .row-actions button { border: 1px solid #d3dfeb; border-radius: 5px; background: #fff; }
+
+  /* Bancos: the last field starts at the left like the others. */
+  .dashboard-shell .simple-registry-table .simple-registry-count { text-align: left; }
+
+  /* Produtividade, Anotações e Tarefas and Ticket: the main buttons share the width of the screen. */
+  .dashboard-shell :is(.prod-actions, .notes-actions) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .dashboard-shell :is(.prod-actions, .notes-actions) .admin-tool-button { width: 100%; justify-content: center; }
+  .dashboard-shell .prod-today { flex: none; }
+  .dashboard-shell .ticket-form .admin-tool-button--primary { width: 100%; justify-content: center; }
+
+  /* Windows: the X stays in the corner, a lone button fills the footer and nothing touches the frame. */
+  .os-history-modal .os-history-heading:not(:has(> .os-history-heading-actions)) { flex-wrap: nowrap; }
+  .os-history-modal .os-history-heading > :first-child { flex: 1; }
+  .os-history-heading:has(> .os-history-heading-actions) { position: relative; gap: 10px; }
+  .os-history-heading:has(> .os-history-heading-actions) > :first-child { flex: 1 1 100%; padding-right: 56px; }
+  .os-history-heading-actions, .os-history-heading-actions .os-history-add-button { flex: 1; justify-content: center; }
+  .os-history-heading-actions > .os-icon-button { position: absolute; top: 14px; right: 14px; }
+  .payable-modal > footer > :only-child { grid-column: 1 / -1; }
+  .labor-service-dialog footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .inventory-history-row:not(.inventory-history-row--header) { padding-inline: 12px; }
+  .stages-form-resources li { grid-template-columns: auto minmax(0, 1fr) repeat(3, 44px); }
+  .stages-form-resources li > .stages-form-name { grid-column: 2 / -1; }
+  .stages-form-resources li > .stages-chip { grid-row: 2; grid-column: 2; justify-self: start; }
+  .stages-form-resources li > .payable-icon { grid-row: 2; grid-column: 5; }
+  .stages-form-resources li > .payable-icon:nth-last-child(2) { grid-column: 4; }
+  .stages-form-resources li > .payable-icon:nth-last-child(3) { grid-column: 3; }
+  .notes-footer-space { display: none; }
+  .payable-modal > footer:has(> .notes-footer-space:first-child) > :last-child { grid-column: auto; }
+  .payable-modal > footer > .excel-menu > button { width: 100%; justify-content: center; }
+  .payable-modal .registration-modal-form .registration-password { height: 46px; }
+  .payable-modal .registration-modal-form .registration-password input { height: 44px; min-height: 44px; }
+  .payable-modal .registration-modal-form .registration-password button { flex-basis: 44px; width: 44px; height: 44px; }
+
+  /* Planejamento: the list of "Qualidade das animações" opens from the left edge of its button and stays on the screen. */
+  .factory-quality .excel-menu-list { right: auto; left: 0; }
+
+  /* Produtividade, "Expediente": each day is a card with its four times, in place of a table wider than the window. */
+  .prod-modal .prod-schedule, .prod-modal .prod-schedule tbody { display: block; }
+  .prod-modal .prod-schedule thead { display: none; }
+  .prod-modal .prod-schedule tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 14px 0; border-bottom: 1px solid #e7edf4; }
+  .prod-modal .prod-schedule tbody tr:first-child { padding-top: 0; }
+  .prod-modal .prod-schedule tbody :is(th, td) { display: grid; gap: 4px; padding: 0; border: 0; }
+  .prod-modal .prod-schedule tbody th { align-self: center; font-size: 15px; }
+  .prod-modal .prod-schedule tbody td::before { color: #627b95; font-size: 12px; font-weight: 600; }
+  .prod-modal .prod-schedule tbody td:nth-of-type(1) { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 28px; }
+  .prod-modal .prod-schedule tbody td:nth-of-type(1)::before { content: 'Trabalha'; }
+  .prod-modal .prod-schedule tbody td:nth-of-type(2)::before { content: 'Entrada'; }
+  .prod-modal .prod-schedule tbody td:nth-of-type(3)::before { content: 'Saída para o almoço'; }
+  .prod-modal .prod-schedule tbody td:nth-of-type(4)::before { content: 'Volta do almoço'; }
+  .prod-modal .prod-schedule tbody td:nth-of-type(5)::before { content: 'Saída'; }
+  .prod-modal .prod-schedule input[type="time"] { width: 100%; min-height: 44px; font-size: 16px; }
+  .prod-modal .prod-from { width: 100%; }
+  .prod-modal .prod-from input { width: 100%; min-height: 44px; font-size: 16px; }
+  .prod-modal .prod-modal-heading, .prod-modal .prod-modal-body { padding-right: 16px; padding-left: 16px; }
+  .prod-modal .prod-modal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 16px; }
+  .prod-modal .prod-modal-actions > :only-child { grid-column: 1 / -1; }
+
+  /* Detalhes da oferta: the title beside the arrow, the client on a line of its own (its name was broken in the middle of the
+     words), the buttons of each material beside its fields and the footer with whole words. */
+  .offer-details-header h1 { flex: 1; min-width: 0; }
+  .offer-details-header > :is(.offer-history-open, .offer-details-creating), .offer-items-add-card { width: 100%; justify-content: center; }
+  .offer-details-header > .offer-back-button { margin-top: -4px; }
+  .offer-details-main .offer-items-single { margin: 10px 0 0; }
+  .offer-details-grid .offer-detail-facts { gap: 0 14px; }
+  .offer-details-grid .offer-detail-facts > div { min-height: 0; align-content: start; padding: 12px 0; border-right: 0; overflow-wrap: break-word; }
+  .offer-details-grid .offer-detail-facts > div:nth-child(n + 2) { border-top: 1px solid #e5ebf1; }
+  .offer-details-grid .offer-detail-facts > div:first-child, .offer-details-grid .offer-detail-facts > div:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .offer-materials-card .offer-material-row > :is(span, strong) { grid-column: 2; }
+  .offer-materials-card .offer-material-row > .offer-resource-actions { grid-row: 1 / span 5; }
+  .offer-materials-card .offer-material-row > .offer-quantity-cell { display: block; }
+  .offer-details-footer { padding: 12px; }
+  .offer-details-actions > * { flex: 1 1 calc(50% - 4px); white-space: nowrap; }
+  .offer-details-actions > .offer-discard-button { height: auto; min-height: 44px; padding: 10px; font-size: 14px; }
+  .offer-details-actions > .offer-proposal-button { flex-basis: 100%; }
+
+  /* Fazer proposta: the summary was five columns wide, so the deadline, the quantity and the materials were cut on the right. */
+  .proposal-main .proposal-header > .offer-history-open { width: 100%; justify-content: center; }
+  .proposal-main .proposal-service-summary { grid-template-columns: 90px minmax(0, 1fr); gap: 14px; padding: 16px; }
+  .proposal-main .proposal-service-summary > * { min-width: 0; }
+  .proposal-main .proposal-service-summary > :is(.proposal-service-fact, .proposal-service-summary-copy, .proposal-material-summary) { grid-column: 1 / -1; }
+  .proposal-main .proposal-service-fact { grid-template-columns: 28px minmax(0, 1fr) 28px minmax(0, 1fr); padding: 14px 0 0; border-top: 1px solid #e5ebf1; border-left: 0; }
+  .proposal-main .proposal-service-fact > :is(span, div) { grid-row: 1; }
+  .proposal-main .proposal-service-fact > span:nth-of-type(2) { grid-column: 3; }
+  .proposal-main .proposal-service-fact > div:nth-of-type(2) { grid-column: 4; }
+  .proposal-main .proposal-service-summary-copy { padding: 14px 0 0; border-top: 1px solid #e5ebf1; border-left: 0; }
+  .proposal-main .proposal-material-summary { min-height: 0; padding: 14px 16px; }
+  .proposal-main .proposal-material-summary button { min-height: 32px; align-items: center; }
+}

@@ -124,7 +124,7 @@ body:has(.notes-fab) .dashboard-shell > main:not(:fullscreen) { padding-bottom: 
 .notes-editor-origin { margin: -8px 0 0; font-size: 12px; }
 .notes-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
 .notes-field--full { grid-column: 1 / -1; }
-.payable-modal .notes-pin-field { flex-direction: row; align-items: center; gap: 8px; align-self: end; min-height: 38px; cursor: pointer; }
+.payable-modal .notes-editor label.notes-pin-field { flex-direction: row; align-items: center; gap: 8px; align-self: end; min-height: 38px; cursor: pointer; }
 .payable-modal .notes-pin-field span { display: inline-flex; align-items: center; gap: 5px; }
 .payable-modal .notes-editor input[type="checkbox"] { flex: none; width: 16px; height: 16px; min-height: 0; padding: 0; accent-color: #0c4c91; }
 .payable-modal .notes-editor h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }

@@ -1866,6 +1866,8 @@ button {
   line-height: 1;
 }
 
+.offer-details-code { white-space: nowrap; }
+
 .offer-details-header h1 {
   margin: 0;
   color: #0b101b;
@@ -3346,6 +3348,14 @@ button {
   justify-content: flex-end;
   gap: 9px;
   margin-top: 23px;
+}
+
+.inventory-modal-actions .offer-modal-cancel {
+  min-height: 42px;
+  padding: 0 17px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .material-visual { display: grid; place-items: center; overflow: hidden; background: #edf5ff; color: #1b62aa; border-radius: 6px; }
