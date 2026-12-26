@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
-import { ALL_DAY, DAY_MS, LATE_GRACE_MS, SLOT_MS, WORK_HOURS, addDays, blockOccupancy, blockState, clashWith, clockTime, dayStart, firstFree, handPieces, holdReason, isWorkday, localDay, orderForecast, planningBacklog, scheduleHours, workBetween, workHoursText, workPieces } from '../server/planningRules.js'
+import { ALL_DAY, DAY_MS, LATE_GRACE_MS, SLOT_MS, WORK_HOURS, addDays, blockOccupancy, blockState, clashWith, clockTime, dayStart, firstFree, handPieces, holdReason, isWorkday, localDay, orderForecast, planningBacklog, planningSnapshot, scheduleHours, workBetween, workHoursText, workPieces } from '../server/planningRules.js'
 import { DEFAULT_WEEK, scheduleVersions } from '../server/productivityRules.js'
 
 const at = (date, time) => new Date(Date.parse(`${date}T${time}:00-03:00`)).toISOString()
@@ -269,10 +269,15 @@ test('planning: a late block keeps its machine busy, a block done early frees it
   assert.match(inUse.data.message, new RegExp(`A máquina Torno 01 está em uso pela ${order.code} \\(etapa Tornearia\\): Ana Teste está trabalhando nela desde .*, com 0 de 10 peças prontas\\. Pelo que falta, ela só fica livre às`))
   plan = (await fixture.adminRequest(`/planning?from=${today}`)).data
   assert.deepEqual(plan.holding.map((item) => [item.id, item.running, item.workers]), [[live.id, true, 'Ana Teste']])
+  // "Agora" is the moment the plan was read, where the work in progress stops: it still tells who is on the Torno (2026-12-24).
+  const reality = (data, at = data.now) => planningSnapshot(data.resources, [...data.blocks, ...data.holding], data.actual, at, data.now).find((row) => row.resource.id === 'torno').real.map((item) => `${item.employeeName} · ${item.orderCode}`)
+  assert.deepEqual(reality(plan), [`Ana Teste · ${order.code}`])
+  assert.deepEqual(reality(plan, plan.now + 60000), [], 'nothing real is told of the time to come')
 
   // She makes the 10 pieces now: the rest of its block is free again.
   const stageKey = (await fixture.adminRequest('/operations/orders')).data.items.find((item) => item.code === order.code).operation.stages[0].key
   assert.equal((await fixture.request(`/operations/orders/${order.code}/stages/${stageKey}`, 'POST', { quantity: 10, sessionId: started.data.session.id, sessionToken: started.data.sessionToken }, operator)).status, 200)
+  assert.deepEqual(reality((await fixture.adminRequest(`/planning?from=${today}`)).data), [], 'the work is over: the Torno is stopped now')
   const next = Math.ceil(Date.now() / SLOT_MS) * SLOT_MS
   const painting = await fixture.adminRequest('/planning/blocks', 'POST', block({ stageCode: 'painting', start: new Date(next).toISOString() }))
   assert.equal(painting.status, 201, painting.data?.message)

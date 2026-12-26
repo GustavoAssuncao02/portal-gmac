@@ -15,6 +15,8 @@ export const releaseNotes = [
       '• Botões, buscas e cartões com o mesmo padrão em todas as telas.',
       'Ofertas e serviços',
       '• “Detalhes da oferta” e “Fazer proposta” exibidas por completo no celular e no tablet.',
+      'Planejamento',
+      '• O painel “Agora” indica quem está trabalhando em cada máquina em uso.',
       'Melhorias gerais',
       '• Correções visuais em campos de busca e de valor, gráficos e temas escuros.',
     ],

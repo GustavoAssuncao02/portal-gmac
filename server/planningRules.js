@@ -411,7 +411,8 @@ export function orderForecast(order, blocks, now) {
 }
 
 // The plan at one moment, resource by resource: busy (a block covers it), idle (with the free interval around it) or
-// unavailable (maintenance). Up to now it also tells what really happened (who worked there at that moment).
+// unavailable (maintenance). Up to now it also tells what really happened (who worked there at that moment). The work in
+// progress has no end: its interval stops at the reading of the plan, which is the very moment of "Agora" (2026-12-24).
 // A block of /planning (it carries its state) holds its machine as it really goes (blockOccupancy, 2026-11-28): a late
 // stage until the machine should be free, one done early only until it was done. `until`: when the busy machine is free.
 export function planningSnapshot(resources, blocks, actual, at, now) {
@@ -421,7 +422,7 @@ export function planningSnapshot(resources, blocks, actual, at, now) {
       .flatMap((item) => { const held = span(item); return held ? [{ item, ...held }] : [] }).sort((left, right) => left.start - right.start)
     const current = own.find((entry) => entry.start <= at && at < entry.end) || null
     const previous = Math.max(0, ...own.filter((entry) => entry.end <= at).map((entry) => entry.end)) || null, next = own.find((entry) => entry.start > at)
-    const real = at <= now ? actual.filter((item) => item.resourceType === resource.type && String(item.resourceId) === String(resource.id) && item.start <= at && at < item.end) : []
+    const real = at <= now ? actual.filter((item) => item.resourceType === resource.type && String(item.resourceId) === String(resource.id) && item.start <= at && (item.active || at < item.end)) : []
     return { resource, state: resource.maintenance ? 'unavailable' : current ? 'busy' : 'idle', block: current?.item || null, until: current?.end ?? null, freeFrom: current ? null : previous, freeUntil: current ? null : next ? next.start : null, real }
   })
 }

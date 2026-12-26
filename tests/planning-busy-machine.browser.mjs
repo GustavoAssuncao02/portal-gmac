@@ -78,6 +78,9 @@ try {
   if (localDay(before) === localDay(Date.now())) assert.match(await tornoRow.locator('.planning-held').innerText(), new RegExp(`Em uso · ${old.code} · livre às ${freeText()}`))
   // The panel of the moment says the same: the Torno is busy (in use) and when it is free.
   if (localDay(before) === localDay(Date.now())) assert.match(await page.locator('.planning-snapshot').innerText(), new RegExp(`Ocupadas \\(1 de 1\\)[\\s\\S]*TORNO 01[\\s\\S]*${old.code} · Tornearia · em uso, livre às ${freeText()}`))
+  // And who is on it: "Agora" said "Real: parada" for a machine in use (2026-12-24).
+  assert.match(await page.locator('.planning-snapshot').innerText(), new RegExp(`Real: Ataildo Teste · ${old.code}`))
+  assert.doesNotMatch(await page.locator('.planning-snapshot').innerText(), /Real: parada/)
   await page.screenshot({ path: 'test-results/planning/agenda-em-uso.png' })
   // The band opens the stage that holds the Torno (to move it, or see who is on it).
   await tornoRow.locator('.planning-held').click()
