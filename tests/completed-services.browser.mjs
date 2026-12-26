@@ -31,8 +31,6 @@ try {
     const page = await browser.newPage({ viewport })
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
-    let reads = 0
-    page.on('request', (request) => { if (request.url().endsWith('/api/operations/orders')) reads++ })
     await page.goto(fixture.url)
     await page.getByLabel('CPF', { exact: true }).fill(env.DEMO_ADMIN_CPF)
     await page.getByLabel('Senha', { exact: true }).fill(env.DEMO_ADMIN_PASSWORD)
@@ -74,9 +72,12 @@ try {
     assert.ok(searchGap >= 19, `Search must have space above table: ${searchGap}px`)
     await page.screenshot({ path: `test-results/completed-services-${viewport.width}.png`, fullPage: true })
     if (viewport.width === 1920) {
-      const initialReads = reads
-      await page.waitForTimeout(10500)
-      assert.ok(reads > initialReads, 'Archive must refresh automatically')
+      // With the live connection open the list is read again when something changes, not every 10 s (src/polling.js: its
+      // timer waits a minute without news; the 10 s timer of a portal without the connection is in operator-polling).
+      const renamed = page.locator('.admin-os-table tbody tr').filter({ hasText: newCode }).getByText(/Estrutura alterada por outra pessoa/i)
+      assert.equal(await renamed.count(), 0)
+      await fixture.mutateStore((store) => { store.orders.find((order) => order.code === newCode).service = 'Estrutura alterada por outra pessoa' })
+      await renamed.first().waitFor({ timeout: 15000 })
     }
     await navigate('Servi\u00e7os em andamento')
     // A finished OS not concluded yet waits for its NF-e in the "Não faturado" block, apart from the production.
@@ -126,5 +127,5 @@ try {
     assert.deepEqual(errors, [])
     await page.close()
   }
-  console.log('Completed services verified: explicit confirmation, newest completion first, search, reload, polling, OS access, reopen and no page overflow on desktop/iPhone 15/Pro Max.')
+  console.log('Completed services verified: explicit confirmation, newest completion first, search, reload, change of another person shown by itself, OS access, reopen and no page overflow on desktop/iPhone 15/Pro Max.')
 } finally { await browser.close(); await fixture.close() }
