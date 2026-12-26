@@ -1905,6 +1905,20 @@ button {
   margin-top: 25px;
 }
 
+/* The two cards need 1090 px side by side (330 + 15 + 745). With less room (1280 px of screen with the menu open, a tablet
+   lying down) the right one ran off the edge (2026-12-24): down to 1001 px the lists take narrower columns, below that the
+   cards go one under the other. The limits are the width left by the menu; from 1090 px up nothing changes. */
+.offer-details-board { container: offer-details / inline-size; }
+@media (min-width: 761px) {
+  @container offer-details (min-width: 1001px) and (max-width: 1089.98px) {
+    .offer-details-grid { grid-template-columns: 330px minmax(0, 1fr); }
+    .offer-details-grid :is(.offer-materials-head, .offer-material-row) { grid-template-columns: 56px minmax(120px, 1.5fr) 72px minmax(100px, 1.1fr) 75px 75px 64px; }
+  }
+  @container offer-details (max-width: 1000.98px) {
+    .offer-details-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
 .offer-information-card,
 .offer-materials-card {
   min-width: 0;
