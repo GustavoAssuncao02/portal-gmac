@@ -108,16 +108,49 @@
   animation: ny-shimmer 4s linear infinite;
 }
 
+/* Countdown under the signature, centered with the card (same shift). It comes in after the signature is complete. */
+.login-page--new-year .ny-countdown {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin-top: 10px;
+  color: #5b6b7d;
+  line-height: 1.25;
+  text-align: center;
+  transform: translateX(-18px);
+  animation: ny-countdown-in 0.8s ease 4.4s both;
+}
+.login-page--new-year .ny-countdown__label { font-size: 12px; }
+.login-page--new-year .ny-countdown__time { display: flex; justify-content: center; gap: 9px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.login-page--new-year .ny-countdown__time b { color: #0b315d; font-size: 16px; font-weight: 700; }
+:root[data-theme="dark"] .login-page--new-year .ny-countdown { color: #a9bbcf; }
+:root[data-theme="dark"] .login-page--new-year .ny-countdown__time b { color: #e1ebf6; }
+@keyframes ny-countdown-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (min-width: 761px) and (max-width: 1600px) {
+  .login-page--new-year .ny-countdown { transform: translateX(-13px); }
+}
+@media (min-width: 761px) and (max-height: 700px) {
+  .login-page--new-year .ny-countdown { gap: 1px; margin-top: 6px; }
+  .login-page--new-year .ny-countdown__label { font-size: 11px; }
+  .login-page--new-year .ny-countdown__time { font-size: 12px; }
+  .login-page--new-year .ny-countdown__time b { font-size: 14px; }
+}
+
 .login-page--new-year .ny-confetti { position: fixed; inset: 0; z-index: 20; pointer-events: none; opacity: 0; transition: opacity 2s ease; }
 .login-page--new-year .ny-confetti--on { opacity: 1; }
 
 @media (max-width: 760px) {
   .login-page--new-year .ny-badge { margin-top: 12px; padding: 5px 14px; font-size: 12px; }
   .login-page--new-year .ny-badge b { font-size: 13px; }
+  .login-page--new-year .ny-countdown { margin-top: 14px; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .login-page--new-year .brand-intro--play .ny-hat { animation: none; opacity: 1; }
   .login-page--new-year :is(.ny-fireworks, .ny-bokeh, .ny-confetti) { display: none; }
-  .login-page--new-year :is(.ny-tassel, .ny-badge b, .ny-card-bar) { animation: none; }
+  .login-page--new-year :is(.ny-tassel, .ny-badge b, .ny-card-bar, .ny-countdown) { animation: none; }
 }

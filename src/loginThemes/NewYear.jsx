@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { arrivingYear, newYearCountdown } from './calendar.js'
 import './newYear.css'
 
 // New Year look of the login screen (December 27th to January 5th, see calendar.js).
-
-// The year that arrives: in December the next one, in January the one that just started.
-// So "Feliz 2027" from 27/12/2026 to 05/01/2027, "Feliz 2028" from 27/12/2027 to 05/01/2028, and so on.
-export const arrivingYear = (date = new Date()) => date.getMonth() >= 6 ? date.getFullYear() + 1 : date.getFullYear()
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const starPath = 'M12 0l3 9 9 3-9 3-3 9-3-9-9-3 9-3z'
@@ -65,6 +62,31 @@ export function NewYearBadge() {
     <svg className="ny-star" viewBox="0 0 24 24" aria-hidden="true"><path d={starPath} /></svg>
     Feliz <b>{arrivingYear()}</b>
     <svg className="ny-star" viewBox="0 0 24 24" aria-hidden="true"><path d={starPath} /></svg>
+  </div>
+}
+
+// Time left to midnight of January 1st, under the signature of the login card. It leaves the screen when the year arrives.
+export function NewYearCountdown() {
+  const [left, setLeft] = useState(() => newYearCountdown())
+  const running = left != null
+  useEffect(() => {
+    if (!running) return undefined
+    let timer = 0
+    // Each tick waits for the turn of the next second of the clock, so it never drifts or skips one.
+    const wait = () => { timer = window.setTimeout(() => { setLeft(newYearCountdown()); wait() }, 1000 - Date.now() % 1000) }
+    wait()
+    return () => window.clearTimeout(timer)
+  }, [running])
+  if (!running) return null
+  const two = (value) => String(value).padStart(2, '0')
+  return <div className="ny-countdown" role="timer">
+    <span className="ny-countdown__label">Contagem regressiva para {arrivingYear()}</span>
+    <span className="ny-countdown__time">
+      {left.days > 0 && <span><b>{left.days}</b> {left.days === 1 ? 'dia' : 'dias'}</span>}
+      <span><b>{two(left.hours)}</b> h</span>
+      <span><b>{two(left.minutes)}</b> min</span>
+      <span><b>{two(left.seconds)}</b> s</span>
+    </span>
   </div>
 }
 

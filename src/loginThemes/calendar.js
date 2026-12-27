@@ -47,6 +47,18 @@ export function seasonOn(date = new Date()) {
   return null
 }
 
+// The year that arrives: in December the next one, in January the one that just started.
+// So "Feliz 2027" from 27/12/2026 to 05/01/2027, "Feliz 2028" from 27/12/2027 to 05/01/2028, and so on.
+export const arrivingYear = (date = new Date()) => date.getMonth() >= 6 ? date.getFullYear() + 1 : date.getFullYear()
+
+// Time left to the first midnight of the arriving year, by the browser's clock; null once it has arrived. The seconds are
+// rounded up, so the last one shown before midnight is 1.
+export function newYearCountdown(date = new Date()) {
+  const left = Math.ceil((new Date(arrivingYear(date), 0, 1) - date) / 1000)
+  if (left <= 0) return null
+  return { days: Math.floor(left / 86400), hours: Math.floor(left / 3600) % 24, minutes: Math.floor(left / 60) % 60, seconds: left % 60 }
+}
+
 // "?tema=<name>" in the address shows a look on any day, to check it beforehand ("?tema=normal" shows none).
 // Accents, hyphens and capitals are ignored: "?tema=sao-joao" and "?tema=saojoao" are the same.
 const previews = {

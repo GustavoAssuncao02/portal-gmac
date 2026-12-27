@@ -1,5 +1,5 @@
 import { ChristmasCardSnow, ChristmasFrost, ChristmasHat, ChristmasSky, ChristmasSnow, ChristmasSnowbank } from './Christmas.jsx'
-import { NewYearAura, NewYearBadge, NewYearCardBar, NewYearConfetti, NewYearHat, NewYearSky } from './NewYear.jsx'
+import { NewYearAura, NewYearBadge, NewYearCardBar, NewYearConfetti, NewYearCountdown, NewYearHat, NewYearSky } from './NewYear.jsx'
 import { FxAura, FxBadge, FxCardDecor, FxLogoBehind, FxLogoFront, FxPageParticles, FxPanelBack, FxPanelFront, fxThemes } from './FxTheme.jsx'
 
 // Commemorative looks of the login screen. calendar.js says which one is on today ("season": 'christmas', 'new-year',
@@ -21,6 +21,11 @@ export function SeasonCardDecor({ season }) {
   if (season === 'christmas') return <ChristmasCardSnow />
   if (season === 'new-year') return <NewYearCardBar />
   return fxThemes[season] ? <FxCardDecor theme={fxThemes[season]} /> : null
+}
+
+// Under the signature, below the login card.
+export function SeasonFooter({ season }) {
+  return season === 'new-year' ? <NewYearCountdown /> : null
 }
 
 // Inside the logo, behind the symbol.

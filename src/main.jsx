@@ -98,7 +98,7 @@ import { DesiredDate, ExecutionTermField, ExecutionTermModal } from './Execution
 import { isDay, termDays, termOf, termOrder, termText } from '../server/executionTerm.js'
 import LoginBrandPanel from './LoginBrandPanel.jsx'
 import VexoSignature from './VexoSignature.jsx'
-import { SeasonBackdrop, SeasonCardDecor, loginSeason, seasonClassName } from './loginThemes/LoginSeason.jsx'
+import { SeasonBackdrop, SeasonCardDecor, SeasonFooter, loginSeason, seasonClassName } from './loginThemes/LoginSeason.jsx'
 import { BirthdayGreeting, birthdayPreview, firstName, isBirthday } from './loginThemes/Birthday.jsx'
 import { applySeasonIcons } from './loginThemes/seasonIcons.js'
 import SectorPicker from './SectorPicker.jsx'
@@ -3527,6 +3527,7 @@ function App() {
           </>}
         </div>
         <VexoSignature season={season} />
+        <SeasonFooter season={season} />
       </section>
     </main>
     {birthdayScreen}
