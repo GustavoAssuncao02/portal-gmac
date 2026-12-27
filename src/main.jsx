@@ -98,9 +98,8 @@ import { DesiredDate, ExecutionTermField, ExecutionTermModal } from './Execution
 import { isDay, termDays, termOf, termOrder, termText } from '../server/executionTerm.js'
 import LoginBrandPanel from './LoginBrandPanel.jsx'
 import VexoSignature from './VexoSignature.jsx'
-import { SeasonBackdrop, SeasonCardDecor, SeasonFooter, loginSeason, seasonClassName } from './loginThemes/LoginSeason.jsx'
+import { SeasonBackdrop, SeasonCardDecor, SeasonFooter, seasonClassName, useLoginSeason } from './loginThemes/LoginSeason.jsx'
 import { BirthdayGreeting, birthdayPreview, firstName, isBirthday } from './loginThemes/Birthday.jsx'
-import { applySeasonIcons } from './loginThemes/seasonIcons.js'
 import SectorPicker from './SectorPicker.jsx'
 import OperatorMachinePicker from './OperatorMachinePicker.jsx'
 import PlanningScreen from './PlanningScreen.jsx'
@@ -3105,6 +3104,8 @@ function App() {
   const [messageError, setMessageError] = useState(false)
   const [isDashboard, setIsDashboard] = useState(false)
   useUserActivity(isDashboard || Boolean(operatorToken))
+  // Commemorative look of the login and of the tab icon today, or null.
+  const season = useLoginSeason()
   // Birthday screen after the login ({ name, user, token }): the portal opens when the person goes on.
   const [birthday, setBirthday] = useState(null)
   const [adminUser, setAdminUser] = useState(null)
@@ -3457,7 +3458,6 @@ function App() {
 
   // Commemorative looks (Christmas, New Year, Carnival...; dates in loginThemes/calendar.js): decorations on top of
   // the same screen, the login itself is unchanged.
-  const season = loginSeason()
   return (<>
     <main className={`login-page${seasonClassName(season)}`}>
       <LoginBrandPanel season={season} />
@@ -3538,8 +3538,6 @@ function App() {
 installClientLog()
 // Each request says the version of the portal open here; a refused session goes back to the login.
 installApiSession()
-// In a commemorative season the tab and shortcut icons wear that season's accessory, like the login logo.
-applySeasonIcons()
 
 // The new version notice covers every screen: login, administrative portal and the operator's tablet.
 createRoot(document.getElementById('root')).render(

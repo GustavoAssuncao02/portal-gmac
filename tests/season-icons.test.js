@@ -30,9 +30,9 @@ test('the app manifest wears the icons of the day in Bahia and is untouched outs
   assert.equal(christmas.name, 'Portal GMAC')
   assert.equal(christmas.display, 'fullscreen')
   assert.deepEqual(christmas.icons.map((icon) => icon.src), ['/images/seasonal-icons/christmas-192.png', '/images/seasonal-icons/christmas-512.png', '/images/seasonal-icons/christmas-maskable-512.png'])
-  // New Year goes into January.
-  assert.equal(JSON.parse(seasonalManifest(manifest, '2027-01-05')).icons[0].src, '/images/seasonal-icons/new-year-192.png')
-  assert.equal(seasonalManifest(manifest, '2027-01-06'), manifest)
+  // New Year goes into January, until the end of the 4th.
+  assert.equal(JSON.parse(seasonalManifest(manifest, '2027-01-04')).icons[0].src, '/images/seasonal-icons/new-year-192.png')
+  assert.equal(seasonalManifest(manifest, '2027-01-05'), manifest)
   assert.equal(seasonalManifest(manifest, '2026-11-30'), manifest)
 })
 

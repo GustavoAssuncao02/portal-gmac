@@ -19,7 +19,8 @@ const secondSunday = (year, month) => dayNumber(year, month, 1 + (7 - new Date(D
 // [first day, last day] of each look in a given year.
 export const seasonPeriods = [
   { id: 'christmas', range: (year) => [dayNumber(year, 12, 1), dayNumber(year, 12, 26)] },
-  { id: 'new-year', range: (year) => [dayNumber(year, 12, 27), dayNumber(year + 1, 1, 5)] },
+  // Until the end of January 4th: at 00:00 of January 5th the portal is back to normal.
+  { id: 'new-year', range: (year) => [dayNumber(year, 12, 27), dayNumber(year + 1, 1, 4)] },
   // From the Friday before Carnival to Ash Wednesday.
   { id: 'carnaval', range: (year) => [easterDay(year) - 51, easterDay(year) - 46] },
   // Holy Week, from Monday to Easter Sunday.
@@ -48,7 +49,7 @@ export function seasonOn(date = new Date()) {
 }
 
 // The year that arrives: in December the next one, in January the one that just started.
-// So "Feliz 2027" from 27/12/2026 to 05/01/2027, "Feliz 2028" from 27/12/2027 to 05/01/2028, and so on.
+// So "Feliz 2027" from 27/12/2026 to 04/01/2027, "Feliz 2028" from 27/12/2027 to 04/01/2028, and so on.
 export const arrivingYear = (date = new Date()) => date.getMonth() >= 6 ? date.getFullYear() + 1 : date.getFullYear()
 
 // Time left to the first midnight of the arriving year, by the browser's clock; null once it has arrived. The seconds are

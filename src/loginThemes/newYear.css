@@ -1,4 +1,4 @@
-/* New Year look of the login (December 27th to January 5th, see calendar.js). Every rule hangs on
+/* New Year look of the login (December 27th to January 4th, see calendar.js). Every rule hangs on
    .login-page--new-year, so outside the season none of it applies. The logo intro keeps its own timings:
    the party hat falls right after the symbol turns (it ends at 0.9 s) and the fireworks, lights, sparkles,
    "Feliz" badge and confetti come in when the intro ends (3.6 s), through the .season-on class of the brand panel. */
@@ -126,7 +126,14 @@
 .login-page--new-year .ny-countdown__label { font-size: 12px; }
 .login-page--new-year .ny-countdown__time { display: flex; justify-content: center; gap: 9px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .login-page--new-year .ny-countdown__time b { color: #0b315d; font-size: 16px; font-weight: 700; }
+/* As tall as the two lines of the countdown, so the card does not move when the year turns. */
+.login-page--new-year .ny-countdown__greeting { display: flex; align-items: center; gap: 8px; color: #0b315d; font-size: 23px; font-weight: 700; line-height: 38px; animation: ny-greeting-in 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.login-page--new-year .ny-countdown__greeting b { color: #a86f14; }
+.login-page--new-year .ny-countdown__greeting .ny-star { width: 13px; height: 13px; fill: var(--ny-gold); }
+@keyframes ny-greeting-in { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
 :root[data-theme="dark"] .login-page--new-year .ny-countdown { color: #a9bbcf; }
+:root[data-theme="dark"] .login-page--new-year .ny-countdown__greeting { color: #e1ebf6; }
+:root[data-theme="dark"] .login-page--new-year .ny-countdown__greeting b { color: var(--ny-gold-2); }
 :root[data-theme="dark"] .login-page--new-year .ny-countdown__time b { color: #e1ebf6; }
 @keyframes ny-countdown-in { from { opacity: 0; } to { opacity: 1; } }
 
@@ -136,6 +143,7 @@
 @media (min-width: 761px) and (max-height: 700px) {
   .login-page--new-year .ny-countdown { gap: 1px; margin-top: 6px; }
   .login-page--new-year .ny-countdown__label { font-size: 11px; }
+  .login-page--new-year .ny-countdown__greeting { font-size: 20px; line-height: 32px; }
   .login-page--new-year .ny-countdown__time { font-size: 12px; }
   .login-page--new-year .ny-countdown__time b { font-size: 14px; }
 }
@@ -152,5 +160,5 @@
 @media (prefers-reduced-motion: reduce) {
   .login-page--new-year .brand-intro--play .ny-hat { animation: none; opacity: 1; }
   .login-page--new-year :is(.ny-fireworks, .ny-bokeh, .ny-confetti) { display: none; }
-  .login-page--new-year :is(.ny-tassel, .ny-badge b, .ny-card-bar, .ny-countdown) { animation: none; }
+  .login-page--new-year :is(.ny-tassel, .ny-badge b, .ny-card-bar, .ny-countdown, .ny-countdown__greeting) { animation: none; }
 }

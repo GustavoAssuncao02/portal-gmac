@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { arrivingYear, newYearCountdown } from './calendar.js'
 import './newYear.css'
 
-// New Year look of the login screen (December 27th to January 5th, see calendar.js).
+// New Year look of the login screen (December 27th to January 4th, see calendar.js).
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const starPath = 'M12 0l3 9 9 3-9 3-3 9-3-9-9-3 9-3z'
@@ -65,7 +65,7 @@ export function NewYearBadge() {
   </div>
 }
 
-// Time left to midnight of January 1st, under the signature of the login card. It leaves the screen when the year arrives.
+// Time left to midnight of January 1st, under the signature of the login card. When the year arrives, "Feliz <year>" takes its place.
 export function NewYearCountdown() {
   const [left, setLeft] = useState(() => newYearCountdown())
   const running = left != null
@@ -77,7 +77,13 @@ export function NewYearCountdown() {
     wait()
     return () => window.clearTimeout(timer)
   }, [running])
-  if (!running) return null
+  if (!running) return <div className="ny-countdown">
+    <strong className="ny-countdown__greeting" role="status">
+      <svg className="ny-star" viewBox="0 0 24 24" aria-hidden="true"><path d={starPath} /></svg>
+      Feliz <b>{arrivingYear()}</b>
+      <svg className="ny-star" viewBox="0 0 24 24" aria-hidden="true"><path d={starPath} /></svg>
+    </strong>
+  </div>
   const two = (value) => String(value).padStart(2, '0')
   return <div className="ny-countdown" role="timer">
     <span className="ny-countdown__label">Contagem regressiva para {arrivingYear()}</span>

@@ -1,7 +1,7 @@
 // Icons that follow the commemorative looks of the login screen (calendar.js): in each season the browser tab, the
 // shortcut and the installed app show the GMAC icon with that season's accessory. The pictures are made by
 // scripts/build-seasonal-icons.mjs into public/images/seasonal-icons/. Shared by the server (manifest) and the screens.
-import { loginSeason, seasonPeriods } from './calendar.js'
+import { seasonPeriods } from './calendar.js'
 
 const seasons = new Set(seasonPeriods.map((period) => period.id))
 const file = (season, format) => `/images/seasonal-icons/${season}-${format}.png`
@@ -20,10 +20,13 @@ export function seasonIcons(season) {
   }
 }
 
-// Tab icon and shortcut icon of the page (index.html), by the browser's date like the login look ("?tema=" previews it).
-export function applySeasonIcons(season = loginSeason()) {
+// Tab icon and shortcut icon of the page (index.html), the same look as the login; outside the seasons, the normal ones.
+export function applySeasonIcons(season) {
   const icons = seasonIcons(season)
-  if (!icons) return
-  document.querySelector('link[rel="icon"]')?.setAttribute('href', icons.favicon)
-  document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', icons.touch)
+  for (const [rel, seasonal] of [['icon', icons?.favicon], ['apple-touch-icon', icons?.touch]]) {
+    const link = document.querySelector(`link[rel="${rel}"]`)
+    if (!link) continue
+    link.dataset.normal ||= link.getAttribute('href')
+    link.setAttribute('href', seasonal || link.dataset.normal)
+  }
 }

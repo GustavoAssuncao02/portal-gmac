@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { loginSeason } from './calendar.js'
+import { applySeasonIcons } from './seasonIcons.js'
 import { ChristmasCardSnow, ChristmasFrost, ChristmasHat, ChristmasSky, ChristmasSnow, ChristmasSnowbank } from './Christmas.jsx'
 import { NewYearAura, NewYearBadge, NewYearCardBar, NewYearConfetti, NewYearCountdown, NewYearHat, NewYearSky } from './NewYear.jsx'
 import { FxAura, FxBadge, FxCardDecor, FxLogoBehind, FxLogoFront, FxPageParticles, FxPanelBack, FxPanelFront, fxThemes } from './FxTheme.jsx'
@@ -5,7 +8,20 @@ import { FxAura, FxBadge, FxCardDecor, FxLogoBehind, FxLogoFront, FxPageParticle
 // Commemorative looks of the login screen. calendar.js says which one is on today ("season": 'christmas', 'new-year',
 // one of the fxThemes or null); these pieces put it on the screen. They only add decorations on top of the normal
 // screen: nothing in them takes part in the login itself.
-export { loginSeason } from './calendar.js'
+
+// The look of today, also in the tab icon. It is checked at every turn of the minute, so a page left open changes its look
+// at midnight, without reloading.
+export function useLoginSeason() {
+  const [season, setSeason] = useState(() => loginSeason())
+  useEffect(() => {
+    let timer = 0
+    const wait = () => { timer = window.setTimeout(() => { setSeason(loginSeason()); wait() }, 60000 - Date.now() % 60000) }
+    wait()
+    return () => window.clearTimeout(timer)
+  }, [])
+  useEffect(() => applySeasonIcons(season), [season])
+  return season
+}
 
 export const seasonClassName = (season) => season ? ` login-page--${season}${fxThemes[season] ? ' login-page--fx' : ''}` : ''
 
