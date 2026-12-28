@@ -131,6 +131,10 @@ test('the PDC typed in the sheet waits for the acceptance, goes to the OS and co
   // With the OS, the sheet and Ver OS change the same field.
   await save({ purchaseOrderNumber: '4500000002' })
   assert.equal((await stored()).order.purchaseOrderNumber, '4500000002')
+  // More than one PDC (2026-12-28), and one of them taken out.
+  assert.equal((await save({ purchaseOrderNumber: '4500000002,4500000003 ' })).data.item.purchaseOrderNumber, '4500000002, 4500000003')
+  assert.equal((await stored()).order.purchaseOrderNumber, '4500000002, 4500000003')
+  await save({ purchaseOrderNumber: '4500000002' })
   const undone = await f.adminRequest(`/offers/${offer.id}/unaccept`, 'POST')
   assert.equal(undone.status, 200, JSON.stringify(undone.data))
   now = await stored()
@@ -200,6 +204,13 @@ test('the Excel is the sheet of the office: nine columns, the rows of the screen
     const page = await document.getPage(1)
     return { pages: document.numPages, view: page.view, text: (await page.getTextContent()).items.map((item) => item.str).join(' ').replace(/\s+/g, ' ') }
   }
+  // More than one PDC: one below the other, in the Excel and in the PDF.
+  await f.adminRequest(`/nestle-quotes/${offers[1].id}`, 'PUT', { purchaseOrderNumber: '4500000002, 4500000003, 4500000004' })
+  const several = (await download({ ids: [offers[1].id] })).getRow(4)
+  assert.equal(several.getCell(8).text, '4500000002\n4500000003\n4500000004')
+  assert.ok(several.height >= 54, `three lines fit: ${several.height}`)
+  assert.match((await pdfOf({ ids: [offers[1].id] })).text, /4500000002 4500000003 4500000004/)
+  await f.adminRequest(`/nestle-quotes/${offers[1].id}`, 'PUT', { purchaseOrderNumber: '' })
   const printed = await pdfOf({ ids: [offers[0].id], filters: 'Com PDC · ✓' })
   assert.equal(printed.pages, 1)
   for (const text of ['PEDIDOS DE ORÇAMENTO - NESTLÉ', 'Filtros: Com PDC ·', '1 orçamento', offers[0].proposal.document.number, 'PEÇA UM', '(11) 9 H', '(4) 33 KG', '4500000001', 'Página 1 de 1']) assert.ok(printed.text.includes(text), `${text} em ${printed.text}`)

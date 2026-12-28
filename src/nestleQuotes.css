@@ -65,7 +65,9 @@ td.nestle-col-value, th.nestle-col-value { text-align: right; }
 .nestle-col-value strong { white-space: nowrap; }
 
 .nestle-pdc { display: flex; align-items: center; justify-content: space-between; gap: 5px; width: 100%; min-height: 32px; padding: 4px 5px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #203e58; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; text-align: left; cursor: text; }
+.nestle-pdc > span { white-space: pre-line; }
 .nestle-pdc--empty { overflow-wrap: normal; }
+.nestle-table .nestle-pdc-hint { display: block; margin-top: 3px; color: #49657d; font-size: 11px; line-height: 1.25; }
 .nestle-pdc svg { flex: none; color: #6b8095; }
 .nestle-pdc:not(.nestle-pdc--empty) svg { display: none; }
 .nestle-pdc:hover, .nestle-pdc:focus-visible { border-color: #9dbcd8; background: #fff; }

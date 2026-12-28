@@ -7,6 +7,8 @@ import { upper } from './displayCase.js'
 import { quantityLabel } from '../server/quantityUnits.js'
 import { retroactiveOrderDay } from '../server/retroactiveEntry.js'
 import { uploadPurchaseOrders } from './purchaseOrders.js'
+import PurchaseOrderFields from './PurchaseOrderFields.jsx'
+import { purchaseOrderNumbers, purchaseOrderText } from '../server/purchaseOrderNumbers.js'
 import { REJECTION_TEXT_MAX } from '../server/offerRejection.js'
 import { isMultiItem, itemCount, offerItemList, offerLocked, pendingOfferItems, workTitle } from '../server/offerItems.js'
 import { changesItems } from '../server/quoteData.js'
@@ -70,7 +72,7 @@ export function UndoRejectModal({ offer, onConfirm, onClose }) {
 const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 // Accepting creates the OS right away and takes its material out of the stock, so it is confirmed first. It also asks
-// for the client's documents: Nº do pedido de compra, Nota de entrada and their files (more than one, kept in "Anexos
+// for the client's documents: Nº do pedido de compra (one or more), Nota de entrada and their files (more than one, kept in "Anexos
 // administrativos"). "Sim, aceitar e gerar a OS" needs both numbers; "Gerar OS com informações pendentes" keeps whatever
 // was filled in and leaves the rest for Ver OS, where Serviços em andamento keeps pointing it out. The date of the OS is
 // not asked: a retroactive offer opens its OS on its "Data da solicitação", the others on the day of the acceptance.
@@ -86,7 +88,7 @@ const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'curr
 export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnlySave = null }) {
   const formId = useId(), [busy, setBusy] = useState(false), [error, setError] = useState('')
   // The PDC already typed in Orçamentos Nestlé comes filled in.
-  const [purchaseOrder, setPurchaseOrder] = useState(offer.purchaseOrderNumber || ''), [entryInvoice, setEntryInvoice] = useState(''), [files, setFiles] = useState([]), [opened, setOpened] = useState(null)
+  const [purchaseOrders, setPurchaseOrders] = useState(() => purchaseOrderNumbers(offer.purchaseOrderNumber)), [entryInvoice, setEntryInvoice] = useState(''), [files, setFiles] = useState([]), [opened, setOpened] = useState(null)
   const several = isMultiItem(offer)
   const [approved, setApproved] = useState(() => pendingOfferItems(offer).map((item) => item.id))
   const chosen = several ? offerItemList(offer).filter((item) => !item.orderCode && approved.includes(item.id)) : []
@@ -114,7 +116,7 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnly
     if (dataAsked && takeData === null) { setError(`Escolha com quais dados o sistema fica: os da cotação nº ${another.number} ou os de hoje.`); return }
     setBusy(true); setError('')
     try {
-      const created = await onConfirm({ purchaseOrderNumber: purchaseOrder.trim(), entryInvoiceNumber: entryInvoice.trim(), ...(days !== null && delivery ? { deliveryDay: delivery } : {}), ...(several ? { items: chosen.map((item) => item.id) } : {}), ...(another ? { quote: { id: another.id, takeData: dataAsked ? takeData : false } } : {}) })
+      const created = await onConfirm({ purchaseOrderNumber: purchaseOrderText(purchaseOrders), entryInvoiceNumber: entryInvoice.trim(), ...(days !== null && delivery ? { deliveryDay: delivery } : {}), ...(several ? { items: chosen.map((item) => item.id) } : {}), ...(another ? { quote: { id: another.id, takeData: dataAsked ? takeData : false } } : {}) })
       const orders = Array.isArray(created?.items) ? created.items : [created?.item ?? created]
       const order = orders[0]
       if (files.length) {
@@ -136,7 +138,7 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnly
     : <><button className="admin-tool-button" type="button" disabled={busy} onClick={onOnlySave || onClose}>{onOnlySave ? 'Só salvar o PDC' : 'Cancelar'}</button><button className="admin-tool-button" type="button" disabled={busy || !quotes} title="Gera a OS com o que foi preenchido. O que faltar pode ser informado depois em Ver OS." onClick={accept}>{pendingLabel}</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy || !quotes || (several && !chosen.length)}>{busy ? (label ? 'Abrindo...' : 'Aceitando...') : label ? 'Sim, abrir a OS' : several ? `Sim, aceitar e gerar ${chosen.length} OS` : 'Sim, aceitar e gerar a OS'}</button></>
   return <PayableModal title={label ? 'Abrir a OS da etiqueta?' : 'Tem certeza que deseja aceitar a oferta?'} busy={busy} onClose={opened ? finish : onClose} footer={footer}>
     <p><strong>{several ? `${offer.code} · ${itemCount(offer)} itens · ${upper(offer.company)}` : `${offer.code} · ${upper(workTitle(offer))}`}</strong></p>
-    {onOnlySave && <p className="offer-accept-saved" role="status">O PDC <strong>{offer.purchaseOrderNumber}</strong> já está salvo. Aproveite para aceitar a oferta e gerar a OS.</p>}
+    {onOnlySave && <p className="offer-accept-saved" role="status">{purchaseOrderNumbers(offer.purchaseOrderNumber).length > 1 ? <>Os PDC <strong>{offer.purchaseOrderNumber}</strong> já estão salvos.</> : <>O PDC <strong>{offer.purchaseOrderNumber}</strong> já está salvo.</>} Aproveite para aceitar a oferta e gerar a OS.</p>}
     {quotes?.length > 1 && <ChoiceList legend="Qual cotação o cliente aprovou?" name={`${formId}-quote`} value={quoteId} onChange={pickQuote} disabled={busy || Boolean(opened)} options={quotes.map((item) => ({ value: item.id, label: `${item.number ? `Nº ${item.number}` : 'Sem número'} · ${brl(item.total)}${item.current ? ' · principal' : ''}`, detail: [item.generatedAt && `Gerada em ${moment(item.generatedAt)}`, item.sentAt && `enviada em ${moment(item.sentAt)}`].filter(Boolean).join(' · ') }))} />}
     {!quotes && <p role="status">Conferindo as cotações desta oferta...</p>}
     {another && differences.length > 0 && <div className="offer-accept-differences">
@@ -150,14 +152,14 @@ export function AcceptOfferModal({ offer, onConfirm, onAccepted, onClose, onOnly
       : <dl className="offer-decision-facts"><div><dt>{another ? 'Cotação' : 'Opção'}</dt><dd>{another ? `Nº ${another.number}` : `Proposta ${offer.proposal?.key}`}</dd></div><div><dt>Valor da OS</dt><dd>{brl(another ? another.total : osValueOf(offer.proposal))}</dd></div><div><dt>Quantidade</dt><dd>{takeData && quantityRow ? quantityRow.quoted : quantityLabel(offer.quantity, offer.quantityUnit, { short: true })}</dd></div></dl>}
     <form id={formId} className="payable-form offer-accept-po" onSubmit={submit}><fieldset disabled={busy || Boolean(opened)}>
       <div className="offer-accept-po-row">
-        <label>Nº do pedido de compra<input value={purchaseOrder} maxLength={80} onChange={(event) => setPurchaseOrder(event.target.value)} placeholder="Número enviado pelo cliente" required /></label>
+        <PurchaseOrderFields values={purchaseOrders} onChange={setPurchaseOrders} required />
         <label>Nota de entrada<input value={entryInvoice} maxLength={80} onChange={(event) => setEntryInvoice(event.target.value)} placeholder="Número da nota de entrada" required /></label>
       </div>
       {days !== null && <DeliveryDayField days={days} value={delivery} onChange={setDelivery} min={retroDay} />}
       <label>Anexos (opcional)<input type="file" multiple aria-label="Anexos do pedido de compra e da nota de entrada" onChange={(event) => setFiles([...event.target.files])} /></label>
       <p className="offer-accept-po-note">Os anexos vão para os Anexos administrativos da OS. Sem algum destes dados agora? Use “{pendingLabel}”: o que faltar pode ser informado depois em Ver OS.</p>
     </fieldset></form>
-    {several && <p className="offer-accept-items-note">{chosen.length ? <>Serão geradas <strong>{chosen.length} OS</strong> agora, uma para cada item aprovado, com o mesmo pedido de compra.</> : 'Marque pelo menos um item aprovado pelo cliente.'}{chosen.length < pendingOfferItems(offer).length ? ` ${pendingOfferItems(offer).length - chosen.length === 1 ? 'O item não marcado fica' : 'Os itens não marcados ficam'} como “Não aprovado” e ${pendingOfferItems(offer).length - chosen.length === 1 ? 'pode' : 'podem'} ser aceito${pendingOfferItems(offer).length - chosen.length === 1 ? '' : 's'} depois.` : ''}</p>}
+    {several && <p className="offer-accept-items-note">{chosen.length ? <>Serão geradas <strong>{chosen.length} OS</strong> agora, uma para cada item aprovado, com {purchaseOrderNumbers(purchaseOrders).length > 1 ? 'os mesmos pedidos' : 'o mesmo pedido'} de compra.</> : 'Marque pelo menos um item aprovado pelo cliente.'}{chosen.length < pendingOfferItems(offer).length ? ` ${pendingOfferItems(offer).length - chosen.length === 1 ? 'O item não marcado fica' : 'Os itens não marcados ficam'} como “Não aprovado” e ${pendingOfferItems(offer).length - chosen.length === 1 ? 'pode' : 'podem'} ser aceito${pendingOfferItems(offer).length - chosen.length === 1 ? '' : 's'} depois.` : ''}</p>}
     {retroDay && <p className="offer-accept-date-note">Lançamento retroativo: a OS fica com a data da solicitação, {retroDay.split('-').reverse().join('/')}.</p>}
     {label && <p>A OS da etiqueta abre sem proposta, com a estimativa de material e horas. Quando os operadores concluírem todas as peças, o orçamento é gerado com as horas trabalhadas e o material realmente usado, no botão <strong>Não faturado</strong>.</p>}
     <p>A OS será gerada agora e aparecerá para os operadores.{takeData || !materials.length ? '' : ' Material previsto, que continua no estoque até a saída ser registrada:'}</p>

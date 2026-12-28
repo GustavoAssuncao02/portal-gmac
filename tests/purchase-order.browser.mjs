@@ -27,6 +27,7 @@ try {
     return offer
   }
   const withOrder = await proposed({ service: 'Eixo do redutor', company: 'Indústria Exemplo', requesters: ['Mariana Lopes'], buyer: 'Carla Souza' })
+  const severalOffer = await proposed({ service: 'Rolete da balança', company: 'Belgo' })
   const without = await proposed({ service: 'Bucha de bronze', company: 'Belgo', requestedAt: past })
 
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -55,6 +56,19 @@ try {
   await page.screenshot({ path: 'test-results/purchase-order-accept.png' })
   await dialog.getByRole('button', { name: 'Sim, aceitar e gerar a OS', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
+
+  // --- Accepted with two purchase orders: the second field, and a blank one that is not saved.
+  await offerRow('Rolete da balança').getByRole('button', { name: /Aceitar Oferta/ }).click()
+  const add = dialog.getByRole('button', { name: 'Adicionar pedido de compra', exact: true })
+  await dialog.getByLabel('Nº do pedido de compra').fill('4600000001')
+  await add.click()
+  await dialog.getByLabel('Nº do pedido de compra 2').fill('4600000002')
+  await add.click()
+  await dialog.getByLabel('Nota de entrada', { exact: true }).fill('NF-3322')
+  await page.screenshot({ path: 'test-results/purchase-order-several-accept.png' })
+  await dialog.getByRole('button', { name: 'Sim, aceitar e gerar a OS', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal((await api('/orders')).data.items.find((order) => order.offerId === severalOffer.id).purchaseOrderNumber, '4600000001, 4600000002')
 
   // --- Accepted with pending information: only the purchase order, on a retroactive offer (its OS takes the day of the request).
   await offerRow('Bucha de bronze').getByRole('button', { name: /Aceitar Oferta/ }).click()
@@ -94,6 +108,7 @@ try {
   await fact('Nota de entrada').getByRole('button', { name: 'Informar a nota de entrada', exact: true }).click()
   const later = page.getByRole('dialog', { name: 'Pedido de compra e nota de entrada', exact: true })
   assert.equal(await later.getByLabel('Nº do pedido de compra').inputValue(), 'PC-500')
+  await page.waitForFunction(() => document.activeElement?.placeholder === 'Número da nota de entrada')
   await later.getByLabel('Nota de entrada', { exact: true }).fill('NF-778')
   await later.getByRole('button', { name: 'Salvar', exact: true }).click()
   await later.waitFor({ state: 'hidden' })
@@ -101,8 +116,41 @@ try {
   await fact('Nota de entrada').getByRole('button', { name: 'Alterar a nota de entrada', exact: true }).waitFor()
   await page.screenshot({ path: 'test-results/purchase-order-details.png' })
 
+  // --- More than one purchase order (2026-12-28): "Adicionar" opens the window with one more field, already with the cursor.
+  await fact('Nº do pedido de compra').getByRole('button', { name: 'Adicionar pedido de compra', exact: true }).click()
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Nº do pedido de compra 2')
+  await page.keyboard.type('PC-501')
+  await later.getByRole('button', { name: 'Adicionar pedido de compra', exact: true }).click()
+  assert.equal(await later.getByLabel('Nº do pedido de compra 3').evaluate((input) => document.activeElement === input), true)
+  await page.keyboard.type('PC-502')
+  await page.screenshot({ path: 'test-results/purchase-order-several-window.png' })
+  await later.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await later.waitFor({ state: 'hidden' })
+  await fact('Nº dos pedidos de compra').waitFor()
+  assert.equal(await fact('Nº dos pedidos de compra').locator('.os-po-numbers').innerText(), 'PC-500\nPC-501\nPC-502', 'one per line')
+  await page.locator('.os-order-summary').screenshot({ path: 'test-results/purchase-order-several-details.png' })
+  // "Alterar" shows all of them; the X takes one out.
+  await fact('Nº dos pedidos de compra').getByRole('button', { name: 'Alterar o Nº do pedido de compra', exact: true }).click()
+  await later.getByRole('button', { name: 'Remover pedido de compra 2', exact: true }).click()
+  await later.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await later.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.querySelector('.os-po-numbers')?.innerText === 'PC-500\nPC-502')
+  assert.equal((await api('/orders')).data.items.find((order) => order.code === second.code).purchaseOrderNumber, 'PC-500, PC-502')
+  for (const [name, width, height] of [['notebook', 1366, 768], ['tablet', 820, 1180], ['phone', 390, 844]]) {
+    await page.setViewportSize({ width, height })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, name)
+    await fact('Nº dos pedidos de compra').getByRole('button', { name: 'Adicionar pedido de compra', exact: true }).click()
+    assert.equal(await later.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth), 0, `the window fits: ${name}`)
+    await page.screenshot({ path: `test-results/purchase-order-several-${name}.png` })
+    await page.keyboard.press('Escape')
+    await later.waitFor({ state: 'hidden' })
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
   await openSidebarItem(page, 'Serviços em andamento')
   await panelRow(second.code).waitFor()
+  assert.match(await panelRow(second.code).innerText(), /Pedidos de compra: PC-500, PC-502/)
+  await page.screenshot({ path: 'test-results/purchase-order-several-panel.png' })
   assert.equal(await page.locator('.admin-os-po-missing').count(), 0, 'filled in, the mark goes away')
   await openSidebarItem(page, 'Ofertas e serviços')
   await page.getByRole('searchbox', { name: 'Buscar ofertas', exact: true }).fill('nf-778')

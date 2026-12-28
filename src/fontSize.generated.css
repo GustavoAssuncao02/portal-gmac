@@ -524,6 +524,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-accept-po input[type=file] { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-accept-po-note { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-accept-delivery p { font-size: calc(12px * var(--account-font-scale)); }
+:root:is([data-font-size="small"], [data-font-size="large"]) .purchase-order-add { font-size: inherit; font-size: calc(12.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .offer-accept-date-note { font-size: calc(12px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .bank-closing-status { font-size: calc(13px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .bank-closing-status strong { font-size: calc(14px * var(--account-font-scale)); }
@@ -1370,6 +1371,7 @@
 :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-unsent { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-codes button { font-size: inherit; font-size: calc(11.5px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-pdc { font-size: inherit; }
+:root:is([data-font-size="small"], [data-font-size="large"]) .nestle-table .nestle-pdc-hint { font-size: calc(11px * var(--account-font-scale)); }
 :root:is([data-font-size="small"], [data-font-size="large"]) .admin-tools-main .nestle-pdc-input { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-marks button { font-size: inherit; }
 :root:is([data-font-size="small"], [data-font-size="large"]) .nestle-marks i { font-size: calc(15px * var(--account-font-scale)); }

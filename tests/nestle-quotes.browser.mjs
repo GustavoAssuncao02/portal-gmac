@@ -126,6 +126,23 @@ try {
     assert.match(await row(offer).getAttribute('class'), /nestle-row--pdc/)
   }
   assert.equal((await fixture.adminRequest('/orders')).data.items.find((order) => order.code === accepted.orderCode).purchaseOrderNumber, '4500000002')
+  // More than one PDC (2026-12-28): separated by a comma in the field, one per line on the sheet.
+  const pdcField = async (offer) => { await row(offer).getByRole('button', { name: /^Alterar PDC/ }).click(); return row(offer).getByRole('textbox', { name: /^PDC da cotação/ }) }
+  await (await pdcField(accepted)).fill('4500000002, 4500000003')
+  assert.equal(await row(accepted).locator('.nestle-pdc-hint').innerText(), 'Mais de um: separar por vírgula')
+  await page.screenshot({ path: `${folder}/pdc-varios-campo.png` })
+  await page.keyboard.press('Enter')
+  await page.locator('.app-toast').filter({ hasText: `PDC salvos também na ${accepted.orderCode}.` }).waitFor()
+  assert.equal(await row(accepted).locator('.nestle-pdc').innerText(), '4500000002\n4500000003')
+  assert.equal(await row(accepted).evaluate((line) => line.scrollWidth - line.clientWidth), 0)
+  await page.screenshot({ path: `${folder}/pdc-varios.png` })
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
+  await pdcField(accepted)
+  await page.screenshot({ path: `${folder}/pdc-varios-escuro.png` })
+  await page.evaluate(() => { delete document.documentElement.dataset.theme })
+  await (await row(accepted).getByRole('textbox', { name: /^PDC da cotação/ })).fill('4500000002')
+  await page.keyboard.press('Enter')
+  await row(accepted).locator('.nestle-pdc').filter({ hasText: /^4500000002$/ }).waitFor()
   // The Status: one box or the other, and a second click clears it.
   const mark = (offer, name) => row(offer).getByRole('button', { name, exact: true })
   const marks = async (offer) => [await mark(offer, 'Marcar P/A').getAttribute('aria-pressed'), await mark(offer, 'Marcar ✓').getAttribute('aria-pressed')].join()

@@ -3127,6 +3127,18 @@
 :root[data-theme="dark"] .offer-accept-delivery p {
     color: #b7c2cd
 }
+:root[data-theme="dark"] .purchase-order-remove {
+    border: 1px solid #36516f;
+    background: #162b43;
+    color: #b6c1cd
+}
+:root[data-theme="dark"] .purchase-order-remove:hover {
+    border-color: #ae4e47;
+    color: #ec9089
+}
+:root[data-theme="dark"] .purchase-order-add {
+    color: #e1ebf6
+}
 :root[data-theme="dark"] .offer-accept-date-note {
     color: #ecbf89
 }
@@ -8163,6 +8175,9 @@
 }
 :root[data-theme="dark"] .nestle-pdc {
     color: #e1ebf6
+}
+:root[data-theme="dark"] .nestle-table .nestle-pdc-hint {
+    color: #b2c3d2
 }
 :root[data-theme="dark"] .nestle-pdc svg {
     color: #b8c2cc

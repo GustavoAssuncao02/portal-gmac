@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { upperText } from './workText.js'
 import { dayText, earlierNumbers, lineText, nestleMarks, wholeValue } from './nestleSheet.js'
+import { purchaseOrderNumbers } from './purchaseOrderNumbers.js'
 
 // Orçamentos Nestlé in PDF (2026-12-14): the same paper sheet as the Excel (nestleQuotes.js): title, nine columns and, in
 // orange, the rows whose PDC arrived. On top of it, the day and the filters the screen had. The PNG is this same PDF drawn by
@@ -82,7 +83,7 @@ export function nestleSheetPdf(rows, { filters = '', generatedAt = new Date(), p
         plain(dayText(quote.day)), (row.requesters.length ? row.requesters : ['']).flatMap((name, index, names) => plain(`${upperText(name)}${index < names.length - 1 ? ',' : ''}`)),
         [{ text: quote.number || 'S/N', weight: 'bold', size: 10 }, ...earlier.map((text) => ({ text, weight: 'regular', size: 7.5, color: colors.muted }))],
         [{ text: row.service || ' ', weight: 'medium', size: 8.5 }], plain(sheetText(quote.labor)), plain(sheetText(quote.materials)),
-        [{ text: wholeValue(quote.total) || ' ', weight: 'semibold', size: 9 }], [{ text: row.purchaseOrderNumber || ' ', weight: 'semibold', size: 8.5 }], plain(''),
+        [{ text: wholeValue(quote.total) || ' ', weight: 'semibold', size: 9 }], [{ text: purchaseOrderNumbers(row.purchaseOrderNumber).join('\n') || ' ', weight: 'semibold', size: 8.5 }], plain(''),
       ]
       const rowHeight = Math.max(24, ...cells.map((blocks, index) => height(blocks, columns[index][1] - PAD.x * 2) + PAD.y * 2))
       if (y + rowHeight > bottom) { doc.addPage(); y = MARGIN; drawHeading() }

@@ -9,6 +9,7 @@ import { upperText } from './workText.js'
 import { dayText, earlierNumbers, linesText, nestleMarks } from './nestleSheet.js'
 import { nestleSheetPdf } from './nestleSheetPdf.js'
 import { workTitle } from './offerItems.js'
+import { purchaseOrderNumbers, receivedPurchaseOrders } from './purchaseOrderNumbers.js'
 
 // Orçamentos Nestlé (2026-12-12): every offer with a quote on the Nestlé sheet (FS-3055) is a row, by itself: nothing is typed
 // besides the PDC (the client's purchase order) and the Status. The numbers of the earlier quotes come from the history of the
@@ -70,15 +71,15 @@ export async function nestleWorkbook(rows) {
   heading.height = 22
   heading.eachCell((cell) => Object.assign(cell, { fill: solid('FFD6DCE4'), font: { name: 'Calibri', size: 11, bold: true }, alignment: { horizontal: 'center', vertical: 'middle' }, border }))
   for (const row of rows) {
-    const [quote] = row.quotes, earlier = earlierNumbers(row), mark = (value) => row.mark?.value === value ? '( X )' : '(   )'
+    const [quote] = row.quotes, earlier = earlierNumbers(row), purchaseOrders = purchaseOrderNumbers(row.purchaseOrderNumber), mark = (value) => row.mark?.value === value ? '( X )' : '(   )'
     const number = /^\d{1,15}$/.test(quote.number) && !earlier.length ? Number(quote.number) : { richText: [{ text: quote.number || 'S/N', font: { name: 'Calibri', size: 12, bold: true } }, ...(earlier.length ? [{ text: `\n${earlier.join('\n')}`, font: { name: 'Calibri', size: 9, color: { argb: 'FF595959' } } }] : [])] }
-    const added = sheet.addRow([dayText(quote.day), row.requesters.map(upperText).join(', '), number, row.service, quote.labor ? linesText(quote.labor).toUpperCase() || '—' : '', quote.materials ? linesText(quote.materials).toUpperCase() || '—' : '', quote.total == null ? '' : Math.round(quote.total), row.purchaseOrderNumber, `${mark('pa')} ${nestleMarks.pa} ${mark('done')} ${nestleMarks.done}`])
+    const added = sheet.addRow([dayText(quote.day), row.requesters.map(upperText).join(', '), number, row.service, quote.labor ? linesText(quote.labor).toUpperCase() || '—' : '', quote.materials ? linesText(quote.materials).toUpperCase() || '—' : '', quote.total == null ? '' : Math.round(quote.total), purchaseOrders.join('\n'), `${mark('pa')} ${nestleMarks.pa} ${mark('done')} ${nestleMarks.done}`])
     added.eachCell({ includeEmpty: true }, (cell, index) => {
       Object.assign(cell, { border, font: { name: 'Calibri', size: 11, bold: index === 3 }, alignment: { horizontal: index === 4 ? 'left' : 'center', vertical: 'middle', wrapText: true }, ...(row.purchaseOrderNumber ? { fill: solid('FFF8CBAD') } : {}) })
       if (index === 7) cell.numFmt = '#,##0'
     })
     const linesOf = (index) => Math.ceil(String(added.getCell(index).value ?? '').length / (columns[index - 1][1] - 2))
-    added.height = Math.max(30, 16 * Math.max(earlier.length + 1, ...[2, 4, 5, 6].map(linesOf)) + 6)
+    added.height = Math.max(30, 16 * Math.max(earlier.length + 1, purchaseOrders.length, ...[2, 4, 5, 6].map(linesOf)) + 6)
   }
   sheet.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:3', margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } }
   sheet.headerFooter.oddFooter = '&RPágina &P de &N'
@@ -110,7 +111,7 @@ export default function createNestleQuotesRouter(requireAdmin) {
         // With the OS, it is the Nº do pedido de compra of Ver OS. Before it, the offer keeps it for the acceptance.
         if (order) changePurchaseInfo(order, { purchaseOrderNumber: body.purchaseOrderNumber }, request.adminName)
         else {
-          const value = String(body.purchaseOrderNumber ?? '').trim().slice(0, 80)
+          const value = receivedPurchaseOrders(body.purchaseOrderNumber)
           if (value) offer.purchaseOrderNumber = value
           else delete offer.purchaseOrderNumber
         }

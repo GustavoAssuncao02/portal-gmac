@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createWorkflowFixture, offerDraft } from './workflowFixture.js'
 import { createWorkSearch } from '../src/workSearch.js'
 import { missingPurchaseInfo } from '../src/purchaseOrders.js'
+import { maxPurchaseOrders, purchaseOrderLabel, purchaseOrderNumbers, purchaseOrderText } from '../server/purchaseOrderNumbers.js'
 
 // Nº do pedido de compra and Nota de entrada (2026-11-25): asked when an offer is accepted; "Gerar OS com informações
 // pendentes" keeps what was filled in and leaves the rest for Ver OS, where each can be filled in, changed or removed.
@@ -50,6 +51,45 @@ test('the purchase order and the nota de entrada are asked on the acceptance and
   await set(complete.data.item.code, { purchaseOrderNumber: '4500123456', entryInvoiceNumber: 'NF 3321' })
   const store = await fixture.mutateStore((value) => value)
   assert.equal(store.orders.find((order) => order.code === complete.data.item.code).auditEvents.filter((event) => ['purchase_order_number', 'entry_invoice_number'].includes(event.type)).length, 0)
+})
+
+// 2026-12-28: the client may send more than one purchase order for the same OS.
+test('several purchase orders: one text with every number, no blanks and none repeated', () => {
+  assert.deepEqual(purchaseOrderNumbers(undefined), [])
+  assert.deepEqual(purchaseOrderNumbers(' 4500 '), ['4500'])
+  assert.deepEqual(purchaseOrderNumbers([' 4500 ', '', 'pc-7', '4500', 'PC-7', '4501;4502']), ['4500', 'pc-7', '4501', '4502'])
+  assert.equal(purchaseOrderText(['4500', '4501']), '4500, 4501')
+  assert.deepEqual(purchaseOrderNumbers('4500/2026'), ['4500/2026'], 'only the comma, the semicolon and a new line separate')
+  assert.deepEqual([purchaseOrderLabel('4500'), purchaseOrderLabel(''), purchaseOrderLabel('4500, 4501')], ['Nº do pedido de compra', 'Nº do pedido de compra', 'Nº dos pedidos de compra'])
+})
+
+test('an OS takes more than one purchase order on the acceptance and in Ver OS', async (t) => {
+  const fixture = await createWorkflowFixture()
+  t.after(() => fixture.close())
+  const offer = await proposedOffer(fixture)
+  const many = Array.from({ length: maxPurchaseOrders + 1 }, (_, index) => `PC-${index}`)
+  const refused = await fixture.adminRequest(`/offers/${offer.id}/accept`, 'POST', { purchaseOrderNumber: many.join(', ') })
+  assert.deepEqual([refused.status, refused.data.message], [400, `Informe no máximo ${maxPurchaseOrders} pedidos de compra.`])
+  const order = (await fixture.adminRequest(`/offers/${offer.id}/accept`, 'POST', { purchaseOrderNumber: '4500000001, 4500000002', entryInvoiceNumber: '10' })).data.item
+  assert.equal(order.purchaseOrderNumber, '4500000001, 4500000002')
+  assert.match(order.auditEvents.at(-1).details, /Nº do pedido de compra: 4500000001, 4500000002\./)
+  assert.deepEqual(missingPurchaseInfo(order), [])
+
+  const set = async (purchaseOrderNumber) => fixture.adminRequest(`/orders/${order.code}/purchase-info`, 'PUT', { purchaseOrderNumber })
+  assert.equal((await set(['4500000001', '4500000002', ' 4500000003 ', ''])).data.item.purchaseOrderNumber, '4500000001, 4500000002, 4500000003')
+  assert.equal((await set(many)).status, 400)
+  // The same numbers written another way change nothing; one taken out leaves the others.
+  await set('4500000001,4500000002;4500000003')
+  const last = (await set('4500000001, 4500000003')).data.item
+  assert.equal(last.purchaseOrderNumber, '4500000001, 4500000003')
+  assert.deepEqual(last.auditEvents.filter((event) => event.type === 'purchase_order_number').map((event) => event.details), [
+    'Nº do pedido de compra alterado de 4500000001, 4500000002 para 4500000001, 4500000002, 4500000003.',
+    'Nº do pedido de compra alterado de 4500000001, 4500000002, 4500000003 para 4500000001, 4500000003.',
+  ])
+  // Any of the numbers finds the OS and its offer.
+  const search = createWorkSearch([offer], [last])
+  for (const query of ['4500000001', '4500000003', '4500000003 4500000001']) assert.deepEqual([search.order(last, query), search.offer({ ...offer, orderCode: last.code }, query)], [true, true], query)
+  assert.equal(search.order(last, '4500000002'), false)
 })
 
 test('the work search finds requesters, buyer, purchase order and nota de entrada', () => {

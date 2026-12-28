@@ -200,6 +200,12 @@
 .offer-accept-delivery p { margin:0; padding-bottom:4px; color:#5b6f82; font-size:12px; line-height:1.4; }
 @media(max-width:560px) { .offer-accept-delivery { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:560px) { .offer-accept-po-row { grid-template-columns:minmax(0,1fr); } }
+/* Nº do pedido de compra, one field per number (src/PurchaseOrderFields.jsx). */
+.offer-accept-po-row { align-items:start; }
+.purchase-order-fields { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.purchase-order-row { display:flex; align-items:flex-end; gap:8px; }.purchase-order-row > label { flex:1; min-width:0; }
+.purchase-order-remove { display:grid; flex:0 0 38px; height:38px; place-items:center; padding:0; border:1px solid #c5d4e3; border-radius:6px; background:#fff; color:#5b6f86; cursor:pointer; }.purchase-order-remove:hover { border-color:#b42318; color:#b42318; }
+.purchase-order-add { display:inline-flex; align-self:flex-start; align-items:center; gap:5px; padding:3px 0; border:0; background:transparent; color:#0c4c91; font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; }.purchase-order-add:hover { text-decoration:underline; }
 .offer-accept-date-note { margin:0; color:#a35a00; font-size:12px; font-weight:600; }
 @media(max-width:560px) { .offer-decision-facts { grid-template-columns:minmax(0,1fr); } }
 /* Closing of the bank reconciliation (account + month): open, closed (locked) or reopened; the closed ones are listed below. */

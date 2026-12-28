@@ -16,6 +16,7 @@ import { labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { formatQuantity, materialUnit } from '../server/materialUnits.js'
 import { amountWithPercent, orderDiscountValue, osValueOf, proposalCosts } from '../server/proposalMath.js'
 import { quoteNumberOf } from '../server/workNumbers.js'
+import { purchaseOrderLabel } from '../server/purchaseOrderNumbers.js'
 import { lastQuote } from '../server/quoteStatus.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 import { stageLabel } from '../server/serviceStages.js'
@@ -128,7 +129,7 @@ export default function OfferOverview({ offer, orders = [], showHistory = false,
       ['Solicitação', day(requestDay(offer.requestedAt))], [termLabel(offer.deadline), termText(offer.deadline)], offer.desiredDate && ['Data desejada pelo cliente', day(offer.desiredDate)], offer.proposalDeadline && ['Prazo para enviar a proposta', day(offer.proposalDeadline)],
       ['Número da etiqueta', upper(offer.labelNumber) || (offer.labelWithoutNumber ? 'Sem número' : '')],
       ['Origem', upper(offer.origin), offer.createdByName && offer.origin !== 'Site' ? `Por ${upper(offer.createdByName)}` : null],
-      order && ['Nº do pedido de compra', order.purchaseOrderNumber], order && ['Nota de entrada', order.entryInvoiceNumber],
+      order && [purchaseOrderLabel(order.purchaseOrderNumber), order.purchaseOrderNumber], order && ['Nota de entrada', order.entryInvoiceNumber],
     ]} />
     <div className="os-detail-layout">
       <div className="os-detail-primary">

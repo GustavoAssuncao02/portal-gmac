@@ -28,6 +28,8 @@ import { OrderSeparation } from './SeparationModals.jsx'
 import QuoteHistoryModal, { QuoteHistoryButton, quoteModels } from './QuoteHistoryModal.jsx'
 import { useClientCity } from './clientCity.js'
 import { savePurchaseInfo, uploadPurchaseOrders } from './purchaseOrders.js'
+import PurchaseOrderFields from './PurchaseOrderFields.jsx'
+import { maxPurchaseOrders, purchaseOrderLabel, purchaseOrderNumbers, purchaseOrderText } from '../server/purchaseOrderNumbers.js'
 import OrderInvoiceModal, { OrderInvoiceCancelModal, OrderInvoiceReceivableModal, invoiceNotCompleted, invoiceTitle, receivablePending } from './OrderInvoiceModal.jsx'
 import { OrderReceivableList, OrderReceivableModal, OrderReceivableRemoveModal, useOrderReceivables } from './OrderReceivables.jsx'
 import { labelQuoteRequired } from '../server/labelQuoteRules.js'
@@ -583,21 +585,27 @@ function ReturnNoteModal({ order, onSaved, onClose }) {
 }
 
 // Pedido de compra e nota de entrada: what the acceptance left pending is filled in here; the files go to "Anexos
-// administrativos". A number erased on an OS that had one removes it.
+// administrativos". A number erased on an OS that had one removes it. The OS may have more than one purchase order;
+// `focus`: 'purchase', 'entry' or 'add', which opens with one more field for another purchase order.
 function PurchaseInfoModal({ order, focus, onSaved, onClose }) {
-  const formId = useId(), [purchaseOrder, setPurchaseOrder] = useState(order.purchaseOrderNumber || ''), [entryInvoice, setEntryInvoice] = useState(order.entryInvoiceNumber || '')
-  const [files, setFiles] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const formId = useId(), [purchaseOrders, setPurchaseOrders] = useState(() => [...purchaseOrderNumbers(order.purchaseOrderNumber), ...(focus === 'add' ? [''] : [])]), [entryInvoice, setEntryInvoice] = useState(order.entryInvoiceNumber || '')
+  const [files, setFiles] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState(''), numbers = useRef(null)
+  // The window takes the focus when it opens (showModal): the cursor goes to the field right after it. The last one is the nota.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => { const fields = numbers.current?.querySelectorAll('input') || []; fields[focus === 'entry' ? fields.length - 1 : focus === 'add' ? fields.length - 2 : 0]?.focus() })
+    return () => cancelAnimationFrame(frame)
+  }, [])
   async function submit(event) {
     event.preventDefault()
     setBusy(true); setError('')
-    try { await savePurchaseInfo(order.code, { purchaseOrderNumber: purchaseOrder.trim(), entryInvoiceNumber: entryInvoice.trim() }); if (files.length) await uploadPurchaseOrders(order.code, files); await onSaved?.(); onClose() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+    try { await savePurchaseInfo(order.code, { purchaseOrderNumber: purchaseOrderText(purchaseOrders), entryInvoiceNumber: entryInvoice.trim() }); if (files.length) await uploadPurchaseOrders(order.code, files); await onSaved?.(); onClose() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
   return <PayableModal title="Pedido de compra e nota de entrada" busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy}>{busy ? 'Salvando...' : 'Salvar'}</button></>}>
     <p><strong>{order.code} · {upper(order.service)}</strong></p>
     <form id={formId} className="payable-form offer-accept-po" onSubmit={submit}><fieldset disabled={busy}>
-      <div className="offer-accept-po-row">
-        <label>Nº do pedido de compra<input value={purchaseOrder} maxLength={80} onChange={(event) => setPurchaseOrder(event.target.value)} placeholder="Número enviado pelo cliente" autoFocus={focus !== 'entry'} /></label>
-        <label>Nota de entrada<input value={entryInvoice} maxLength={80} onChange={(event) => setEntryInvoice(event.target.value)} placeholder="Número da nota de entrada" autoFocus={focus === 'entry'} /></label>
+      <div className="offer-accept-po-row" ref={numbers}>
+        <PurchaseOrderFields values={purchaseOrders} onChange={setPurchaseOrders} />
+        <label>Nota de entrada<input value={entryInvoice} maxLength={80} onChange={(event) => setEntryInvoice(event.target.value)} placeholder="Número da nota de entrada" /></label>
       </div>
       <label>Anexos (opcional)<input type="file" multiple aria-label="Anexos do pedido de compra e da nota de entrada" onChange={(event) => setFiles([...event.target.files])} /></label>
       <p className="offer-accept-po-note">Os anexos vão para os Anexos administrativos desta OS. Apague um número para tirá-lo da OS.</p>
@@ -723,7 +731,7 @@ export default function OrderDetails({ order, offer, offerOrders = [], activeTim
   const proposalStages = proposal.stages || order.resources?.stages || []
   // The service value is the cost (materials + labor); proposals saved before the OS value existed kept the price in it.
   const serviceCost = proposal.osValue != null ? Number(proposal.serviceValue) || 0 : (Number(proposal.materials) || 0) + (Number(proposal.labor) || 0)
-  const requesters = offerRequesterNames(offer)
+  const requesters = offerRequesterNames(offer), purchaseOrders = purchaseOrderNumbers(order.purchaseOrderNumber)
   // "Desfazer aceite" of the OS of an offer with several items asks which OS are undone, this one checked.
   const severalOrders = Boolean(order.offerItem && offer && isMultiItem(offer))
   // Peças prontas: the pieces that passed every stage, and how many were billed in parts (not for an etiqueta).
@@ -736,7 +744,8 @@ export default function OrderDetails({ order, offer, offerOrders = [], activeTim
       // Opened with a Prazo de execução (server/executionTerm.js): one date, and the days it came from.
       [order.executionDays ? 'Prazo de entrega' : 'Prazo solicitado', date(order.deadline), order.executionDays && !order.deadlineChange ? `Prazo de execução: ${termOf(order.executionDays)} após o aceite` : order.deadlineChange && <span className="os-deadline-changed" title={`De ${date(order.deadlineChange.from)} para ${date(order.deadlineChange.to)} em ${moment(order.deadlineChange.at)}. Justificativa: ${order.deadlineChange.reason}`}>Prazo alterado por {order.deadlineChange.by}</span>],
       quoteNumberFact(order, offer, () => setQuotesOpen(true)),
-      ['Nº do pedido de compra', order.purchaseOrderNumber || null, <button type="button" className="os-po-number-edit" aria-haspopup="dialog" aria-label={`${order.purchaseOrderNumber ? 'Alterar' : 'Informar'} o Nº do pedido de compra`} onClick={() => setPurchaseOrderOpen('purchase')}><Pencil size={13} aria-hidden="true" />{order.purchaseOrderNumber ? 'Alterar' : 'Informar'}</button>],
+      // One number per line; "Adicionar" opens the window with a field for one more.
+      [purchaseOrderLabel(purchaseOrders), purchaseOrders.length ? <span className="os-po-numbers">{purchaseOrders.join('\n')}</span> : null, <span className="os-po-actions"><button type="button" className="os-po-number-edit" aria-haspopup="dialog" aria-label={`${purchaseOrders.length ? 'Alterar' : 'Informar'} o Nº do pedido de compra`} onClick={() => setPurchaseOrderOpen('purchase')}><Pencil size={13} aria-hidden="true" />{purchaseOrders.length ? 'Alterar' : 'Informar'}</button>{purchaseOrders.length > 0 && purchaseOrders.length < maxPurchaseOrders && <button type="button" className="os-po-number-edit" aria-haspopup="dialog" aria-label="Adicionar pedido de compra" onClick={() => setPurchaseOrderOpen('add')}><Plus size={13} aria-hidden="true" />Adicionar</button>}</span>],
       ['Nota de entrada', order.entryInvoiceNumber || 'Não informada',<button type="button" className="os-po-number-edit" aria-haspopup="dialog" aria-label={`${order.entryInvoiceNumber ? 'Alterar' : 'Informar'} a nota de entrada`} onClick={() => setPurchaseOrderOpen('entry')}><Pencil size={13} aria-hidden="true" />{order.entryInvoiceNumber ? 'Alterar' : 'Informar'}</button>],
       ['Número da etiqueta', order.labelNumber || (order.labelWithoutNumber ? 'Sem número' : '')], ['Nota de retorno', returnNoteNumbers(order) || 'Não informada'],
       ['Solicitação', date(order.requestedAt)], ['OS criada em', date(order.createdAt)],

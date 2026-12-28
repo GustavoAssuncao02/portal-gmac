@@ -17,6 +17,7 @@ test('the numbers below the code: only the ones that exist, in a fixed order', (
   const offer = { proposal: { document: { model: 'model-a', quoteNumber: '13600' } } }
   assert.deepEqual(workNumbers(offer), [['Cotação', '13600']])
   assert.deepEqual(workNumbers(offer, { purchaseOrderNumber: '4500', entryInvoiceNumber: '77' }), [['Cotação', '13600'], ['Pedido de compra', '4500'], ['Nota de entrada', '77']])
+  assert.deepEqual(workNumbers(offer, { purchaseOrderNumber: '4500, 4501' }), [['Cotação', '13600'], ['Pedidos de compra', '4500, 4501']], 'an OS with more than one purchase order')
   assert.deepEqual(workNumbers({ labelNumber: '881', proposal: { document: { model: 'etiqueta', labelNumber: '881' } } }), [['Etiqueta', '881']], 'the label is not shown twice')
   assert.deepEqual(workNumbers({ quoteNumber: '13600', purchaseOrderNumber: '' }), [['Cotação', '13600']], 'the tablet receives the number already resolved')
   assert.deepEqual(workNumbers({}), [])

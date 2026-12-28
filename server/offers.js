@@ -24,6 +24,7 @@ import { documentDigits, documentKind, isClientDocument } from './clientDocument
 import { ensureClient, keepOrderClient, registeredClient } from './offerClients.js'
 import { materialsStock } from './materialStock.js'
 import { maxOfferRequesters } from './offerRequesters.js'
+import { purchaseOrderText, receivedPurchaseOrders } from './purchaseOrderNumbers.js'
 import { clientRequesters, offerRequesterInput, registerOfferContact, registerOfferRequesters } from './requesters.js'
 import { actorOf, recordRegistryChange } from './registryHistory.js'
 import { isPreRegisteredClient } from './sitePreRegistration.js'
@@ -111,8 +112,10 @@ const purchaseFields = [['purchaseOrderNumber', 'purchase_order_number', 'Nº do
 export function changePurchaseInfo(order, body, byName) {
   for (const [key, type, label, g] of purchaseFields) {
     if (!(key in body)) continue
-    const value = clean(body[key], 80), before = order[key] || ''
-    if (before === value) continue
+    // An OS may have more than one purchase order (server/purchaseOrderNumbers.js), all in the same field.
+    const several = key === 'purchaseOrderNumber'
+    const value = several ? receivedPurchaseOrders(body[key]) : clean(body[key], 80), before = order[key] || ''
+    if (value === (several ? purchaseOrderText(before) : before)) continue
     if (value) order[key] = value
     else delete order[key]
     recordOrderEvent(order, type, byName, !value ? `${label} removid${g} (era ${before}).` : before ? `${label} alterad${g} de ${before} para ${value}.` : `${label} informad${g}: ${value}.`)
@@ -1181,7 +1184,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   configured.post('/offers/:id/accept', requireAdmin, async (request, response) => {
     // Nº do pedido de compra and Nota de entrada: asked on the acceptance; "Gerar OS com informações pendentes" keeps what
     // was filled in and leaves the rest for Ver OS.
-    let purchaseOrderNumber = clean(request.body?.purchaseOrderNumber, 80)
+    let purchaseOrderNumber = ''
     const entryInvoiceNumber = clean(request.body?.entryInvoiceNumber, 80)
     // Prazo de execução (server/executionTerm.js): the delivery is this day, the one of the acceptance, plus the days agreed.
     // The window shows the date and may send another one (`deliveryDay`). null: an offer from before, with a fixed date.
@@ -1232,6 +1235,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       return created
     }
     try {
+      purchaseOrderNumber = receivedPurchaseOrders(request.body?.purchaseOrderNumber)
       // "Qual cotação o cliente aprovou?": another one than the main becomes the main one in the same step.
       const approved = request.body?.quote?.id && request.body.quote.id !== 'current' ? request.body.quote : null
       const helpers = approved ? await quoteHelpers(request) : null

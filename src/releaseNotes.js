@@ -6,6 +6,18 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.57',
+    date: '2026-12-28',
+    notes: [
+      'Ver OS',
+      '• Novo botão “Adicionar” para registrar mais de um pedido de compra na mesma OS.',
+      'Ofertas e serviços',
+      '• Mais de um pedido de compra no aceite da oferta.',
+      'Orçamentos Nestlé',
+      '• Campo “PDC” com mais de um número.',
+    ],
+  },
+  {
     version: '1.0.56',
     date: '2026-12-25',
     notes: [

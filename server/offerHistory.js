@@ -11,6 +11,7 @@ import { quotesOf } from './quoteHistory.js'
 import { materialText, minutesText } from './quoteData.js'
 import { inAnalysis } from './offerAnalysis.js'
 import { offerEditors } from './recordAuthors.js'
+import { purchaseOrderLabel } from './purchaseOrderNumbers.js'
 
 // Histórico da oferta (2026-12-12, "Ver oferta"): what happened to an offer until it became an OS: created, filled in,
 // changed, quoted, sent by e-mail, accepted, refused. Every route that changes an offer goes through changeOffer
@@ -196,7 +197,7 @@ const declineEvent = (decline) => event('declined', decline.at, decline.byName, 
 const rejectEvent = (at, name, justification) => event('rejected', at, name, 'Oferta recusada', { lines: [{ label: 'Justificativa', to: excerpt(justification) || 'Sem justificativa' }] })
 const acceptEvent = (orders, at, name) => event('accepted', at, name, 'Oferta aceita', {
   orderCodes: orders.map((order) => order.code),
-  lines: [{ label: orders.length > 1 ? 'OS geradas' : 'OS gerada', to: codesText(orders.map((order) => order.code)) }, ...(orders[0]?.purchaseOrderNumber ? [{ label: 'Nº do pedido de compra', to: orders[0].purchaseOrderNumber }] : []), ...(orders[0]?.entryInvoiceNumber ? [{ label: 'Nota de entrada', to: orders[0].entryInvoiceNumber }] : [])],
+  lines: [{ label: orders.length > 1 ? 'OS geradas' : 'OS gerada', to: codesText(orders.map((order) => order.code)) }, ...(orders[0]?.purchaseOrderNumber ? [{ label: purchaseOrderLabel(orders[0].purchaseOrderNumber), to: orders[0].purchaseOrderNumber }] : []), ...(orders[0]?.entryInvoiceNumber ? [{ label: 'Nota de entrada', to: orders[0].entryInvoiceNumber }] : [])],
 })
 const undoAcceptEvent = (rows) => event('unaccepted', rows[0].undoneAt, rows[0].undoneByName, 'Aceite desfeito', { lines: [{ label: rows.length > 1 ? 'OS canceladas' : 'OS cancelada', to: codesText(rows.map((row) => row.orderCode)) }] })
 

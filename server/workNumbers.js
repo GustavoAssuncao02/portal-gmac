@@ -1,5 +1,6 @@
 import { offerItemText } from './offerItems.js'
 import { activeInvoices, isPartialInvoice } from './partialBilling.js'
+import { purchaseOrderNumbers } from './purchaseOrderNumbers.js'
 
 // The numbers that identify a job, shown below the code of the offer or OS (2026-12-03): one line each and only the ones that
 // exist. They are the same on the office panels, on the factory TV and on the tablet.
@@ -39,7 +40,8 @@ export function workNumbers(record, order = null, { invoices = false } = {}) {
     // The OS of one item of an offer with several (server/offerItems.js): "OF-2026-0002 · item 1 de 3".
     ['Oferta', offerItemText(record)],
     ['Cotação', quote === label ? '' : quote],
-    ['Pedido de compra', text('purchaseOrderNumber')],
+    // More than one (server/purchaseOrderNumbers.js): "Pedidos de compra: 4500, 4501".
+    [purchaseOrderNumbers(text('purchaseOrderNumber')).length > 1 ? 'Pedidos de compra' : 'Pedido de compra', text('purchaseOrderNumber')],
     ['Nota de entrada', text('entryInvoiceNumber')],
     ['Etiqueta', label],
   ].filter(([, number]) => number).concat(invoices ? invoiceNumbers(order || record) : [])

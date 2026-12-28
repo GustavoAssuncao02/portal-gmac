@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CircleCheck, Download, Pencil, Search } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import QuoteHistoryModal, { QuoteHistoryButton } from './QuoteHistoryModal.jsx'
@@ -12,6 +12,7 @@ import { latestOnly, pollWhileVisible } from './polling.js'
 import { useSavedState } from './savedListState.js'
 import { awaitingInvoice, concludedOrder } from './invoiceWaiting.js'
 import { upper } from './displayCase.js'
+import { purchaseOrderNumbers, purchaseOrderText } from '../server/purchaseOrderNumbers.js'
 import { dayText, earlierNumbers, findInSheet, lineText, nestleMarks, parseSheetSearch, wholeValue } from '../server/nestleSheet.js'
 import './nestleQuotes.css'
 
@@ -94,7 +95,7 @@ export default function NestleQuotesScreen({ Sidebar, WorkspaceTabs, navigationP
   const asksAcceptance = (row, value) => Boolean(value) && !row.purchaseOrderNumber && !row.orderCode && ['proposed', 'review'].includes(row.status)
   async function savePdc(row, value) {
     const asks = asksAcceptance(row, value)
-    const saved = await save(row, { purchaseOrderNumber: value }, asks ? null : (item) => !value ? 'PDC removido.' : item.orderCode ? `PDC salvo também na ${item.orderCode}.` : 'PDC salvo. No aceite da oferta ele já vem preenchido.')
+    const saved = await save(row, { purchaseOrderNumber: value }, asks ? null : (item) => !value ? 'PDC removido.' : purchaseOrderNumbers(value).length > 1 ? `PDC salvos${item.orderCode ? ` também na ${item.orderCode}` : '. No aceite da oferta eles já vêm preenchidos'}.` : item.orderCode ? `PDC salvo também na ${item.orderCode}.` : 'PDC salvo. No aceite da oferta ele já vem preenchido.')
     if (!saved || !asks) return saved
     await onRefresh?.().catch(() => {})
     setPdc({ offerId: row.offerId, offerCode: row.offerCode, number: value, step: row.status === 'review' ? 'no-quote' : 'accept' })
@@ -178,20 +179,21 @@ function SheetRow({ row, found, searching, situation, onHistory, onOffer, onOrde
   </tr>
 }
 
-// Typed on the sheet itself: a click opens the field, Enter (or leaving it) saves, Esc gives up.
+// Typed on the sheet itself: a click opens the field, Enter (or leaving it) saves, Esc gives up. More than one PDC: separated
+// by a comma in the field and one per line on the sheet.
 function PdcField({ value, label, onSave }) {
-  const [draft, setDraft] = useState(null), [busy, setBusy] = useState(false), button = useRef(null), leaving = useRef(false)
+  const [draft, setDraft] = useState(null), [busy, setBusy] = useState(false), button = useRef(null), leaving = useRef(false), hint = useId(), numbers = purchaseOrderNumbers(value)
   const close = (focus) => { leaving.current = true; setDraft(null); if (focus) requestAnimationFrame(() => button.current?.focus()) }
   async function save(focus) {
     if (busy || leaving.current) return
-    const typed = draft.trim()
+    const typed = purchaseOrderText(draft)
     if (typed === value) return close(focus)
     setBusy(true)
     const saved = await onSave(typed)
     setBusy(false)
     if (saved) close(focus)
   }
-  if (draft == null) return <button ref={button} type="button" className={`nestle-pdc${value ? '' : ' nestle-pdc--empty'}`} aria-label={`${value ? 'Alterar' : 'Informar'} ${label}`} onClick={() => { leaving.current = false; setDraft(value) }}><span>{value || 'Informar'}</span><Pencil size={12} aria-hidden="true" /></button>
-  return <input className="nestle-pdc-input" aria-label={label} value={draft} maxLength={80} autoFocus readOnly={busy} placeholder="Nº do pedido" onFocus={(event) => event.target.select()} onChange={(event) => setDraft(event.target.value)} onBlur={() => save(false)}
-    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); save(true) } if (event.key === 'Escape') { event.preventDefault(); close(true) } }} />
+  if (draft == null) return <button ref={button} type="button" className={`nestle-pdc${value ? '' : ' nestle-pdc--empty'}`} aria-label={`${value ? 'Alterar' : 'Informar'} ${label}`} onClick={() => { leaving.current = false; setDraft(value) }}><span>{numbers.join('\n') || 'Informar'}</span><Pencil size={12} aria-hidden="true" /></button>
+  return <><input className="nestle-pdc-input" aria-label={label} aria-describedby={hint} value={draft} maxLength={300} autoFocus readOnly={busy} placeholder="Nº do pedido" onFocus={(event) => event.target.select()} onChange={(event) => setDraft(event.target.value)} onBlur={() => save(false)}
+    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); save(true) } if (event.key === 'Escape') { event.preventDefault(); close(true) } }} /><small id={hint} className="nestle-pdc-hint">Mais de um: separar por vírgula</small></>
 }
