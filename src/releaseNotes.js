@@ -19,6 +19,7 @@ export const releaseNotes = [
       'Serviços em andamento',
       '• Novo botão “Salvar orçamento” na janela da etiqueta.',
       '• Novo filtro “Etiqueta aprovada”.',
+      '• Novo botão “Concluir OS sem faturar”, com observação em “Pendências”.',
       'Notificações',
       '• Novo aviso “Etiqueta aprovada”.',
       'Melhorias gerais',

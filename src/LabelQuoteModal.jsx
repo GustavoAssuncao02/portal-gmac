@@ -11,6 +11,7 @@ import './labelQuote.css'
 import { quantityLabel } from '../server/quantityUnits.js'
 import { upper } from './displayCase.js'
 import SeparationLeftovers from './SeparationModals.jsx'
+import { deferredText } from './OrderInvoiceModal.jsx'
 import { CHARGE_SITUATIONS, chargeSituationNames, labelApprovedText, partsHours, sameParts } from '../server/labelQuoteRules.js'
 
 // "Não faturado" (formerly "Aguardando NF-e") of an etiqueta OS (server/labelQuotes.js): the OS, the hours really worked against the estimate and
@@ -45,7 +46,7 @@ function ChargeCell({ row, parts, disabled, onChange }) {
 }
 
 // What saving the hours or the material alone undid.
-const afterChange = ({ discarded, withdrawn }) => `${discarded ? ' O orçamento gerado antes foi descartado: gere novamente.' : ''}${withdrawn ? ' A etiqueta voltou para “Não faturado”.' : ''}`
+const afterChange = ({ discarded, withdrawn, undeferred }) => `${discarded ? ' O orçamento gerado antes foi descartado: gere novamente.' : ''}${withdrawn ? ' A etiqueta voltou para “Não faturado”.' : ''}${undeferred ? ' A OS deixou de estar concluída sem faturar.' : ''}`
 
 export default function LabelQuoteModal({ code, onClose, onConclude }) {
   const [data, setData] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('')
@@ -103,19 +104,20 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
   const unsavedText = changed.length && hoursChanged.length ? 'Salve as horas e o material antes de gerar o orçamento.' : hoursChanged.length ? 'Salve as horas a cobrar antes de gerar o orçamento.' : 'Salve o material antes de gerar o orçamento.'
   const total = (list) => list.reduce((sum, value) => sum + (Number(value) || 0), 0)
 
-  const quote = data?.quote, approved = data?.approved
+  // `deferred`: "Concluir OS sem faturar" (server/partialBilling.js), the OS waits in "Não faturado" for the date of its NF-e.
+  const quote = data?.quote, approved = data?.approved, deferred = data?.deferred
   // Beside "Salvar horas" and "Salvar material": what saving only that part undoes.
-  const undoes = data && !quote.pending || approved ? <p className="payable-hint" role="status">{quote.pending ? '' : 'O orçamento já gerado será descartado e precisará ser gerado novamente.'}{approved ? ' Salvar somente esta parte devolve a etiqueta para “Não faturado”; “Salvar orçamento” mantém a aprovação.' : ''}</p> : null
+  const undoes = data && !quote.pending || approved ? <p className="payable-hint" role="status">{quote.pending ? '' : 'O orçamento já gerado será descartado e precisará ser gerado novamente.'}{deferred ? ' A OS deixará de estar concluída sem faturar.' : approved ? ' Salvar somente esta parte devolve a etiqueta para “Não faturado”; “Salvar orçamento” mantém a aprovação.' : ''}</p> : null
   const ready = data && !quote.pending
   const footer = data && <>
     <button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Fechar</button>
-    {!data.concluded && <button className="admin-tool-button" type="button" disabled={busy || Boolean(approved && !unsaved)} title={approved && !unsaved ? 'O orçamento já está salvo.' : `Salva as horas e o material e coloca a OS em “${labelApprovedText}”`} onClick={saveQuote}><Save size={16} aria-hidden="true" />Salvar orçamento</button>}
+    {!data.concluded && <button className="admin-tool-button" type="button" disabled={busy || Boolean((approved || deferred) && !unsaved)} title={(approved || deferred) && !unsaved ? 'O orçamento já está salvo.' : `Salva as horas e o material e coloca a OS em “${labelApprovedText}”`} onClick={saveQuote}><Save size={16} aria-hidden="true" />Salvar orçamento</button>}
     <button className="admin-tool-button" type="button" disabled={busy || unsaved} title={unsaved ? unsavedText : undefined} onClick={() => { setError(''); setMessage(''); if (ready) setAgainAsked(true); else setQuoting(true) }}><FileText size={16} aria-hidden="true" />{ready ? 'Gerar orçamento novamente' : 'Gerar orçamento'}</button>
     <button className="admin-tool-button" type="button" disabled={busy || !ready} title={ready ? undefined : 'Gere o orçamento antes de enviar.'} onClick={() => data.emails.length ? setEmailAgainAsked(true) : setEmailing(true)}><Mail size={16} aria-hidden="true" />Enviar por e-mail</button>
     <button className="admin-tool-button admin-tool-button--primary" type="button" disabled={busy || !ready || unsaved} title={!ready ? 'Gere o orçamento antes de concluir a OS.' : unsaved ? 'Salve as alterações antes de concluir a OS.' : undefined} onClick={() => onConclude(code)}><Check size={16} aria-hidden="true" />Concluir OS</button>
   </>
   return <>
-    <PayableModal title={data ? `${approved ? labelApprovedText : 'Não faturado'} · ${data.order.code}` : 'Não faturado'} wide busy={busy} onClose={onClose} footer={footer} className="label-quote-modal">
+    <PayableModal title={data ? `${approved && !deferred ? labelApprovedText : 'Não faturado'} · ${data.order.code}` : 'Não faturado'} wide busy={busy} onClose={onClose} footer={footer} className="label-quote-modal">
       {!data && !error && <p className="payable-muted">Carregando OS...</p>}
       {data && <>
         <dl className="payable-facts receivable-order-facts">{[['OS', data.order.code], ['Etiqueta', data.order.labelNumber || 'Sem número'], ['Cliente', data.order.company], ['Serviço', upper(data.order.service)], ['Quantidade', quantityLabel(data.order.quantity, data.order.quantityUnit, { short: true })], ['Prazo acordado', day(data.order.deadline)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
@@ -142,6 +144,7 @@ export default function LabelQuoteModal({ code, onClose, onConclude }) {
         {!data.concluded && <SeparationLeftovers code={code} disabled={busy} />}
         <section className="label-quote-section" aria-labelledby="label-quote-status"><h3 id="label-quote-status">Orçamento</h3>
           {approved && <p className="label-quote-state">Orçamento salvo por <strong>{upper(approved.byName)}</strong> em {dateTime(approved.at)}.{quote.pending ? ' Falta gerar o PDF e enviar por e-mail.' : ''}</p>}
+          {deferred && <p className="label-quote-state">{deferredText(deferred)}</p>}
           {quote.pending ? !approved && <p className="label-quote-state label-quote-state--pending">Orçamento pendente: gere o orçamento com as horas e o material acima.</p>
             : <p className="label-quote-state">{proposalModels.find((item) => item.key === quote.document?.model)?.title || 'Orçamento'}{quote.document?.number ? ` nº ${quote.document.number}` : ''} · <strong>{money(quote.total)}</strong> · gerado em {dateTime(quote.generatedAt)} por {quote.generatedByName}
               {' '}<DownloadLink url={`/api/offers/${encodeURIComponent(data.order.offerId)}/proposal.pdf`} name={`Orcamento-etiqueta-${data.order.labelNumber || data.order.code}.pdf`}>Baixar PDF</DownloadLink></p>}

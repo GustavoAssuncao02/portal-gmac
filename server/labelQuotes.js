@@ -16,6 +16,7 @@ import { CHARGE_SITUATIONS, chargedParts, chargeSituationNames, labelApproved, l
 import { contractModelFor } from './contractTables.js'
 import { sheetHourlyRate } from './stageLabor.js'
 import { replaceProposal } from './quoteHistory.js'
+import { billingDeferred } from './partialBilling.js'
 
 // "Aguardando NF-e" of an etiqueta OS (labelQuoteRules.js): once the operators finish every piece, the window of the OS
 // shows the hours really worked and the material used. The material is corrected there (nothing leaves the stock, as in
@@ -56,7 +57,7 @@ export function labelQuoteView(order, operation, offer) {
   return {
     order: { code: order.code, offerId: order.offerId, service: order.service, company: order.company, cnpj: order.cnpj, labelNumber: order.labelNumber, labelWithoutNumber: order.labelWithoutNumber === true, quantity: order.quantity, quantityUnit: order.quantityUnit, deadline: order.proposal?.deadline || order.deadline },
     completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), models: labelQuoteModels(order),
-    approved: labelApproved(order) ? { at: order.labelQuote.approved.at, byName: order.labelQuote.approved.byName } : null,
+    approved: labelApproved(order) ? { at: order.labelQuote.approved.at, byName: order.labelQuote.approved.byName } : null, deferred: billingDeferred(order, operation),
     hours: codes.map((code) => { const realHours = real.find((row) => row.code === code)?.hours || 0; return { code, stage: stageLabel(code), resource: order.resources?.stageResources?.[code]?.name || '', estimatedHours: round2((Number(estimate.stages?.[code] ?? order.resources?.stageTimes?.[code]) || 0) / 60), realHours, charged: chargedParts(order, code, realHours) } }),
     materials: (order.resources?.materials || []).map((material) => ({ id: material.id, name: material.name, detail: material.detail || '', unit: materialUnit(material.unit), estimated: Number(estimate.materials?.[material.id] ?? material.requestedQuantity ?? material.quantity) || 0, quantity: Number(material.quantity) || 0, fromStock: fromStock(material), pending: Number(material.purchaseQuantity) || 0, linked: material.inventoryId != null })),
     quote: { pending: Boolean(order.labelQuote?.pending), generatedAt: order.labelQuote?.generatedAt || null, generatedByName: order.labelQuote?.generatedByName || null, total: order.labelQuote?.pending ? null : quoteTotalOf(order.proposal), document: order.labelQuote?.pending ? null : order.proposal?.document ? { model: order.proposal.document.model, number: order.proposal.document.quoteNumber || order.proposal.document.labelNumber || order.proposal.document.number || '' } : null, versions },
@@ -87,11 +88,13 @@ export function labelLetterCalc(store, order, view) {
 }
 
 // A change in what the quote was made with (material, hours charged) discards the quote already generated and the approval
-// ("Etiqueta aprovada") of the values from before.
+// ("Etiqueta aprovada") of the values from before. An OS concluded without billing had that quote: it is concluded again.
 function discardQuote(store, order, operation, byName) {
   const offer = store.offers.find((item) => item.id === order.offerId)
   const discarded = !order.labelQuote.pending
-  const withdrawn = withdrawLabelApproval(order, realHours(order, operation))
+  const undeferred = Boolean(billingDeferred(order, operation))
+  const withdrawn = withdrawLabelApproval(order, realHours(order, operation)) && !undeferred
+  delete order.billingDeferred
   order.labelQuote = { ...order.labelQuote, pending: true, ...(discarded ? { discardedAt: new Date().toISOString() } : {}) }
   order.proposal = { ...labelPlaceholderProposal({ ...order, deadline: order.proposal?.deadline || order.deadline }), strictProcess: order.proposal?.strictProcess ?? true }
   if (offer) {
@@ -101,9 +104,10 @@ function discardQuote(store, order, operation, byName) {
     offer.updatedAt = new Date().toISOString()
   }
   order.updatedAt = new Date().toISOString()
-  return { discarded, withdrawn }
+  return { discarded, withdrawn, undeferred }
 }
-const discardText = ({ discarded, withdrawn }) => `${discarded ? ' O orçamento gerado antes foi descartado.' : ''}${withdrawn ? ' A etiqueta voltou para “Não faturado”.' : ''}`
+const discardText = ({ discarded, withdrawn, undeferred }) => `${discarded ? ' O orçamento gerado antes foi descartado.' : ''}${withdrawn ? ' A etiqueta voltou para “Não faturado”.' : ''}${undeferred ? ' A OS deixou de estar concluída sem faturar.' : ''}`
+const effectsOf = (result) => ({ changed: result.changed, discarded: Boolean(result.discarded), withdrawn: Boolean(result.withdrawn), undeferred: Boolean(result.undeferred) })
 
 // The hours of one stage as "Não faturado" sends them: one to six situations, each with hours from 0 to 10 000.
 function chargedInput(parts, stage) {
@@ -247,7 +251,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
         materialsEvent(order, request.adminName, lines, effects)
         return { changed: true, ...effects }
       }, stock.options, labelOrder(before, request.params.code).offerId)
-      response.json({ ...await savedView(request.params.code, operation), changed: result.changed, discarded: Boolean(result.discarded), withdrawn: Boolean(result.withdrawn) })
+      response.json({ ...await savedView(request.params.code, operation), ...effectsOf(result) })
     } finally { stock.release() }
   }))
 
@@ -266,7 +270,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
       hoursEvent(order, request.adminName, lines, effects)
       return { changed: true, ...effects }
     }, undefined, labelOrder(before, request.params.code).offerId)
-    response.json({ ...await savedView(request.params.code, operation), changed: result.changed, discarded: Boolean(result.discarded), withdrawn: Boolean(result.withdrawn) })
+    response.json({ ...await savedView(request.params.code, operation), ...effectsOf(result) })
   }))
 
   // "Salvar orçamento" (2026-12-29): the hours and the material as they are in the window, saved together and approved. The OS
@@ -285,7 +289,9 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
         const hourLines = chargeHours(order, operation, hours), materialLines = await useMaterials(store, order, materials, stock)
         const changed = hourLines.length > 0 || materialLines.length > 0
         if (!changed && labelApproved(order)) return { changed, saved: false }
-        const { discarded } = changed ? discardQuote(store, order, operation, request.adminName) : {}
+        const undone = billingDeferred(order, operation)
+        const { discarded, undeferred = Boolean(undone) } = changed ? discardQuote(store, order, operation, request.adminName) : {}
+        delete order.billingDeferred
         if (hourLines.length) hoursEvent(order, request.adminName, hourLines)
         if (materialLines.length) materialsEvent(order, request.adminName, materialLines)
         const at = new Date().toISOString(), byName = request.adminName || 'Administrador'
@@ -295,7 +301,7 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
         order.updatedAt = at
         const worked = view.hours.filter((row) => partsHours(row.charged) > 0).map((row) => `${row.stage} ${partsText(row.charged)}`)
         const used = view.materials.filter((row) => row.quantity > 0).map((row) => `${row.name} ${formatQuantity(row.quantity, row.unit)}`)
-        recordOrderEvent(order, 'label_quote_approved', request.adminName, `${labelApprovedText}. Horas a cobrar: ${worked.join('; ') || 'nenhuma'}. Material: ${used.join('; ') || 'nenhum'}.${discardText({ discarded })}`)
+        recordOrderEvent(order, 'label_quote_approved', request.adminName, `${labelApprovedText}. Horas a cobrar: ${worked.join('; ') || 'nenhuma'}. Material: ${used.join('; ') || 'nenhum'}.${discardText({ discarded, undeferred })}`)
         seedProposalNoticeDefaults(store, persons)
         const number = String(order.labelNumber ?? '').trim()
         addNotification(store, { type: 'label-approved', at, orderCode: order.code, offerId: order.offerId, authorId: request.adminId ?? null, employeeName: byName, title: labelApprovedText, description: `Orçamento ${number ? `da etiqueta ${number}` : 'de etiqueta'} salvo · ${order.company}` })

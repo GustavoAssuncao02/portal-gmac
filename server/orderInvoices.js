@@ -12,7 +12,7 @@ import { operationStates } from './reportData.js'
 import { labelQuoteRequired, withdrawLabelApproval } from './labelQuoteRules.js'
 import { recordOrderEvent } from './orderHistory.js'
 import { cents, invoiceNumber } from './payableRules.js'
-import { activeInvoices, billedPieces, fullyBilled, isPartialInvoice, partialValueCents, piecesText, piecesToBill, readyPieces, returnsToBilling } from './partialBilling.js'
+import { activeInvoices, billedPieces, billingDeferred, fullyBilled, isPartialInvoice, partialValueCents, piecesText, piecesToBill, readyPieces, returnsToBilling } from './partialBilling.js'
 import { activeSessions } from './operationSessions.js'
 
 // NF-e da OS (2026-11-28): the third kind of attachment of an OS, after "Anexos da OS" and "Anexos administrativos". It is
@@ -142,7 +142,7 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
     const order = orderOf(store, request.params.code)
     const operation = await operationOf(order)
     response.set('Cache-Control', 'no-store').json({
-      order: { code: order.code, offerId: order.offerId, company: order.company, cnpj: digits(order.cnpj), service: order.service, labelNumber: order.labelNumber || '', ...orderValue(order), completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), labelQuotePending: Boolean(order.labelQuote?.pending), invoiceSkipped: order.invoiceSkipped || null, quantity: Number(order.quantity) || 0, readyPieces: readyPieces(order, operation), billedPieces: billedPieces(order), partialValueCents: partialValueCents(order), labelQuote: Boolean(order.labelQuote), working: operation?.status === 'completed' ? [] : [...new Set(activeSessions(operation).map((session) => session.employeeName).filter(Boolean))] },
+      order: { code: order.code, offerId: order.offerId, company: order.company, cnpj: digits(order.cnpj), service: order.service, labelNumber: order.labelNumber || '', ...orderValue(order), completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), labelQuotePending: Boolean(order.labelQuote?.pending), invoiceSkipped: order.invoiceSkipped || null, billingDeferred: billingDeferred(order, operation), quantity: Number(order.quantity) || 0, readyPieces: readyPieces(order, operation), billedPieces: billedPieces(order), partialValueCents: partialValueCents(order), labelQuote: Boolean(order.labelQuote), working: operation?.status === 'completed' ? [] : [...new Set(activeSessions(operation).map((session) => session.employeeName).filter(Boolean))] },
       invoices: (order.invoices || []).map((invoice) => invoiceView(store, invoice)),
       classifications: classificationList(store).filter((item) => !item.inactive && !item.groupInactive && item.nature !== 'expense'),
       clients: await clientsList(),
@@ -387,6 +387,8 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
       if (returned) operation.completionAcknowledgedAt = null
       // An etiqueta whose quote was already sent and billed only waits for the new note.
       if (returned) withdrawLabelApproval(order)
+      // The observation of before the billing ("Concluir OS sem faturar") was about another moment.
+      if (returned) delete order.billingDeferred
       cancelInvoice(invoice, actorName)
       recordOrderEvent(order, 'invoice_cancelled', actorName, `${invoiceTitle(invoice)} cancelada; ${deleted.length ? `conta a receber apagada: ${deleted.join(', ')}` : kept.length ? `conta a receber mantida: ${kept.join(', ')}` : 'sem conta a receber gerada por ela'}.${returned ? ' A OS voltou para “Não faturado”.' : ''}`)
       order.updatedAt = invoice.cancelledAt

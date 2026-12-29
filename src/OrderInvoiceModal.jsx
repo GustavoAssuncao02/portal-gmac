@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, CircleOff, FileText, TriangleAlert, Upload } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { CalendarClock, Check, CircleOff, FileText, TriangleAlert, Upload } from 'lucide-react'
 import { PayableModal } from './PayableModal.jsx'
 import { money, dateLabel, decimal, payableRequest } from './payablesApi.js'
 import { cents, todayBahia } from '../server/payableRules.js'
@@ -10,7 +10,7 @@ import './payables.css'
 import './partialBilling.css'
 import { upper } from './displayCase.js'
 import SeparationLeftovers from './SeparationModals.jsx'
-import { activeInvoices, finishesBilling, isPartialInvoice, partialInvoices, piecesText, proportionalCents, remainingBilling, returnsToBilling } from '../server/partialBilling.js'
+import { activeInvoices, billingDeferredText, BILLING_NOTE_MAX, finishesBilling, isPartialInvoice, partialInvoices, piecesText, proportionalCents, remainingBilling, returnsToBilling } from '../server/partialBilling.js'
 import { readBody } from './responseBody.js'
 
 // NF-e da OS (server/orderInvoices.js): "Aguardando NF-e" and Ver OS › NF-e open this window. The PDF of the invoice is read
@@ -118,13 +118,36 @@ function Question({ ask, order, busy, partial = false, onAnswer, onClose }) {
   </PayableModal>
 }
 
+// "Concluir OS sem faturar" (2026-12-29, server/partialBilling.js): the pieces are ready and the NF-e is issued later. The OS stays
+// in "Não faturado" with a short observation, which appears in Pendências; opened again, the observation is changed.
+export const deferredText = (deferred) => `${billingDeferredText} por ${deferred.by} em ${new Date(deferred.at).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' })}.${deferred.note ? ` Observação: ${deferred.note}` : ''}`
+function DeferBillingModal({ order, onClose, onDone }) {
+  const current = order.billingDeferred, form = useId()
+  const [note, setNote] = useState(current?.note || ''), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const typed = note.replace(/\s+/g, ' ').trim(), unchanged = Boolean(current) && typed === current.note
+  async function save(event) {
+    event.preventDefault()
+    if (busy || unchanged) return
+    setBusy(true); setError('')
+    try { await payableRequest(`/operations/orders/${encodeURIComponent(order.code)}/defer-billing`, 'POST', { note: typed }) } catch (caught) { setError(caught.message); setBusy(false); return }
+    await onDone()
+  }
+  return <PayableModal title={current ? 'Alterar observação' : 'Concluir OS sem faturar'} busy={busy} onClose={onClose} footer={<><button type="button" className="admin-tool-button" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" form={form} className="admin-tool-button admin-tool-button--primary" disabled={busy || unchanged}><Check size={16} />{busy ? 'Salvando...' : current ? 'Salvar observação' : 'Concluir OS sem faturar'}</button></>}>
+    <form id={form} className="billing-note-form" onSubmit={save}>
+      {!current && <p>A {order.code} está pronta e será faturada em outra data. Ela permanece em <strong>Não faturado</strong> até a NF-e ser anexada, e nenhuma conta a receber é gerada agora.</p>}
+      <label>Observação (opcional)<input autoFocus value={note} maxLength={BILLING_NOTE_MAX} autoComplete="off" disabled={busy} placeholder="Ex.: Faturar a partir de 05/01" onChange={(event) => setNote(event.target.value)} /><small>{note.length} de {BILLING_NOTE_MAX} caracteres. Aparece em Pendências, no bloco Não faturado.</small></label>
+      {error && <p className="admin-tool-error" role="alert">{error}</p>}
+    </form>
+  </PayableModal>
+}
+
 // `partial` (2026-12-05, server/partialBilling.js): "Faturar peças prontas". While the OS is in progress, one note bills the
 // pieces that already passed every stage: its account receivable is generated now and the OS goes on. Without it, the
 // window of always, which shows what was already billed in parts ("Já faturado") above the last note.
 export default function OrderInvoiceModal({ code, partial = false, onClose, onDone }) {
   const [info, setInfo] = useState(null), [loadError, setLoadError] = useState(''), [rows, setRows] = useState([]), [problems, setProblems] = useState([])
   const [reading, setReading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [ask, setAsk] = useState(null)
-  const [registering, setRegistering] = useState(null), [newClients, setNewClients] = useState([])
+  const [registering, setRegistering] = useState(null), [newClients, setNewClients] = useState([]), [deferring, setDeferring] = useState(false)
   const [pieces, setPieces] = useState(''), [returnFile, setReturnFile] = useState(null), [returnNumber, setReturnNumber] = useState(''), [returnReading, setReturnReading] = useState(false)
   const input = useRef(null), returnTyped = useRef(false)
   const load = () => payableRequest(base(code)).then((result) => { setInfo(result); return result })
@@ -290,12 +313,15 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
   // Billed in parts and still with pieces to bill: "Concluir OS" waits for the last note, or "Concluir sem NF-e" leaves the
   // rest without one. Every piece already billed: the OS is concluded with the notes it has.
   const missingLast = onlyPartial && remaining?.pieces > 0
+  // Without a note to conclude with: the two ways out are no note at all, or the note on another day.
+  const withoutNote = ready && !order.concluded && (!attached.length || missingLast) && !rows.length
   const footer = info && (partial ? <>
     <button type="button" className="admin-tool-button" disabled={busy} onClick={close}>Cancelar</button>
     {ready && <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy || reading || returnReading || !rows.length} onClick={() => conclude()}><Check size={16} />{busy ? 'Salvando...' : closes ? 'Lançar NF-e e concluir OS' : 'Lançar faturamento parcial'}</button>}
   </> : <>
     <button type="button" className="admin-tool-button" disabled={busy} onClick={close}>Cancelar</button>
-    {ready && !order.concluded && (!attached.length || missingLast) && !rows.length && <button type="button" className="admin-tool-button" disabled={busy || reading} onClick={() => setAsk({ kind: 'skip', remaining: missingLast ? remaining : null })}><CircleOff size={16} />Concluir sem NF-e</button>}
+    {withoutNote && <button type="button" className="admin-tool-button" disabled={busy || reading} onClick={() => setAsk({ kind: 'skip', remaining: missingLast ? remaining : null })}><CircleOff size={16} />Concluir sem NF-e</button>}
+    {withoutNote && <button type="button" className="admin-tool-button" disabled={busy || reading} onClick={() => { setError(''); setDeferring(true) }}><CalendarClock size={16} />{order.billingDeferred ? 'Alterar observação' : 'Concluir OS sem faturar'}</button>}
     {ready && <button type="button" className="admin-tool-button admin-tool-button--primary" disabled={busy || reading || (!rows.length && (!attached.length || order.concluded || missingLast))} onClick={() => conclude()}><Check size={16} />{busy ? 'Salvando...' : order.concluded ? 'Anexar NF-e' : 'Concluir OS'}</button>}
   </>)
   if (partial) return <PayableModal title={`Faturar peças prontas · ${code}`} className="payable-modal--form invoice-import-modal order-invoice-modal partial-billing-modal" wide={rows.length > 0} busy={busy} onClose={close} footer={footer}>
@@ -346,6 +372,8 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
             {onlyPartial && <p>{remaining.pieces > 0 ? `A nota anexada agora fica com ${remaining.pieces === 1 ? 'a peça que falta' : `as ${remaining.pieces} peças que faltam`}.${order.concluded ? '' : ` Ao concluir, a OS vai para Faturado com ${billedNotes.length + 1 === 2 ? 'as duas notas' : `as ${billedNotes.length + 1} notas`}.`}` : `Todas as peças já foram faturadas${order.concluded ? '.' : ': conclua a OS sem outra nota.'}`}</p>}
           </section>}
           <p className="payable-hint">{order.concluded ? 'Anexe o PDF da NF-e emitida para este serviço: cada nota vira uma conta a receber da OS, com o PDF anexado.' : 'Anexe o PDF da NF-e emitida para este serviço. Cada nota vira uma conta a receber da OS, com o PDF anexado, e a OS é concluída.'} Um PDF que o portal não consegue ler também pode ser anexado, sem gerar conta a receber.</p>
+          {order.billingDeferred ? <p className="order-invoice-deferred" role="note">{deferredText(order.billingDeferred)}</p>
+            : withoutNote && <p className="payable-hint"><strong>Concluir OS sem faturar</strong> é para a nota que será emitida em outra data: a OS permanece em Não faturado, com uma observação. <strong>Concluir sem NF-e</strong> é para o serviço que não terá nota: a OS vai para Faturado com a marca “Sem NF-e”.</p>}
           {!order.concluded && <SeparationLeftovers code={code} disabled={busy} />}
           {attached.length > 0 && <div className="order-invoice-attached"><span>{attached.length === 1 ? 'NF-e já anexada' : 'NF-e já anexadas'}</span><ul>{attached.map((file) => <li key={file.id}><FileText size={14} aria-hidden="true" /><strong>{invoiceTitle(file)}</strong><small>{file.accounts.length ? file.accounts.map((row) => row.id).join(', ') : file.existing.length ? `já lançada em ${file.existing.map((row) => row.id).join(', ')}` : 'sem conta a receber'}</small></li>)}</ul></div>}
           <div className="order-invoice-pick"><button type="button" className="admin-tool-button" disabled={busy || reading} onClick={() => input.current.click()}><Upload size={16} />{reading ? 'Lendo a nota...' : rows.length || attached.length ? 'Adicionar outra NF-e' : 'Selecionar PDF da NF-e'}</button><input ref={input} type="file" accept="application/pdf,.pdf" multiple hidden aria-label="PDF da NF-e" onChange={(event) => { const list = [...event.target.files]; event.target.value = ''; if (list.length) choose(list) }} /></div>
@@ -361,6 +389,7 @@ export default function OrderInvoiceModal({ code, partial = false, onClose, onDo
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
     </>}
     {ask && <Question ask={ask} order={order} busy={busy} onAnswer={answer} onClose={() => setAsk(null)} />}
+    {deferring && <DeferBillingModal order={order} onClose={() => setDeferring(false)} onDone={onDone} />}
     {registering && <ClientQuickForm initial={{ name: registering.customerName, document: registering.customerDocument }} onClose={() => setRegistering(null)} onCreated={async (client) => { setNewClients((current) => [...current, { id: String(client.id), name: client.name, document: plainDocument(client.document) }]); setRegistering(null) }} />}
   </PayableModal>
 }

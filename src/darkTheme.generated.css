@@ -7859,6 +7859,18 @@
     background: #3c3220;
     color: #ecc789
 }
+:root[data-theme="dark"] .admin-invoice-deferred {
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .order-invoice-deferred {
+    border-left: 3px solid #4778ae;
+    background: #203c59;
+    color: #e1ebf6
+}
+:root[data-theme="dark"] .billing-note-form label small {
+    color: #b5c2cf
+}
 :root[data-theme="dark"] .admin-invoiced-parts em {
     background: #203c59;
     color: #e1ebf6

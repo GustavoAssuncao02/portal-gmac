@@ -11,7 +11,7 @@ import { byLongestWait, invoiceWait } from './invoiceWaiting.js'
 import { upper } from './displayCase.js'
 import WorkNumbers from './WorkNumbers.jsx'
 import { osValueOf } from '../server/proposalMath.js'
-import { activeInvoices, billedInParts, isPartialInvoice, onlyCancelledInvoices, remainingBilling } from '../server/partialBilling.js'
+import { activeInvoices, billedInParts, billingDeferred, billingDeferredText, isPartialInvoice, onlyCancelledInvoices, remainingBilling } from '../server/partialBilling.js'
 import './partialBilling.css'
 import { hasOwnTitle, workTitle } from '../server/offerItems.js'
 
@@ -28,6 +28,7 @@ const moment = (value) => {
 // The block "Etiqueta aprovada" (2026-12-29, `approved`) is the same one for the etiquetas whose quote was saved in their window
 // (src/LabelQuoteModal.jsx): who approved it and the step missing until the NF-e. `offerOf`: the offer of an OS, which keeps the
 // e-mails sent.
+// "Concluir OS sem faturar" (2026-12-29, server/partialBilling.js): the OS stays here and Pendências says it, with the observation.
 // Billed in parts (server/partialBilling.js): what the last note has to bill, "Falta faturar 5 de 10 peças · R$ 2.500,00".
 const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 // The last note (not in parts) bills what was left: nothing is missing once it is attached.
@@ -59,13 +60,14 @@ export default function InvoiceWaitingBlock({ orders, now, open, approved = fals
       const materials = pendingOrderMaterials(order)
       const missing = missingPurchaseInfo(order)
       const quote = approved ? approvedStep(order, offerOf?.(order)) : labelQuotePending(order) && labelQuotePendingText
-      const billing = missingBilling(order), cancelled = onlyCancelledInvoices(order)
+      const billing = missingBilling(order), cancelled = onlyCancelledInvoices(order), deferred = billingDeferred(order)
       return <tr key={order.code} className={isEmergency(order) ? 'admin-invoice-row--emergency' : undefined}>
         <td><strong>{upper(workTitle(order))}</strong>{hasOwnTitle(order) && <small className="os-title-item">{upper(order.service)}</small>}<small>{order.code}{isEmergency(order) && <> · <span className="os-emergency-label">Emergencial</span></>}</small><WorkNumbers record={order} invoices /></td>
         <td data-label="Cliente">{order.company}{cityOf(order.cnpj) && <small className="client-city">{upper(cityOf(order.cnpj))}</small>}</td>
         <td data-label="Concluída em">{moment(order.operation.completedAt)}{approved && <small className="admin-invoice-approved-by">Aprovada em {moment(order.labelQuote.approved.at)}<br />{upper(order.labelQuote.approved.byName)}</small>}</td>
         <td data-label="Esperando">{wait ? <span className={`admin-invoice-wait admin-invoice-wait--${wait.tone}`}>{wait.label}</span> : '—'}</td>
-        <td data-label="Pendências">{materials.length || missing.length || quote || billing || cancelled ? <span className="admin-invoice-pending">
+        <td data-label="Pendências">{materials.length || missing.length || quote || billing || cancelled || deferred ? <span className="admin-invoice-pending">
+          {deferred && <span className="admin-invoice-deferred" title={`${billingDeferredText} por ${upper(deferred.by)} em ${moment(deferred.at)}`}>{billingDeferredText}{deferred.note && <strong>{deferred.note}</strong>}</span>}
           {billing && (billing.pieces > 0 ? <span className="admin-invoice-billing-left">Falta faturar {billing.pieces} de {order.quantity} {Number(order.quantity) === 1 ? 'peça' : 'peças'}<strong>{money(billing.valueCents)}</strong></span>
             : <span className="admin-invoice-billing-left">Todas as peças já faturadas: conclua a OS</span>)}
           {cancelled && <span className="admin-invoice-cancelled" title="A NF-e desta OS foi cancelada: anexe a nova nota para concluir a OS.">NF-e cancelada</span>}

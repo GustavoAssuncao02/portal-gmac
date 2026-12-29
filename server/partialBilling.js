@@ -53,6 +53,13 @@ export function returnsToBilling(order, fileId) {
   return !rest.invoices.length || (fullyBilled(order) && !fullyBilled(rest))
 }
 
+// "Concluir OS sem faturar" (2026-12-29): a peça está pronta e a NF-e só será emitida depois (cada mês tem a sua data limite de
+// faturamento). A OS permanece em "Não faturado" até a nota ser anexada, com quem a concluiu e uma observação curta em
+// Pendências. Vale só enquanto a OS espera a nota: sai quando ela volta para a produção ou é concluída.
+export const BILLING_NOTE_MAX = 30
+export const billingDeferredText = 'Concluída sem faturar'
+export const billingDeferred = (order, operation = order?.operation) => operation?.status === 'completed' && !operation.completionAcknowledgedAt && order?.billingDeferred || null
+
 // "Valor proporcional": o valor da OS ÷ quantidade × peças (em centavos).
 export function proportionalCents(order, valueCents, pieces) {
   const quantity = whole(order?.quantity)

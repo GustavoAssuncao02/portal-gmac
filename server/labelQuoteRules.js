@@ -70,8 +70,11 @@ export function chargedParts(order, code, realHours) {
 // the material or the production takes the approval away and the OS goes back to "Não faturado".
 export const labelApprovedText = 'Etiqueta aprovada'
 export const labelApproved = (order) => Boolean(order?.labelQuote?.approved)
+// "Concluir OS sem faturar" (server/partialBilling.js) ends the work with the quote: the OS goes back to "Não faturado", where
+// everything that waits only for the date of its NF-e is.
+export const inApprovedBlock = (order) => labelApproved(order) && !order.billingDeferred
 // The name of the block where a finished OS waits for its NF-e.
-export const waitingInvoiceText = (order) => labelApproved(order) ? labelApprovedText : 'Não faturado'
+export const waitingInvoiceText = (order) => inApprovedBlock(order) ? labelApprovedText : 'Não faturado'
 // The approval also fixed the hours of the stages nobody had changed (they follow the real ones until then): those follow
 // the real hours again. `realHours`: { stage code: hours }. Returns whether there was an approval.
 export function withdrawLabelApproval(order, realHours = null) {

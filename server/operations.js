@@ -40,7 +40,7 @@ import { quoteNumberOf } from './workNumbers.js'
 import { findOfferItem, itemFieldKeys, workTitle, writeOfferItem } from './offerItems.js'
 import { withQuoteMeta } from './quoteChoice.js'
 import { termDays } from './executionTerm.js'
-import { activeInvoices, billedPieces } from './partialBilling.js'
+import { activeInvoices, billedPieces, billingDeferred, billingDeferredText, BILLING_NOTE_MAX, fullyBilled } from './partialBilling.js'
 
 // The reasons to pause come from the registry (Cadastros > Razões de pausas). SWITCH_PAUSE_REASON is not chosen by the
 // operator: it is recorded when starting another OS pauses the current one.
@@ -716,6 +716,8 @@ export default function createOperationsRouter(pool, accounts = null) {
         if (Number(order.quantity) < billedPieces(order)) throw new OperationError(400, `Esta OS já tem ${billedPieces(order)} peças faturadas: a quantidade não pode ficar abaixo disso.`)
         // "Etiqueta aprovada" (server/labelQuotes.js): what was approved changed, so the quote is saved again.
         if (quoted && (state.status !== 'completed' || quotedWork(order) !== quoted) && withdrawLabelApproval(order, realHours(order, state))) recordOrderEvent(order, 'label_quote_withdrawn', request.adminName, 'A OS foi editada: a etiqueta voltou para “Não faturado” e o orçamento precisa ser salvo novamente.')
+        // Back to the production: "Concluir OS sem faturar" is chosen again when it ends.
+        if (state.status !== 'completed') delete order.billingDeferred
         await coverOrderIncrease(connection, order, previousMaterials, store)
         for (const material of order.resources.materials) if (!previousMaterialIds.has(material.id)) Object.assign(material, { requestedBy: request.adminId, requestedByName: request.adminName || null, requestedAt: new Date().toISOString(), requestedQuantity: material.purchaseQuantity ?? material.quantity })
         const offer = store.offers.find((item) => item.id === order.offerId)
@@ -776,8 +778,9 @@ export default function createOperationsRouter(pool, accounts = null) {
         // Validated and removed before the state changes, so a blocked deletion leaves the OS completed.
         const removedReceivables = receivables === 'delete' ? removeOrderReceivables(store, { id: request.adminId, name: request.adminName || 'Administrador' }, order.code) : []
         const cancelledInvoices = invoices === 'keep' ? [] : activeInvoices(order).map((file) => cancelInvoice(file, request.adminName || 'Administrador'))
-        // Concluded without NF-e: the choice is made again when the OS is concluded again.
+        // Concluded without NF-e, or without billing: the choice is made again when the OS is concluded again.
         delete order.invoiceSkipped
+        delete order.billingDeferred
         // More work changes the hours: an etiqueta already approved is saved again at the end.
         const withdrawn = withdrawLabelApproval(order, realHours(order, state))
         const previousCompletedAt = state.completedAt
@@ -1184,6 +1187,32 @@ export default function createOperationsRouter(pool, accounts = null) {
         return event
       }, withoutInvoice)
       response.json(result)
+    } catch (error) { sendError(response, error) }
+  })
+
+  // "Concluir OS sem faturar" (2026-12-29): the pieces are ready and the NF-e is issued later. The OS stays in "Não faturado"
+  // (server/partialBilling.js) with who concluded it and a short observation, shown in Pendências. Sent again, it changes the
+  // observation. Recorded on the order, not in the operation: the operators do not see it.
+  router.post('/operations/orders/:code/defer-billing', requireAdmin, async (request, response) => {
+    try {
+      const typed = request.body?.note ?? ''
+      if (typeof typed !== 'string') throw new OperationError(400, 'Informe a observação em texto.')
+      const note = typed.replace(/\s+/g, ' ').trim()
+      if (note.length > BILLING_NOTE_MAX) throw new OperationError(400, `A observação pode ter no máximo ${BILLING_NOTE_MAX} caracteres.`)
+      const result = await changeOperation(request.params.code, (state, order) => {
+        if (state.status !== 'completed') throw new OperationError(409, 'Esta OS ainda não foi concluída.')
+        if (state.completionAcknowledgedAt) throw new OperationError(409, 'Esta OS já foi concluída e não está mais em “Não faturado”.')
+        if (order.labelQuote?.pending) throw new OperationError(409, labelQuoteRequired)
+        if (fullyBilled(order)) throw new OperationError(409, 'Esta OS já tem a NF-e anexada: conclua a OS.')
+        const before = billingDeferred(order, state)
+        if (before?.note === note) return null
+        const at = new Date().toISOString(), by = request.adminName || 'Administrador'
+        order.billingDeferred = before ? { ...before, note } : { at, by, note }
+        order.updatedAt = at
+        recordOrderEvent(order, 'billing_deferred', by, before ? `Observação alterada: ${before.note || 'sem observação'} → ${note || 'sem observação'}.` : `${billingDeferredText}: a OS permanece em “Não faturado” até a NF-e ser anexada.${note ? ` Observação: ${note}.` : ''}`)
+        return null
+      }, true)
+      response.json({ item: { ...result.order, operation: result.operation } })
     } catch (error) { sendError(response, error) }
   })
 
