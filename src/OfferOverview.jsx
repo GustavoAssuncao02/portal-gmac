@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, Ban, CircleCheck, FileText, Hand, Mail, PencilLine, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { FilePreview } from './PayableModal.jsx'
 import DownloadLink from './DownloadLink.jsx'
+import { attachmentScope, sendFiles } from './OfferAttachments.jsx'
 import QuoteHistoryModal, { QuoteHistoryButton, quoteModels } from './QuoteHistoryModal.jsx'
 import { payableRequest } from './payablesApi.js'
 import { pollWhileVisible } from './polling.js'
@@ -27,7 +28,8 @@ import './offerOverview.css'
 
 // "Ver oferta" (2026-12-12): one offer, only to read: its details, the quotes and everything that happened to it, with who
 // did it and when (server/offerHistory.js). Opened from the list on the offers accepted or refused and, while the offer is
-// still being worked on, from "Histórico da oferta" in its details and in Fazer proposta. Editing stays in those screens.
+// still being worked on, from "Histórico da oferta" in its details and in Fazer proposta. Editing stays in those screens; an
+// accepted offer opens only here, so here it takes new attachments, for all its OS (2026-12-29).
 const currency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const number = (value) => Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 const day = (value) => value ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00Z` : value).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' }) : null
@@ -75,6 +77,25 @@ function OfferEvent({ event, onOpenFile, onSelectOrder, orders }) {
   </li>
 }
 
+// The files of the offer. A file added here is of the whole offer: all its OS receive it. One of a single OS is added in Ver OS.
+function OfferFiles({ offer, onUpload, onChanged }) {
+  const input = useRef(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const files = offer.attachments || [], several = isMultiItem(offer), canAdd = Boolean(onUpload) && offer.status === 'accepted'
+  async function upload(list) {
+    setBusy(true); setError('')
+    try {
+      const failed = await sendFiles(list.map((file) => [file]), onUpload)
+      await onChanged?.()
+      if (failed.length) setError(`Não foi possível anexar: ${failed.join(', ')}.`)
+    } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+  }
+  return <section className="os-section os-attachments"><div className="os-section-heading"><h3>Anexos</h3><span>{files.length} {files.length === 1 ? 'arquivo' : 'arquivos'}</span>{canAdd && <><button type="button" className="os-purchase-add" disabled={busy} onClick={() => input.current.click()}>{busy ? 'Enviando...' : 'Adicionar anexo'}</button><input ref={input} type="file" multiple hidden aria-label="Arquivo da oferta" onChange={(event) => { const list = [...event.target.files]; event.target.value = ''; if (list.length) upload(list) }} /></>}</div>
+    {canAdd && several && <p className="os-purchase-hint">Os anexos adicionados aqui ficam em todas as OS desta oferta.</p>}
+    {files.length ? <ul>{files.map((item) => <li key={item.id}><DownloadLink className="os-attachment-download" url={`/api/offers/${encodeURIComponent(offer.id)}/attachments/${encodeURIComponent(item.id)}`} name={item.name}><FileText size={16} aria-hidden="true" /><span>{item.name}{several && <small className="os-attachment-scope">{attachmentScope(offer, item)}</small>}</span></DownloadLink></li>)}</ul> : <p className="os-empty">Nenhum anexo adicionado.</p>}
+    {error && <p className="workflow-error" role="alert">{error}</p>}
+  </section>
+}
+
 function OfferItemDetails({ item, index, several }) {
   const materials = item.resources?.materials || [], stages = item.resources?.stages || [], resources = item.resources || {}
   const name = several ? ` · item ${index + 1}` : ''
@@ -91,7 +112,7 @@ function OfferItemDetails({ item, index, several }) {
   </>
 }
 
-export default function OfferOverview({ offer, orders = [], showHistory = false, onSelectOrder, onBack, onRefresh, BackIcon }) {
+export default function OfferOverview({ offer, orders = [], showHistory = false, onSelectOrder, onUpload, onBack, onRefresh, BackIcon }) {
   const cityOf = useClientCity()
   const [history, setHistory] = useState(null), [error, setError] = useState(''), [attempt, setAttempt] = useState(0)
   const [quotesOpen, setQuotesOpen] = useState(false), [file, setFile] = useState(null)
@@ -142,8 +163,7 @@ export default function OfferOverview({ offer, orders = [], showHistory = false,
         <section className="os-section"><div className="os-section-heading"><h3>Descrição da oferta</h3></div><p className="os-description">{upper(offer.description) || 'Nenhuma descrição informada.'}</p></section>
         {offerItemList(offer).map((item, index) => <OfferItemDetails key={item.id} item={item} index={index} several={several} />)}
         {offer.notes && <section className="os-section"><div className="os-section-heading"><h3>Observação</h3></div><p className="os-description">{upper(offer.notes)}</p></section>}
-        <section className="os-section os-attachments"><div className="os-section-heading"><h3>Anexos</h3><span>{(offer.attachments || []).length} {(offer.attachments || []).length === 1 ? 'arquivo' : 'arquivos'}</span></div>
-          {offer.attachments?.length ? <ul>{offer.attachments.map((item) => <li key={item.id}><DownloadLink className="os-attachment-download" url={`/api/offers/${encodeURIComponent(offer.id)}/attachments/${encodeURIComponent(item.id)}`} name={item.name}><FileText size={16} aria-hidden="true" /><span>{item.name}</span></DownloadLink></li>)}</ul> : <p className="os-empty">Nenhum anexo adicionado.</p>}</section>
+        <OfferFiles offer={offer} onUpload={onUpload} onChanged={onRefresh && (async () => { await onRefresh(); setAttempt((value) => value + 1) })} />
       </div>
       <div className="os-detail-secondary" ref={historyRef}>
         <section className="os-section offer-history" aria-labelledby="offer-history-title"><div className="os-section-heading"><h3 id="offer-history-title">Histórico da oferta</h3>{history && <span>Do mais recente para o mais antigo</span>}</div>

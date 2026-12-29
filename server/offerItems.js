@@ -7,8 +7,9 @@ import { contractModelFor } from './contractTables.js'
 // sempre é o item 1: peça/serviço, quantidade, medida, recursos (materiais, etapas, tempos) e a OS dele
 // (`orderCode`) continuam nos campos da própria oferta, então uma oferta de um item só (todas as de antes) fica igual. Os
 // outros itens ficam em `extraItems`, cada um com os mesmos campos e a sua OS. Cliente, solicitantes, comprador, datas,
-// prazos, anexos e a proposta são da oferta inteira. No aceite, cada item aprovado vira uma OS própria; o que ficou de fora
+// prazos e a proposta são da oferta inteira. No aceite, cada item aprovado vira uma OS própria; o que ficou de fora
 // fica "Não aprovado" e pode ser aceito depois.
+// Anexos (2026-12-29): cada arquivo é da oferta inteira ou de um item (`itemId`); a OS leva os da oferta e os do seu item.
 // Descrições (2026-12-14): `description` da oferta vale para ela inteira ("Descrição da oferta"; na OS, "Descrição da OS") e
 // cada item pode ter a sua ("Descrição do item", opcional): `itemDescription` na oferta, para o item 1, e `description` no
 // item, para os outros. Nestlé e Etiqueta continuam com um item por oferta. Compartilhado pelo
@@ -98,6 +99,13 @@ export function writeItemDescription(offer, item, text) {
   else if (text) offer.itemDescription = text
   else delete offer.itemDescription
 }
+
+// The item a file of the offer belongs to; null, the whole offer: every file from before 2026-12-29, and one whose item is no
+// longer on the offer (another quote with other items became the main one).
+export const attachmentItemId = (offer, file) => file?.itemId && findOfferItem(offer, file.itemId) ? file.itemId : null
+export const ownAttachments = (offer, id) => (offer?.attachments || []).filter((file) => attachmentItemId(offer, file) === id)
+// What the OS of an item takes: its own files and the ones of the whole offer.
+export const itemAttachments = (offer, id) => (offer?.attachments || []).filter((file) => [null, itemIdOf(id)].includes(attachmentItemId(offer, file)))
 
 // An accepted offer is closed for editing, also when its first item was not approved (it has no OS of its own).
 export const offerLocked = (offer) => Boolean(offer?.orderCode) || offer?.status === 'accepted' || extraItems(offer).some((item) => item.orderCode)

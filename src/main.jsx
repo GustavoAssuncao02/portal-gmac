@@ -17,6 +17,7 @@ import { inAnalysis, isCreating, offerStage, openOffer, savedProposal } from '..
 import { useOfferPresence } from './offerPresence.js'
 import OfferQuantityModal, { QuantityUnitSelect, quantityPending, quantityText } from './OfferQuantityModal.jsx'
 import DeclineProposalModal, { UndoDeclineModal, UndoRejectModal, AcceptOfferModal, UndoAcceptModal } from './DeclineProposalModal.jsx'
+import OfferAttachments, { FilesField, sendFiles } from './OfferAttachments.jsx'
 import { AddOfferItemModal, ItemDescriptions, ItemValuesTable, ItemsFields, OfferItemsStrip, ItemsQuantity, OfferOrdersModal, RemoveOfferItemModal, acceptedItemsText, itemFilled, moreItemsText } from './OfferItems.jsx'
 import { MAIN_ITEM, combinedResources, hasOwnTitle, hasPendingQuantity, isMultiItem, titleItemsText, workTitle, itemIdOf, itemOrderCodes, itemView, offerItemList, offerLocked, pendingOfferItems, singleItemReason } from '../server/offerItems.js'
 import RejectMaterialRequestModal from './RejectMaterialRequestModal.jsx'
@@ -166,7 +167,6 @@ async function apiRequest(url, options = {}) {
 
 const jsonOptions = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const loadMachineUsage = (url, signal) => apiRequest(url, { signal, cache: 'no-store' })
-const attachmentUrl = (offerId, attachmentId) => `/api/offers/${offerId}/attachments/${attachmentId}`
 // The screens that show the offers and the OS of the portal, all from the same two lists (refreshWorkflow). The ones where an
 // offer is edited (Detalhes da oferta, Fazer proposta) are left out: they read again when something is saved.
 const workflowScreens = ['Dashboard', 'Ofertas e serviços', 'Oferta', 'Serviços em andamento', 'Serviços concluídos', 'Ordem de serviço', 'Pedidos', 'Planejamento', 'Orçamentos Nestlé', 'Anotações e Tarefas']
@@ -174,8 +174,9 @@ const workflowScreens = ['Dashboard', 'Ofertas e serviços', 'Oferta', 'Serviço
 const displayDate = (value) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : 'America/Bahia' }) : '—'
 const currency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-async function uploadOfferAttachment(offerId, file) {
-  return apiRequest(`/api/offers/${offerId}/attachments?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || 'application/octet-stream')}`, {
+// `itemId`: the item the file is of (server/offerItems.js); none, the whole offer.
+async function uploadOfferAttachment(offerId, file, itemId = null) {
+  return apiRequest(`/api/offers/${offerId}/attachments?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || 'application/octet-stream')}${itemId ? `&item=${encodeURIComponent(itemId)}` : ''}`, {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
   })
 }
@@ -1563,8 +1564,9 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
   useMobileModal(manualOpen, '.offer-manual-modal', () => setManualOpen(false))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  // `items`: the other items of the quotation (the first is the peça/serviço of the form, with `itemDescription`), server/offerItems.js.
-  const emptyForm = { cnpj: '', company: '', requesters: [''], buyer: '', requestedAt: '', deadline: '', proposalDeadline: '', title: '', service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', itemDescription: '', labelNumber: '', labelWithoutNumber: false, attachments: [], open: false, items: [] }
+  // `items`: the other items of the quotation (the first is the peça/serviço of the form, with `itemDescription` and
+  // `itemAttachments`), server/offerItems.js. `attachments`: the files of the whole offer.
+  const emptyForm = { cnpj: '', company: '', requesters: [''], buyer: '', requestedAt: '', deadline: '', proposalDeadline: '', title: '', service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', itemDescription: '', labelNumber: '', labelWithoutNumber: false, attachments: [], itemAttachments: [], open: false, items: [] }
   const [manualForm, setManualForm] = useState(emptyForm)
   // "Deixar oferta em aberto e notificar" comes checked for some accounts (OPEN_OFFER_DEFAULT_CPFS on the server).
   const [openDefault, setOpenDefault] = useState(false)
@@ -1638,11 +1640,6 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
   function updateManualForm(field, value) {
     setManualForm((current) => ({ ...current, [field]: value }))
   }
-  // Several files at once, or in more than one pick; the same file picked twice stays once.
-  function addManualFiles(list) {
-    const picked = [...(list || [])]
-    setManualForm((current) => ({ ...current, attachments: [...current.attachments, ...picked.filter((file) => !current.attachments.some((other) => other.name === file.name && other.size === file.size))] }))
-  }
 
   // A document typed by hand also finds the registered client, filling the company while it is still empty.
   function changeManualDocument(value) {
@@ -1657,8 +1654,8 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
     setPageNotice('')
     let created = false
     try {
-      const { attachments, ...fields } = manualForm
-      const { item, clientCreated, requestersCreated = 0, buyerCreated } = await apiRequest('/api/offers', jsonOptions('POST', fields))
+      const { attachments, itemAttachments, items, ...fields } = manualForm
+      const { item, clientCreated, requestersCreated = 0, buyerCreated } = await apiRequest('/api/offers', jsonOptions('POST', { ...fields, items: items.map(({ attachments: _files, ...entry }) => entry) }))
       created = true
       // "Cliente, 2 solicitantes e comprador cadastrados automaticamente".
       const registered = [clientCreated && 'cliente', requestersCreated > 1 ? `${requestersCreated} solicitantes` : requestersCreated ? 'solicitante' : '', buyerCreated && 'comprador'].filter(Boolean)
@@ -1667,10 +1664,8 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
       if (contacts) setRequesterNotice(contacts)
       if (clientCreated) readClients((data) => setClients(data.items || [])).catch(() => {})
       // One file per request, as the details screen sends them; a file that fails does not stop the others.
-      const failed = []
-      for (const file of attachments) {
-        try { await uploadOfferAttachment(item.id, file) } catch (caught) { failed.push(`${file.name} (${caught.message})`) }
-      }
+      const sends = [...itemAttachments.map((file) => [file, MAIN_ITEM]), ...(item.extraItems || []).flatMap((saved, index) => items[index].attachments.map((file) => [file, saved.id])), ...attachments.map((file) => [file])]
+      const failed = await sendFiles(sends, (file, itemId) => uploadOfferAttachment(item.id, file, itemId))
       if (failed.length) throw new Error(`${failed.join(', ')}. Abra a oferta e anexe ${failed.length === 1 ? 'esse arquivo' : 'esses arquivos'} novamente`)
       try {
         await applyPieceSuggestion(item)
@@ -1808,11 +1803,8 @@ function Offers({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, on
             <label className="offer-form-field--full">Descrição da oferta *<textarea className="upper-input" value={manualForm.description} onChange={(event) => updateManualForm('description', event.target.value)} rows="4" maxLength={5000} required /></label>
             {/* Vários itens numa cotação (2026-12-05): the first item is the peça/serviço and the quantity of the offer itself, the
                 others are each one a line of the proposal with its own OS (server/offerItems.js). */}
-            <ItemsFields first={{ service: manualForm.service, quantity: manualForm.quantity, quantityUnit: manualForm.quantityUnit, quantityPending: manualForm.quantityPending, description: manualForm.itemDescription }} onFirst={(field, value) => updateManualForm(field === 'description' ? 'itemDescription' : field, value)} items={manualForm.items} onChange={(items) => updateManualForm('items', items)} pieces={pieces} blocked={singleItemReason({ cnpj: manualForm.cnpj, labelNumber: manualForm.labelNumber, labelWithoutNumber: manualForm.labelWithoutNumber })} />
-            <div className="offer-form-field--full offer-attachment-field">
-              <label>Anexos<span className="offer-file-picker"><input type="file" multiple onChange={(event) => { addManualFiles(event.target.files); event.target.value = '' }} /><span>Escolher arquivos</span><strong>{manualForm.attachments.length ? `${manualForm.attachments.length} ${manualForm.attachments.length === 1 ? 'arquivo selecionado' : 'arquivos selecionados'}` : 'Nenhum arquivo selecionado'}</strong></span></label>
-              {manualForm.attachments.length > 0 && <ul className="offer-file-list" aria-label="Anexos selecionados">{manualForm.attachments.map((file, index) => <li key={`${file.name}-${file.size}`}><span>{file.name}</span><button type="button" title="Tirar este anexo" aria-label={`Tirar o anexo ${file.name}`} onClick={() => updateManualForm('attachments', manualForm.attachments.filter((_, position) => position !== index))}><X size={14} aria-hidden="true" /></button></li>)}</ul>}
-            </div>
+            <ItemsFields first={{ service: manualForm.service, quantity: manualForm.quantity, quantityUnit: manualForm.quantityUnit, quantityPending: manualForm.quantityPending, description: manualForm.itemDescription, attachments: manualForm.itemAttachments }} onFirst={(field, value) => updateManualForm({ description: 'itemDescription', attachments: 'itemAttachments' }[field] || field, value)} items={manualForm.items} onChange={(items) => updateManualForm('items', items)} pieces={pieces} blocked={singleItemReason({ cnpj: manualForm.cnpj, labelNumber: manualForm.labelNumber, labelWithoutNumber: manualForm.labelWithoutNumber })} />
+            <FilesField className="offer-form-field--full offer-attachment-field" label="Anexos da oferta" hint={manualForm.items.length ? 'Valem para todos os itens' : ''} files={manualForm.attachments} onChange={(files) => updateManualForm('attachments', files)} />
             <label className="offer-form-field--full offer-open-check"><input type="checkbox" checked={manualForm.open} onChange={(event) => updateManualForm('open', event.target.checked)} /><span><strong>Deixar oferta em aberto e notificar</strong><small>A oferta fica na lista sem ninguém criando, como as do site: quem abrir primeiro assume. Os demais recebem um aviso no sino.</small></span></label>
           </div>{error && <p className="workflow-error" role="alert">{error}</p>}<div className="offer-modal-actions"><button className="offer-modal-cancel" type="button" onClick={() => setManualOpen(false)}>Cancelar</button><button className="manual-offer-button" type="submit" disabled={saving}>{saving ? 'Salvando...' : 'Adicionar solicitação'}</button></div></form>
         </section>
@@ -1853,12 +1845,14 @@ function OfferDetailsV2(props) {
   const itemId = choice?.offerId === fullOffer?.id && offerItemList(fullOffer).some((item) => item.id === choice.itemId) ? choice.itemId : MAIN_ITEM
   const offer = fullOffer && isMultiItem(fullOffer) ? itemView(fullOffer, itemId) : fullOffer
   useEffect(() => { if (adding) apiRequest('/api/pieces').then((data) => setPieces(data.items || [])).catch(() => setPieces([])) }, [adding])
-  async function addItem(item) {
+  async function addItem({ attachments, ...item }) {
     const { item: saved } = await guarded((choice) => apiRequest(withQuoteChoice(`/api/offers/${encodeURIComponent(fullOffer.id)}/items`, choice), jsonOptions('POST', item)))
     const added = saved.extraItems?.at(-1)
+    // The item is already on the offer: a file that fails is said in its details, without adding the item again.
+    const failed = added ? await sendFiles(attachments.map((file) => [file, added.id]), (file, itemId) => uploadOfferAttachment(saved.id, file, itemId)) : []
     if (added) await applyPieceSuggestion({ ...added, id: saved.id }, added.id).catch(() => {})
     await onRefresh()
-    if (added) setChoice({ offerId: fullOffer.id, itemId: added.id })
+    if (added) setChoice({ offerId: fullOffer.id, itemId: added.id, notice: failed.length ? `Item adicionado, mas não foi possível anexar: ${failed.join(', ')}. Anexe novamente em “Anexos do item”.` : '' })
   }
   async function removeItem() {
     await guarded((choice) => apiRequest(withQuoteChoice(`/api/offers/${encodeURIComponent(fullOffer.id)}/items/${encodeURIComponent(removing.item.id)}`, choice), { method: 'DELETE' }))
@@ -1867,14 +1861,14 @@ function OfferDetailsV2(props) {
   }
   const strip = fullOffer && <OfferItemsStrip offer={fullOffer} selectedId={itemId} onSelect={(id) => setChoice({ offerId: fullOffer.id, itemId: id })} onAdd={() => setAdding(true)} onRemove={(item, index) => setRemoving({ item, index })} addBlocked={singleItemReason({ ...fullOffer, contract: contractOf(fullOffer) })} />
   return <>
-    <OfferItemDetails key={itemId} {...props} offer={offer} fullOffer={fullOffer} itemId={itemId} itemsStrip={strip} />
+    <OfferItemDetails key={itemId} {...props} offer={offer} fullOffer={fullOffer} itemId={itemId} itemsStrip={strip} openingNotice={choice?.itemId === itemId ? choice.notice : ''} />
     {adding && <AddOfferItemModal offer={fullOffer} pieces={pieces} onConfirm={addItem} onClose={() => setAdding(false)} />}
     {removing && <RemoveOfferItemModal offer={fullOffer} item={removing.item} index={removing.index} onConfirm={removeItem} onClose={() => setRemoving(null)} />}
     {quoteDialog}
   </>
 }
 
-function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, fullOffer = offer, itemId = MAIN_ITEM, itemsStrip = null, onRefresh, onSelectOrder, onViewHistory }) {
+function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, fullOffer = offer, itemId = MAIN_ITEM, itemsStrip = null, openingNotice = '', onRefresh, onSelectOrder, onViewHistory }) {
   const cityOf = useClientCity()
   // An accepted offer is closed for editing; with several items, also the item that was not approved (it has no OS).
   const several = Boolean(fullOffer && isMultiItem(fullOffer))
@@ -1910,7 +1904,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
   const [editingMaterialId, setEditingMaterialId] = useState(null)
   const [laborEntries, setLaborEntries] = useState(offer?.resources?.laborEntries || [])
   const [materialSuggestionsOpen, setMaterialSuggestionsOpen] = useState(false)
-  const [attachmentError, setAttachmentError] = useState('')
+  const [attachmentError, setAttachmentError] = useState(openingNotice || '')
   // Tipo, Tipo de proposta and Tipo de serviço not chosen when "Fazer proposta" was clicked: they turn red until chosen.
   const [requiredShown, setRequiredShown] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -2327,7 +2321,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
         <QuoteStatusNote offer={fullOffer} onChanged={quoteChanged} onAgain={quoteAgain} />
         {itemsStrip}
         <div className="offer-details-board"><div className="offer-details-grid">
-          <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{locked ? <small>{offer.orderCode ? `Oferta aceita: corrija pela ${offer.orderCode}` : 'Item não aprovado: aceite pela lista de ofertas'}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div>{hasOwnTitle(offer) ? <><h2>{upper(offer.title)}</h2><p className="offer-title-item">{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</p></> : <h2>{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</h2>}<p className="offer-details-description">{upper(offer.description)}</p>{offer.itemDescription && <div className="offer-detail-text offer-detail-item"><h3>{several ? `Descrição do item ${offer.itemIndex + 1}` : 'Descrição do item'}</h3><p className="offer-detail-notes">{upper(offer.itemDescription)}</p></div>}<div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>{isDay(offer.deadline) ? 'Prazo solicitado pelo cliente' : 'Prazo de execução'}</small><strong>{termText(offer.deadline) || 'Não informado'}</strong><DesiredDate offer={offer} as="em" /></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<div className="offer-detail-text"><h3>Anexos da solicitação</h3>{offer.attachments?.length ? <ul>{offer.attachments.map((attachment) => <li key={attachment.id}><DownloadLink url={attachmentUrl(offer.id, attachment.id)} name={attachment.name}>{attachment.name}</DownloadLink></li>)}</ul> : <p>Nenhum anexo adicionado.</p>}</div>{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
+          <section className="offer-information-card"><div className="offer-information-heading"><span className="offer-details-section-title">Informações do serviço</span>{locked ? <small>{offer.orderCode ? `Oferta aceita: corrija pela ${offer.orderCode}` : 'Item não aprovado: aceite pela lista de ofertas'}</small> : offer.status !== 'rejected' && <button className="offer-information-edit" type="button" onClick={() => setEditingInfo(true)}><Pencil size={14} aria-hidden="true" />Editar</button>}</div>{hasOwnTitle(offer) ? <><h2>{upper(offer.title)}</h2><p className="offer-title-item">{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</p></> : <h2>{upper(offer.service)}{several && <span className="offer-item-badge">Item {offer.itemIndex + 1} de {offer.itemCount}</span>}</h2>}<p className="offer-details-description">{upper(offer.description)}</p>{offer.itemDescription && <div className="offer-detail-text offer-detail-item"><h3>{several ? `Descrição do item ${offer.itemIndex + 1}` : 'Descrição do item'}</h3><p className="offer-detail-notes">{upper(offer.itemDescription)}</p></div>}<div className="offer-detail-facts"><div><span>▥</span><small>Cliente solicitante</small><strong>{upper(offer.company)}</strong>{cityOf(offer.cnpj) && <em>{upper(cityOf(offer.cnpj))}</em>}<em>{documentKind(offer.cnpj)}: {offer.cnpj}</em>{offer.requester && <em>{requestersLabel(offerRequesterNames(offer).length)}: {upper(offer.requester)}</em>}{offer.buyer && <em>Comprador: {upper(offer.buyer)}</em>}</div><div><span>▣</span><small>Data da solicitação</small><strong>{displayDate(requestDay(offer.requestedAt))}</strong></div><div><span>◇</span><small>Quantidade solicitada</small><strong>{quantityText(offer)}</strong></div><div><span>◷</span><small>{isDay(offer.deadline) ? 'Prazo solicitado pelo cliente' : 'Prazo de execução'}</small><strong>{termText(offer.deadline) || 'Não informado'}</strong><DesiredDate offer={offer} as="em" /></div></div><PieceLeadTime offer={offer} /><div className="offer-detail-text"><h3>Número da etiqueta</h3><p>{upper(offer.labelNumber) || 'Não informado'}</p></div><ProposalDeadlineDetail offer={offer} />{offer.notes && <div className="offer-detail-text"><h3>Observação</h3><p className="offer-detail-notes">{upper(offer.notes)}</p></div>}<OfferAttachments offer={fullOffer} itemId={itemId} onUpload={(file, item) => uploadOfferAttachment(offer.id, file, item)} onChanged={onRefresh} />{offer.proposal && <div className="offer-detail-text"><h3>Proposta gerada</h3><p><DownloadLink url={`/api/offers/${offer.id}/proposal.pdf`} name={`proposta-${offer.code}.pdf`}>Baixar PDF da proposta</DownloadLink></p></div>}{(offer.proposal || offer.proposalEmails?.length > 0) && <ProposalEmailHistory offer={offer} />}</section>
           <section className="offer-materials-card offer-resources-card">
             <fieldset className="offer-resource-fields" disabled={locked}>
             <EntryModeChoice value={entryMode} onChange={changeEntryMode} />
@@ -2366,7 +2360,7 @@ function OfferItemDetails({ collapsed, onToggle, activeNav, onNavigate, onLogout
             </fieldset>
           </section>
         </div></div>
-        <div className="offer-details-footer"><div className="offer-details-tip"><span>♡</span><p>Os anexos ficam vinculados à solicitação e à OS gerada.</p></div><div className="offer-details-actions"><label className="offer-attachment-button">📎 <strong>Anexo</strong><input className="visually-hidden-file" type="file" onChange={addAttachment} /></label>{rejectable(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setRejecting(true)}><X size={16} aria-hidden="true" />Recusar oferta</button>}{isCreating(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setDiscarding(true)}><Trash2 size={16} aria-hidden="true" />Descartar oferta</button>}{offer.orderCode ? <button className="offer-proposal-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS {offer.orderCode}</button> : locked ? null : <button className="offer-proposal-button" type="button" onClick={goToProposal} disabled={saving}><Icon name="edit" /><strong>{saving ? 'Salvando...' : labelOffer ? 'Abrir OS da etiqueta' : 'Fazer proposta'}</strong></button>}</div></div>{openingLabel && <AcceptOfferModal offer={offer} onConfirm={async (body) => (await apiRequest(`/api/offers/${offer.id}/accept`, jsonOptions('POST', body))).item} onAccepted={async (item) => { await onRefresh(); onSelectOrder(item.code) }} onClose={() => setOpeningLabel(false)} />}{attachmentError && <p className="workflow-error" role="alert">{attachmentError}</p>}
+        <div className="offer-details-footer"><div className="offer-details-tip"><span>♡</span><p>{several ? 'Os anexos do item vão só para a OS dele; os da oferta, para a OS de todos os itens.' : 'Os anexos ficam vinculados à solicitação e à OS gerada.'}</p></div><div className="offer-details-actions"><label className="offer-attachment-button">📎 <strong>{several ? 'Anexo da oferta' : 'Anexo'}</strong><input className="visually-hidden-file" type="file" onChange={addAttachment} /></label>{rejectable(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setRejecting(true)}><X size={16} aria-hidden="true" />Recusar oferta</button>}{isCreating(offer) && <button className="offer-discard-button" type="button" disabled={saving} onClick={() => setDiscarding(true)}><Trash2 size={16} aria-hidden="true" />Descartar oferta</button>}{offer.orderCode ? <button className="offer-proposal-button" type="button" onClick={() => onSelectOrder(offer.orderCode)}>Ver OS {offer.orderCode}</button> : locked ? null : <button className="offer-proposal-button" type="button" onClick={goToProposal} disabled={saving}><Icon name="edit" /><strong>{saving ? 'Salvando...' : labelOffer ? 'Abrir OS da etiqueta' : 'Fazer proposta'}</strong></button>}</div></div>{openingLabel && <AcceptOfferModal offer={offer} onConfirm={async (body) => (await apiRequest(`/api/offers/${offer.id}/accept`, jsonOptions('POST', body))).item} onAccepted={async (item) => { await onRefresh(); onSelectOrder(item.code) }} onClose={() => setOpeningLabel(false)} />}{attachmentError && <p className="workflow-error" role="alert">{attachmentError}</p>}
       </main>
       {editingInfo && <OfferInfoEditModal offer={offer} itemId={itemId} onClose={() => setEditingInfo(false)} onSaved={async (result, { resized, described }) => { await onRefresh(); if (resized || described || result.contractCleared) setResourcesVersion((value) => value + 1); setEditingInfo(false); setInfoNotice([result.proposalDiscarded ? 'Informações atualizadas. A cotação anterior não vale mais e ficou guardada em “Ver cotações”: gere outra com os dados novos.' : result.quoteKept ? `Informações atualizadas só no sistema. ${result.quoteKept.number ? `A cotação nº ${result.quoteKept.number}` : 'A cotação'} continua valendo.` : 'Informações atualizadas.', result.contractCleared ? 'A planilha da oferta mudou: escolha novamente as etapas e os materiais.' : ''].filter(Boolean).join(' ')) }} />}
       {infoNotice && <p className="app-toast" role="status"><CircleCheck size={16} aria-hidden="true" />{infoNotice}</p>}
@@ -2837,8 +2831,9 @@ function OrderPanel({ code: selectedOrderCode, order: selectedOrder, offer, orde
     try { await onRefresh() } catch (error) { setOperationError(error.message) }
     onReopened(selectedOrderCode)
   }
+  // Added in Ver OS or Editar OS, the file is only of this OS; one for all the OS of the offer is added in Ver oferta (2026-12-29).
   async function uploadOrderAttachment(file) {
-    await apiRequest(`/api/offers/${selectedOrder.offerId}/attachments?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
+    await uploadOfferAttachment(selectedOrder.offerId, file, selectedOrder.offerItem?.id)
     try { await onRefresh() } catch (error) { setOperationError(error.message) }
   }
   async function editEventTime(eventId, at) {
@@ -2854,13 +2849,14 @@ function OrderPanel({ code: selectedOrderCode, order: selectedOrder, offer, orde
 }
 
 // The OS has its own screen, opened from the service panels, offers and material requests.
-// "Ver oferta" (OfferOverview.jsx): only to read, opened from the list, the details or Fazer proposta.
+// "Ver oferta" (OfferOverview.jsx): to read, opened from the list, the details or Fazer proposta; once accepted, it also takes
+// new attachments, which go to all the OS of the offer.
 function OfferOverviewScreen({ collapsed, onToggle, activeNav, onNavigate, onLogout, tabs, onCloseTab, onReorderTabs, offer, orders, showHistory, onSelectOrder, onRefresh, onBack, loading }) {
   return <div className="dashboard-shell orders-shell orders-shell--detail">
     <Sidebar collapsed={collapsed} onToggle={onToggle} activeNav={activeNav} onNavigate={onNavigate} onLogout={onLogout} />
     <main className="orders-main"><WorkspaceTabs tabs={tabs} activeNav={activeNav} onNavigate={onNavigate} onCloseTab={onCloseTab} onReorderTabs={onReorderTabs} />
       <div className="orders-header"><h1>Oferta</h1></div>
-      {offer ? <OfferOverview key={offer.id} offer={offer} orders={orders} showHistory={showHistory} onSelectOrder={onSelectOrder} onRefresh={onRefresh} onBack={onBack} BackIcon={<Icon name="collapse" />} />
+      {offer ? <OfferOverview key={offer.id} offer={offer} orders={orders} showHistory={showHistory} onSelectOrder={onSelectOrder} onUpload={(file) => uploadOfferAttachment(offer.id, file)} onRefresh={onRefresh} onBack={onBack} BackIcon={<Icon name="collapse" />} />
         : <div className="os-missing"><p role={loading ? 'status' : 'alert'}>{loading ? 'Carregando oferta...' : 'Esta oferta não está mais na lista.'}</p>{!loading && <button className="os-button" type="button" onClick={onBack}>Voltar</button>}</div>}
     </main>
   </div>

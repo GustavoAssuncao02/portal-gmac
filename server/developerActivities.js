@@ -36,7 +36,7 @@ const sections = {
     'POST /:id/analysis': 'Oferta colocada em análise', 'PUT /:id/analysis': 'Observação da análise alterada', 'DELETE /:id/analysis': 'Oferta de volta para em aberto',
     'POST /:id/unreject': 'Recusa da oferta desfeita', 'POST /:id/decline': 'Recusa do cliente registrada',
     'POST /:id/undecline': 'Recusa do cliente desfeita', 'PUT /:id/rejection': 'Justificativa de recusa atualizada',
-    'POST /:id/attachments': 'Anexos adicionados à oferta', 'POST /:id/proposal': 'Proposta gerada',
+    'POST /:id/attachments': 'Anexos adicionados à oferta', 'PUT /:id/attachments/:id': 'Item do anexo da oferta alterado', 'DELETE /:id/attachments/:id': 'Anexo da oferta removido', 'POST /:id/proposal': 'Proposta gerada',
     'PUT /:id/proposal-draft': 'Rascunho de proposta atualizado',
     'POST /:id/proposal-document': 'Documento da proposta gerado', 'POST /:id/proposal-email': 'Envio da proposta registrado',
   }],
@@ -131,7 +131,7 @@ export function describeActivity(method, url, status, body) {
   // Words of a route, not the id of a record (Produtividade › Expediente, Motivo, Férias).
   if (id && !['bulk', 'export', 'batch', 'uploads', 'schedule', 'absences', 'vacations', 'refresh', 'certificates', 'request-files', 'download', 'groups', 'labels', 'categories'].includes(parts[0])) parts[0] = ':id'
   if (['vacations', 'certificates', 'groups', 'categories'].includes(parts[0]) && parts.length === 2) parts[1] = ':id'
-  if (parts[1] === 'files' && parts.length === 3) parts[2] = ':id'
+  if (['files', 'attachments'].includes(parts[1]) && parts.length === 3) parts[2] = ':id'
   if (parts[1] === 'invoices' && parts.length === 4) parts[2] = ':id'
   const label = actions[`${method} /${parts.join('/')}`]
   const codes = Array.isArray(body?.items) ? body.items : []

@@ -107,3 +107,28 @@ button.offer-orders-choice-row:hover, button.offer-orders-choice-row:focus-visib
 /* Título da oferta (2026-12-16): the title on top and its items below it, on the list, the proposal and the details. */
 .offer-piece-title .offer-piece-items { flex: 1 1 100%; font-weight: 600; overflow-wrap: anywhere; }
 .offer-title-item { margin: 4px 0 8px; color: #17447b; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+
+/* Anexos por item (2026-12-29): in Inserir oferta, in the details, in Ver oferta and in Ver OS. */
+.offer-files-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.offer-files-hint { color: #5a7391; font-size: 12px; font-weight: 400; }
+.offer-item-card .offer-file-picker { background: #fff; }
+.offer-detail-attachments { display: grid; gap: 17px; }
+.offer-detail-files-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.offer-detail-files-head h3 { margin: 0; }
+.offer-detail-files > .offer-files-hint { display: block; margin: -4px 0 8px; }
+.offer-files-add { display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 30px; padding: 0 11px; border: 1px solid #b9cde2; border-radius: 7px; background: #fff; color: #0c4c91; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.offer-files-add:hover { background: #f1f7fd; }
+.offer-files-add:disabled, .offer-files-remove:disabled { opacity: .55; cursor: default; }
+.offer-detail-text .offer-files-list { display: grid; gap: 8px; padding: 0; list-style: none; line-height: 1.4; }
+.offer-files-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 8px 8px 8px 12px; border: 1px solid #dce6f0; border-radius: 8px; background: #f7fafd; }
+.offer-files-list .download-link { justify-self: start; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.offer-files-list .download-link-error, .offer-files-list select { grid-column: 1 / -1; }
+.offer-files-list select { width: 100%; min-width: 0; min-height: 32px; padding: 0 8px; border: 1px solid #cbdbea; border-radius: 6px; background: #fff; color: #17324f; font: inherit; font-size: 12.5px; text-overflow: ellipsis; }
+.offer-files-remove { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: #5f7894; cursor: pointer; }
+.offer-files-remove:hover { background: #fdecec; color: #b33a3a; }
+.offer-item-tab-files { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: #17447b; font-weight: 700; vertical-align: middle; }
+.os-attachment-scope { display: block; margin-top: 2px; color: #5a7391; font-size: 11.5px; font-weight: 600; }
+@media (max-width: 760px) {
+  .offer-files-add, .offer-files-list select { min-height: 44px; }
+  .offer-files-remove { width: 44px; height: 44px; }
+}

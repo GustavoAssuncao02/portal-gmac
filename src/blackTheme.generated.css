@@ -6610,6 +6610,41 @@
 :root[data-theme="dark"][data-tone="black"] .offer-title-item {
     color: #ebebec
 }
+:root[data-theme="dark"][data-tone="black"] .offer-files-hint {
+    color: #bec1c5
+}
+:root[data-theme="dark"][data-tone="black"] .offer-item-card .offer-file-picker {
+    background: #1a1b1c
+}
+:root[data-theme="dark"][data-tone="black"] .offer-files-add {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .offer-files-add:hover {
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .offer-files-list li {
+    border: 1px solid #303133;
+    background: #232425
+}
+:root[data-theme="dark"][data-tone="black"] .offer-files-list select {
+    border: 1px solid #303133;
+    background: #1a1b1c;
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .offer-files-remove {
+    color: #bec1c5
+}
+:root[data-theme="dark"][data-tone="black"] .offer-files-remove:hover {
+    background: #301a1a
+}
+:root[data-theme="dark"][data-tone="black"] .offer-item-tab-files {
+    color: #ebebec
+}
+:root[data-theme="dark"][data-tone="black"] .os-attachment-scope {
+    color: #bec1c5
+}
 :root[data-theme="dark"][data-tone="black"] .partial-billing-facts > div {
     background: #232425
 }
@@ -8119,7 +8154,7 @@
 :root[data-theme="dark"][data-tone="black"] .offer-form-grid label {
     color: #ebebec
 }
-:root[data-theme="dark"][data-tone="black"] .offer-form-grid label.offer-quantity-pending {
+:root[data-theme="dark"][data-tone="black"] .offer-form-grid label.offer-quantity-pending, :root[data-theme="dark"][data-tone="black"] .payable-modal .offer-item-modal label.offer-quantity-pending {
     color: #bec1c5
 }
 :root[data-theme="dark"][data-tone="black"] .offer-form-grid input:disabled {

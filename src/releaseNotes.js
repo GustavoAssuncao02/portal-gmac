@@ -9,6 +9,13 @@ export const releaseNotes = [
     version: '1.0.58',
     date: '2026-12-29',
     notes: [
+      'Ofertas e serviços',
+      '• Anexos separados por item da oferta.',
+      '• Inclusão e remoção de anexos registradas no histórico da oferta.',
+      '• Novo botão “Adicionar anexo” em “Ver oferta”, que envia o arquivo para todas as OS da oferta.',
+      '• Opção “Sem quantidade definida” alinhada em “Adicionar item”.',
+      'Ver OS',
+      '• O anexo adicionado na OS fica somente nela.',
       'Melhorias gerais',
       '• As telas continuam funcionando quando a conexão é interrompida.',
     ],

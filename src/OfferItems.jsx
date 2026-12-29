@@ -1,19 +1,20 @@
 import { useId, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Paperclip, Plus, X } from 'lucide-react'
+import { FilesField } from './OfferAttachments.jsx'
 import PieceNameInput from './PieceNameInput.jsx'
 import { QuantityUnitSelect, quantityText } from './OfferQuantityModal.jsx'
 import { PayableModal } from './PayableModal.jsx'
 import { upper } from './displayCase.js'
 import { serviceChoicesProblem, stagePlanProblem } from '../server/serviceStages.js'
 import { proposalCosts } from '../server/proposalMath.js'
-import { MAX_OFFER_ITEMS, isMultiItem, itemCount, itemOrderCodes, offerItemList, offerLocked, proposalItemShares, quantityTotalText } from '../server/offerItems.js'
+import { MAX_OFFER_ITEMS, isMultiItem, itemCount, itemOrderCodes, offerItemList, offerLocked, ownAttachments, proposalItemShares, quantityTotalText } from '../server/offerItems.js'
 import './offerItems.css'
 
 // Vários itens numa cotação (2026-12-05, server/offerItems.js): as partes das telas de ofertas que mostram e editam os itens.
 // Uma oferta de um item (todas as de antes) não mostra nada disto, além do "+ Adicionar item".
 
 const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-export const emptyItem = () => ({ service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '' })
+export const emptyItem = () => ({ service: '', quantity: '', quantityUnit: 'un', quantityPending: false, description: '', attachments: [] })
 
 // "E MAIS 2 ITENS" beside the peça/serviço of the first item, on the list and on the proposal.
 export const moreItemsText = (offer) => isMultiItem(offer) ? `e mais ${itemCount(offer) - 1} ${itemCount(offer) - 1 === 1 ? 'item' : 'itens'}` : ''
@@ -52,6 +53,7 @@ function ItemCard({ index, item, onChange, onRemove, pieces }) {
     {/* "Sem quantidade definida": somebody goes to the client to count the pieces; it is asked before the proposal. */}
     <label className="offer-quantity-pending"><input type="checkbox" aria-label={first ? undefined : `Item ${index + 1} sem quantidade definida`} checked={Boolean(item.quantityPending)} onChange={(event) => onChange('quantityPending', event.target.checked)} />Sem quantidade definida</label>
     <label>Descrição do item<textarea className="upper-input" aria-label={named('Descrição')} rows="2" maxLength={5000} placeholder="Opcional: só o que é deste item" value={item.description} onChange={(event) => onChange('description', event.target.value)} /></label>
+    <FilesField label="Anexos do item" inputLabel={named('Anexos')} listLabel={`Arquivos do item ${index + 1}`} files={item.attachments} onChange={(files) => onChange('attachments', files)} />
   </fieldset>
 }
 
@@ -62,7 +64,7 @@ export function ItemsFields({ first, onFirst, items, onChange, pieces, blocked =
   const count = 1 + items.length, total = quantityTotalText([first, ...items])
   return <section className="offer-form-field--full offer-items-fields" aria-label="Itens da oferta">
     <div className="offer-items-fields-head"><h3>Itens da oferta</h3>{items.length > 0 && <strong className="offer-items-strip-total">{count} itens{total ? ` · ${total}` : ''}</strong>}</div>
-    {items.length > 0 && <p className="offer-items-shared">O que está acima vale para todos os itens. Cada item vira uma linha da proposta e, se o cliente aprovar, uma OS própria.</p>}
+    {items.length > 0 && <p className="offer-items-shared">O que está acima vale para todos os itens. Os anexos de cada item ficam só com ele. Cada item vira uma linha da proposta e, se o cliente aprovar, uma OS própria.</p>}
     <ItemCard index={0} item={first} onChange={onFirst} pieces={pieces} />
     {items.map((item, index) => <ItemCard key={index} index={index + 1} item={item} onChange={(field, value) => change(index, field, value)} onRemove={() => onChange(items.filter((_, position) => position !== index))} pieces={pieces} />)}
     <div className="offer-items-add">
@@ -89,6 +91,7 @@ function ItemFields({ value, onChange, pieces }) {
     </div>
     <label className="offer-quantity-pending"><input type="checkbox" checked={Boolean(value.quantityPending)} onChange={(event) => set('quantityPending', event.target.checked)} />Sem quantidade definida</label>
     <label>Descrição do item<textarea className="upper-input" rows="3" maxLength={5000} placeholder="Opcional: só o que é deste item" value={value.description} onChange={(event) => set('description', event.target.value)} /></label>
+    <FilesField label="Anexos do item" inputLabel="Anexos do novo item" files={value.attachments} onChange={(files) => set('attachments', files)} />
   </>
 }
 
@@ -101,7 +104,7 @@ export function AddOfferItemModal({ offer, pieces = [], onConfirm, onClose }) {
   }
   return <PayableModal title={`Adicionar item · ${offer.code}`} busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary" type="submit" form={formId} disabled={busy}>{busy ? 'Adicionando...' : 'Adicionar item'}</button></>}>
     <form id={formId} className="payable-form offer-item-modal" onSubmit={submit}><fieldset disabled={busy}>
-      <p className="payable-hint">O item {itemCount(offer) + 1} tem as suas etapas, materiais e mão de obra. Cliente, solicitantes, comprador, datas, prazos, descrição da oferta e anexos são os mesmos para todos.{offer.proposal ? ' A proposta gerada é descartada: gere novamente com o novo item.' : ''}</p>
+      <p className="payable-hint">O item {itemCount(offer) + 1} tem as suas etapas, materiais e mão de obra. Cliente, solicitantes, comprador, datas, prazos, descrição e anexos da oferta são os mesmos para todos.{offer.proposal ? ' A proposta gerada é descartada: gere novamente com o novo item.' : ''}</p>
       <ItemFields value={value} onChange={setValue} pieces={pieces} />
       {error && <p className="admin-tool-error" role="alert">{error}</p>}
     </fieldset></form>
@@ -109,7 +112,7 @@ export function AddOfferItemModal({ offer, pieces = [], onConfirm, onClose }) {
 }
 
 export function RemoveOfferItemModal({ offer, item, index, onConfirm, onClose }) {
-  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), files = ownAttachments(offer, item.id)
   async function confirm() {
     setBusy(true); setError('')
     try { await onConfirm(); onClose() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
@@ -117,6 +120,7 @@ export function RemoveOfferItemModal({ offer, item, index, onConfirm, onClose })
   return <PayableModal title={`Remover o item ${index + 1}?`} busy={busy} onClose={onClose} footer={<><button className="admin-tool-button" type="button" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-tool-button admin-tool-button--primary admin-tool-button--danger" type="button" disabled={busy} onClick={confirm}>{busy ? 'Removendo...' : 'Sim, remover'}</button></>}>
     <p><strong>{offer.code} · item {index + 1} · {upper(item.service)}</strong></p>
     <p>O item sai da oferta com as suas etapas, materiais e mão de obra.{index === 0 ? ' O item 2 passa a ser o item 1.' : ''}{offer.proposal ? ' A proposta gerada é descartada: gere novamente sem este item.' : ''}</p>
+    {files.length > 0 && <p>{files.length === 1 ? 'O anexo deste item também é excluído' : `Os ${files.length} anexos deste item também são excluídos`}: {files.map((file) => file.name).join(', ')}.</p>}
     {error && <p className="admin-tool-error" role="alert">{error}</p>}
   </PayableModal>
 }
@@ -133,12 +137,12 @@ export function OfferItemsStrip({ offer, selectedId, onSelect, onAdd, onRemove, 
     <div className="offer-items-strip-head"><span className="offer-details-section-title">Itens da oferta</span><strong className="offer-items-strip-total">{list.length} itens · {quantityTotalText(list)}</strong><small>Cada item tem as suas etapas, materiais e mão de obra. Clique no item para preencher.</small></div>
     <div className="offer-items-strip-row">
       {list.map((item, index) => {
-        const selected = item.id === selectedId
+        const selected = item.id === selectedId, files = ownAttachments(offer, item.id).length
         const state = offer.status === 'accepted' ? (item.orderCode ? ['os', item.orderCode] : ['not-approved', 'Não aprovado']) : selected ? ['open', 'Aberto agora'] : itemFilled(item) ? ['filled', '✓ Preenchido'] : ['missing', 'Falta preencher']
         return <div className={`offer-item-tab${selected ? ' offer-item-tab--selected' : ''}`} key={item.id}>
           <button type="button" className="offer-item-tab-main" aria-pressed={selected} onClick={() => onSelect(item.id)}>
             <strong>{index + 1} · {upper(item.service)}</strong>
-            <span>{quantityText(item)} · <em className={`offer-item-state offer-item-state--${state[0]}`}>{state[1]}</em></span>
+            <span>{quantityText(item)} · <em className={`offer-item-state offer-item-state--${state[0]}`}>{state[1]}</em>{files > 0 && <b className="offer-item-tab-files" title={`${files} ${files === 1 ? 'anexo deste item' : 'anexos deste item'}`}><Paperclip size={12} aria-hidden="true" />{files}<span className="sr-only"> {files === 1 ? 'anexo' : 'anexos'}</span></b>}</span>
           </button>
           {!locked && <button type="button" className="offer-item-tab-remove" aria-label={`Remover o item ${index + 1}`} title="Remover item" onClick={() => onRemove(item, index)}><X size={14} aria-hidden="true" /></button>}
         </div>

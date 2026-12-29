@@ -1,5 +1,5 @@
 import { offerRequesterNames } from '../server/offerRequesters.js'
-import { extraItems, isMultiItem, itemView } from '../server/offerItems.js'
+import { extraItems, isMultiItem, itemAttachments, itemView } from '../server/offerItems.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 import { termText } from '../server/executionTerm.js'
 
@@ -27,10 +27,10 @@ const quoteNumbers = (proposal) => { const document = proposal?.document; return
 const earlierQuoteNumbers = (offer) => (offer.quoteHistory || []).flatMap((quote) => [quote.number, ...quoteNumbers(quote)])
 
 // An offer with several items (server/offerItems.js) is also found by the service, the description and the OS of each item;
-// the OS of one item, by its own item only (`withItems` false, the offer seen as that item).
+// the OS of one item, by its own item only (`withItems` false, the offer seen as that item), its files included.
 function offerTerms(offer, withItems = true) {
   if (!offer) return []
-  return [offer.title, offer.service, offer.description, offer.itemDescription, offer.company, offer.code, offer.labelNumber, offer.orderCode, offer.purchaseOrderNumber, offer.entryInvoiceNumber, ...(withItems ? extraItems(offer).flatMap((item) => [item.service, item.description, item.orderCode]) : []), ...offerRequesterNames(offer), offer.buyer, ...quoteNumbers(offer.proposal), ...earlierQuoteNumbers(offer), ...names(offer.attachments), ...(offer.proposalEmails || []).flatMap((email) => names(email.attachments))]
+  return [offer.title, offer.service, offer.description, offer.itemDescription, offer.company, offer.code, offer.labelNumber, offer.orderCode, offer.purchaseOrderNumber, offer.entryInvoiceNumber, ...(withItems ? extraItems(offer).flatMap((item) => [item.service, item.description, item.orderCode]) : []), ...offerRequesterNames(offer), offer.buyer, ...quoteNumbers(offer.proposal), ...earlierQuoteNumbers(offer), ...names(withItems ? offer.attachments : itemAttachments(offer, offer.itemId)), ...(offer.proposalEmails || []).flatMap((email) => names(email.attachments))]
 }
 
 const shownDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? value.split('-').reverse().join('/') : ''

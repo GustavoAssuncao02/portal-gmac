@@ -426,15 +426,17 @@ function ServiceLocation({ order, onChanged }) {
 // Files of the OS: download, add more and remove the ones attached by mistake.
 function OrderAttachments({ order, onUpload, onChanged, Icon }) {
   const input = useRef(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const files = order.attachments || []
+  // The OS of one item of an offer with several: its own files and the ones of the whole offer, which all its OS have.
+  const files = order.attachments || [], several = order.offerItem?.count > 1, shared = (file) => several && !file.itemId
   async function run(task) {
     setBusy(true); setError('')
     try { await task() } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
   const upload = (list) => run(async () => { for (const file of list) { await onUpload(file) } })
-  const remove = (file) => { if (window.confirm(`Remover o anexo "${file.name}" da OS?`)) run(async () => { const response = await fetch(`/api/orders/${encodeURIComponent(order.code)}/attachments/${encodeURIComponent(file.id)}`, { method: 'DELETE', headers: authHeaders() }); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Não foi possível remover o anexo.'); await onChanged?.() }) }
+  const remove = (file) => { if (window.confirm(`Remover o anexo "${file.name}" da OS?${shared(file) ? ' Ele vale para todos os itens e sai de todas as OS desta oferta.' : ''}`)) run(async () => { const response = await fetch(`/api/orders/${encodeURIComponent(order.code)}/attachments/${encodeURIComponent(file.id)}`, { method: 'DELETE', headers: authHeaders() }); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Não foi possível remover o anexo.'); await onChanged?.() }) }
   return <section className="os-section os-attachments os-order-attachments"><div className="os-section-heading"><h3>Anexos da OS</h3><span>{files.length} {files.length === 1 ? 'arquivo' : 'arquivos'}</span><button type="button" className="os-purchase-add" disabled={busy} onClick={() => input.current.click()}>{busy ? 'Enviando...' : 'Adicionar anexo'}</button><input ref={input} type="file" multiple hidden aria-label="Arquivo da OS" onChange={(event) => { const list = [...event.target.files]; event.target.value = ''; if (list.length) upload(list) }} /></div>
-    {files.length ? <ul>{files.map((file) => <li key={file.id}><DownloadLink className="os-attachment-download" url={`/api/offers/${order.offerId}/attachments/${file.id}`} name={file.name}><Icon name="orders" /><span>{file.name}</span><Icon name="expand" /></DownloadLink><button type="button" className="os-purchase-remove" disabled={busy} aria-label={`Remover ${file.name}`} title="Remover" onClick={() => remove(file)}>×</button></li>)}</ul> : <p className="os-empty">Nenhum anexo.</p>}
+    {several && <p className="os-purchase-hint">Os anexos adicionados aqui ficam somente nesta OS. Anexos para todas as OS são adicionados em “Ver oferta”, na tela Ofertas e serviços.</p>}
+    {files.length ? <ul>{files.map((file) => <li key={file.id}><DownloadLink className="os-attachment-download" url={`/api/offers/${order.offerId}/attachments/${file.id}`} name={file.name}><Icon name="orders" /><span>{file.name}{several && <small className="os-attachment-scope">{shared(file) ? 'Todos os itens' : `Item ${order.offerItem.index + 1}`}</small>}</span><Icon name="expand" /></DownloadLink><button type="button" className="os-purchase-remove" disabled={busy} aria-label={`Remover ${file.name}`} title="Remover" onClick={() => remove(file)}>×</button></li>)}</ul> : <p className="os-empty">Nenhum anexo.</p>}
     {error && <p className="workflow-error" role="alert">{error}</p>}
   </section>
 }

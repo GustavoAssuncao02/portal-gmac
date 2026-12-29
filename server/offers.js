@@ -15,7 +15,7 @@ import { RETURNS } from './stockMovements.js'
 import { addNotification, workflowSnapshot, recordWorkflowNotifications } from './notificationEvents.js'
 import { assignMaterialRequestCodes } from './materialRequestCodes.js'
 import { adminIdentity, seedProposalNoticeDefaults } from './accounts.js'
-import { recordOrderEvent } from './orderHistory.js'
+import { recordOrderEvent, removeFromSiblings } from './orderHistory.js'
 import { cleanStageResources, cleanStagePerPiece, cleanStageTimes, pieceTracking } from './pieces.js'
 import { migrateSheetLabor, migrateStageLabor, stageLaborEntries } from './stageLabor.js'
 import { proposalMargins, PROPOSAL_MARGIN_GAP, declineReasons } from './proposalMath.js'
@@ -47,7 +47,7 @@ import { keepQuoteAsIs, systemOnlyChoice } from './systemOnlyChange.js'
 import { changesItems, quoteDifferences, quoteInputs, rememberBasis } from './quoteData.js'
 import { chooseQuote, orderProposal, takeMainQuoteData } from './quoteChoice.js'
 import { offerHistory, recordOfferHistory, withoutHistory } from './offerHistory.js'
-import { MAX_OFFER_ITEMS, MAIN_ITEM, extraItems, hasOwnTitle, findOfferItem, isMultiItem, itemCount, itemIdOf, itemInput, itemOrderCodes, itemProposal, itemView, offerItemList, offerLocked, pendingOfferItems, hasPendingQuantity, singleItemReason, writeItemDescription, writeOfferItem } from './offerItems.js'
+import { MAX_OFFER_ITEMS, MAIN_ITEM, attachmentItemId, extraItems, hasOwnTitle, findOfferItem, isMultiItem, itemAttachments, itemCount, itemIdOf, itemInput, itemOrderCodes, itemProposal, itemView, offerItemList, offerLocked, pendingOfferItems, hasPendingQuantity, singleItemReason, writeItemDescription, writeOfferItem } from './offerItems.js'
 import { ANALYSIS_TEXT_MAX, analysisProblem, endAnalysis, inAnalysis } from './offerAnalysis.js'
 
 // The material lines of a client's price sheet as saved in Modelos de proposta (server/proposalDocuments.js).
@@ -102,6 +102,7 @@ const handleError = (response, error) => {
 }
 
 const clean = (value, limit = 500) => String(value ?? '').trim().slice(0, limit)
+const eraseFiles = (files) => Promise.all((files || []).map((file) => rm(path.join(filesDirectory, file.id), { force: true }).catch(() => {})))
 // The Descrição da oferta and the Descrição do item sent by a screen. One of the previous version (a tab not reloaded yet)
 // sends as `description` the text of the item it is editing, and only the first item had the one of the offer: the text of
 // another item never takes the place of the Descrição da oferta.
@@ -352,23 +353,30 @@ router.put('/offers/:id/resources', async (request, response) => {
 router.post('/offers/:id/attachments', async (request, response) => {
   const filename = clean(request.query.name, 180)
   if (!filename) return response.status(400).json({ message: 'Selecione um arquivo válido.' })
+  // `?item=`: the file is of that item (server/offerItems.js); none, of the whole offer.
+  const itemId = clean(request.query.item, 80) || null
   try {
     const existing = (await readStore()).offers.find((entry) => entry.id === request.params.id)
     if (!existing || existing.status === 'rejected') return response.status(404).json({ message: 'Oferta não encontrada ou recusada.' })
+    if (itemId && !findOfferItem(existing, itemId)) return response.status(404).json({ message: 'Item da oferta não encontrado.' })
     // The file is written before the record; if the record is not saved, the file does not stay on the disk alone.
     const id = randomUUID()
     const received = await receiveFile(request, filesDirectory, id)
     if (!received) return response.status(400).json({ message: 'Selecione um arquivo válido.' })
-    const attachment = { id, name: path.basename(filename), size: received.size, contentType: clean(request.query.type, 100) || 'application/octet-stream' }
+    const attachment = { id, name: path.basename(filename), size: received.size, contentType: clean(request.query.type, 100) || 'application/octet-stream', ...(itemId ? { itemId } : {}) }
     const { discard } = received
     const offer = await changeOffer(request, (store) => {
       const item = store.offers.find((entry) => entry.id === request.params.id)
       if (!item || item.status === 'rejected') return null
+      if (itemId && !findOfferItem(item, itemId)) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
       // A file added to the offer does not change the quote (until 2026-12-12 it erased it, sent or not).
       item.attachments.push(attachment)
-      // An offer with several items has one OS per approved item: the attachment reaches all of them.
+      // An offer with several items has one OS per approved item: a file of the whole offer reaches all of them; one of an item,
+      // only the OS of that item.
       for (const order of store.orders.filter((entry) => entry.offerId === item.id)) {
-        order.attachments = [...item.attachments]
+        const files = order.offerItem ? itemAttachments(item, order.offerItem.id) : [...item.attachments]
+        if (!files.includes(attachment)) continue
+        order.attachments = files
         recordOrderEvent(order, 'attachment_added', request.adminName, `Anexo da OS incluído: ${attachment.name}`)
         order.updatedAt = new Date().toISOString()
         item.updatedAt = order.updatedAt
@@ -812,13 +820,18 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
   // whole offer).
   configured.delete('/offers/:id/items/:itemId', requireAdmin, async (request, response) => {
     try {
+      let files = []
       const offer = await changeOffer(request, (store) => {
         const item = editableItems(store, request.params.id)
         const itemId = itemIdOf(request.params.itemId)
         if (!findOfferItem(item, itemId)) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
         if (!isMultiItem(item)) throw Object.assign(new Error('A oferta precisa de pelo menos um item.'), { status: 400 })
+        // The files of the item leave with it; the ones of the item that takes the first place follow it.
+        files = (item.attachments || []).filter((file) => attachmentItemId(item, file) === itemId)
+        item.attachments = (item.attachments || []).filter((file) => !files.includes(file))
         if (itemId === MAIN_ITEM) {
           const [next, ...others] = extraItems(item)
+          for (const file of item.attachments) if (file.itemId === next.id) file.itemId = MAIN_ITEM
           Object.assign(item, { service: next.service, quantity: next.quantity, quantityUnit: next.quantityUnit, resources: next.resources || { materials: [], laborEntries: [] } })
           writeItemDescription(item, item, next.description)
           if (next.quantityPending) item.quantityPending = true
@@ -829,6 +842,38 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         itemsChanged(item, request)
         return item
       })
+      await eraseFiles(files)
+      response.json({ item: offer })
+    } catch (error) { handleError(response, error) }
+  })
+  // The files of an offer not yet accepted (2026-12-29): moved to one of its items, or back to the whole offer, and taken out.
+  // They are not printed, so the quote stays. Accepted, they are the ones of the OS (Ver OS › Anexos da OS).
+  const offerFile = (item, id) => (item.attachments || []).find((file) => file.id === id) || (() => { throw Object.assign(new Error('Anexo não encontrado.'), { status: 404 }) })()
+  configured.put('/offers/:id/attachments/:attachmentId', requireAdmin, async (request, response) => {
+    const itemId = clean(request.body?.item, 80) || null
+    try {
+      const offer = await changeOffer(request, (store) => {
+        const item = editableItems(store, request.params.id), file = offerFile(item, request.params.attachmentId)
+        if (itemId && !findOfferItem(item, itemId)) throw Object.assign(new Error('Item da oferta não encontrado.'), { status: 404 })
+        if (itemId) file.itemId = itemId
+        else delete file.itemId
+        item.updatedAt = new Date().toISOString()
+        return item
+      })
+      response.json({ item: offer })
+    } catch (error) { handleError(response, error) }
+  })
+  configured.delete('/offers/:id/attachments/:attachmentId', requireAdmin, async (request, response) => {
+    try {
+      let removed = null
+      const offer = await changeOffer(request, (store) => {
+        const item = editableItems(store, request.params.id)
+        removed = offerFile(item, request.params.attachmentId)
+        item.attachments = item.attachments.filter((file) => file !== removed)
+        item.updatedAt = new Date().toISOString()
+        return item
+      })
+      await eraseFiles([removed])
       response.json({ item: offer })
     } catch (error) { handleError(response, error) }
   })
@@ -867,7 +912,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         }
         return item
       }, { commit: () => connection?.commit(), rollback: () => connection?.rollback() })
-      await Promise.all((removed.attachments || []).map((file) => rm(path.join(filesDirectory, file.id), { force: true }).catch(() => {})))
+      await eraseFiles(removed.attachments)
       response.status(204).end()
     } catch (error) { handleError(response, error) }
     finally { connection?.release() }
@@ -998,17 +1043,14 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
         const file = order?.attachments?.find((item) => item.id === request.params.attachmentId)
         if (!file) return null
         order.attachments = order.attachments.filter((item) => item.id !== file.id)
-        const offer = store.offers.find((entry) => entry.id === order.offerId)
+        const offer = store.offers.find((entry) => entry.id === order.offerId), before = offer && structuredClone(offer)
         if (offer) offer.attachments = (offer.attachments || []).filter((item) => item.id !== file.id)
         order.updatedAt = new Date().toISOString()
         if (offer) offer.updatedAt = order.updatedAt
         recordOrderEvent(order, 'attachment_removed', request.adminName, `Anexo da OS removido: ${file.name}`)
         // The other OS of the same offer (one per item) share the file: it leaves all of them.
-        for (const sibling of store.orders.filter((entry) => entry !== order && order.offerId && entry.offerId === order.offerId && entry.attachments?.some((item) => item.id === file.id))) {
-          sibling.attachments = sibling.attachments.filter((item) => item.id !== file.id)
-          sibling.updatedAt = order.updatedAt
-          recordOrderEvent(sibling, 'attachment_removed', request.adminName, `Anexo da OS removido: ${file.name}`)
-        }
+        removeFromSiblings(store, order, file, request.adminName)
+        if (offer) recordOfferHistory(store, before, offer, actorOf(request))
         return file
       })
       if (!removed) return response.status(404).json({ message: 'Anexo não encontrado.' })
@@ -1220,7 +1262,7 @@ export default function createOffersRouter(pool, requireAdmin, accounts) {
       const created = []
       for (const entry of approved) {
         const view = itemView(item, entry.id)
-        const opened = { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, offerItem: { id: entry.id, index: view.itemIndex, count, offerCode: item.code, batch, acceptedAt }, createdAt: retroactive ? dayMoment(orderDay, now) : acceptedAt, ...(retroactive ? { registeredAt: acceptedAt } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, ...(hasOwnTitle(item) ? { title: item.title } : {}), service: view.service, description: view.description, ...(view.itemDescription ? { itemDescription: view.itemDescription } : {}), labelNumber: item.labelNumber, quantity: view.quantity, quantityUnit: quantityUnitOf(view.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: [...item.attachments], resources: view.resources, proposal: itemProposal(item, orderProposal(item.proposal), entry.id) }
+        const opened = { code: nextCode('OS', [...store.orders, ...(store.cancelledOrders || [])]), offerId: item.id, offerItem: { id: entry.id, index: view.itemIndex, count, offerCode: item.code, batch, acceptedAt }, createdAt: retroactive ? dayMoment(orderDay, now) : acceptedAt, ...(retroactive ? { registeredAt: acceptedAt } : {}), ...(purchaseOrderNumber ? { purchaseOrderNumber } : {}), ...(entryInvoiceNumber ? { entryInvoiceNumber } : {}), createdBy: request.adminId ?? null, status: 'Em andamento', company: item.company, cnpj: item.cnpj, ...(hasOwnTitle(item) ? { title: item.title } : {}), service: view.service, description: view.description, ...(view.itemDescription ? { itemDescription: view.itemDescription } : {}), labelNumber: item.labelNumber, quantity: view.quantity, quantityUnit: quantityUnitOf(view.quantityUnit), deadline: item.deadline, requestedAt: item.requestedAt, attachments: itemAttachments(item, entry.id), resources: view.resources, proposal: itemProposal(item, orderProposal(item.proposal), entry.id) }
         const order = delivery ? withDeliveryDay(opened, delivery) : opened
         await checkOrderMaterials(pool, order, store)
         order.materialsCheckedAt = new Date().toISOString()

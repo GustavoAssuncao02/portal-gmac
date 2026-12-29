@@ -12,7 +12,8 @@ import { stageCodeOf, stageLabel, serviceDetails } from './serviceStages.js'
 import { machineRows, sectorLabel } from './machines.js'
 import { laborServiceRows } from './laborServices.js'
 import { requireAdmin, adminIdentity, revokeAccountSessions } from './accounts.js'
-import { liveWorkText, orderHistory, recordOrderEvent } from './orderHistory.js'
+import { recordOfferHistory } from './offerHistory.js'
+import { liveWorkText, orderHistory, recordOrderEvent, removeFromSiblings } from './orderHistory.js'
 import { orderEditors } from './recordAuthors.js'
 import { pieceCatalog, pieceKey, pieceSuggestion, pieceLeadTime } from './pieces.js'
 import { contractOf } from './contractTables.js'
@@ -713,6 +714,7 @@ export default function createOperationsRouter(pool, accounts = null) {
         for (const material of order.resources.materials) if (!previousMaterialIds.has(material.id)) Object.assign(material, { requestedBy: request.adminId, requestedByName: request.adminName || null, requestedAt: new Date().toISOString(), requestedQuantity: material.purchaseQuantity ?? material.quantity })
         const offer = store.offers.find((item) => item.id === order.offerId)
         if (!offer) throw new OperationError(409, 'A oferta vinculada à OS não foi encontrada.')
+        const offerFiles = offer.attachments || []
         // The OS of one item of an offer with several (server/offerItems.js): peça/serviço, descrição do item, quantidade, medida
         // and materiais/processo are of the item; its proposal is its part of the offer's, which stays as it was.
         // Prazo de execução: the date of the delivery is of the OS; the offer goes on with the days it agreed.
@@ -720,10 +722,18 @@ export default function createOperationsRouter(pool, accounts = null) {
         const keys = Object.keys(changes.after).filter((key) => !['stages', 'stageCounts', ...(inDays ? ['deadline'] : [])].includes(key))
         if (order.offerItem && findOfferItem(offer, order.offerItem.id)?.item.orderCode === order.code) {
           writeOfferItem(offer, order.offerItem.id, Object.fromEntries(keys.filter((key) => itemFieldKeys.includes(key)).map((key) => [key, structuredClone(order[key])])))
-          for (const key of keys.filter((key) => !itemFieldKeys.includes(key) && key !== 'proposal')) offer[key] = structuredClone(order[key])
+          for (const key of keys.filter((key) => !itemFieldKeys.includes(key) && !['proposal', 'attachments'].includes(key))) offer[key] = structuredClone(order[key])
+          // The offer also has the files of the other items: only the ones taken out here leave it.
+          const kept = new Set((order.attachments || []).map((file) => file.id))
+          for (const file of (changes.before.attachments || []).filter((item) => !kept.has(item.id))) {
+            offer.attachments = (offer.attachments || []).filter((item) => item.id !== file.id)
+            removeFromSiblings(store, order, file, request.adminName)
+          }
         } else for (const key of keys) offer[key] = key === 'proposal' ? withQuoteMeta(structuredClone(order.proposal), offer) : structuredClone(order[key])
         if (inDays && offer.proposal && agreed !== undefined) offer.proposal.deadline = agreed
         offer.updatedAt = order.updatedAt
+        // The files taken out here leave the offer too: its history says so.
+        if ((offer.attachments || []).length !== offerFiles.length) recordOfferHistory(store, { ...offer, attachments: offerFiles }, offer, actorOf(request))
         // Título da oferta: the same in every OS of the offer. Whoever is editing another one of them reads it again.
         if (changes.changed.includes('title')) for (const other of store.orders) {
           if (other.offerId !== offer.id || other.code === order.code || (other.title || '') === order.title) continue

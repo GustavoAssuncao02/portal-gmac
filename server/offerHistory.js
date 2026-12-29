@@ -5,7 +5,7 @@ import { quantityLabel, quantityUnitOf } from './quantityUnits.js'
 import { termLabel } from './executionTerm.js'
 import { upperText } from './workText.js'
 import { requestDay } from './retroactiveEntry.js'
-import { MAIN_ITEM, isMultiItem, itemOrderCodes, offerItemList, offerLocked } from './offerItems.js'
+import { MAIN_ITEM, attachmentItemId, isMultiItem, itemOrderCodes, offerItemList, offerLocked } from './offerItems.js'
 import { amountWithPercent, quoteTotalOf } from './proposalMath.js'
 import { quotesOf } from './quoteHistory.js'
 import { materialText, minutesText } from './quoteData.js'
@@ -16,8 +16,8 @@ import { purchaseOrderLabel } from './purchaseOrderNumbers.js'
 // Histórico da oferta (2026-12-12, "Ver oferta"): what happened to an offer until it became an OS: created, filled in,
 // changed, quoted, sent by e-mail, accepted, refused. Every route that changes an offer goes through changeOffer
 // (server/offers.js), which compares the offer before and after the change and records the difference here, so no route needs
-// to describe what it did. After the acceptance the production is in the history of the OS; only the quotes and the e-mails
-// of the offer (an etiqueta is quoted at the end) are still recorded.
+// to describe what it did. After the acceptance the production is in the history of the OS; only the quotes, the
+// e-mails (an etiqueta is quoted at the end) and the files of the offer, which "Ver oferta" lists and adds, are still recorded.
 // An offer from before this history (no `history`) shows what its own fields still tell (oldEvents) and is marked as partial.
 
 // The details save by themselves at each change: what the same person does in sequence is one line of the history.
@@ -60,7 +60,7 @@ function picture(offer) {
         },
       }
     }),
-    attachments: (offer.attachments || []).map(({ id, name }) => ({ id, name })),
+    attachments: (offer.attachments || []).map((file) => ({ id: file.id, name: file.name, itemId: attachmentItemId(offer, file) })),
     options: offer.proposalDraft?.options ? { selectedKey: offer.proposalDraft.selectedKey, options: offer.proposalDraft.options.map(({ key, margin, discount, discountValue, deadline }) => ({ key, margin: Number(margin) || 0, discount: Number(discount) || 0, ...(discountValue != null ? { discountValue: Number(discountValue) || 0 } : {}), deadline: deadline || '' })) } : null,
     quote: quote ? { number: quoteNumber(quote.document), generatedAt: quote.generatedAt || null, keptAt: quote.systemOnly?.map((entry) => entry.at).sort().at(-1) || null, takenAt: quote.dataTakenAt || null } : null,
   }
@@ -99,6 +99,22 @@ function stageLines(before, after) {
   return lines
 }
 
+// The files added, taken out and moved between the items (2026-12-29). `pairs`: the item each one of now comes from, so a file
+// that follows the second item to the first place was not moved.
+function fileLines(before, after, pairs, several) {
+  const named = (items, id) => { const index = items.findIndex((item) => item.id === id); return index < 0 ? '' : `Item ${index + 1} (${upperText(items[index].service)})` }
+  const came = (id) => id ? pairs.find((pair) => pair.after.id === id)?.before?.id ?? id : null
+  const line = (label, items, file, rest) => { const item = several && named(items, file.itemId); return { area: 'attachments', label, ...rest, ...(item ? { item } : {}) } }
+  const lines = []
+  for (const file of after.attachments) {
+    const old = before.attachments.find((item) => item.id === file.id)
+    if (!old) lines.push(line('Anexo incluído', after.items, file, { to: file.name }))
+    else if (several && (old.itemId || null) !== came(file.itemId)) lines.push({ area: 'attachments', label: `Anexo ${file.name}`, from: named(before.items, old.itemId) || 'Todos os itens', to: named(after.items, file.itemId) || 'Todos os itens' })
+  }
+  for (const file of before.attachments) if (!after.attachments.some((item) => item.id === file.id)) lines.push(line('Anexo removido', before.items, file, { from: file.name }))
+  return lines
+}
+
 function itemLines(before, after) {
   const lines = []
   if (before.service !== after.service) lines.push({ area: 'info', label: 'Peça/serviço', from: upperText(before.service), to: upperText(after.service) })
@@ -132,7 +148,7 @@ export function pictureChanges(older, newer) {
     lines.push(...itemLines(pair.before, pair.after).map((line) => several ? { ...line, item: `Item ${index + 1} (${upperText(pair.after.service)})` } : line))
   }
   for (const item of removed) lines.push({ area: 'items', label: 'Item removido', from: `${upperText(item.service)} · ${item.quantity}` })
-  lines.push(...rowLines(['Anexo', 'incluído', 'removido', 'alterado'], before.attachments.map(({ id, name }) => ({ id, text: name })), after.attachments.map(({ id, name }) => ({ id, text: name })), 'attachments'))
+  lines.push(...fileLines(before, after, pairs, several))
   if (after.options && JSON.stringify(before.options) !== JSON.stringify(after.options)) {
     // The discount in R$ (2026-12-22) with its %; an option saved before has only the %.
     const discountText = (option) => option?.discountValue != null ? amountWithPercent(option.discountValue, option.discount) : percent(option?.discount)
@@ -166,7 +182,7 @@ function editTitle(lines) {
   if (only('Material incluído')) return lines.filter((line) => line.area === 'materials').length > 1 ? 'Materiais incluídos' : 'Material incluído'
   if (only('Material removido')) return lines.filter((line) => line.area === 'materials').length > 1 ? 'Materiais removidos' : 'Material removido'
   if (only('Anexo incluído')) return lines.filter((line) => line.area === 'attachments').length > 1 ? 'Anexos incluídos' : 'Anexo incluído'
-  if (only('Anexo removido')) return 'Anexo removido'
+  if (only('Anexo removido')) return lines.filter((line) => line.area === 'attachments').length > 1 ? 'Anexos removidos' : 'Anexo removido'
   if (areas.length === 1) return areaTitles[areas[0]][0]
   const names = areas.map((area) => areaTitles[area][1])
   return `Oferta alterada: ${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
@@ -274,8 +290,9 @@ export function recordOfferHistory(store, before, after, actor, startedAt = new 
   const pictureBefore = picture(before), pictureAfter = picture(after)
   // Accepted, the number of the purchase order goes to the OS: it was not removed.
   if (offerLocked(after)) pictureAfter.purchaseOrderNumber = pictureBefore.purchaseOrderNumber
-  // Accepted, the offer follows its OS: those changes are in the history of the OS.
-  const lines = offerLocked(before) ? [] : pictureChanges(pictureBefore, pictureAfter)
+  // Accepted, the offer follows its OS: those changes are in the history of the OS. Only the files stay in both (2026-12-29).
+  const changesOf = (older, newer) => offerLocked(before) ? pictureChanges(older, newer).filter((line) => line.area === 'attachments') : pictureChanges(older, newer)
+  const lines = changesOf(pictureBefore, pictureAfter)
   if (!events.length && !lines.length) return
   if (!Array.isArray(after.history)) { after.history = oldEvents(store, before, startedAt); after.historyPartial = true }
   const last = after.history.at(-1)
@@ -286,8 +303,10 @@ export function recordOfferHistory(store, before, after, actor, startedAt = new 
     after.history.push(...events.map((row) => ({ ...row, by })))
     return
   }
-  if (last?.base && String(last.by ?? '') === String(by ?? '') && Date.parse(at) - Date.parse(last.until || last.at) <= SEQUENCE_MS) {
-    const all = pictureChanges(last.base, pictureAfter)
+  // A file added in the same sequence and taken out is not "put back as it was": the document was here, so both stay recorded.
+  const fileGone = last?.base && pictureBefore.attachments.some((file) => !last.base.attachments.some((item) => item.id === file.id) && !pictureAfter.attachments.some((item) => item.id === file.id))
+  if (last?.base && !fileGone && String(last.by ?? '') === String(by ?? '') && Date.parse(at) - Date.parse(last.until || last.at) <= SEQUENCE_MS) {
+    const all = changesOf(last.base, pictureAfter)
     // Everything put back as it was: nothing happened.
     if (!all.length) after.history.pop()
     else Object.assign(last, { title: editTitle(all), lines: all, until: at })

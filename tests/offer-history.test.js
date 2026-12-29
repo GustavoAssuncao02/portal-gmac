@@ -82,10 +82,11 @@ test('the life of an offer, from the creation to the acceptance undone, by two p
     ['Cliente recusou a proposta', 'Lola', ['Opção: B', 'Motivo: Preço', 'Justificativa: Achou caro']], ['Cotação nº 13485 gerada', 'Lola', ['Modelo: Modelo A', 'Opção: B', 'Valor: R$ 400,00']],
   ])
   assert.deepEqual(items[0].orderCodes, [code])
-  // Accepted, what changes is in the history of the OS: a file added there is not in the offer's.
+  // Accepted, what changes is in the history of the OS; the files of the offer are in both (2026-12-29).
   const count = items.length
   assert.equal((await fetch(`${f.url}/api/offers/${offer.id}/attachments?name=foto.txt&type=text/plain`, { method: 'POST', headers: { ...f.admin, 'Content-Type': 'application/octet-stream' }, body: 'foto' })).status, 201)
-  assert.equal((await history()).items.length, count)
+  assert.equal((await history()).items.length, count + 1)
+  assert.deepEqual([(await history()).items[0].title, (await history()).items[0].lines.map(text)], ['Anexo incluído', ['Anexo incluído: foto.txt']])
   assert.equal((await lola(`${path}/unaccept`, 'POST')).status, 200)
   assert.deepEqual((await history()).items[0].lines.map(text), [`OS cancelada: ${code}`])
 

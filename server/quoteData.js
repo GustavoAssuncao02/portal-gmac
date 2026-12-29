@@ -139,9 +139,12 @@ export function takeQuoteData(offer, quote, rows, { people, resize, refresh } = 
   const { basis } = quote
   const fixed = []
   if (rows.some((row) => row.field === 'items')) {
-    // The first item had been removed and the second one took its place: the Descrição do item goes back with each of them.
-    const main = basis.items.find((old) => old.id === MAIN_ITEM), promoted = basis.items.some((old) => old.id !== MAIN_ITEM && old.service === offer.service && !extraItems(offer).some((entry) => entry.id === old.id))
-    if (promoted && main && main.service !== offer.service) writeItemDescription(offer, offer, main.description)
+    // The first item had been removed and the second one took its place: the Descrição do item and the files go back with each of them.
+    const main = basis.items.find((old) => old.id === MAIN_ITEM), promoted = basis.items.find((old) => old.id !== MAIN_ITEM && old.service === offer.service && !extraItems(offer).some((entry) => entry.id === old.id))
+    if (promoted && main && main.service !== offer.service) {
+      writeItemDescription(offer, offer, main.description)
+      for (const file of offer.attachments || []) if (file.itemId === MAIN_ITEM) file.itemId = promoted.id
+    }
     const extras = basis.items.filter((old) => old.id !== MAIN_ITEM).map((old) => {
       const item = extraItems(offer).find((entry) => entry.id === old.id)
       if (item) return item

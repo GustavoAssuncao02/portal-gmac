@@ -1520,7 +1520,8 @@ button {
   min-width: 0;
 }
 
-.offer-form-grid label.offer-quantity-pending {
+.offer-form-grid label.offer-quantity-pending,
+.payable-modal .offer-item-modal label.offer-quantity-pending {
   flex-direction: row;
   align-items: center;
   gap: 8px;
@@ -1530,10 +1531,12 @@ button {
   cursor: pointer;
 }
 
-.offer-form-grid .offer-quantity-pending input {
+.offer-form-grid .offer-quantity-pending input,
+.payable-modal .offer-item-modal .offer-quantity-pending input {
   flex: none;
   width: 16px;
   height: 16px;
+  min-height: 0;
   margin: 0;
   padding: 0;
   accent-color: #0c4c91;
