@@ -5,6 +5,7 @@ import { offerStage } from '../server/offerAnalysis.js'
 import { isMultiItem, itemCount, itemOrderCodes, workTitle } from '../server/offerItems.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 import { workValue } from './workFilters.js'
+import { waitingInvoiceText } from '../server/labelQuoteRules.js'
 
 // Cadastros › the "i" of a client, a requester or a buyer (2026-12-22): besides the history of the registration, its OS and
 // its offers (OF). A client is found by its CPF/CNPJ, the one written in the offer and in the OS. A requester or a buyer is
@@ -36,7 +37,7 @@ const operationLabels = { waiting: 'Aguardando', running: 'Em execução', pause
 const concluded = (order) => order?.operation?.status === 'completed' && Boolean(order.operation.completionAcknowledgedAt)
 export function orderStatus(order) {
   const status = order?.operation?.status || 'waiting'
-  if (status === 'completed') return concluded(order) ? { label: 'Concluída', tone: 'done' } : { label: 'Não faturado', tone: 'warn' }
+  if (status === 'completed') return concluded(order) ? { label: 'Concluída', tone: 'done' } : { label: waitingInvoiceText(order), tone: 'warn' }
   return { label: operationLabels[status] || 'Aguardando', tone: ['running', 'finalizing'].includes(status) ? 'active' : status === 'paused' ? 'warn' : 'neutral' }
 }
 export function offerStatus(offer, orders = []) {

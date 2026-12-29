@@ -229,7 +229,7 @@ function steps(store, before, after, at, name) {
   else if (inAnalysis(before) && !after.analysis && before.status === after.status && !after.proposalDraft) events.push(event('analysis-ended', at, name, 'Oferta de volta para em aberto', { lines: [{ label: 'Em análise desde', to: `${moment(before.analysis.at)}, por ${upperText(before.analysis.byName)}` }] }))
   if (after.proposal?.chosenAt && after.proposal.chosenAt !== before.proposal?.chosenAt) events.push(chosenEvent(after.proposal, at, name, before.proposal))
   else if (after.proposal && after.proposal.generatedAt !== before.proposal?.generatedAt) events.push(quoteEvent(after.proposal, at, name, quoteNumber(before.proposal?.document)))
-  if (before.proposal && !after.proposal && offerLocked(before)) events.push(event('quote-discarded', at, name, 'Orçamento da etiqueta descartado', { lines: [{ label: 'Por quê', to: 'O material ou as horas a cobrar foram alterados em Não faturado' }] }))
+  if (before.proposal && !after.proposal && offerLocked(before)) events.push(event('quote-discarded', at, name, 'Orçamento da etiqueta descartado', { lines: [{ label: 'Por quê', to: 'O material ou as horas a cobrar da OS foram alterados' }] }))
   const sent = (after.proposalEmails || []).filter((email) => !(before.proposalEmails || []).some((item) => item.id === email.id))
   events.push(...sent.map(emailEvent))
   if (before.status === 'rejected' && after.status !== 'rejected') events.push(event('unrejected', at, name, before.proposalDecline ? 'Recusa do cliente desfeita' : 'Recusa desfeita'))

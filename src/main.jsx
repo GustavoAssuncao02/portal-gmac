@@ -11,6 +11,7 @@ import RejectionReasonModal from './RejectionReasonModal.jsx'
 import { rejectable } from '../server/offerRejection.js'
 // The notice of a refused offer opens its "Ver motivo" on the list of offers (event and session key).
 const rejectionOpenKey = 'gmac-offer-rejection-open'
+const labelOpenKey = 'gmac-label-quote-open'
 import { CreatingOfferBadge, TakeOverOfferModal, DiscardOfferModal } from './CreatingOffer.jsx'
 import { AnalyseOfferModal, OfferAnalysisModal, OfferAnalysisNote, OfferAnalysisStrip } from './OfferAnalysis.jsx'
 import { inAnalysis, isCreating, offerStage, openOffer, savedProposal } from '../server/offerAnalysis.js'
@@ -39,7 +40,7 @@ import { bySector, parseSectors, sectorsOf } from './machineSectors.js'
 import ServicePanelRow, { collaboratorNames, panelDeadline, panelDuration } from './ServicePanelRow.jsx'
 import InvoiceWaitingBlock, { invoiceWaitingRows } from './InvoiceWaitingBlock.jsx'
 import InvoicedBlock, { invoicedRows } from './InvoicedBlock.jsx'
-import { awaitingInvoice, recentlyInvoiced } from './invoiceWaiting.js'
+import { approvedLabel, awaitingInvoice, recentlyInvoiced } from './invoiceWaiting.js'
 import PieceNameInput from './PieceNameInput.jsx'
 import ClientNameInput from './ClientNameInput.jsx'
 import WorkNumbers from './WorkNumbers.jsx'
@@ -85,7 +86,7 @@ import { ProposalDeadlineCell, ProposalDeadlineDetail, ProposalDeadlineField } f
 import { proposalDeadlineBadge, proposalDue, urgentFirst } from '../server/proposalDeadlineRules.js'
 import { requestDay } from '../server/retroactiveEntry.js'
 import EmailTemplatesScreen from './EmailTemplatesScreen.jsx'
-import { labelQuoteOffer, labelQuotePendingText } from '../server/labelQuoteRules.js'
+import { labelApprovedText, labelQuoteOffer, labelQuotePendingText } from '../server/labelQuoteRules.js'
 import ExportMenu from './ExportMenu.jsx'
 import { exportOfferList, offerExportRow } from './offerListExport.js'
 import { exportServiceList, serviceExportRow } from './serviceListExport.js'
@@ -130,7 +131,7 @@ import { FlyoutGroup, usePhoneMenu, useSidebarFlyout } from './SidebarFlyout.jsx
 import { MENU_GROUPS, groupKey, menuOrder, pageAllowed, pageLabel } from '../server/menuOrder.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { newId } from './newId.js'
-import { Boxes, WalletMinimal, FileInput, Hourglass, TableProperties, LayoutGrid, Eye, FileStack, Hash, Link2, PackageMinus, Ticket, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Warehouse, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
+import { Boxes, WalletMinimal, FileInput, Hourglass, TableProperties, LayoutGrid, Eye, FileStack, Hash, Link2, PackageMinus, Ticket, Tag, Terminal, NotebookPen, History, Monitor, Minimize2, ArrowDownUp, Plus, Pencil, Trash2, Clock3, CreditCard, HandCoins, Banknote, Landmark, ChartColumn, Tags, FileChartColumn, FilePenLine, FolderTree, ChartNoAxesCombined, Truck, WalletCards, ChevronLeft, ChevronRight, ChevronDown, UsersRound, Warehouse, Menu, X, Info, ArrowLeft, ListChecks, Layers, CircleCheck, CircleX, ArrowUpDown, ArrowUp, ArrowDown, Building2, CirclePause, Power, Factory, Wrench, CalendarClock, Save, Contact, ShoppingCart, Mail, ListOrdered } from 'lucide-react'
 import { amountWithPercent, proposalCosts, proposalPricing, osValueOf, hoursText, marginLimits, PROPOSAL_MARGIN_GAP } from '../server/proposalMath.js'
 import { stageLabel, serviceDetails, serviceDescriptionText, readStageLayout, baseStageCode, nextPassageCode, stagePlanProblem, stagePlanPlace, offerServiceChoices, serviceChoices, serviceChoicesProblem, serviceChoicesPlace, setStageCatalog, onStageCatalogChange, defaultStageResource, stageContract, stageContractRow } from '../server/serviceStages.js'
 import { contractMaterialUnit, contractOf, contractTitles } from '../server/contractTables.js'
@@ -634,7 +635,7 @@ function WorkspaceTabs({ tabs, activeNav, onNavigate, onCloseTab, onReorderTabs 
     {tabs.length > 3 && <button className="workspace-tabs-control workspace-tabs-close-all" type="button" aria-label="Fechar todas as abas" title="Fechar todas as abas" onClick={closeAllTabs}><X size={17} aria-hidden="true" /></button>}
     <UpdateCountdown />
     <OutdatedVersionButton />
-    <NotificationsButton onOpenAccount={(id) => { sessionStorage.setItem('gmac-payable-open', id); onNavigate('Contas a Pagar'); window.dispatchEvent(new CustomEvent('gmac-payable-open', { detail: id })) }} onOpenReceivable={(id) => { sessionStorage.setItem('gmac-receivable-open', id); onNavigate('Contas a Receber'); window.dispatchEvent(new CustomEvent('gmac-receivable-open', { detail: id })) }} onOpenNotice={(notice) => notice.type === 'system-update' ? (notice.developer ? onNavigate('Desenvolvedor') : undefined) : String(notice.type).startsWith('card-') ? (sessionStorage.setItem('gmac-card-open', JSON.stringify({ cardId: notice.cardId, month: notice.cardInvoice || '' })), onNavigate('Cartões'), window.dispatchEvent(new CustomEvent('gmac-card-open'))) : notice.type === 'note-removed' ? onNavigate('Anotações e Tarefas') : String(notice.type).startsWith('note-') ? (sessionStorage.setItem('gmac-note-open', notice.noteId), onNavigate('Anotações e Tarefas'), window.dispatchEvent(new CustomEvent('gmac-note-open', { detail: notice.noteId }))) : ['ticket-opened', 'ticket-status', 'ticket-comment'].includes(notice.type) ? (sessionStorage.setItem('gmac-ticket-open', notice.ticketId), onNavigate('Ticket'), window.dispatchEvent(new CustomEvent('gmac-ticket-open', { detail: notice.ticketId }))) : String(notice.type).startsWith('proposal-deadline-') ? window.dispatchEvent(new CustomEvent('gmac-offer-open', { detail: notice.offerId })) : ['offer-rejected', 'offer-rejection-updated'].includes(notice.type) ? (sessionStorage.setItem(rejectionOpenKey, notice.offerId), onNavigate('Ofertas e serviços'), window.dispatchEvent(new CustomEvent(rejectionOpenKey, { detail: notice.offerId }))) : notice.type === 'offer-unrejected' ? window.dispatchEvent(new CustomEvent('gmac-offer-open', { detail: notice.offerId })) : notice.type === 'proposal-saved' ? window.dispatchEvent(new CustomEvent('gmac-proposal-open', { detail: notice.offerId })) : notice.type === 'release' ? (sessionStorage.setItem('gmac-release-notes-open', '1'), onNavigate('Configurações'), window.dispatchEvent(new CustomEvent('gmac-release-notes-open'))) : onNavigate(notice.type === 'low-stock' && notice.admin ? 'Estoque Administrativo' : { 'material-request': 'Pedidos', 'low-stock': 'Estoque', 'service-completed': 'Serviços em andamento', 'service-added': 'Serviços em andamento', 'planning-deadline': 'Planejamento', 'planning-holiday': 'Planejamento', 'site-offer': 'Ofertas e serviços', 'open-offer': 'Ofertas e serviços' }[notice.type] || 'Dashboard')} />
+    <NotificationsButton onOpenAccount={(id) => { sessionStorage.setItem('gmac-payable-open', id); onNavigate('Contas a Pagar'); window.dispatchEvent(new CustomEvent('gmac-payable-open', { detail: id })) }} onOpenReceivable={(id) => { sessionStorage.setItem('gmac-receivable-open', id); onNavigate('Contas a Receber'); window.dispatchEvent(new CustomEvent('gmac-receivable-open', { detail: id })) }} onOpenNotice={(notice) => notice.type === 'system-update' ? (notice.developer ? onNavigate('Desenvolvedor') : undefined) : String(notice.type).startsWith('card-') ? (sessionStorage.setItem('gmac-card-open', JSON.stringify({ cardId: notice.cardId, month: notice.cardInvoice || '' })), onNavigate('Cartões'), window.dispatchEvent(new CustomEvent('gmac-card-open'))) : notice.type === 'note-removed' ? onNavigate('Anotações e Tarefas') : String(notice.type).startsWith('note-') ? (sessionStorage.setItem('gmac-note-open', notice.noteId), onNavigate('Anotações e Tarefas'), window.dispatchEvent(new CustomEvent('gmac-note-open', { detail: notice.noteId }))) : ['ticket-opened', 'ticket-status', 'ticket-comment'].includes(notice.type) ? (sessionStorage.setItem('gmac-ticket-open', notice.ticketId), onNavigate('Ticket'), window.dispatchEvent(new CustomEvent('gmac-ticket-open', { detail: notice.ticketId }))) : String(notice.type).startsWith('proposal-deadline-') ? window.dispatchEvent(new CustomEvent('gmac-offer-open', { detail: notice.offerId })) : ['offer-rejected', 'offer-rejection-updated'].includes(notice.type) ? (sessionStorage.setItem(rejectionOpenKey, notice.offerId), onNavigate('Ofertas e serviços'), window.dispatchEvent(new CustomEvent(rejectionOpenKey, { detail: notice.offerId }))) : notice.type === 'label-approved' ? (sessionStorage.setItem(labelOpenKey, notice.orderCode), onNavigate('Serviços em andamento'), window.dispatchEvent(new CustomEvent(labelOpenKey, { detail: notice.orderCode }))) : notice.type === 'offer-unrejected' ? window.dispatchEvent(new CustomEvent('gmac-offer-open', { detail: notice.offerId })) : notice.type === 'proposal-saved' ? window.dispatchEvent(new CustomEvent('gmac-proposal-open', { detail: notice.offerId })) : notice.type === 'release' ? (sessionStorage.setItem('gmac-release-notes-open', '1'), onNavigate('Configurações'), window.dispatchEvent(new CustomEvent('gmac-release-notes-open'))) : onNavigate(notice.type === 'low-stock' && notice.admin ? 'Estoque Administrativo' : { 'material-request': 'Pedidos', 'low-stock': 'Estoque', 'service-completed': 'Serviços em andamento', 'service-added': 'Serviços em andamento', 'planning-deadline': 'Planejamento', 'planning-holiday': 'Planejamento', 'site-offer': 'Ofertas e serviços', 'open-offer': 'Ofertas e serviços' }[notice.type] || 'Dashboard')} />
     <div className="workspace-tabs-clock" aria-label="Data e hora atual"><strong>{currentTime.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</strong><span>{currentTime.toLocaleDateString('pt-BR')}</span></div>
   </div>
 }
@@ -2898,12 +2899,36 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   const [invoiceOpen, setInvoiceOpen] = useState(() => { try { return localStorage.getItem(invoiceOpenKey) !== 'false' } catch { return true } })
   const toggleInvoice = () => setInvoiceOpen((current) => { try { localStorage.setItem(invoiceOpenKey, String(!current)) } catch { /* only not remembered */ } return !current })
   const [invoicedOpen, setInvoicedOpen] = useState(() => { try { return localStorage.getItem(invoicedOpenKey) !== 'false' } catch { return true } })
+  const approvedOpenKey = `gmac-approved-label-block-open:${userId ?? ''}`
+  const [approvedOpen, setApprovedOpen] = useState(() => { try { return localStorage.getItem(approvedOpenKey) !== 'false' } catch { return true } })
+  const toggleApproved = () => setApprovedOpen((current) => { try { localStorage.setItem(approvedOpenKey, String(!current)) } catch { /* only not remembered */ } return !current })
   const toggleInvoiced = () => setInvoicedOpen((current) => { try { localStorage.setItem(invoicedOpenKey, String(!current)) } catch { /* only not remembered */ } return !current })
   // "Não faturado" (until 2026-12-04 "Aguardando NF-e") asks for the NF-e of the OS (OrderInvoiceModal): attaching it generates the account receivable and
   // concludes the OS. An etiqueta opens the window of its quote first (LabelQuoteModal); "Concluir OS" there asks for it.
   const [invoiceCode, setInvoiceCode] = useState(null)
   const [labelCode, setLabelCode] = useState(null)
   const openCompleted = (code) => orders.find((order) => order.code === code)?.labelQuote ? setLabelCode(code) : setInvoiceCode(code)
+  // The notice "Etiqueta aprovada" opens the window of the quote on its filter, from any screen: the OS waits in the session
+  // until the list, read again, has it. Meanwhile concluded or reopened, it opens in Ver OS.
+  const [noticeCode, setNoticeCode] = useState(null)
+  useEffect(() => {
+    if (completedView) return undefined
+    let active = true
+    const open = (code) => { if (!code) return; sessionStorage.removeItem(labelOpenKey); Promise.resolve(onRefresh?.()).catch(() => {}).then(() => { if (active) setNoticeCode(code) }) }
+    open(sessionStorage.getItem(labelOpenKey))
+    const listen = ({ detail }) => open(detail)
+    window.addEventListener(labelOpenKey, listen)
+    return () => { active = false; window.removeEventListener(labelOpenKey, listen) }
+  }, [])
+  useEffect(() => {
+    const order = noticeCode && orders.find((item) => item.code === noticeCode)
+    if (!order) return
+    setNoticeCode(null)
+    if (!order.labelQuote || !awaitingInvoice(order) || order.operation.completionAcknowledgedAt) { onSelectOrder(order.code); return }
+    setSearch('')
+    setFilter(approvedLabel(order) ? 'label-approved' : 'completed')
+    setLabelCode(order.code)
+  }, [noticeCode, orders])
   const displayRef = useRef(null)
   const [displayMode, setDisplayMode] = useState(false)
   const [displayError, setDisplayError] = useState('')
@@ -2945,20 +2970,24 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   const panelOrders = servicePanelOrders(orders, completedView)
   // The deadline filters follow the production only: an OS waiting for its NF-e is in its own block (and filter).
   // "Em andamento" (2026-12-16): only the production, without the blocks Não faturado and Faturado.
-  const matchesFilter = (order, key) => key === 'all' || (key === 'completed' ? order.operation.status === 'completed' : order.operation.status !== 'completed' && (key === 'in-progress' || deadlineState(order).key === key))
+  const matchesFilter = (order, key) => key === 'all' || (key === 'completed' ? awaitingInvoice(order) && !approvedLabel(order) : key === 'label-approved' ? approvedLabel(order) : order.operation.status !== 'completed' && (key === 'in-progress' || deadlineState(order).key === key))
   // Finished services: everyone who worked on the OS, to filter by employee.
   const collaboratorOptions = completedView ? [...new Map(panelOrders.flatMap((order) => (order.collaborators || []).map((person) => [person.id, person.name])))].sort((left, right) => left[1].localeCompare(right[1], 'pt-BR')) : []
   const completionTime = (order) => [order.operation.completedAt, order.operation.completionAcknowledgedAt, order.createdAt].map((value) => Date.parse(value)).find(Number.isFinite)
   // Same magnifier as Ofertas e serviços (src/workSearch.js): quote number and attachments too, the offer's included.
   const workSearch = createWorkSearch(offers, orders)
   // The Modo de exibição (TV of the factory) shows only the production: the blocks of the billing and their filters are hidden.
-  const shownFilter = displayMode && ['completed', 'invoiced'].includes(filter) ? 'all' : filter
+  const shownFilter = displayMode && ['completed', 'invoiced', 'label-approved'].includes(filter) ? 'all' : filter
   const passes = (order, filters) => displayMode || matchesWorkFilters(factsByCode.get(order.code), filters)
   const foundWith = (filters) => panelOrders.filter((order) => matchesFilter(order, shownFilter) && (!completedView || !collaborator || (order.collaborators || []).some((person) => person.id === collaborator)) && workSearch.order(order, search) && passes(order, filters))
   const found = foundWith(advanced)
   const matching = completedView ? found : found.filter((order) => !awaitingInvoice(order))
-  const invoiceOrders = completedView || displayMode ? [] : found.filter(awaitingInvoice)
+  const invoiceOrders = completedView || displayMode ? [] : found.filter((order) => awaitingInvoice(order) && !approvedLabel(order))
   const invoiceOnly = !completedView && shownFilter === 'completed'
+  // "Etiqueta aprovada" (2026-12-29): the etiquetas whose quote was saved, out of "Não faturado", with Todos or their own filter.
+  const approvedOrders = completedView || displayMode ? [] : found.filter(approvedLabel)
+  const approvedOnly = !completedView && shownFilter === 'label-approved'
+  const offerOf = (order) => offers.find((offer) => offer.id === order.offerId) || null
   // "Faturado" (2026-12-04): the OS concluded in the last 30 days, below "Não faturado", with Todos or its own filter.
   const invoicedAll = completedView || displayMode ? [] : recentlyInvoiced(orders, now)
   const invoicedOnly = !completedView && shownFilter === 'invoiced'
@@ -2977,20 +3006,20 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
   const visible = completedView || listSort ? sorted : ownOrder ? displayOrder(matching) : emergenciesFirst(matching)
   // Exportar (2026-12-15), as on Ofertas: what is on the screen, each block in its own order (the list, Não faturado, Faturado).
   const exportSections = () => {
-    const offerOf = (order) => offers.find((offer) => offer.id === order.offerId) || null
     const row = (block) => (order) => serviceExportRow(order, { now, completed: completedView, block, city: cityOf(order.cnpj) || '', offer: offerOf(order) })
     if (completedView) return [{ name: 'Serviços concluídos', rows: visible.map(row('')) }]
     return [
-      ...(!invoiceOnly && !invoicedOnly ? [{ name: 'Em produção', rows: visible.map(row('')) }] : []),
+      ...(!invoiceOnly && !invoicedOnly && !approvedOnly ? [{ name: 'Em produção', rows: visible.map(row('')) }] : []),
       ...(invoiceOrders.length ? [{ name: 'Não faturado', rows: invoiceWaitingRows(invoiceOrders, readListState('services-panel', 'invoice-sort', null), now).map(row('invoice')) }] : []),
+      ...(approvedOrders.length ? [{ name: labelApprovedText, rows: invoiceWaitingRows(approvedOrders, readListState('services-panel', 'approved-sort', null), now).map(row('approved')) }] : []),
       ...(invoicedOrders.length ? [{ name: 'Faturado (últimos 30 dias)', rows: invoicedRows(invoicedOrders, readListState('services-panel', 'invoiced-sort', null)).map(row('invoiced')) }] : []),
     ]
   }
-  const shownCount = (completedView || (!invoiceOnly && !invoicedOnly) ? visible.length : 0) + invoiceOrders.length + invoicedOrders.length
+  const shownCount = (completedView || (!invoiceOnly && !invoicedOnly && !approvedOnly) ? visible.length : 0) + invoiceOrders.length + approvedOrders.length + invoicedOrders.length
   async function exportList(kind) {
     setExporting(kind === 'png' ? 'Gerando a imagem...' : 'Gerando PDF...'); setExportNotice(null)
     try {
-      const tabs = Object.fromEntries([['all', 'Todos'], ['in-progress', 'Em andamento'], ...deadlineCategories, ['completed', 'Não faturado'], ['invoiced', 'Faturado'], ['open', 'Abertas'], ['waiting', 'Aguardando'], ['running', 'Em execução'], ['paused', 'Pausadas'], ['stage_done', 'Etapa concluída'], ['finalizing', 'Finalizando']])
+      const tabs = Object.fromEntries([['all', 'Todos'], ['in-progress', 'Em andamento'], ...deadlineCategories, ['completed', 'Não faturado'], ['invoiced', 'Faturado'], ['label-approved', labelApprovedText], ['open', 'Abertas'], ['waiting', 'Aguardando'], ['running', 'Em execução'], ['paused', 'Pausadas'], ['stage_done', 'Etapa concluída'], ['finalizing', 'Finalizando']])
       const headers = { code: 'OS / Serviço', company: 'Cliente', collaborators: 'Colaboradores', stage: 'Etapa atual', pieces: 'Peças concluídas', progress: 'Progresso', active: 'Tempo ativo', completion: completedView ? 'Conclusão' : 'Tempo restante', status: 'Status', purchase: 'Anexos administrativos' }
       const chips = describeWorkFilters(advanced, filterScreen).map((chip) => chip.text)
       const filters = [
@@ -3015,13 +3044,14 @@ function AdminServicesView({ collapsed, onToggle, activeNav, onNavigate, onLogou
       {/* Modo de exibição next to the search, in the top right corner; while it is on, the clock shows beside it. */}
       <div className="dashboard-header"><div><h1>{completedView ? 'Serviços concluídos' : 'Painel de serviços em andamento'}</h1></div><div className="admin-os-header-tools"><label className="global-search"><Icon name="search" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={workSearchPlaceholder} aria-label="Buscar serviços" /></label><div className="admin-os-display-controls">{displayMode && <time>{new Date(now).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</time>}{displayMode && <button type="button" aria-pressed={rolling} onClick={toggleRolling}><ArrowDownUp size={18} aria-hidden="true" />Rolagem: {rolling ? 'ligada' : 'desligada'}</button>}<button type="button" onClick={toggleDisplayMode}>{displayMode ? <Minimize2 size={18} /> : <Monitor size={18} />}{displayMode ? 'Sair do modo de exibição' : 'Modo de exibição'}</button></div></div></div>
       {workflowError && <p className="workflow-error" role="alert">{workflowError}</p>}
-      {!completedView && <div className="admin-os-filters deadline-filters">{[['all', 'Todos'], ...(displayMode ? [] : [['in-progress', 'Em andamento']]), ...deadlineCategories, ...(displayMode ? [] : [['completed', 'Não faturado'], ['invoiced', 'Faturado']])].map(([key, label]) => <button className={filter === key ? 'selected' : ''} type="button" key={key} onClick={() => setFilter(key)}><span className={`admin-os-filter-icon admin-os-filter-icon--${key}`} aria-hidden="true">{key === 'all' ? '◉' : key === 'in-progress' ? '►' : ['at-deadline', 'late'].includes(key) ? '!' : key === 'completed' ? '✓' : key === 'invoiced' ? '$' : '●'}</span>{label}<strong>{key === 'invoiced' ? invoicedAll.length : panelOrders.filter((order) => matchesFilter(order, key)).length}</strong></button>)}</div>}
+      {!completedView && <div className="admin-os-filters deadline-filters">{[['all', 'Todos'], ...(displayMode ? [] : [['in-progress', 'Em andamento']]), ...deadlineCategories, ...(displayMode ? [] : [['completed', 'Não faturado'], ['invoiced', 'Faturado'], ['label-approved', labelApprovedText]])].map(([key, label]) => <button className={filter === key ? 'selected' : ''} type="button" key={key} onClick={() => setFilter(key)}><span className={`admin-os-filter-icon admin-os-filter-icon--${key}`} aria-hidden="true">{key === 'all' ? '◉' : key === 'in-progress' ? '►' : ['at-deadline', 'late'].includes(key) ? '!' : key === 'completed' ? '✓' : key === 'invoiced' ? '$' : key === 'label-approved' ? <Tag size={13} /> : '●'}</span>{label}<strong>{key === 'invoiced' ? invoicedAll.length : panelOrders.filter((order) => matchesFilter(order, key)).length}</strong></button>)}</div>}
       {!completedView && <div className="admin-os-filters">{[['open', 'Abertas'], ['waiting', 'Aguardando'], ['running', 'Em execução'], ['paused', 'Pausadas'], ['stage_done', 'Etapa concluída'], ['finalizing', 'Finalizando'], ['completed', 'Concluídas']].map(([key, label]) => <button className={filter === key ? 'selected' : ''} type="button" key={key} onClick={() => setFilter(key)}>{label}<strong>{orders.filter((order) => key === 'open' ? order.operation.status !== 'completed' : order.operation.status === key).length}</strong></button>)}</div>}
       {completedView && <div className="admin-os-collaborator-filter"><label>Colaborador<select aria-label="Filtrar por colaborador" value={collaborator} onChange={(event) => setCollaborator(event.target.value)}><option value="">Todos</option>{collaboratorOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>{collaborator && <span>{visible.length} {visible.length === 1 ? 'serviço' : 'serviços'}</span>}</div>}
       {!displayMode && <div className="admin-os-list-tools"><WorkFilterChips screen={filterScreen} filters={advanced} onChange={setAdvanced} /><WorkFiltersButton screen={filterScreen} filters={advanced} onChange={setAdvanced} facts={screenFacts} preview={previewServices} /><ExportMenu options={listExports} busy={exporting} disabled={Boolean(exporting) || !shownCount} title="Baixa as OS que estão na tela, com o filtro, a busca e a ordem escolhidos" onExport={exportList} /></div>}
       {exportNotice && !displayMode && <p className={`admin-os-export-notice${exportNotice.error ? ' admin-os-export-notice--error' : ''}`} role={exportNotice.error ? 'alert' : 'status'}>{exportNotice.text}<button type="button" aria-label="Fechar aviso" onClick={() => setExportNotice(null)}>×</button></p>}
-      {!invoiceOnly && !invoicedOnly && <div className="admin-os-table-wrap" ref={listRef}><table className="admin-os-table"><thead><tr>{header('OS / Serviço', 'code')}{header('Cliente', 'company')}{completedView && header('Colaboradores', 'collaborators')}{header('Etapa atual', 'stage')}{header('Peças concluídas', 'pieces')}{!completedView && header('Progresso', 'progress')}{header('Tempo ativo', 'active')}{header(completedView ? 'Conclusão' : 'Tempo restante', 'completion')}{header('Status', 'status')}{completedView && header('Anexos administrativos', 'purchase')}<th></th></tr></thead><tbody>{visible.map((order) => <ServicePanelRow key={order.code} order={order} now={now} completedView={completedView} highlighted={order.code === highlightCode} invoiceNumbers={!displayMode} city={cityOf(order.cnpj)} onSelectOrder={onSelectOrder} onMaterialAlert={setPendingInspectionCode} onCompletedStatus={openCompleted} onCompleteOperator={setCompletingCode} />)}</tbody></table>{!visible.length && <p className="admin-os-empty">{completedView ? 'Nenhum serviço concluído encontrado.' : 'Nenhuma OS real encontrada para este filtro.'}</p>}</div>}
+      {!invoiceOnly && !invoicedOnly && !approvedOnly && <div className="admin-os-table-wrap" ref={listRef}><table className="admin-os-table"><thead><tr>{header('OS / Serviço', 'code')}{header('Cliente', 'company')}{completedView && header('Colaboradores', 'collaborators')}{header('Etapa atual', 'stage')}{header('Peças concluídas', 'pieces')}{!completedView && header('Progresso', 'progress')}{header('Tempo ativo', 'active')}{header(completedView ? 'Conclusão' : 'Tempo restante', 'completion')}{header('Status', 'status')}{completedView && header('Anexos administrativos', 'purchase')}<th></th></tr></thead><tbody>{visible.map((order) => <ServicePanelRow key={order.code} order={order} now={now} completedView={completedView} highlighted={order.code === highlightCode} invoiceNumbers={!displayMode} city={cityOf(order.cnpj)} onSelectOrder={onSelectOrder} onMaterialAlert={setPendingInspectionCode} onCompletedStatus={openCompleted} onCompleteOperator={setCompletingCode} />)}</tbody></table>{!visible.length && <p className="admin-os-empty">{completedView ? 'Nenhum serviço concluído encontrado.' : 'Nenhuma OS real encontrada para este filtro.'}</p>}</div>}
       {!completedView && !displayMode && (invoiceOrders.length > 0 || invoiceOnly) && <InvoiceWaitingBlock orders={invoiceOrders} cityOf={cityOf} now={now} open={invoiceOpen} onToggle={toggleInvoice} onSelectOrder={onSelectOrder} onCompletedStatus={openCompleted} onMaterialAlert={setPendingInspectionCode} />}
+      {!completedView && !displayMode && (approvedOrders.length > 0 || approvedOnly) && <InvoiceWaitingBlock approved orders={approvedOrders} offerOf={offerOf} cityOf={cityOf} now={now} open={approvedOpen} onToggle={toggleApproved} onSelectOrder={onSelectOrder} onCompletedStatus={openCompleted} onMaterialAlert={setPendingInspectionCode} />}
       {!completedView && !displayMode && (invoicedOrders.length > 0 || invoicedOnly) && <InvoicedBlock orders={invoicedOrders} cityOf={cityOf} open={invoicedOpen} onToggle={toggleInvoiced} onSelectOrder={onSelectOrder} />}
       {completedView ? <div className="admin-os-summary admin-os-summary--completed"><div><strong>{panelOrders.length}</strong><span>Serviços concluídos</span></div><div><strong>{panelOrders.reduce((total, order) => total + currentPieceProgress(order.operation, order.quantity).completedPieces, 0)}</strong><span>Peças concluídas</span></div><div><strong>{panelDuration(panelOrders.reduce((total, order) => total + totalTime(order.operation), 0))}</strong><span>Tempo ativo somado</span></div></div> : <div className="admin-os-summary"><div><strong>{orders.filter((order) => order.operation.status !== 'completed').length}</strong><span>OS abertas</span></div><div><strong>{orders.filter((order) => order.operation.status === 'running' || order.operation.status === 'finalizing').length}</strong><span>Em execução</span></div><div><strong>{panelDuration(orders.reduce((total, order) => total + totalTime(order.operation), 0))}</strong><span>Tempo ativo somado</span></div><div><strong>{orders.filter((order) => order.operation.status === 'completed').length}</strong><span>Concluídas</span></div></div>}
       {displayError && <p className="workflow-error" role="alert">{displayError}</p>}

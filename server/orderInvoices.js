@@ -9,7 +9,7 @@ import { readInvoices, invoicePdf } from './invoiceImport.js'
 import { invoiceDuplicates, invoiceLabel, orderValue, postInvoiceAccount, receivableStatus, receivableSummaries, receivablesDeleteBlock, removeReceivables, replaceInvoiceAccount, replaceableInvoiceAccount, typedForOrder } from './receivables.js'
 import { classificationList } from './accountPlan.js'
 import { operationStates } from './reportData.js'
-import { labelQuoteRequired } from './labelQuoteRules.js'
+import { labelQuoteRequired, withdrawLabelApproval } from './labelQuoteRules.js'
 import { recordOrderEvent } from './orderHistory.js'
 import { cents, invoiceNumber } from './payableRules.js'
 import { activeInvoices, billedPieces, fullyBilled, isPartialInvoice, partialValueCents, piecesText, piecesToBill, readyPieces, returnsToBilling } from './partialBilling.js'
@@ -385,6 +385,8 @@ export default function createOrderInvoicesRouter({ pool, requireAdmin, accounts
       const kept = receivableSummaries(store, invoice.receivableIds || []).map((row) => row.id)
       const returned = operation?.status === 'completed' && Boolean(operation.completionAcknowledgedAt) && returnsToBilling(order, invoice.id)
       if (returned) operation.completionAcknowledgedAt = null
+      // An etiqueta whose quote was already sent and billed only waits for the new note.
+      if (returned) withdrawLabelApproval(order)
       cancelInvoice(invoice, actorName)
       recordOrderEvent(order, 'invoice_cancelled', actorName, `${invoiceTitle(invoice)} cancelada; ${deleted.length ? `conta a receber apagada: ${deleted.join(', ')}` : kept.length ? `conta a receber mantida: ${kept.join(', ')}` : 'sem conta a receber gerada por ela'}.${returned ? ' A OS voltou para “Não faturado”.' : ''}`)
       order.updatedAt = invoice.cancelledAt

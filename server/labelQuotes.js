@@ -1,5 +1,7 @@
 import express from 'express'
 import { readStore, changeOffer } from './offers.js'
+import { seedProposalNoticeDefaults } from './accounts.js'
+import { addNotification } from './notificationEvents.js'
 import { buildDraft, claimNestleNumber, claimQuoteNumber, clientOfOffer, documentProposal, fromSaved, normalizeDocument, ownQuoteNumber, paymentClientView, proposalSettings, remember, rememberClientPaymentDays, savedTitle, usedNestleNumbers } from './proposalDocuments.js'
 import { actorOf } from './registryHistory.js'
 import { renderProposalDocument } from './proposalPdf.js'
@@ -10,7 +12,7 @@ import { recordOrderEvent } from './orderHistory.js'
 import { coveredQuantity, coverOrderIncrease, trimPriced, updateMaterialGroups } from './orderMaterials.js'
 import { consumedCost } from './separationRules.js'
 import { formatQuantity, materialUnit, validQuantityFor } from './materialUnits.js'
-import { CHARGE_SITUATIONS, chargedParts, chargeSituationNames, labelLetterPricing, labelPlaceholderProposal, partsText, sameParts, sheetSituationOf, tidyParts } from './labelQuoteRules.js'
+import { CHARGE_SITUATIONS, chargedParts, chargeSituationNames, labelApproved, labelApprovedText, labelLetterPricing, labelPlaceholderProposal, partsHours, partsText, sameParts, sheetSituationOf, tidyParts, withdrawLabelApproval } from './labelQuoteRules.js'
 import { contractModelFor } from './contractTables.js'
 import { sheetHourlyRate } from './stageLabor.js'
 import { replaceProposal } from './quoteHistory.js'
@@ -41,6 +43,8 @@ export function realLabor(order, operation) {
   return Object.entries(stageMinutes(operation)).map(([code, minutes]) => ({ code, stage: stageLabel(code), resource: order.resources?.stageResources?.[code]?.name || stageLabel(code), hours: round2(minutes / 60) })).filter((row) => row.hours > 0)
 }
 
+export const realHours = (order, operation) => Object.fromEntries(realLabor(order, operation).map((row) => [row.code, row.hours]))
+
 // Models of the quote (2026-12-07): the letters A and B and the Etiqueta sheet; the Nestlé sheet only for a Nestlé client.
 export const labelQuoteModels = (order) => ['model-a', 'model-b', ...(contractModelFor({ cnpj: order?.cnpj }) === 'nestle' ? ['nestle'] : []), 'etiqueta']
 
@@ -52,6 +56,7 @@ export function labelQuoteView(order, operation, offer) {
   return {
     order: { code: order.code, offerId: order.offerId, service: order.service, company: order.company, cnpj: order.cnpj, labelNumber: order.labelNumber, labelWithoutNumber: order.labelWithoutNumber === true, quantity: order.quantity, quantityUnit: order.quantityUnit, deadline: order.proposal?.deadline || order.deadline },
     completed: operation?.status === 'completed', concluded: Boolean(operation?.completionAcknowledgedAt), models: labelQuoteModels(order),
+    approved: labelApproved(order) ? { at: order.labelQuote.approved.at, byName: order.labelQuote.approved.byName } : null,
     hours: codes.map((code) => { const realHours = real.find((row) => row.code === code)?.hours || 0; return { code, stage: stageLabel(code), resource: order.resources?.stageResources?.[code]?.name || '', estimatedHours: round2((Number(estimate.stages?.[code] ?? order.resources?.stageTimes?.[code]) || 0) / 60), realHours, charged: chargedParts(order, code, realHours) } }),
     materials: (order.resources?.materials || []).map((material) => ({ id: material.id, name: material.name, detail: material.detail || '', unit: materialUnit(material.unit), estimated: Number(estimate.materials?.[material.id] ?? material.requestedQuantity ?? material.quantity) || 0, quantity: Number(material.quantity) || 0, fromStock: fromStock(material), pending: Number(material.purchaseQuantity) || 0, linked: material.inventoryId != null })),
     quote: { pending: Boolean(order.labelQuote?.pending), generatedAt: order.labelQuote?.generatedAt || null, generatedByName: order.labelQuote?.generatedByName || null, total: order.labelQuote?.pending ? null : quoteTotalOf(order.proposal), document: order.labelQuote?.pending ? null : order.proposal?.document ? { model: order.proposal.document.model, number: order.proposal.document.quoteNumber || order.proposal.document.labelNumber || order.proposal.document.number || '' } : null, versions },
@@ -66,7 +71,7 @@ function stageRate(store, order, code) {
   if (sheet != null) return { rate: sheet, rateSource: 'sheet' }
   const choice = order.resources?.stageResources?.[code]
   const machine = choice?.type === 'machine'
-  const registered = choice ? (machine ? store.machines : store.laborServices || []).find((item) => String(item.id) === String(choice.id)) : null
+  const registered = choice ? ((machine ? store.machines : store.laborServices) || []).find((item) => String(item.id) === String(choice.id)) : null
   if (Number(registered?.hourlyRate) > 0) return { rate: Number(registered.hourlyRate), rateSource: machine ? 'machine' : 'service' }
   const entry = (order.resources?.laborEntries || []).find((row) => row.stageCode === code)
   return Number(entry?.hourlyRate) > 0 ? { rate: Number(entry.hourlyRate), rateSource: 'order' } : { rate: 0, rateSource: null }
@@ -81,10 +86,12 @@ export function labelLetterCalc(store, order, view) {
   return { lines, materials, materialsTotal: proposalCosts(order.resources || {}).materials, margins, surcharges: proposalSettings(store).surcharges }
 }
 
-// A change in what the quote was made with (material, hours charged) discards the quote already generated.
-function discardQuote(store, order, byName) {
+// A change in what the quote was made with (material, hours charged) discards the quote already generated and the approval
+// ("Etiqueta aprovada") of the values from before.
+function discardQuote(store, order, operation, byName) {
   const offer = store.offers.find((item) => item.id === order.offerId)
   const discarded = !order.labelQuote.pending
+  const withdrawn = withdrawLabelApproval(order, realHours(order, operation))
   order.labelQuote = { ...order.labelQuote, pending: true, ...(discarded ? { discardedAt: new Date().toISOString() } : {}) }
   order.proposal = { ...labelPlaceholderProposal({ ...order, deadline: order.proposal?.deadline || order.deadline }), strictProcess: order.proposal?.strictProcess ?? true }
   if (offer) {
@@ -94,8 +101,9 @@ function discardQuote(store, order, byName) {
     offer.updatedAt = new Date().toISOString()
   }
   order.updatedAt = new Date().toISOString()
-  return discarded
+  return { discarded, withdrawn }
 }
+const discardText = ({ discarded, withdrawn }) => `${discarded ? ' O orçamento gerado antes foi descartado.' : ''}${withdrawn ? ' A etiqueta voltou para “Não faturado”.' : ''}`
 
 // The hours of one stage as "Não faturado" sends them: one to six situations, each with hours from 0 to 10 000.
 function chargedInput(parts, stage) {
@@ -107,6 +115,25 @@ function chargedInput(parts, stage) {
     return { situation: part.situation, hours: round2(hours) }
   }))
 }
+
+// The hours to charge sent by the window: changes the OS and returns what changed, one text per stage.
+function chargeHours(order, operation, sent) {
+  const view = labelQuoteView(order, operation)
+  const charged = { ...order.labelQuote.charged }, lines = []
+  for (const entry of sent) {
+    const row = view.hours.find((item) => item.code === entry?.code) || fail('Etapa da OS não encontrada. Abra a janela novamente.', 409)
+    const parts = chargedInput(entry.parts, row.stage)
+    if (sameParts(parts, row.charged)) continue
+    lines.push(`${row.stage}: ${partsText(row.charged)} → ${partsText(parts)}`)
+    charged[row.code] = parts
+  }
+  if (lines.length) order.labelQuote = { ...order.labelQuote, charged }
+  return lines
+}
+const hoursEvent = (order, byName, lines, effects = {}) => recordOrderEvent(order, 'label_hours_adjusted', byName, `Horas cobradas no orçamento da etiqueta: ${lines.join('; ')}.${discardText(effects)}`)
+const materialsEvent = (order, byName, lines, effects = {}) => recordOrderEvent(order, 'label_materials_adjusted', byName, `Material consumido corrigido para o orçamento da etiqueta: ${lines.join('; ')}.${discardText(effects)}`)
+const sentHours = (body) => Array.isArray(body?.hours) && body.hours.length <= 200 ? body.hours : fail('Informe as horas a cobrar.')
+const sentMaterials = (body) => Array.isArray(body?.materials) ? body.materials : fail('Informe o material consumido.')
 
 // `accounts` (optional): the client of the OS, whose payment term fills the letter models and is learned from them.
 export default function createLabelQuotesRouter({ pool, inventoryPool = pool, requireAdmin, accounts = null }) {
@@ -130,102 +157,152 @@ export default function createLabelQuotesRouter({ pool, inventoryPool = pool, re
     if (operation.completionAcknowledgedAt && !anyTime) fail('Esta OS já foi concluída: o orçamento da etiqueta não pode mais mudar.', 409)
   }
 
+  // The stock takes part only when a material linked to it changes: its transaction ends with the change of the OS.
+  function stockTransaction() {
+    let connection = null
+    return {
+      current: () => connection,
+      async open() {
+        if (connection) return
+        if (!inventoryPool?.getConnection) fail('O banco de estoque precisa estar disponível para ajustar o material.', 503)
+        connection = await inventoryPool.getConnection()
+        await connection.beginTransaction()
+      },
+      options: { commit: () => connection?.commit(), rollback: () => connection?.rollback() },
+      release: () => connection?.release(),
+    }
+  }
+  // The material really used. Less than what had left the stock returns to it ("Devolução da OS"); more takes nothing from
+  // the stock (what it lacks stays pending purchase, as in Editar OS). Changes the OS and returns what changed, one text per
+  // material.
+  async function useMaterials(store, order, sent, stock) {
+    const materials = order.resources?.materials || []
+    const previous = structuredClone(materials)
+    const lines = []
+    for (const entry of sent) {
+      const material = materials.find((item) => item.id === entry?.id) || fail('Material da OS não encontrado. Abra a janela novamente.', 409)
+      const quantity = Number(entry.quantity), unit = materialUnit(material.unit)
+      if (entry.quantity === '' || entry.quantity == null || !Number.isFinite(quantity) || quantity < 0 || quantity > 1e9) fail(`${material.name}: informe a quantidade consumida.`)
+      if (!validQuantityFor(quantity, unit)) fail(`${material.name}: material contado por unidade aceita só quantidades inteiras.`)
+      if (kg(quantity) === kg(material.quantity)) continue
+      const taken = fromStock(material)
+      if (material.inventoryId != null) await stock.open()
+      lines.push(`${material.name}: ${formatQuantity(material.quantity, unit)} → ${formatQuantity(quantity, unit)}`)
+      if (quantity >= taken) {
+        const pending = kg(Math.max(0, quantity - coveredQuantity(material)))
+        Object.assign(material, { quantity: kg(quantity), purchaseQuantity: pending })
+        if (material.inventoryId != null) material.stockStatus = pending > 0 ? quantity > pending ? 'partial' : 'missing' : 'available'
+        trimPriced(material)
+        continue
+      }
+      // Less than what the stock gave: the difference goes back to it.
+      const connection = stock.current()
+      const back = kg(taken - quantity)
+      const [[item]] = await connection.execute('SELECT id, quantity_kg, unit_price FROM inventory_materials WHERE id = ? FOR UPDATE', [material.inventoryId])
+      if (item) {
+        const balance = kg(Number(item.quantity_kg) + back)
+        await connection.execute('UPDATE inventory_materials SET quantity_kg = ? WHERE id = ?', [balance, item.id])
+        await connection.execute(`INSERT INTO inventory_movements (material_id, movement_type, quantity_kg, unit_price_kg, balance_after_kg, destination, order_code, notes)
+                                  VALUES (?, 'entry', ?, ?, ?, ?, ?, ?)`, [item.id, back, Number(item.unit_price), balance, 'Devolução da OS', order.code, `Material consumido corrigido no orçamento da etiqueta: ${formatQuantity(material.quantity, unit)} → ${formatQuantity(quantity, unit)}.`])
+        const summary = order.inventoryConsumption?.materials?.find((row) => row.inventoryId === material.inventoryId)
+        if (summary) summary.balance = balance
+      }
+      // What goes back leaves the real cost of the OS at the average price of what it had taken.
+      Object.assign(material, { quantity: kg(quantity), inventoryConsumedQuantity: kg(quantity), inventoryConsumedCost: Number((consumedCost(material) * quantity / taken).toFixed(4)), stockAvailable: kg(quantity), purchaseQuantity: 0, stockStatus: 'available' })
+      trimPriced(material)
+    }
+    if (lines.length) {
+      await coverOrderIncrease(stock.current(), order, previous, store)
+      updateMaterialGroups(order)
+    }
+    return lines
+  }
+  // The window after a change: the OS as it was saved.
+  async function savedView(code, operation) {
+    const store = await readStore()
+    const order = labelOrder(store, code)
+    return labelQuoteView(order, operation, store.offers.find((item) => item.id === order.offerId))
+  }
+
   router.get('/orders/:code/label-quote', handle(async (request, response) => {
     const store = await readStore()
     const order = labelOrder(store, request.params.code)
     response.set('Cache-Control', 'no-store').json(labelQuoteView(order, await operationOf(order), store.offers.find((item) => item.id === order.offerId)))
   }))
 
-  // The material really used. Less than what had left the stock returns to it ("Devolução da OS"); more takes nothing from
-  // the stock (what it lacks stays pending purchase, as in Editar OS). A quote already generated is discarded: it was
-  // made with the old quantities.
+  // "Salvar material": what was really used (useMaterials). A quote already generated is discarded: it was made with the old
+  // quantities.
   router.put('/orders/:code/label-quote/materials', handle(async (request, response) => {
-    const sent = Array.isArray(request.body?.materials) ? request.body.materials : fail('Informe o material consumido.')
+    const sent = sentMaterials(request.body)
     const before = await readStore()
     const operation = await operationOf(labelOrder(before, request.params.code))
     assertWaiting(operation)
-    let connection = null
+    const stock = stockTransaction()
     try {
       const result = await changeOffer(request, async (store) => {
         const order = labelOrder(store, request.params.code)
-        const materials = order.resources?.materials || []
-        const previous = structuredClone(materials)
-        const lines = []
-        for (const entry of sent) {
-          const material = materials.find((item) => item.id === entry?.id) || fail('Material da OS não encontrado. Abra a janela novamente.', 409)
-          const quantity = Number(entry.quantity), unit = materialUnit(material.unit)
-          if (entry.quantity === '' || entry.quantity == null || !Number.isFinite(quantity) || quantity < 0 || quantity > 1e9) fail(`${material.name}: informe a quantidade consumida.`)
-          if (!validQuantityFor(quantity, unit)) fail(`${material.name}: material contado por unidade aceita só quantidades inteiras.`)
-          if (kg(quantity) === kg(material.quantity)) continue
-          const taken = fromStock(material)
-          if (material.inventoryId != null && !connection) {
-            if (!inventoryPool?.getConnection) fail('O banco de estoque precisa estar disponível para ajustar o material.', 503)
-            connection = await inventoryPool.getConnection()
-            await connection.beginTransaction()
-          }
-          lines.push(`${material.name}: ${formatQuantity(material.quantity, unit)} → ${formatQuantity(quantity, unit)}`)
-          if (quantity >= taken) {
-            const pending = kg(Math.max(0, quantity - coveredQuantity(material)))
-            Object.assign(material, { quantity: kg(quantity), purchaseQuantity: pending })
-            if (material.inventoryId != null) material.stockStatus = pending > 0 ? quantity > pending ? 'partial' : 'missing' : 'available'
-            trimPriced(material)
-            continue
-          }
-          // Less than what the stock gave: the difference goes back to it.
-          const back = kg(taken - quantity)
-          const [[item]] = await connection.execute('SELECT id, quantity_kg, unit_price FROM inventory_materials WHERE id = ? FOR UPDATE', [material.inventoryId])
-          if (item) {
-            const balance = kg(Number(item.quantity_kg) + back)
-            await connection.execute('UPDATE inventory_materials SET quantity_kg = ? WHERE id = ?', [balance, item.id])
-            await connection.execute(`INSERT INTO inventory_movements (material_id, movement_type, quantity_kg, unit_price_kg, balance_after_kg, destination, order_code, notes)
-                                      VALUES (?, 'entry', ?, ?, ?, ?, ?, ?)`, [item.id, back, Number(item.unit_price), balance, 'Devolução da OS', order.code, `Material consumido corrigido no orçamento da etiqueta: ${formatQuantity(material.quantity, unit)} → ${formatQuantity(quantity, unit)}.`])
-            const summary = order.inventoryConsumption?.materials?.find((row) => row.inventoryId === material.inventoryId)
-            if (summary) summary.balance = balance
-          }
-          // What goes back leaves the real cost of the OS at the average price of what it had taken.
-          Object.assign(material, { quantity: kg(quantity), inventoryConsumedQuantity: kg(quantity), inventoryConsumedCost: Number((consumedCost(material) * quantity / taken).toFixed(4)), stockAvailable: kg(quantity), purchaseQuantity: 0, stockStatus: 'available' })
-          trimPriced(material)
-        }
-        if (!lines.length) return { order, changed: false }
-        await coverOrderIncrease(connection, order, previous, store)
-        updateMaterialGroups(order)
-        const discarded = discardQuote(store, order, request.adminName)
-        recordOrderEvent(order, 'label_materials_adjusted', request.adminName, `Material consumido corrigido para o orçamento da etiqueta: ${lines.join('; ')}.${discarded ? ' O orçamento gerado antes foi descartado.' : ''}`)
-        return { order, changed: true, discarded }
-      }, { commit: () => connection?.commit(), rollback: () => connection?.rollback() }, labelOrder(before, request.params.code).offerId)
-      const store = await readStore()
-      const order = labelOrder(store, request.params.code)
-      response.json({ ...labelQuoteView(order, operation, store.offers.find((item) => item.id === order.offerId)), changed: result.changed, discarded: Boolean(result.discarded) })
-    } finally { connection?.release() }
+        const lines = await useMaterials(store, order, sent, stock)
+        if (!lines.length) return { changed: false }
+        const effects = discardQuote(store, order, operation, request.adminName)
+        materialsEvent(order, request.adminName, lines, effects)
+        return { changed: true, ...effects }
+      }, stock.options, labelOrder(before, request.params.code).offerId)
+      response.json({ ...await savedView(request.params.code, operation), changed: result.changed, discarded: Boolean(result.discarded), withdrawn: Boolean(result.withdrawn) })
+    } finally { stock.release() }
   }))
 
-  // The hours to charge of each stage (2026-12-07): the real ones by default; changed, or divided by situation, here. The
-  // real time of the operators is not touched. A quote already generated is discarded, as with the material.
+  // "Salvar horas" (2026-12-07): the hours to charge of each stage, the real ones by default; changed, or divided by
+  // situation, here. The real time of the operators is not touched. A quote already generated is discarded, as with the material.
   router.put('/orders/:code/label-quote/hours', handle(async (request, response) => {
-    const sent = Array.isArray(request.body?.hours) && request.body.hours.length <= 200 ? request.body.hours : fail('Informe as horas a cobrar.')
+    const sent = sentHours(request.body)
     const before = await readStore()
     const operation = await operationOf(labelOrder(before, request.params.code))
     assertWaiting(operation)
     const result = await changeOffer(request, (store) => {
       const order = labelOrder(store, request.params.code)
-      const view = labelQuoteView(order, operation)
-      const charged = { ...order.labelQuote.charged }, lines = []
-      for (const entry of sent) {
-        const row = view.hours.find((item) => item.code === entry?.code) || fail('Etapa da OS não encontrada. Abra a janela novamente.', 409)
-        const parts = chargedInput(entry.parts, row.stage)
-        if (sameParts(parts, row.charged)) continue
-        lines.push(`${row.stage}: ${partsText(row.charged)} → ${partsText(parts)}`)
-        charged[row.code] = parts
-      }
+      const lines = chargeHours(order, operation, sent)
       if (!lines.length) return { changed: false }
-      order.labelQuote = { ...order.labelQuote, charged }
-      const discarded = discardQuote(store, order, request.adminName)
-      recordOrderEvent(order, 'label_hours_adjusted', request.adminName, `Horas cobradas no orçamento da etiqueta: ${lines.join('; ')}.${discarded ? ' O orçamento gerado antes foi descartado.' : ''}`)
-      return { changed: true, discarded }
+      const effects = discardQuote(store, order, operation, request.adminName)
+      hoursEvent(order, request.adminName, lines, effects)
+      return { changed: true, ...effects }
     }, undefined, labelOrder(before, request.params.code).offerId)
-    const store = await readStore()
-    const order = labelOrder(store, request.params.code)
-    response.json({ ...labelQuoteView(order, operation, store.offers.find((item) => item.id === order.offerId)), changed: result.changed, discarded: Boolean(result.discarded) })
+    response.json({ ...await savedView(request.params.code, operation), changed: result.changed, discarded: Boolean(result.discarded), withdrawn: Boolean(result.withdrawn) })
+  }))
+
+  // "Salvar orçamento" (2026-12-29): the hours and the material as they are in the window, saved together and approved. The OS
+  // goes to "Etiqueta aprovada", where the PDF is generated and sent, and whoever has "Etiquetas aprovadas" on is told (not
+  // the person who saved). Saved again without any change, nothing happens and nobody is told twice.
+  router.post('/orders/:code/label-quote/approval', handle(async (request, response) => {
+    const hours = sentHours(request.body), materials = sentMaterials(request.body)
+    const before = await readStore()
+    const operation = await operationOf(labelOrder(before, request.params.code))
+    assertWaiting(operation)
+    const persons = accounts?.people ? await accounts.people() : []
+    const stock = stockTransaction()
+    try {
+      const result = await changeOffer(request, async (store) => {
+        const order = labelOrder(store, request.params.code)
+        const hourLines = chargeHours(order, operation, hours), materialLines = await useMaterials(store, order, materials, stock)
+        const changed = hourLines.length > 0 || materialLines.length > 0
+        if (!changed && labelApproved(order)) return { changed, saved: false }
+        const { discarded } = changed ? discardQuote(store, order, operation, request.adminName) : {}
+        if (hourLines.length) hoursEvent(order, request.adminName, hourLines)
+        if (materialLines.length) materialsEvent(order, request.adminName, materialLines)
+        const at = new Date().toISOString(), byName = request.adminName || 'Administrador'
+        const view = labelQuoteView(order, operation)
+        // Every stage keeps the hours approved, also the ones equal to the real time, which may still be corrected.
+        order.labelQuote = { ...order.labelQuote, charged: Object.fromEntries(view.hours.map((row) => [row.code, row.charged])), approved: { at, by: request.adminId ?? null, byName } }
+        order.updatedAt = at
+        const worked = view.hours.filter((row) => partsHours(row.charged) > 0).map((row) => `${row.stage} ${partsText(row.charged)}`)
+        const used = view.materials.filter((row) => row.quantity > 0).map((row) => `${row.name} ${formatQuantity(row.quantity, row.unit)}`)
+        recordOrderEvent(order, 'label_quote_approved', request.adminName, `${labelApprovedText}. Horas a cobrar: ${worked.join('; ') || 'nenhuma'}. Material: ${used.join('; ') || 'nenhum'}.${discardText({ discarded })}`)
+        seedProposalNoticeDefaults(store, persons)
+        const number = String(order.labelNumber ?? '').trim()
+        addNotification(store, { type: 'label-approved', at, orderCode: order.code, offerId: order.offerId, authorId: request.adminId ?? null, employeeName: byName, title: labelApprovedText, description: `Orçamento ${number ? `da etiqueta ${number}` : 'de etiqueta'} salvo · ${order.company}` })
+        return { changed, saved: true, discarded }
+      }, stock.options, labelOrder(before, request.params.code).offerId)
+      response.json({ ...await savedView(request.params.code, operation), changed: result.changed, saved: result.saved, discarded: Boolean(result.discarded) })
+    } finally { stock.release() }
   }))
 
   // The form of the quote, in the chosen model: the hours charged of each stage (the real time unless changed in "Não

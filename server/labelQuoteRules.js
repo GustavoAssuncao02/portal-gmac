@@ -64,6 +64,23 @@ export function chargedParts(order, code, realHours) {
   const saved = order?.labelQuote?.charged?.[code]
   return Array.isArray(saved) && saved.length ? tidyParts(saved) : [{ situation: 'normal', hours: round2(realHours) }]
 }
+// "Etiqueta aprovada" (2026-12-29): "Salvar orçamento" keeps the hours and the material of the window and says that they are
+// approved (`labelQuote.approved`), so another person generates the PDF and sends it. The OS leaves "Não faturado" for the
+// block of the same name until it is concluded. What was approved is what goes to the client: a later change of the hours,
+// the material or the production takes the approval away and the OS goes back to "Não faturado".
+export const labelApprovedText = 'Etiqueta aprovada'
+export const labelApproved = (order) => Boolean(order?.labelQuote?.approved)
+// The name of the block where a finished OS waits for its NF-e.
+export const waitingInvoiceText = (order) => labelApproved(order) ? labelApprovedText : 'Não faturado'
+// The approval also fixed the hours of the stages nobody had changed (they follow the real ones until then): those follow
+// the real hours again. `realHours`: { stage code: hours }. Returns whether there was an approval.
+export function withdrawLabelApproval(order, realHours = null) {
+  if (!labelApproved(order)) return false
+  const { approved, charged = {}, ...quote } = order.labelQuote
+  const own = Object.entries(charged).filter(([code, parts]) => !realHours || !sameParts(parts, [{ situation: 'normal', hours: round2(realHours[code] || 0) }]))
+  order.labelQuote = { ...quote, ...(own.length ? { charged: Object.fromEntries(own) } : {}) }
+  return true
+}
 const hoursOnly = (value) => `${Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} h`
 export const partsText = (parts = []) => parts.length === 1 && parts[0].situation === 'normal' ? hoursOnly(parts[0].hours) : parts.map((part) => `${hoursOnly(part.hours)} ${chargeSituationNames[part.situation].toLowerCase()}`).join(' + ')
 

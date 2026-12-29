@@ -12666,6 +12666,39 @@
 :root[data-theme="dark"] .admin-invoice-block--invoiced .admin-invoice-wrap {
     border-top-color: #36516f
 }
+:root[data-theme="dark"] .admin-invoice-block--approved {
+    border-color: #36516f
+}
+:root[data-theme="dark"] .admin-invoice-block--approved .admin-invoice-heading {
+    background: #203c59;
+    color: #b9a9da
+}
+:root[data-theme="dark"] .admin-invoice-block--approved.admin-invoice-block--closed .admin-invoice-heading {
+    background: #203c59
+}
+:root[data-theme="dark"] .admin-invoice-block--approved .admin-invoice-heading > strong {
+    background: #203c59
+}
+:root[data-theme="dark"] .admin-invoice-block--approved .admin-invoice-heading > small {
+    color: #c1cfde
+}
+:root[data-theme="dark"] .admin-invoice-block--approved .admin-invoice-wrap {
+    border-top-color: #36516f
+}
+:root[data-theme="dark"] .admin-invoice-block--approved .admin-invoice-actions .admin-os-status--completed {
+    border-color: #36516f;
+    background: #203c59;
+    color: #b9a9da
+}
+:root[data-theme="dark"] .admin-invoice-block--approved .admin-invoice-actions .admin-os-status--completed:hover {
+    border-color: #36516f
+}
+:root[data-theme="dark"] .admin-invoice-approved-by {
+    color: #b5c2cf
+}
+:root[data-theme="dark"] .admin-os-filter-icon--label-approved {
+    color: #b9a9da
+}
 :root[data-theme="dark"] .admin-invoice-cancelled {
     background: #3c3220;
     color: #ecc789

@@ -17,7 +17,15 @@
   .label-quote-quantity input { width:80px; }
   .label-quote-save { justify-content:stretch; }
   .label-quote-save .admin-tool-button { width:100%; justify-content:center; }
+  /* Each line is a card here, so the column titles are gone: "Previsto" says its name, and the total has its own row of three. */
+  .label-quote-table:not(.label-quote-hours-table) tbody td:nth-child(2)::before, .label-quote-hours-table .label-quote-total td:nth-child(2)::before { display:block; }
+  .label-quote-hours-table tfoot { display:block; }
+  .label-quote-hours-table .label-quote-total { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 12px; padding:14px 16px; }
+  table.label-quote-hours-table .label-quote-total td { grid-row:auto; grid-column:auto; align-self:start; border-top:0; text-align:left; }
+  table.label-quote-hours-table .label-quote-total td:first-child { grid-column:1 / -1; }
 }
+.label-quote-outcome { display:grid; gap:8px; scroll-margin-bottom:12px; }
+.label-quote-outcome > p { margin:0; }
 /* .payable-table keeps its first column for a checkbox (36px); here it is the stage or the material. */
 .label-quote-table :is(td, th):first-child { width:auto; min-width:150px; overflow-wrap:normal; }
 /* "Cobrar" of the hours (2026-12-07): the hours to charge of each stage, one line per situation. */

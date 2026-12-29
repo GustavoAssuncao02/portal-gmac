@@ -1,5 +1,6 @@
 import { coverOrderIncrease } from './orderMaterials.js'
-import { labelQuoteRequired } from './labelQuoteRules.js'
+import { labelApproved, labelQuoteRequired, withdrawLabelApproval } from './labelQuoteRules.js'
+import { realHours } from './labelQuotes.js'
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import express from 'express'
 import { mutateStore, readStore } from './offers.js'
@@ -62,6 +63,8 @@ export async function renameLegacyPauseReason(pool) {
 const json = (value) => typeof value === 'string' ? JSON.parse(value) : value
 // The changes of an OS kept with its production records.
 const officeChanges = new Set(['order_edited', 'order_reopened'])
+// What the quote of an etiqueta is made with, to tell if an edition of the OS changed it.
+const quotedWork = (order) => JSON.stringify([Number(order.quantity), order.resources?.stages || [], Object.entries(order.resources?.stageResources || {}).map(([code, choice]) => `${code}:${choice?.type}:${choice?.id}`).sort(), (order.resources?.materials || []).map((item) => [item.id, item.name, Number(item.quantity), Number(item.unitPrice) || 0])])
 const clean = (value, max = 160) => String(value ?? '').trim().slice(0, max)
 
 class OperationError extends Error {
@@ -705,11 +708,14 @@ export default function createOperationsRouter(pool, accounts = null) {
       const result = await changeOperation(request.params.code, async (state, order, store, connection) => {
         const previousMaterials = structuredClone(order.resources?.materials || [])
         const previousMaterialIds = new Set(previousMaterials.map((material) => material.id))
+        const quoted = labelApproved(order) && quotedWork(order)
         // `continued`/`paused`: the sessions of the employees working when the production changed (their keys stay out of the history).
         const { at, continued, paused, ...changes } = editOrder(order, state, { ...request.body, actorName: request.adminName }, { machines: store.machines, laborServices: store.laborServices })
         if (order.labelQuote && !order.labelWithoutNumber && !String(order.labelNumber ?? '').trim()) throw new OperationError(400, 'Esta OS é de etiqueta: o número da etiqueta não pode ficar em branco.')
         // Faturada em partes (server/partialBilling.js): the client may give up the rest, never what was already billed.
         if (Number(order.quantity) < billedPieces(order)) throw new OperationError(400, `Esta OS já tem ${billedPieces(order)} peças faturadas: a quantidade não pode ficar abaixo disso.`)
+        // "Etiqueta aprovada" (server/labelQuotes.js): what was approved changed, so the quote is saved again.
+        if (quoted && (state.status !== 'completed' || quotedWork(order) !== quoted) && withdrawLabelApproval(order, realHours(order, state))) recordOrderEvent(order, 'label_quote_withdrawn', request.adminName, 'A OS foi editada: a etiqueta voltou para “Não faturado” e o orçamento precisa ser salvo novamente.')
         await coverOrderIncrease(connection, order, previousMaterials, store)
         for (const material of order.resources.materials) if (!previousMaterialIds.has(material.id)) Object.assign(material, { requestedBy: request.adminId, requestedByName: request.adminName || null, requestedAt: new Date().toISOString(), requestedQuantity: material.purchaseQuantity ?? material.quantity })
         const offer = store.offers.find((item) => item.id === order.offerId)
@@ -772,6 +778,8 @@ export default function createOperationsRouter(pool, accounts = null) {
         const cancelledInvoices = invoices === 'keep' ? [] : activeInvoices(order).map((file) => cancelInvoice(file, request.adminName || 'Administrador'))
         // Concluded without NF-e: the choice is made again when the OS is concluded again.
         delete order.invoiceSkipped
+        // More work changes the hours: an etiqueta already approved is saved again at the end.
+        const withdrawn = withdrawLabelApproval(order, realHours(order, state))
         const previousCompletedAt = state.completedAt
         state.status = state.startedAt ? 'paused' : 'waiting'
         state.completedAt = null
@@ -780,7 +788,7 @@ export default function createOperationsRouter(pool, accounts = null) {
         state.reopenedAt = new Date().toISOString()
         order.status = 'Em andamento'
         order.updatedAt = state.reopenedAt
-        return eventFor('order_reopened', null, { employeeName: request.adminName || 'Administrador', adminId: request.adminId, previousCompletedAt, removedReceivables, details: `OS reaberta com as quantidades produzidas e o histórico preservados.${removedReceivables.length ? ` Contas a receber excluídas: ${removedReceivables.join(', ')}.` : ''}${cancelledInvoices.length ? ` NF-e cancelada: ${cancelledInvoices.map((file) => invoiceTitle(file)).join(', ')}.` : ''}` })
+        return eventFor('order_reopened', null, { employeeName: request.adminName || 'Administrador', adminId: request.adminId, previousCompletedAt, removedReceivables, details: `OS reaberta com as quantidades produzidas e o histórico preservados.${withdrawn ? ' A etiqueta deixou de estar aprovada: o orçamento precisa ser salvo novamente.' : ''}${removedReceivables.length ? ` Contas a receber excluídas: ${removedReceivables.join(', ')}.` : ''}${cancelledInvoices.length ? ` NF-e cancelada: ${cancelledInvoices.map((file) => invoiceTitle(file)).join(', ')}.` : ''}` })
       }, true)
       response.json({ item: { ...result.order, operation: result.operation }, event: result.event })
     } catch (error) { sendError(response, error) }

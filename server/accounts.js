@@ -27,13 +27,15 @@ const timingHash = bcrypt.hashSync('gmac-timing-equalizer', 12)
 // Notices that come off for everybody and on for the CPFs of a list in the server environment (comma separated: the
 // repository is public): the Prazo para enviar a proposta (TCK-0012, PROPOSAL_DEADLINE_NOTICE_CPFS) and Ofertas recusadas
 // (2026-11-29, OPEN_OFFER_DEFAULT_CPFS: whoever registers the offers for the team passes the refusals on to the clients).
+// Etiquetas aprovadas (2026-12-29) follows the same list: that person generates the PDF of the etiqueta and sends it.
 const listedCpf = (account, list) => {
   const own = digits(account?.cpf)
   return own.length === 11 && String(list || '').split(',').map((item) => digits(item)).includes(own)
 }
 export const proposalNoticesOnByDefault = (account, env = process.env) => listedCpf(account, env.PROPOSAL_DEADLINE_NOTICE_CPFS)
 export const rejectedOffersOnByDefault = (account, env = process.env) => listedCpf(account, env.OPEN_OFFER_DEFAULT_CPFS)
-const cpfDefaultSwitches = (account) => [...(proposalNoticesOnByDefault(account) ? proposalNoticeSwitches : []), ...(rejectedOffersOnByDefault(account) ? ['rejectedOffers'] : [])]
+const officeSwitches = ['rejectedOffers', 'labelApproved']
+const cpfDefaultSwitches = (account) => [...(proposalNoticesOnByDefault(account) ? proposalNoticeSwitches : []), ...(rejectedOffersOnByDefault(account) ? officeSwitches : [])]
 // Those accounts keep the switches they never touched written as on, so every reading of their settings (the bell
 // included, which knows only the id) sees them on. Returns whether something was written.
 const unseeded = (store, account) => {
@@ -60,8 +62,8 @@ export function seedProposalNoticeDefaults(store, persons) {
 export function notificationSettings(store, userId, account = null) {
   const preference = store.adminNotificationPreferences?.find((item) => String(item.userId) === String(userId))
   return { payableReminderDays: preference?.payableReminderDays ?? 3, receivableReminderDays: preference?.receivableReminderDays ?? 3, sound: validNotificationSound(preference?.sound) ? preference.sound : notificationSoundDefault, emailNotifications: preference?.emailNotifications !== false, ...Object.fromEntries(notificationOptions.map(([key]) => [key,preference?.[key] ?? notificationDefaults[key]])), ...Object.fromEntries(['notesButton', 'notesNotifications', 'notesDueReminder'].map((key) => [key, preference?.[key] ?? notesPreferenceDefaults[key]])), notesDueDays: dueNoticeDays.includes(preference?.notesDueDays) ? preference.notesDueDays : notesPreferenceDefaults.notesDueDays,
-    // Ofertas recusadas: on for the CPFs of OPEN_OFFER_DEFAULT_CPFS until the person changes it.
-    ...(preference?.rejectedOffers === undefined && rejectedOffersOnByDefault(account) ? { rejectedOffers: true } : {}),
+    // Ofertas recusadas e Etiquetas aprovadas: on for the CPFs of OPEN_OFFER_DEFAULT_CPFS until the person changes them.
+    ...(rejectedOffersOnByDefault(account) ? Object.fromEntries(officeSwitches.filter((key) => preference?.[key] === undefined).map((key) => [key, true])) : {}),
     // Prazo para enviar a proposta (TCK-0012): 1º e 2º aviso (dias antes) e o aviso no dia do vencimento.
     ...proposalSettings(preference, proposalNoticeDefaults(proposalNoticesOnByDefault(account))) }
 }

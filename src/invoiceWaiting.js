@@ -1,5 +1,6 @@
 import { todayBahia } from '../server/payableRules.js'
 import { activeInvoices, isPartialInvoice } from '../server/partialBilling.js'
+import { labelApproved } from '../server/labelQuoteRules.js'
 
 // "Aguardando NF-e" (2026-11-27): an OS whose operators finished every piece stays in Serviços em andamento until the
 // receivable is scheduled (the green button). It no longer follows the production, so it goes to its own block at the
@@ -8,6 +9,8 @@ export const INVOICE_WAIT_WARN_DAYS = 5
 export const INVOICE_WAIT_LATE_DAYS = 10
 
 export const awaitingInvoice = (order) => order?.operation?.status === 'completed'
+// "Etiqueta aprovada" (2026-12-29, server/labelQuoteRules.js): of those, the etiquetas whose quote was saved, in their own block.
+export const approvedLabel = (order) => awaitingInvoice(order) && labelApproved(order)
 const completedMs = (order) => { const at = Date.parse(order?.operation?.completedAt); return Number.isFinite(at) ? at : null }
 
 // Whole days (Bahia) since the day the production was completed: "hoje", "há 1 dia", "há 12 dias".

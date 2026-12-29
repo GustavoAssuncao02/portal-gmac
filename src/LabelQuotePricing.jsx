@@ -37,7 +37,7 @@ export default function LabelQuotePricing({ calc, draft, setDraft }) {
   const rows = pricing.rows
   return <section className="proposal-doc-section label-pricing" aria-labelledby="label-pricing-title">
     <h3 id="label-pricing-title"><Calculator size={17} aria-hidden="true" />Cálculo pelas horas da OS</h3>
-    <p className="payable-hint">As horas são as de <strong>Cobrar</strong>, na janela Não faturado (feche este documento para mudá-las). O valor da hora vem do cadastro da máquina ou do serviço, com o acréscimo da situação. O PDF mostra só o preço.</p>
+    <p className="payable-hint">As horas são as de <strong>Cobrar</strong>, na janela da OS (feche este documento para mudá-las). O valor da hora vem do cadastro da máquina ou do serviço, com o acréscimo da situação. O PDF mostra só o preço.</p>
     <div className="proposal-table-wrap"><table className="proposal-table label-pricing-table"><thead><tr><th>Etapa</th><th>Situação</th><th>Horas</th><th>Valor da hora</th><th>Total</th></tr></thead>
       <tbody>{calc.lines.flatMap((line) => line.parts.map((part, index) => { const row = rows.find((item) => item.code === line.code && item.situation === part.situation); return <tr key={`${line.code}-${part.situation}`}>
         <td>{index === 0 && <><strong>{line.stage}</strong><small>{line.resource !== line.stage ? line.resource : ''}</small></>}</td>

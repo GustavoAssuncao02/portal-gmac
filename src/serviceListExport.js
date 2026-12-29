@@ -9,7 +9,7 @@ import { osValueOf } from '../server/proposalMath.js'
 import { stageGroupLabel } from '../server/serviceStages.js'
 import { pendingOrderMaterials } from '../server/pendingMaterials.js'
 import { activeInvoices, billedInParts, billedPieces, isPartialInvoice, onlyCancelledInvoices } from '../server/partialBilling.js'
-import { labelQuotePendingText } from '../server/labelQuoteRules.js'
+import { labelApprovedText, labelQuotePendingText } from '../server/labelQuoteRules.js'
 import { quantityLabel } from '../server/quantityUnits.js'
 import { offerRequesterNames } from '../server/offerRequesters.js'
 import { requestDay } from '../server/retroactiveEntry.js'
@@ -25,7 +25,7 @@ const moment = (value) => Number.isFinite(Date.parse(value)) ? new Date(value).t
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const numbersText = (pairs) => pairs.map(([label, number]) => `${label}: ${number}`).join(' · ')
 
-// One OS as the panel shows it. `block`: '' (the list), 'invoice' (Não faturado) or 'invoiced' (Faturado); `offer`: its offer.
+// One OS as the panel shows it. `block`: '' (the list), 'invoice' (Não faturado), 'approved' (Etiqueta aprovada) or 'invoiced' (Faturado); `offer`: its offer.
 export function serviceExportRow(order, { now = Date.now(), completed = false, block = '', city = '', offer = null } = {}) {
   const operation = order.operation || { stages: [] }
   const done = operation.status === 'completed'
@@ -46,9 +46,9 @@ export function serviceExportRow(order, { now = Date.now(), completed = false, b
     active: panelDuration(operationElapsed(operation, now)), planned: proposal?.totalTime ? `Previsto: ${proposal.totalTime}` : '',
     remaining: done ? '' : due.remaining, delivery: brDay(/^\d{4}-\d{2}-\d{2}/.test(String(proposal?.deadline || '')) ? proposal.deadline : order.deadline),
     completion: moment(operation.completedAt) || moment(operation.completionAcknowledgedAt), deadlineState: due.label,
-    status: block === 'invoice' ? 'Não faturado' : block === 'invoiced' ? (withoutInvoice ? 'Sem NF-e' : cancelledInvoice ? 'NF-e cancelada' : 'Faturado') : completed || done ? 'Concluído' : due.label,
+    status: block === 'invoice' ? 'Não faturado' : block === 'approved' ? labelApprovedText : block === 'invoiced' ? (withoutInvoice ? 'Sem NF-e' : cancelledInvoice ? 'NF-e cancelada' : 'Faturado') : completed || done ? 'Concluído' : due.label,
     statusNote: completed || block || done ? '' : statusLabels[operation.status] || '',
-    flags: [completed && withoutInvoice && 'Sem NF-e', (completed || block === 'invoice') && cancelledInvoice && 'NF-e cancelada', isEmergency(order) && 'Emergencial', pendingOrderMaterials(order).length > 0 && !completed && 'Material pendente', ...(!completed && !block ? missingPurchaseInfo(order).map((item) => `Sem ${item}`) : []), billedMark].filter(Boolean).join(' · '),
+    flags: [completed && withoutInvoice && 'Sem NF-e', (completed || ['invoice', 'approved'].includes(block)) && cancelledInvoice && 'NF-e cancelada', isEmergency(order) && 'Emergencial', pendingOrderMaterials(order).length > 0 && !completed && 'Material pendente', ...(!completed && !block ? missingPurchaseInfo(order).map((item) => `Sem ${item}`) : []), billedMark].filter(Boolean).join(' · '),
     collaborators: upper(collaboratorNames(order)), requesters: offer ? offerRequesterNames(offer).map(upper).join(', ') : '', buyer: upper(offer?.buyer || ''),
     offer: offer?.code || '', numbers: numbersText(workNumbers(order)), invoices: numbersText(invoiceNumbers(order).filter(([label]) => label !== 'Nota de retorno')),
     returnNotes: (order.returnNotes || []).map((note) => note.number).filter(Boolean).join(', '),

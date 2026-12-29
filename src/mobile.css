@@ -449,7 +449,7 @@
   .payable-modal--form .payable-entry-form textarea { height: 64px; min-height: 64px; font-size: 16px; }
   .payable-supplier-field > .payable-link { position: static; order: 3; min-height: 44px; font-size: 14px; }
   .payable-modal > footer, .payable-modal--form > footer { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .payable-modal > footer > :last-child:nth-child(3) { grid-column: 1 / -1; }
+  .payable-modal > footer > :last-child:is(:nth-child(3), :nth-child(5)) { grid-column: 1 / -1; }
   .payable-modal--form .admin-tool-button, .payable-modal .admin-tool-button { min-height: 44px; font-size: 14px; }
   .payable-modal .payable-icon { width: 44px; height: 44px; }
   /* Account details (Pagar, Receber, Tesouraria): every action visible, two per row across the whole footer. */

@@ -58,7 +58,7 @@ export const withQuoteMeta = (proposal, offer) => ({ ...proposal, ...Object.from
 const ordersOf = (store, offer) => (store.orders || []).filter((order) => order.offerId === offer.id)
 // '' when it may be chosen; otherwise why not.
 function blockedReason(store, offer, quote) {
-  if (offer.labelQuote || ordersOf(store, offer).some((order) => order.labelQuote)) return 'O orçamento da etiqueta é gerado em Não faturado, com as horas e o material da OS.'
+  if (offer.labelQuote || ordersOf(store, offer).some((order) => order.labelQuote)) return 'O orçamento da etiqueta é gerado em Serviços em andamento, com as horas e o material da OS.'
   if (offer.status === 'rejected') return 'Desfaça a recusa da oferta antes de trocar a cotação.'
   if (offer.status === 'creating') return 'Esta oferta ainda está sendo criada.'
   return quote?.document ? '' : 'Desta cotação só ficou guardado o PDF: para usar os valores dela, gere outra cotação.'

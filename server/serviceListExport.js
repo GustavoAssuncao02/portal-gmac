@@ -6,7 +6,7 @@ import { exportPdf } from './documentExports.js'
 // - PDF completo: one card per OS with every field (stages, numbers, notes, people, value and margin, description);
 // - PDF simplificado: one line per OS, the columns of the panel;
 // - PNG: the PDF simplificado drawn by the browser, its last page ending where the list ends.
-// The panel of the work in progress has up to three parts (the production, "Não faturado" and "Faturado"): each one is a
+// The panel of the work in progress has up to four parts (the production, "Não faturado", "Etiqueta aprovada" and "Faturado"): each one is a
 // section of the file. The screen sends the texts it shows; here they are only checked and laid out.
 export const SERVICE_LIST_TYPE = 'application/vnd.gmac.service-list+json'
 const MAX_ORDERS = 5000

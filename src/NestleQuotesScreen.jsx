@@ -11,6 +11,7 @@ import { exportNestleSheet } from './nestleExport.js'
 import { latestOnly, pollWhileVisible } from './polling.js'
 import { useSavedState } from './savedListState.js'
 import { awaitingInvoice, concludedOrder } from './invoiceWaiting.js'
+import { waitingInvoiceText } from '../server/labelQuoteRules.js'
 import { upper } from './displayCase.js'
 import { purchaseOrderNumbers, purchaseOrderText } from '../server/purchaseOrderNumbers.js'
 import { dayText, earlierNumbers, findInSheet, lineText, nestleMarks, parseSheetSearch, wholeValue } from '../server/nestleSheet.js'
@@ -26,7 +27,7 @@ const total = (lines) => (lines || []).reduce((sum, line) => sum + line.quantity
 
 function situationOf(row, order) {
   if (row.status === 'rejected') return { label: row.declined ? 'Recusada pelo cliente' : 'Recusada', tone: 'bad' }
-  if (row.orderCode) return concludedOrder(order) ? { label: 'OS concluída', tone: 'good' } : awaitingInvoice(order) ? { label: 'Não faturado', tone: 'warning' } : { label: 'OS em andamento', tone: 'info' }
+  if (row.orderCode) return concludedOrder(order) ? { label: 'OS concluída', tone: 'good' } : awaitingInvoice(order) ? { label: waitingInvoiceText(order), tone: 'warning' } : { label: 'OS em andamento', tone: 'info' }
   if (row.status === 'review') return { label: 'Cotação não vale mais', tone: 'warning' }
   return { label: 'Aguardando aceite', tone: 'neutral' }
 }
