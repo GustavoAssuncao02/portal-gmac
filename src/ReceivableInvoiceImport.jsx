@@ -6,6 +6,7 @@ import { cents, invoiceNumber } from '../server/payableRules.js'
 import MoneyInput from './MoneyInput.jsx'
 import ClassificationSelect, { classificationOptions } from './ClassificationSelect.jsx'
 import ClientQuickForm from './ClientQuickForm.jsx'
+import { readBody } from './responseBody.js'
 
 // Contas a Receber from the PDF of the invoices: the server reads each NFS-e or DANFE, the user checks (and corrects)
 // what was read, and each invoice checked becomes an account with its PDF attached. Nothing is posted before "Lançar".
@@ -20,7 +21,7 @@ export const DEFAULT_CODES = { nfse: '7.02', nfe: '7.04' }
 // Reads one PDF; the server keeps the PDF of each invoice waiting to be attached.
 export async function readInvoicePdf(file) {
   const response = await fetch(`/api/receivables/invoice-import?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { ...token(), 'Content-Type': 'application/octet-stream' }, body: file })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response)
   if (!response.ok) throw new Error(result.message || `Não foi possível ler ${file.name}.`)
   return result
 }

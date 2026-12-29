@@ -8,6 +8,7 @@ import { money, dateLabel, payableRequest } from './payablesApi.js'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import { methodName, settlementMethods, settlementMethodFor } from '../server/payableRules.js'
 import { invoiceLabel } from '../server/cardRules.js'
+import { readBody } from './responseBody.js'
 import './payables.css'
 
 const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -20,7 +21,7 @@ const signed = (cents) => `${cents < 0 ? '−' : '+'} ${money(Math.abs(cents))}`
 
 async function uploadStatement(file) {
   const response = await fetch(`/api/bank-statements/import?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}`, 'Content-Type': 'application/octet-stream' }, body: file })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response, 'POST')
   if (!response.ok) throw new Error(result.message || 'Não foi possível importar o extrato.')
   return result.item
 }

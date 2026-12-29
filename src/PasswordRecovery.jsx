@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { User, KeyRound, Lock, Eye, EyeOff } from 'lucide-react'
+import { readBody } from './responseBody.js'
 
 const post = async (path, body) => {
   const response = await fetch(`/api/auth/password-reset/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  const data = await response.json().catch(() => ({}))
+  const data = await readBody(response)
   if (!response.ok) throw new Error(data.message || 'Não foi possível concluir agora. Tente novamente.')
   return data
 }

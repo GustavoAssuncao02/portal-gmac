@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CategorySymbol } from './MaterialAppearance.jsx'
 import { fileError, payableRequest } from './payablesApi.js'
+import { readBody } from './responseBody.js'
 
 // Patrimônio: the photos. The small ones of the rows on the screen come together in one answer and are kept in this tab (a
 // photo never changes: a new one has another id); the large one is read when the asset is opened.
@@ -59,7 +60,7 @@ export async function reducePhoto(file) {
 export async function uploadAssetFile(file, kind = 'file') {
   const body = kind === 'photo' ? await reducePhoto(file) : file
   const response = await fetch(`/api/fixed-assets/uploads?kind=${kind}&name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(body.type || 'application/octet-stream')}`, { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/octet-stream' }, body })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response, 'POST')
   if (!response.ok) throw new Error(result.message || 'Não foi possível enviar o arquivo.')
   return result.item
 }

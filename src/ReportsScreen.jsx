@@ -3,6 +3,7 @@ import { RefreshCw, Search } from 'lucide-react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import { SortableRows, SortHeader, cellValue } from './RegistryList.jsx'
 import ExportMenu from './ExportMenu.jsx'
+import { readBody } from './responseBody.js'
 
 const reportExports = [{ key: 'pdf', label: 'PDF', format: 'pdf' }, { key: 'xlsx', label: 'Excel', format: 'excel' }]
 const types = [['employees', 'Funcion\u00e1rios'], ['clients', 'Clientes'], ['admins', 'Administradores'], ['employee-hours', 'Horas trabalhadas'], ['machine-hours', 'Horas de m\u00e1quinas'], ['service-hours', 'Servi\u00e7os'], ['orders', 'Ordens de servi\u00e7o']]
@@ -33,7 +34,7 @@ export default function ReportsScreen(props) {
     const controller = new AbortController()
     setCatalogLoading(true)
     fetch('/api/reports/catalog', { headers: headers(), signal: controller.signal }).then(async (response) => {
-      const data = await response.json()
+      const data = await readBody(response)
       if (!response.ok) throw new Error(data.message || 'Falha ao carregar os cadastros.')
       if (!controller.signal.aborted) { setCatalog(data); setError('') }
     }).catch((caught) => { if (!controller.signal.aborted) setError(caught.message) }).finally(() => { if (!controller.signal.aborted) setCatalogLoading(false) })
@@ -50,14 +51,14 @@ export default function ReportsScreen(props) {
     setBusy(format || 'preview'); setError('')
     try {
       const response = await fetch(`/api/reports/${format ? 'export' : 'generate'}`, { method: 'POST', headers: headers(), signal: controller.signal, body: JSON.stringify({ kind, start, end, ids: all ? [] : ids, idleHours: kind === 'machine-hours' && idleHours, ...(format ? { format } : {}) }) })
-      if (!response.ok) { const data = await response.json(); throw new Error(data.message || 'Falha ao gerar o relat\u00f3rio.') }
+      if (!response.ok) { const data = await readBody(response); throw new Error(data.message || 'Falha ao gerar o relat\u00f3rio.') }
       if (format) {
         const blob = await response.blob()
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url; link.download = `gmac-${kind}.${format}`; link.click()
         window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      } else { setReport(await response.json()); setSection(0) }
+      } else { setReport(await readBody(response)); setSection(0) }
     } catch (caught) { if (!controller.signal.aborted) setError(caught.message) }
     finally { if (!controller.signal.aborted) setBusy('') }
   }

@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { pollWhileVisible } from './polling.js'
 import { todayBahia } from '../server/payableRules.js'
 import { addDays, weekdayOf } from '../server/productivityRules.js'
+import { readBody } from './responseBody.js'
 
 // The data the widgets of the Início read besides the offers and OS (which the portal already keeps): each source is
 // read only while a widget on the screen (or in the layout being edited) needs it, and refreshed like the other screens.
 async function getJson(url, signal) {
   const response = await fetch(url, { signal, cache: 'no-store', headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}` } })
-  const data = await response.json().catch(() => ({}))
+  const data = await readBody(response)
   if (!response.ok) throw new Error(data.message || 'Não foi possível carregar os dados.')
   return data
 }

@@ -10,11 +10,12 @@ import { SortableRows, SortHeader } from './RegistryList.jsx'
 import { upper } from './displayCase.js'
 import { backdropClose } from './dialogBackdrop.js'
 import { lockPageScroll } from './scrollLock.js'
+import { readBody } from './responseBody.js'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 async function request(path, options = {}) {
   const response = await fetch(`/api/labor-services${path}`, { ...options, headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}`, ...options.headers } })
-  const data = await response.json()
+  const data = await readBody(response, options.method)
   if (!response.ok) throw new Error(data.message || 'Não foi possível carregar os serviços.')
   return data
 }

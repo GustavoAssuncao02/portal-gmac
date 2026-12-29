@@ -145,6 +145,7 @@ import { currentEntryMode, materialTotal, minutesLabel, switchEntryMode, withEnt
 import EntryModeChoice from './EntryModeChoice.jsx'
 import { clearListStates, forgetScroll, readListState, saveListState, useSavedState, useScreenScroll } from './savedListState.js'
 import { lockPageScroll } from './scrollLock.js'
+import { readBody } from './responseBody.js'
 import './styles.css'
 import './desktop.css'
 import './mobile.css'
@@ -157,7 +158,7 @@ import './fontSize.generated.css'
 async function apiRequest(url, options = {}) {
   const token = window.sessionStorage.getItem('gmac-admin-token')
   const response = await fetch(url, { ...options, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } })
-  const data = await response.json().catch(() => ({}))
+  const data = await readBody(response, options.method)
   // `code` and `data`: what the server sent with a refusal that asks for a confirmation (e.g. ACTIVE_SESSIONS in Editar OS).
   if (!response.ok) throw Object.assign(new Error(data.message || 'Não foi possível concluir a operação.'), { status: response.status, code: data.code, data })
   return data
@@ -666,7 +667,7 @@ const loadOverviewPayables = (signal) => apiRequest('/api/payables', { signal, c
 async function loadOverviewInventory(signal) {
   const response = await fetch('/api/inventory', { signal, headers: { Authorization: `Bearer ${window.sessionStorage.getItem('gmac-admin-token') || ''}` } })
   if (!response.ok) throw new Error('Não foi possível carregar o estoque.')
-  const data = await response.json()
+  const data = await readBody(response)
   if (!Array.isArray(data.items)) throw new Error('Dados de estoque inválidos.')
   // MySQL sends DECIMAL columns as text ("40.00"); the screens work with numbers.
   return { items: normalizeInventory(data.items.map((item) => ({ ...item, quantity: Number(item.quantity), minimum: Number(item.minimum), unitPrice: Number(item.unitPrice) }))) }
@@ -3227,7 +3228,7 @@ function App() {
           return
         }
         if (!response.ok) throw new Error('Não foi possível restaurar sua sessão. Tente novamente.')
-        const { user } = await response.json()
+        const { user } = await readBody(response)
         if (!user || user.id == null || !user.name) throw new Error('Não foi possível confirmar sua conta.')
         let workspace
         try { workspace = JSON.parse(window.sessionStorage.getItem('gmac-admin-workspace') || 'null') } catch { workspace = null }
@@ -3428,7 +3429,7 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cpf, password }),
       })
-      const data = await response.json()
+      const data = await readBody(response)
       if (!response.ok) {
         // After the 3rd wrong password, the server sends how many tries are left (2 or 1): warn in red.
         if (typeof data.attemptsRemaining === 'number' && data.attemptsRemaining > 0 && data.attemptsRemaining <= 2) {

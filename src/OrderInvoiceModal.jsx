@@ -11,6 +11,7 @@ import './partialBilling.css'
 import { upper } from './displayCase.js'
 import SeparationLeftovers from './SeparationModals.jsx'
 import { activeInvoices, finishesBilling, isPartialInvoice, partialInvoices, piecesText, proportionalCents, remainingBilling, returnsToBilling } from '../server/partialBilling.js'
+import { readBody } from './responseBody.js'
 
 // NF-e da OS (server/orderInvoices.js): "Aguardando NF-e" and Ver OS › NF-e open this window. The PDF of the invoice is read
 // in the layouts Contas a Receber already reads; the user checks each note (as in "Importar notas (PDF)") and "Concluir
@@ -37,7 +38,7 @@ export const receivablePending = (view) => Boolean(view) && !view.cancelledAt &&
 // `partial`: the note of "Faturar peças prontas", read while the OS is still in progress.
 async function readPdf(code, file, partial = false) {
   const response = await fetch(`/api${base(code)}/read?name=${encodeURIComponent(file.name)}${partial ? '&partial=1' : ''}`, { method: 'POST', headers: { ...token(), 'Content-Type': 'application/octet-stream' }, body: file })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response)
   if (!response.ok) throw new Error(`${file.name}: ${result.message || 'não foi possível ler o arquivo.'}`)
   return result
 }
@@ -46,7 +47,7 @@ async function readPdf(code, file, partial = false) {
 const returnNotesUrl = (code) => `/api/orders/${encodeURIComponent(code)}/return-notes`
 async function returnNoteRequest(url, file) {
   const response = await fetch(url, { method: 'POST', headers: { ...token(), 'Content-Type': 'application/octet-stream' }, body: file })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response, 'POST')
   if (!response.ok) throw new Error(result.message || 'Não foi possível anexar a nota de retorno.')
   return result
 }

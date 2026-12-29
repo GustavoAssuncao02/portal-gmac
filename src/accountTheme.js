@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { payableRequest } from './payablesApi.js'
 import { useMenuOrder } from './accountMenu.js'
+import { readBody } from './responseBody.js'
 
 export const ThemeContext = createContext(null)
 export const useAccountAppearance = () => useContext(ThemeContext)
@@ -60,7 +61,7 @@ export function useAccountTheme(user, restoring) {
     async function load() {
       try {
         const response = await fetch('/api/account/appearance', { headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}` }, signal: controller.signal, cache: 'no-store' })
-        const data = await response.json()
+        const data = await readBody(response)
         if (!response.ok) throw new Error(data.message || 'Não foi possível carregar a aparência da conta.')
         if (!controller.signal.aborted) { apply(data.settings); remember(id, data.settings) }
       } catch (caught) { if (!controller.signal.aborted) setError(caught.message) }

@@ -55,12 +55,14 @@ test('the life of an offer, from the creation to the acceptance undone, by two p
   await generate(450)
   const saved = (await lola('/offers')).data.items[0]
   assert.ok(!('history' in saved) && !('historyPartial' in saved), 'the lists do not carry the history')
-  const info = { cnpj: saved.cnpj, company: saved.company, requesters: [], buyer: '', service: saved.service, labelNumber: '', deadline: '2026-12-28', requestedAt: requestDay(saved.requestedAt), quantity: 8 }
+  // Always ahead of today: a deadline before it is refused.
+  const later = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10)
+  const info = { cnpj: saved.cnpj, company: saved.company, requesters: [], buyer: '', service: saved.service, labelNumber: '', deadline: later, requestedAt: requestDay(saved.requestedAt), quantity: 8 }
   const asked = await nilson(path, 'PUT', info)
   assert.deepEqual([asked.status, asked.data.code, asked.data.quote.number], [409, 'QUOTE_DISCARD', '13484'])
   assert.equal((await nilson(`${path}?discardQuote=${encodeURIComponent(asked.data.quote.key)}`, 'PUT', info)).data.proposalDiscarded, true)
   items = (await history()).items
-  assert.deepEqual([items[0].title, items[0].byName, items[0].lines.map(text)], ['Dados da oferta alterados', 'Carlos', ['Prazo solicitado: 20/12/2026 → 28/12/2026', 'Quantidade: 4 unidades → 8 unidades', 'Cotação descartada: Nº 13484, que deixou de valer com esta mudança']])
+  assert.deepEqual([items[0].title, items[0].byName, items[0].lines.map(text)], ['Dados da oferta alterados', 'Carlos', [`Prazo solicitado: 20/12/2026 → ${later.split('-').reverse().join('/')}`, 'Quantidade: 4 unidades → 8 unidades', 'Cotação descartada: Nº 13484, que deixou de valer com esta mudança']])
   assert.deepEqual([items[1].title, items[1].lines.map(text)], ['Cotação nº 13484 gerada', ['Modelo: Modelo A', 'Opção: B', 'Valor: R$ 450,00', 'No lugar da cotação: Nº 13483']])
   // The PDF of each quote opens from its line, also the one no longer valid.
   for (const item of items.filter((row) => row.type === 'quote')) assert.equal((await fetch(`${f.url}${item.file.url}`, { headers: f.admin })).status, 200, item.title)

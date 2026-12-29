@@ -3,6 +3,7 @@ import { Eye, FileText, Mail, Paperclip, PenLine, Plus, Send, TriangleAlert, X }
 import { PayableModal } from './PayableModal.jsx'
 import DownloadLink from './DownloadLink.jsx'
 import { suggestContacts } from './emailContacts.js'
+import { readBody } from './responseBody.js'
 import './proposalEmail.css'
 import './emailTemplates.css'
 import './emailSignaturePreview.css'
@@ -25,7 +26,7 @@ const MANUAL = 'manual'
 async function request(url, options = {}) {
   const token = window.sessionStorage.getItem('gmac-admin-token')
   const response = await fetch(url, { ...options, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } })
-  const data = await response.json().catch(() => ({}))
+  const data = await readBody(response, options.method)
   if (!response.ok) throw new Error(data.message || 'Não foi possível concluir a operação.')
   return data
 }

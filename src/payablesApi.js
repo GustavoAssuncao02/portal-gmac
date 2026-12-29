@@ -1,9 +1,11 @@
+import { readBody } from './responseBody.js'
+
 export const money = (cents) => (Number(cents || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 export const decimal = (cents) => (Number(cents || 0) / 100).toFixed(2)
 export const dateLabel = (value) => value ? value.split('-').reverse().join('/') : ''
 export async function payableRequest(route, method = 'GET', body) {
   const response = await fetch(`/api${route}`, { method, headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response, method)
   // `data`: what the server sent with the refusal (the accounts of a possible duplicate, for example).
   if (!response.ok) throw Object.assign(new Error(result.message || 'Não foi possível concluir a operação.'), { status: response.status, data: result })
   return result
@@ -27,7 +29,7 @@ export async function uploadPayableFiles(files, accountId) {
   const ids = []
   for (const file of files) {
     const response = await fetch(`/api/payables/${accountId ? `${accountId}/files` : 'uploads'}?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || 'application/octet-stream')}`, { method: 'POST', headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}`, 'Content-Type': 'application/octet-stream' }, body: file })
-    const result = await response.json()
+    const result = await readBody(response, 'POST')
     if (!response.ok) throw new Error(result.message || 'Falha ao enviar arquivo.')
     ids.push(result.item.id)
   }
@@ -66,7 +68,7 @@ export async function uploadFiles(base, files, accountId) {
   const ids = []
   for (const file of files) {
     const response = await fetch(`/api${base}/${accountId ? `${accountId}/files` : 'uploads'}?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || 'application/octet-stream')}`, { method: 'POST', headers: { ...authHeader(), 'Content-Type': 'application/octet-stream' }, body: file })
-    const result = await response.json().catch(() => ({}))
+    const result = await readBody(response, 'POST')
     if (!response.ok) throw new Error(result.message || 'Falha ao enviar arquivo.')
     ids.push(result.item.id)
   }

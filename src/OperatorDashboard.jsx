@@ -19,6 +19,7 @@ import { upper } from './displayCase.js'
 import { keepScreenOn } from './keepScreenOn.js'
 import { itemUnderTitle, workTitle } from '../server/offerItems.js'
 import { ArrowDownUp, Minimize2, Monitor } from 'lucide-react'
+import { readBody } from './responseBody.js'
 
 // Every stage comes with its machine or service from the offer; an OS from before that rule may still lack one.
 const UNPLANNED_STAGE = 'Esta etapa não tem máquina ou serviço definido. Peça ao administrador para definir na edição da OS.'
@@ -27,7 +28,7 @@ const eventLabels = { started: 'Iniciou o trabalho', resumed: 'Retomou o trabalh
 
 async function request(url, options = {}) {
   const response = await fetch(url, options)
-  const data = await response.json().catch(() => ({}))
+  const data = await readBody(response, options.method)
   if (!response.ok) {
     const error = new Error(data.message || 'Não foi possível concluir a operação.')
     error.status = response.status

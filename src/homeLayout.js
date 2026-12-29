@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { defaultHomeLayout, normalizeHomeLayout } from '../server/homeWidgets.js'
+import { readBody } from './responseBody.js'
 
 // Início personalizado: the layout of the signed-in account. This device's last copy draws the screen at once; the
 // server's copy (the one that counts, the same on every computer) replaces it as soon as it arrives.
@@ -15,7 +16,7 @@ function remember(id, layout) {
 }
 async function request(method, body) {
   const response = await fetch('/api/account/home-layout', { method, cache: 'no-store', headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
-  const data = await response.json().catch(() => ({}))
+  const data = await readBody(response, method)
   if (!response.ok) throw new Error(data.message || 'Não foi possível salvar o Início.')
   return data
 }

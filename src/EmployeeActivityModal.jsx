@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { SortableRows, SortHeader } from './RegistryList.jsx'
 import './employeeActivity.css'
 import { upper } from './displayCase.js'
+import { readBody } from './responseBody.js'
 
 const periods = [['today', 'Hoje'], ['yesterday', 'Ontem'], ['7days', 'Últimos 7 dias'], ['30days', 'Últimos 30 dias'], ['all', 'Desde sempre'], ['date', 'Data específica']]
 const labels = { started: 'Trabalho iniciado', resumed: 'Trabalho retomado', paused: 'Trabalho pausado', stage_completed: 'Etapa concluída', machine_changed: 'Troca de máquina', labor_service_changed: 'Troca de serviço de hora homem', resource_changed: 'Troca entre máquina e serviço', session_ended: 'Sessão encerrada na conclusão da OS', stage_progress: 'Peças registradas', completed: 'OS concluída', admin_interrupted: 'Interrupção administrativa' }
@@ -40,7 +41,7 @@ export function EmployeeActivities({ employee }) {
     const query = new URLSearchParams({ period, ...(period === 'date' ? { date } : {}) })
     fetch(`/api/employees/${encodeURIComponent(employee.id)}/activities?${query}`, { signal: controller.signal, headers: { Authorization: `Bearer ${window.sessionStorage.getItem('gmac-admin-token') || ''}` } })
       .then(async (response) => {
-        const data = await response.json()
+        const data = await readBody(response)
         if (!response.ok) throw new Error(data.message || 'Não foi possível carregar o histórico.')
         if (!controller.signal.aborted) setItems(data.items)
       })

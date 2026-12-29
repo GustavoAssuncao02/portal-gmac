@@ -1,13 +1,14 @@
 import { FileText, TriangleAlert, UserPlus } from 'lucide-react'
 import { documentLabel } from './RegistryList.jsx'
 import { decimal } from './payablesApi.js'
+import { readBody } from './responseBody.js'
 
 // The PDF of a supplier's note read by the server (Contas a Pagar and Dar entrada). Nothing is saved by reading: the form
 // opens filled in and the person checks it.
 export async function readSupplierNotes(file) {
   if (file.type && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) throw new Error('Selecione o PDF da nota.')
   const response = await fetch(`/api/supplier-invoices/read?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}`, 'Content-Type': 'application/octet-stream' }, body: file })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response)
   if (!response.ok) throw new Error(result.message || `Não foi possível ler ${file.name}.`)
   if (!result.items?.length) throw new Error('Nenhuma nota foi encontrada neste PDF.')
   return result.items

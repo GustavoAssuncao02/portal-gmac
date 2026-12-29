@@ -13,6 +13,7 @@ import OperatorAccessSettings from './OperatorAccessSettings.jsx'
 import MenuOrderSettings from './MenuOrderSettings.jsx'
 import { currentVersion } from './releaseNotes.js'
 import { upper } from './displayCase.js'
+import { readBody } from './responseBody.js'
 import './accountSettings.css'
 
 // Configurações da conta (2026-11-24): one section at a time, chosen in the menu on the left (on top in narrow
@@ -277,7 +278,7 @@ export default function AccountSettings({ user, onUpdateUser, ...props }) {
     setBusy(true)
     try {
       const response = await fetch('/api/account', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}` }, body: JSON.stringify({ name, currentPassword, password }) })
-      const data = await response.json()
+      const data = await readBody(response, 'PATCH')
       if (!response.ok) throw new Error(data.message || 'Não foi possível atualizar a conta.')
       sessionStorage.setItem('gmac-admin-token', data.token)
       onUpdateUser(data.user)

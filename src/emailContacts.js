@@ -1,3 +1,5 @@
+import { readBody } from './responseBody.js'
+
 // Contatos de e-mail (2026-12-16): the addresses suggested while typing Para and Cc of "Enviar proposta por e-mail"
 // (ProposalEmailModal.jsx) and the import of the CSV exported by Outlook (Desenvolvedor, DeveloperScreen.jsx). Kept on the server
 // by server/emailContacts.js. The file is read here, in the browser: only names and addresses go to the portal, never
@@ -152,7 +154,7 @@ export async function importOutlookFile(file) {
   const { contacts } = outlookContacts(decodeCsv(await file.arrayBuffer()))
   if (!contacts.length) throw new Error('Nenhum contato com e-mail foi encontrado no arquivo.')
   const response = await fetch('/api/email-contacts/import', { method: 'POST', headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}`, 'Content-Type': EMAIL_CONTACTS_TYPE }, body: JSON.stringify({ contacts: contacts.map(({ email, name, count }) => ({ email, name, count })) }) })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response, 'POST')
   if (!response.ok) throw new Error(result.message || 'Não foi possível importar os contatos.')
   return result
 }

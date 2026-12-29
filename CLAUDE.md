@@ -1,5 +1,9 @@
 # Portal GMAC
 
+## Defeitos encontrados
+
+Ao identificar um defeito que é claramente um erro, corrigir direto, sem pedir confirmação, mesmo que ele não faça parte do pedido em andamento (pedido do usuário em 2026-12-29). Na entrega, dizer o que estava errado e o que foi corrigido. Perguntar só quando houver dúvida se é mesmo um erro ou qual deveria ser o comportamento certo.
+
 ## Notas de atualização (`src/releaseNotes.js`)
 
 Escreva sempre de forma profissional, simples e direta, pensando na facilidade de quem usa o portal entender.

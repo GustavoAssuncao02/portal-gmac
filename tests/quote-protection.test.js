@@ -72,7 +72,7 @@ test('a quote is never erased by a change that is not of its price, nor by one t
     [`${path}/resources`, 'PUT', { ...resources, stages: ['turning', 'painting'], stageTimes: { turning: 300, painting: 60 } }],
     [path, 'PUT', info({ quantity: 2 })],
     [path, 'PUT', info({ service: 'Tampa maior' })],
-    [path, 'PUT', info({ deadline: '2026-12-28' })],
+    [path, 'PUT', info({ deadline: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10) })],
     [`${path}/items`, 'POST', item],
   ]
   const before = await f.adminRequest(`${path}/history`)

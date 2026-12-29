@@ -6,6 +6,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.58',
+    date: '2026-12-29',
+    notes: [
+      'Melhorias gerais',
+      '• As telas continuam funcionando quando a conexão é interrompida.',
+    ],
+  },
+  {
     version: '1.0.57',
     date: '2026-12-28',
     notes: [

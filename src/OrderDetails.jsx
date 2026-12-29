@@ -38,6 +38,7 @@ import { activeInvoices, billedInParts, billedPieces, isPartialInvoice, piecesTe
 import { lockPageScroll } from './scrollLock.js'
 import OrderProposals from './OrderProposals.jsx'
 import { termOf } from '../server/executionTerm.js'
+import { readBody } from './responseBody.js'
 import './partialBilling.css'
 
 const currency = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -70,7 +71,7 @@ function OrderCosts({ code, stamp }) {
   useEffect(() => {
     let active = true
     fetch(`/api/payables/order-costs/${encodeURIComponent(code)}`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}` } }).then(async (response) => {
-      const body = await response.json().catch(() => ({}))
+      const body = await readBody(response)
       if (!response.ok) throw new Error(body.message || 'Não foi possível carregar os custos da OS.')
       if (active) { setData(body.item); setError('') }
     }).catch((caught) => { if (active) setError(caught.message) })
@@ -156,7 +157,7 @@ function ManualOperationForm({ order, items, onSave, onCancel }) {
   useEffect(() => {
     let active = true
     fetch(`/api/operations/orders/${encodeURIComponent(order.code)}/manual-options`, { cache: 'no-store', headers: { Authorization: `Bearer ${sessionStorage.getItem('gmac-admin-token') || ''}` } }).then(async (response) => {
-      const body = await response.json().catch(() => ({}))
+      const body = await readBody(response)
       if (!response.ok) throw new Error(body.message || 'Não foi possível carregar as listas da operação.')
       if (active) setOptions(body)
     }).catch((caught) => { if (active) setLoadError(caught.message) })
@@ -286,7 +287,7 @@ function OrderHistoryModal({ order, onClose, onEditTime, onAddEvent, Icon }) {
       try {
         const token = sessionStorage.getItem('gmac-admin-token')
         const response = await fetch(`/api/operations/orders/${encodeURIComponent(order.code)}/events`, { signal: controller.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} })
-        const data = await response.json()
+        const data = await readBody(response)
         if (!response.ok) throw new Error(data.message || 'Não foi possível carregar o histórico.')
         if (!controller.signal.aborted) { setItems([...data.items].reverse()); setError('') }
       } catch (caught) {
@@ -527,7 +528,7 @@ const returnNoteNumbers = (order) => [...new Set((order.returnNotes || []).map((
 const returnNotesBase = (code) => `/api/orders/${encodeURIComponent(code)}/return-notes`
 async function returnNoteRequest(url, options = {}) {
   const response = await fetch(url, { ...options, headers: { ...authHeaders(), ...(options.headers || {}) } })
-  const result = await response.json().catch(() => ({}))
+  const result = await readBody(response, options.method)
   if (!response.ok) throw new Error(result.message || 'Não foi possível concluir a operação.')
   return result
 }

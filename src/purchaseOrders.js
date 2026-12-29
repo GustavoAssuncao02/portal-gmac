@@ -1,3 +1,5 @@
+import { readBody } from './responseBody.js'
+
 // The client's documents of an OS: the "Nº do pedido de compra", the "Nota de entrada" and the files kept in "Anexos
 // administrativos". Used by the acceptance of an offer, by Ver OS and by Serviços em andamento.
 const authHeaders = () => { const token = window.sessionStorage.getItem('gmac-admin-token'); return token ? { Authorization: `Bearer ${token}` } : {} }
@@ -10,7 +12,7 @@ export async function uploadPurchaseOrders(code, files) {
 
 // { purchaseOrderNumber, entryInvoiceNumber }: a field left out is not touched, an empty one is removed.
 export async function savePurchaseInfo(code, fields) {
-  return (await (await check(await fetch(`${base(code)}/purchase-info`, { method: 'PUT', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(fields) }))).json()).item
+  return (await readBody(await check(await fetch(`${base(code)}/purchase-info`, { method: 'PUT', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(fields) })), 'PUT')).item
 }
 
 // What is still missing on an OS, for the discreet mark of Serviços em andamento.
