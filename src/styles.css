@@ -2814,7 +2814,7 @@ button {
 
 .inventory-row {
   display: grid;
-  grid-template-columns: minmax(200px, 2fr) 105px 105px 120px 120px 110px;
+  grid-template-columns: minmax(200px, 2fr) 105px 105px 120px 120px 146px;
   align-items: center;
   gap: 13px;
   min-height: 58px;
@@ -3414,8 +3414,7 @@ button {
   .material-icon-filter button span { font-size: 11px; }
 }
 
-/* Estoque Administrativo: a "baixa" button joins the row actions, and its modal. */
-.inventory-shell--admin .inventory-row { grid-template-columns: minmax(200px, 2fr) 105px 105px 120px 120px 146px; }
+/* The "Dar baixa" button of the row actions (both stocks), and its modal. */
 .inventory-row-actions .inventory-exit:disabled { opacity: 0.45; cursor: not-allowed; }
 .inventory-row-actions .inventory-exit .icon { width: 17px; height: 17px; }
 .inventory-exit-material { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; padding: 12px; border: 1px solid #dce6f0; border-radius: 6px; background: #f7fbff; }

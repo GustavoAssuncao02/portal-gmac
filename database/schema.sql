@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
   destination VARCHAR(255) NULL,
   order_code VARCHAR(80) NULL,
   notes VARCHAR(500) NULL,
+  user_name VARCHAR(160) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   INDEX idx_inventory_movements_material_date (material_id, created_at),

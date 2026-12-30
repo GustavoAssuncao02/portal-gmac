@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { inventoryAppearance, ensureInventoryAppearance, maxMaterialPhotoBytes } from '../server/inventoryAppearance.js'
+import { ensureMovementAuthor } from '../server/stockMovements.js'
 import { materialIcons, materialIcon } from '../server/materialIcons.js'
 
 test('inventory appearance preserves omitted fields, supports removing photos and validates every icon', async () => {
@@ -40,5 +41,16 @@ test('appearance schema migration adds only absent columns without replacing mat
   calls.length = 0
   pool.execute = async (sql) => { calls.push(sql); return [[{ name: 'id' }, { name: 'icon' }, { name: 'photo' }, { name: 'unit' }]] }
   await ensureInventoryAppearance(pool)
+  assert.equal(calls.length, 1)
+})
+
+test('the author of a movement is a new column, added once and without touching the movements', async () => {
+  const calls = []
+  const pool = { async execute(sql) { calls.push(sql); return [[{ name: 'id' }, { name: 'notes' }]] } }
+  await ensureMovementAuthor(pool)
+  assert.deepEqual(calls.filter((sql) => !sql.startsWith('SELECT')), ['ALTER TABLE inventory_movements ADD COLUMN user_name VARCHAR(160) NULL'])
+  calls.length = 0
+  pool.execute = async (sql) => { calls.push(sql); return [[{ name: 'id' }, { name: 'user_name' }]] }
+  await ensureMovementAuthor(pool)
   assert.equal(calls.length, 1)
 })

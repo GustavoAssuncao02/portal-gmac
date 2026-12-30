@@ -64,6 +64,7 @@ import { inventorySignal } from './notificationEvents.js'
 import { createApiRateLimiter } from './rateLimit.js'
 import { createSecurityTrap } from './securityTrap.js'
 import { ensureInventoryAppearance } from './inventoryAppearance.js'
+import { ensureMovementAuthor } from './stockMovements.js'
 import { configureWeb, serveInterface, trustProxySetting } from './webServer.js'
 import { startDataBackups } from './dataBackup.js'
 import { missingFilesReport, missingStoredFiles, storedFileInventory } from './storedFiles.js'
@@ -145,6 +146,7 @@ if (await importJsonFiscalCatalog(path.join(dataDirectory, 'fiscal-catalog.json'
 // The addresses still blocked by the isca de segurança come back after a restart.
 await securityTrap.start()
 await ensureInventoryAppearance(pool)
+await ensureMovementAuthor(pool)
 await ensureAdminInventory(pool)
 await ensureStockCategories(pool)
 await ensureReceivedInvoices(pool)

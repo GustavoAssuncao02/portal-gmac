@@ -45,6 +45,30 @@ test('the administrative stock registers, averages entries, takes exits down to 
   }
 })
 
+// "Dar baixa" in the factory stock (2026-12-30): the same movement by hand, with who typed it and apart from any OS.
+test('the factory stock takes a baixa by hand, never above the balance, with who registered it', async () => {
+  const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'teste123', DEMO_ADMIN_NAME: 'Gustavo' }
+  const fixture = await createWorkflowFixture({ accountsEnv: env })
+  try {
+    const token = (await fixture.request('/auth/login', 'POST', { cpf: env.DEMO_ADMIN_CPF, password: env.DEMO_ADMIN_PASSWORD })).data.token
+    const admin = (route, method, body) => fixture.request(route, method, body, { Authorization: `Bearer ${token}` })
+    const { id } = (await admin('/inventory', 'POST', { name: 'Chapa preta 18', unit: 'kg', quantity: 10.5, minimum: 2, unitPrice: 16, icon: 'sheet' })).data
+    const move = (body) => admin(`/inventory/${id}/movements`, 'POST', { type: 'exit', ...body })
+    const item = async () => (await admin('/inventory')).data.items.find((row) => row.id === id)
+    const refused = await move({ quantityKg: 11 })
+    assert.deepEqual([refused.status, refused.data.message], [409, 'A baixa não pode ser maior que o saldo disponível.'])
+    assert.equal((await move({ quantityKg: 4.25, destination: 'Manutenção da ponte rolante', notes: 'Reforço do trilho' })).status, 201)
+    const after = await item(), exit = after.history.find((row) => row.type === 'exit')
+    assert.deepEqual([Number(after.quantity), Number(after.unitPrice)], [6.25, 16], 'the average price stays')
+    assert.deepEqual([Number(exit.quantity), Number(exit.balance), exit.destination, exit.notes, exit.userName, exit.order], [4.25, 6.25, 'Manutenção da ponte rolante', 'Reforço do trilho', 'Gustavo', null])
+    assert.equal((await admin(`/inventory/${id}/history`)).data.history[0].userName, 'Gustavo')
+    assert.equal((await move({ quantityKg: 6.25 })).status, 201, 'down to zero')
+    assert.equal(Number((await item()).quantity), 0)
+  } finally {
+    await fixture.close()
+  }
+})
+
 test('a low administrative stock rings the same bell with its own title', () => {
   const store = { notificationInventoryInitialized: true }
   inventorySignal(store, adminNoticeRow({ id: 3, name: 'Caneta azul', unit: 'un', quantity: 2, minimum: 5 }))

@@ -7,6 +7,14 @@ export const stocks = {
 // What came back to the stock by a correction of an OS is not a purchase.
 export const RETURNS = ['Devolução da OS', 'Estorno de OS', 'Devolução do grupo de separação']
 
+// Who typed the movement on the screen (2026-12-30, with "Dar baixa"): older movements and those of an OS have no name.
+export async function ensureMovementAuthor(pool) {
+  const [columns] = await pool.execute("SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'inventory_movements'")
+  if (columns.some((column) => column.name === 'user_name')) return
+  try { await pool.execute('ALTER TABLE inventory_movements ADD COLUMN user_name VARCHAR(160) NULL') }
+  catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error }
+}
+
 export const materialColumns = (stock) => `id, name, unit, ${stock.quantity} AS quantity, ${stock.minimum} AS minimum, unit_price AS unitPrice`
 // The factory stock keeps the number of the OS in its own column; the administrative one, who did it (its OS goes in the notes).
 export async function writeMovement(connection, stock, { materialId, type, quantity, unitPrice, balance, destination, notes, orderCode = null, actorName = null }) {

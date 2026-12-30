@@ -28,7 +28,7 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
       const [movements] = await pool.execute(
         `SELECT id, material_id, movement_type AS type, created_at AS date,
                 quantity_kg AS quantity, unit_price_kg AS unitPrice, balance_after_kg AS balance,
-                destination, order_code AS \`order\`, notes
+                destination, order_code AS \`order\`, notes, user_name AS userName
            FROM inventory_movements
           WHERE material_id IN (${placeholders})
           ORDER BY created_at ASC, id ASC`,
@@ -143,7 +143,7 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
       const [rows] = await pool.execute(
         `SELECT id, movement_type AS type, created_at AS date, quantity_kg AS quantity,
                 unit_price_kg AS unitPrice, balance_after_kg AS balance,
-                destination, order_code AS \`order\`, notes
+                destination, order_code AS \`order\`, notes, user_name AS userName
            FROM inventory_movements
           WHERE material_id = ?
           ORDER BY created_at DESC, id DESC`,
@@ -185,7 +185,7 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
         const incomingUnitPrice = Number(unitPrice)
         const nextBalance = type === 'entry' ? currentBalance + quantity : currentBalance - quantity
         if (nextBalance < 0) {
-          throw Object.assign(new Error('A saída não pode ser maior que o saldo disponível.'), { status: 409 })
+          throw Object.assign(new Error('A baixa não pode ser maior que o saldo disponível.'), { status: 409 })
         }
 
         const nextUnitPrice = type === 'entry' && Number.isFinite(incomingUnitPrice) && incomingUnitPrice >= 0 && nextBalance > 0
@@ -197,9 +197,9 @@ export default function createInventoryRouter(pool, requireAdmin, { recordInvent
         )
         const [movement] = await connection.execute(
           `INSERT INTO inventory_movements
-            (material_id, movement_type, quantity_kg, unit_price_kg, balance_after_kg, destination, order_code, notes)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [request.params.materialId, type, quantity, type === 'entry' ? incomingUnitPrice : currentUnitPrice, nextBalance, order ? 'Entrada de material para a OS' : destination || null, order?.code || orderCode || null, notes || null],
+            (material_id, movement_type, quantity_kg, unit_price_kg, balance_after_kg, destination, order_code, notes, user_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [request.params.materialId, type, quantity, type === 'entry' ? incomingUnitPrice : currentUnitPrice, nextBalance, order ? 'Entrada de material para a OS' : destination || null, order?.code || orderCode || null, notes || null, request.adminName || null],
         )
         notification = { row: { id: material.id, name: material.name, quantity: nextBalance, minimum: Number(material.minimum_kg) }, previousLow: currentBalance <= Number(material.minimum_kg) }
         return { materialId: Number(request.params.materialId), movementId: movement?.insertId, balance: nextBalance, unitPrice: nextUnitPrice, receivedQuantity: quantity, ...(type === 'entry' && Number.isFinite(incomingUnitPrice) && incomingUnitPrice >= 0 ? { purchaseUnitPrice: incomingUnitPrice } : {}), ...(order ? { connection, previousUnitPrice: currentUnitPrice } : {}) }

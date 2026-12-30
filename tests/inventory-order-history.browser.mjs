@@ -31,6 +31,7 @@ try {
     const modal = page.getByRole('dialog', { name: 'Hist\u00f3rico do material' })
     await modal.getByRole('button', { name: order.code, exact: true }).waitFor()
     assert.ok((await modal.innerText()).includes('24 kg'))
+    await modal.getByText('Saída de material', { exact: true }).waitFor()
     const clipped = await modal.locator('.inventory-history-row:not(.inventory-history-row--header)').evaluateAll((rows) => rows.some((row) => [...row.children].some((child) => child.getBoundingClientRect().right > document.querySelector('.inventory-history-table').getBoundingClientRect().right + 1)))
     assert.equal(clipped, false, 'All history columns must remain visible inside the table')
     await page.screenshot({ path: `test-results/inventory-order-history-${viewport.width}.png`, fullPage: true })

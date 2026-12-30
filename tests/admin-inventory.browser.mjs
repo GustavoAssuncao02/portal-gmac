@@ -4,8 +4,8 @@ import { chromium } from 'playwright'
 import { createWorkflowFixture } from './workflowFixture.js'
 import { openSidebarItem } from './sidebarNavigation.js'
 
-// Estoque Administrativo (2026-11-14): right below Estoque in Almoxarifado, the same screen with office icons and a
-// "Dar baixa" on each material. Both stocks filter by icon, with the icon and its name, and look the same.
+// Estoque Administrativo (2026-11-14): right below Estoque in Almoxarifado, the same screen with office icons. "Dar baixa"
+// on each material of both stocks (the factory stock since 2026-12-30). Both stocks filter by icon, with the icon and its name, and look the same.
 const env = { DEMO_ADMIN_CPF: '12345678901', DEMO_ADMIN_PASSWORD: 'test-stock', DEMO_ADMIN_NAME: 'Gustavo' }
 const fixture = await createWorkflowFixture({ accountsEnv: env })
 const browser = await chromium.launch({ headless: true })
@@ -92,8 +92,35 @@ try {
   await openSidebarItem(page, 'Estoque')
   await page.getByRole('heading', { name: 'Estoque', exact: true }).waitFor()
   assert.deepEqual((await tiles()).slice(0, 4), ['Todos', 'Chapas', 'Barras', 'Tubos'])
-  assert.equal(await page.getByRole('button', { name: /^Dar baixa/ }).count(), 0, 'the factory stock leaves by the OS')
   assert.ok(!(await rows()).some((name) => name.startsWith('PAPEL')))
+  // "Dar baixa" here too, before the "i": the balance drops, and the history tells what for and who registered it.
+  for (const [name, quantity] of [['Chapa preta 18', 10], ['Tubo sem saldo', 0]]) assert.equal((await fixture.adminRequest('/inventory', 'POST', { name, unit: 'kg', quantity, minimum: 2, unitPrice: 16, icon: 'sheet' })).status, 201)
+  await openSidebarItem(page, 'Estoque Administrativo')
+  await openSidebarItem(page, 'Estoque')
+  const sheet = page.locator('.inventory-row').filter({ hasText: 'CHAPA PRETA 18' })
+  await sheet.waitFor()
+  assert.deepEqual(await sheet.locator('.inventory-row-actions button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))), ['Dar baixa em Chapa preta 18', 'Ver histórico de Chapa preta 18', 'Editar Chapa preta 18', 'Remover Chapa preta 18'])
+  assert.ok(await sheet.evaluate((row) => { const buttons = [...row.querySelectorAll('.inventory-row-actions button')].map((button) => button.getBoundingClientRect()); return buttons.every((box) => box.top === buttons[0].top && box.right <= row.getBoundingClientRect().right + 1) }), 'the four buttons fit in one line of the row')
+  assert.equal(await page.getByRole('button', { name: 'Dar baixa em Tubo sem saldo', exact: true }).isDisabled(), true)
+  await page.screenshot({ path: 'test-results/inventory-row-exit.png', fullPage: true })
+  await sheet.getByRole('button', { name: 'Dar baixa em Chapa preta 18', exact: true }).click()
+  assert.equal(await exit.locator('.inventory-kicker').textContent(), 'Estoque')
+  await exit.getByLabel(/^Quantidade da baixa \(kg\)/).fill('11')
+  await exit.getByText('A baixa não pode ser maior que o saldo disponível.', { exact: true }).waitFor()
+  await exit.getByLabel(/^Quantidade da baixa \(kg\)/).fill('4.5')
+  await exit.getByText('Saldo após a baixa: 5,5 kg', { exact: true }).waitFor()
+  await exit.getByLabel('Retirado por / destino', { exact: true }).fill('Manutenção da ponte rolante')
+  await exit.getByLabel('Observação', { exact: true }).fill('Reforço do trilho')
+  await page.screenshot({ path: 'test-results/inventory-exit.png' })
+  await exit.getByRole('button', { name: 'Dar baixa', exact: true }).click()
+  await exit.waitFor({ state: 'detached' })
+  await sheet.getByText('5,5 kg', { exact: true }).waitFor()
+  await sheet.getByRole('button', { name: 'Ver histórico de Chapa preta 18', exact: true }).click()
+  await history.getByText('Baixa de material', { exact: true }).waitFor()
+  for (const text of ['Manutenção da ponte rolante', 'Reforço do trilho', 'por Gustavo']) assert.ok((await history.innerText()).includes(text), text)
+  await page.screenshot({ path: 'test-results/inventory-exit-history.png' })
+  await history.getByRole('button', { name: 'Fechar', exact: true }).click()
+  await history.waitFor({ state: 'detached' })
   await page.screenshot({ path: 'test-results/inventory-filter.png', fullPage: true })
 
   // Phone: the filter is one row that scrolls sideways; nothing overflows the page.
@@ -109,7 +136,7 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.screenshot({ path: 'test-results/admin-inventory-exit-mobile.png' })
   assert.deepEqual(errors, [])
-  console.log('Estoque Administrativo passed: menu, office icons, unit by default, icon filter on both stocks, baixa limited to the balance, history with who, factory stock apart, phone.')
+  console.log('Estoque Administrativo passed: menu, office icons, unit by default, icon filter on both stocks, baixa on both stocks limited to the balance, history with who, factory stock apart, phone.')
 } catch (error) {
   await page.screenshot({ path: 'test-results/admin-inventory-failure.png', fullPage: true })
   throw error

@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { readFile, mkdir, copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ensureInventoryAppearance } from '../server/inventoryAppearance.js'
+import { ensureMovementAuthor } from '../server/stockMovements.js'
 import { dataDirectory } from '../server/dataDirectory.js'
 
 const root = new URL('../', import.meta.url)
@@ -14,6 +15,7 @@ const connection = await mysql.createConnection({ host: env.DB_HOST, port: Numbe
 try {
   await connection.query(await readFile(new URL('database/schema.sql', root), 'utf8'))
   await ensureInventoryAppearance(connection)
+  await ensureMovementAuthor(connection)
   await connection.query('CREATE TABLE IF NOT EXISTS local_imports (name VARCHAR(80) PRIMARY KEY, imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)')
   const [done] = await connection.execute("SELECT name FROM local_imports WHERE name = 'json-workflow-v1'")
   if (done.length) {
