@@ -236,6 +236,18 @@ try {
   await screen.locator('.prod-overview').waitFor()
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll on a phone in the current week')
   await page.screenshot({ path: `${folder}/phone-this-week.png`, fullPage: true })
+  // The week that crosses the year has the longest title: it widened the page and cut "Hoje" on an iPad (2026-12-30).
+  for (const [width, height] of [[390, 844], [810, 1010], [1080, 740]]) {
+    await page.setViewportSize({ width, height })
+    const fits = await page.evaluate(() => {
+      const title = document.querySelector('.prod-period-title'), before = title.firstChild.data
+      title.firstChild.data = 'Esta semana · 27 de dezembro de 2026 a 2 de janeiro de 2027'
+      const edge = document.querySelector('.prod-screen').getBoundingClientRect().right, result = document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('.prod-today').getBoundingClientRect().right <= edge + 1
+      title.firstChild.data = before
+      return result
+    })
+    assert.ok(fits, `the longest week fits at ${width}px`)
+  }
 
   assert.deepEqual(errors, [])
   console.log('Produtividade passed: opens on the week, totals and chart, open session, ranking, day with reason, person day and week, schedule, PDFs, month, narrow window, widget of the Início.')

@@ -14,6 +14,8 @@ export const releaseNotes = [
       '• Nome de quem registrou a baixa no histórico do material.',
       'Planejamento',
       '• Todos os setores aparecem no calendário do mês.',
+      'Produtividade',
+      '• O período da semana aparece completo no tablet.',
     ],
   },
   {
