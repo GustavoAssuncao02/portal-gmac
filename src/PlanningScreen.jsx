@@ -294,7 +294,8 @@ function WeekTable({ from, machines, blocks, today, onOpen }) {
   </section>
 }
 
-// The month as a calendar: each day sums up the occupation of each sector; a click opens the day.
+// The month as a calendar: each day sums up the occupation of every sector of Cadastros › Setores (only the first three
+// until 2026-12-30: a fourth one took Usinagem out of the calendar); a click opens the day.
 function MonthCalendar({ from, month, sectors, resources, blocks, today, onOpen }) {
   const days = Array.from({ length: 42 }, (_, index) => addDays(from, index))
   return <section className="planning-agenda planning-month" aria-labelledby="planning-month-title">
@@ -304,7 +305,7 @@ function MonthCalendar({ from, month, sectors, resources, blocks, today, onOpen 
         const inDay = blocks.filter((block) => overlap(blockStart(block), blockEnd(block), dayStart(day)) > 0)
         return <button key={day} type="button" className={`planning-day${day.slice(0, 7) !== month ? ' planning-day--other' : ''}${day === today ? ' planning-day--today' : ''}`} onClick={() => onOpen(day)} aria-label={`Abrir ${shortDate(day)}`}>
           <strong>{Number(day.slice(8))}</strong>
-          {sectors.slice(0, 3).map((name) => {
+          {sectors.map((name) => {
             const machines = resources.filter((item) => item.type === 'machine' && item.sectors.includes(name))
             const keys = new Set(machines.map((item) => resourceKey(item.type, item.id)))
             const minutes = inDay.filter((block) => keys.has(resourceKey(block.resourceType, block.resourceId))).reduce((sum, block) => sum + overlap(blockStart(block), blockEnd(block), dayStart(day)), 0)

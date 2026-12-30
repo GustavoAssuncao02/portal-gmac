@@ -12,6 +12,8 @@ export const releaseNotes = [
       'Estoque',
       '• Novo botão “Dar baixa” em cada material.',
       '• Nome de quem registrou a baixa no histórico do material.',
+      'Planejamento',
+      '• Todos os setores aparecem no calendário do mês.',
     ],
   },
   {
