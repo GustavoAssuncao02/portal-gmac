@@ -6,6 +6,14 @@
 // tests/release-notes.test.js checks it.
 export const releaseNotes = [
   {
+    version: '1.0.60',
+    date: '2026-12-31',
+    notes: [
+      'Patrimônio',
+      '• O nome do setor aparece completo na lista em telas menores.',
+    ],
+  },
+  {
     version: '1.0.59',
     date: '2026-12-30',
     notes: [

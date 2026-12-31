@@ -4,7 +4,7 @@
 .asset-visual--large { width:150px; height:150px; border-radius:8px; }
 .asset-visual--large img { object-fit:contain; }
 .asset-cell { display:flex; align-items:center; gap:12px; min-width:0; }.asset-cell > span:last-child { min-width:0; }
-.asset-table td { max-width:none; }.asset-table td.asset-name { min-width:230px; }.asset-table .asset-cell strong { display:block; color:#173f6a; overflow-wrap:anywhere; }.asset-table td small { display:block; margin-top:3px; color:#5f7489; font-size:11.5px; overflow-wrap:anywhere; }
+.asset-table td { max-width:none; overflow-wrap:break-word; }.asset-table td.asset-name { min-width:230px; }.asset-table .asset-cell strong { display:block; color:#173f6a; overflow-wrap:anywhere; }.asset-table td small { display:block; margin-top:3px; color:#5f7489; font-size:11.5px; overflow-wrap:anywhere; }
 .asset-table .asset-value { text-align:right; white-space:nowrap; }.asset-table th.asset-value button { margin-left:auto; }
 .asset-row--off .asset-cell { opacity:.72; }
 .asset-situation { display:inline-block; width:fit-content; padding:4px 8px; border-radius:4px; background:#e9edf2; color:#4c5f72; font-size:11.5px; font-weight:700; white-space:nowrap; }
