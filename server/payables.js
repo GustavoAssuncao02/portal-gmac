@@ -15,7 +15,7 @@ import { accountAuthors } from './recordAuthors.js'
 import { classificationList, entryClassification } from './accountPlan.js'
 import { sortedByName } from './byName.js'
 import { byId, once } from './byId.js'
-import { ensureLists } from './store.js'
+import { derive, ensureLists, peek } from './store.js'
 import { materialCostDeltaCents } from './separationRules.js'
 import { operationStates } from './reportData.js'
 import { cfopCode, cfopList, ensureCfops } from './cfops.js'
@@ -150,13 +150,13 @@ const treasuryPayment = (body, valueCents, store) => payment({ date: body.date, 
 const viewLookups = (store) => ({
   separations: once(() => byId(store.separations)),
   today: todayBahia(),
-  suppliers: once(() => byId(store.suppliers, (item) => String(item.id))),
+  suppliers: once(() => byId(peek(store, 'suppliers'), (item) => String(item.id))),
   classifications: once(() => byId(store.classifications)),
   stockEntries: once(() => byId(store.stockEntries)),
   lots: once(() => byId(store.settlementLots)),
   cards: once(() => byId(store.creditCards)),
   reconciled: once(() => reconciledRecords(store, 'payable')),
-  authors: once(() => accountAuthors(store.payableEvents)),
+  authors: once(() => derive(store, 'payableEvents', accountAuthors)),
 })
 // Names follow a classification renamed later.
 function classificationView(row, found) {
@@ -251,18 +251,19 @@ export function orderCosts(store, order, found = viewLookups(store)) {
   const marginCents = value.valueCents - costCents
   return { code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting', labelQuotePending: Boolean(order.labelQuote?.pending), ...value, estimatedCostCents, materialEstimatedCents, materialCostCents, laborCents, expectedMarginPercent: Number(proposal.margin || 0), extraCostCents, costCents, paidCostCents, pendingCostCents: accountsCents - paidCostCents, marginCents, marginPercent: costCents ? Math.round(marginCents / costCents * 1000) / 10 : null, receivableCents: receivables.reduce((sum, row) => sum + row.valueCents, 0), receivedCents: receivables.reduce((sum, row) => sum + (row.receipt?.finalCents || 0), 0), extraCount: extras.length + manual.length, extraCosts: manual, payables: views(linked, store, found).map((row) => ({ ...row, materialPurchase: Boolean(row.materialRequestId) })) }
 }
-export function activeNotifications(store, userId) {
+// `notices`: by default the ones of the caller, that may be marked as read; notificationItems only reads them.
+export function activeNotifications(store, userId, notices = store.payableNotifications) {
   const { payableReminderDays } = notificationSettings(store, userId)
   if (payableReminderDays === 'never') return []
-  const accounts = byId(store.payables)
-  return (store.payableNotifications || []).filter((notice) => {
+  const accounts = byId(peek(store, 'payables'))
+  return (notices || []).filter((notice) => {
     const row = accounts.get(notice.accountId)
     // An account on a credit card is told by the notice of its invoice (server/cardNotices.js).
     return row && !row.payment && !row.inactive && !row.cardId && notice.dueDate === row.dueDate && [0, payableReminderDays].includes(notice.days)
   })
 }
 export function notificationItems(store, userId) {
-  const notices = activeNotifications(store, userId), accounts = byId(store.payables), found = viewLookups(store)
+  const notices = activeNotifications(store, userId, peek(store, 'payableNotifications')), accounts = byId(peek(store, 'payables')), found = viewLookups(store)
   return notices.map(({ readBy, ...notice }) => ({ ...notice, readAt: readBy?.find((entry) => String(entry.userId) === String(userId))?.at || null, account: view(accounts.get(notice.accountId), store, found) })).reverse()
 }
 const brDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : value || ''
@@ -447,14 +448,14 @@ export default function createPayablesRouter(accounts, requireAdmin, pool) {
     const snapshot = await readStore(); init(snapshot)
     // The reminder of the account of whoever asks and the notices already made: read once, not at each account payable.
     const checks = (store) => {
-      const { payableReminderDays } = notificationSettings(store, userId), known = new Set(store.payableNotifications.map((notice) => notice.id))
+      const { payableReminderDays } = notificationSettings(store, userId), known = new Set(peek(store, 'payableNotifications').map((notice) => notice.id))
       return { known, reminderDay: (row) => {
         const days = daysUntil(row.dueDate, today)
         return payableReminderDays !== 'never' && days >= 0 && days <= payableReminderDays ? days === 0 ? 0 : payableReminderDays : null
       } }
     }
     const current = checks(snapshot)
-    const needsWrite = snapshot.payables.some((row) => {
+    const needsWrite = peek(snapshot, 'payables').some((row) => {
       if (row.lastStatus !== payableStatus(row, today)) return true
       if (row.payment || row.inactive || row.cardId) return false
       const days = current.reminderDay(row)
@@ -476,7 +477,7 @@ export default function createPayablesRouter(accounts, requireAdmin, pool) {
       return store
     })
   }
-  router.get('/payables', handle(async (req, res) => { await ensureCfops(); const store = await sweep(); res.json({ items: req.actor.role === 'staff' ? [] : views(store.payables, store), classifications: classificationList(store), cfops: cfopList(store), suppliers: sortedByName(store.suppliers), orders: (store.orders || []).map((order) => ({ code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting' })) }) }))
+  router.get('/payables', handle(async (req, res) => { await ensureCfops(); const store = await sweep(); res.json({ items: req.actor.role === 'staff' ? [] : views(peek(store, 'payables'), store), classifications: classificationList(store), cfops: cfopList(store), suppliers: sortedByName(peek(store, 'suppliers')), orders: (store.orders || []).map((order) => ({ code: order.code, service: order.service, company: order.company, status: order.operation?.status || 'waiting' })) }) }))
   router.get('/payables/history', handle(async (_req, res) => { const store = await sweep(); res.json({ items: [...store.payableEvents].reverse() }) }))
   // The finished OS among the ones with material separated: the others cost the same either way.
   async function finishedOrders(store, code) {

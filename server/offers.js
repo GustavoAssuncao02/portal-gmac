@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import { dataDirectory } from './dataDirectory.js'
-import { readStore, mutateStore as changeStore } from './store.js'
+import { peek, readStore, mutateStore as changeStore } from './store.js'
 import { receiveFile } from './uploads.js'
 import express from 'express'
 import { exportPdf } from './documentExports.js'
@@ -192,7 +192,7 @@ function createPdf(offer, proposal, resources, layout, generatedAt = new Date().
 }
 
 router.get('/offers', async (_request, response) => {
-  try { response.json({ items: (await readStore()).offers.map((offer) => withoutHistory(withoutQuoteDocuments(offer))) }) } catch (error) { handleError(response, error) }
+  try { response.json({ items: peek(await readStore(), 'offers').map((offer) => withoutHistory(withoutQuoteDocuments(offer))) }) } catch (error) { handleError(response, error) }
 })
 
 router.get('/orders', async (_request, response) => {

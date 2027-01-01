@@ -13,7 +13,7 @@ import { accountAuthors } from './recordAuthors.js'
 import { notificationSettings } from './accounts.js'
 import { assertNotReconciled, reconciledRecords, reconciledTransaction } from './bankStatements.js'
 import { byId, once } from './byId.js'
-import { ensureLists } from './store.js'
+import { derive, ensureLists, peek } from './store.js'
 import { normalizeText } from './ofx.js'
 import { osValueOf } from './proposalMath.js'
 import { labelQuoteRequired } from './labelQuoteRules.js'
@@ -41,7 +41,7 @@ function find(store, id) { const row = store.receivables.find((item) => item.id 
 const classificationNameOf = (store, row) => (store.classifications || []).find((item) => item.id === row.classificationId)?.name || row.classificationName || ''
 // What the view of an account looks up (its classification, whether a bank movement is tied to it, who posted and changed it) and today: worked out
 // once for all the accounts of an answer.
-const viewLookups = (store) => ({ today: todayBahia(), classifications: once(() => byId(store.classifications)), reconciled: once(() => reconciledRecords(store, 'receivable')), lots: once(() => byId(store.settlementLots)), authors: once(() => accountAuthors(store.receivableEvents)) })
+const viewLookups = (store) => ({ today: todayBahia(), classifications: once(() => byId(store.classifications)), reconciled: once(() => reconciledRecords(store, 'receivable')), lots: once(() => byId(store.settlementLots)), authors: once(() => derive(store, 'receivableEvents', accountAuthors)) })
 const view = (row, store, found = viewLookups(store)) => ({ ...row, classificationName: found.classifications().get(row.classificationId)?.name || row.classificationName || '', attachments: row.attachments || [], status: receivableStatus(row, found.today), daysUntil: daysUntil(row.dueDate, found.today), ...(row.partialPaidCents ? { fullValueCents: row.valueCents + row.partialPaidCents, fullIssCents: (row.issCents || 0) + (row.partialIssCents || 0) } : {}), reconciled: found.reconciled().has(row.id), ...found.authors().get(row.id), ...(row.lotId ? { lot: lotRef(found.lots().get(row.lotId)) } : {}) })
 const views = (rows, store, found = viewLookups(store)) => rows.map((row) => view(row, store, found))
 function claimFiles(store, ids, actor) {
@@ -213,17 +213,18 @@ function treasuryReceipt(body, valueCents, store) {
   return receipt({ ...base, interest: difference > 0 ? (difference / 100).toFixed(2) : '', discount: difference < 0 ? (-difference / 100).toFixed(2) : '' }, valueCents, false, 0, store)
 }
 // Reminders mirror Contas a Pagar (N days before and on the day) plus one notice once the date has passed.
-export function activeReceivableNotices(store, userId) {
+// `notices`: by default the ones of the caller, that may be marked as read; receivableNotificationItems only reads them.
+export function activeReceivableNotices(store, userId, notices = store.receivableNotifications) {
   const { receivableReminderDays } = notificationSettings(store, userId)
   if (receivableReminderDays === 'never') return []
-  const accounts = byId(store.receivables)
-  return (store.receivableNotifications || []).filter((notice) => {
+  const accounts = byId(peek(store, 'receivables'))
+  return (notices || []).filter((notice) => {
     const row = accounts.get(notice.accountId)
     return row && !row.receipt && !row.inactive && notice.dueDate === row.dueDate && [0, receivableReminderDays, 'overdue'].includes(notice.days)
   })
 }
 export function receivableNotificationItems(store, userId) {
-  const notices = activeReceivableNotices(store, userId), accounts = byId(store.receivables), found = viewLookups(store)
+  const notices = activeReceivableNotices(store, userId, peek(store, 'receivableNotifications')), accounts = byId(peek(store, 'receivables')), found = viewLookups(store)
   return notices.map(({ readBy, ...notice }) => ({ ...notice, readAt: readBy?.find((entry) => String(entry.userId) === String(userId))?.at || null, account: view(accounts.get(notice.accountId), store, found) })).reverse()
 }
 // The ISS of an open account is the one expected; of a received one, the one actually withheld. Net = value − ISS.
@@ -541,16 +542,16 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
     const today = todayBahia(), snapshot = await readStore(); init(snapshot)
     // The reminder of the account of whoever asks and the notices already made: read once, not at each account receivable.
     const checks = (store) => {
-      const { receivableReminderDays } = notificationSettings(store, userId), known = new Set(store.receivableNotifications.map((notice) => notice.id))
+      const { receivableReminderDays } = notificationSettings(store, userId), known = new Set(peek(store, 'receivableNotifications').map((notice) => notice.id))
       return { known, noticeDay: (row) => {
         const days = daysUntil(row.dueDate, today)
         if (days < 0) return 'overdue'
         return receivableReminderDays !== 'never' && days <= receivableReminderDays ? days === 0 ? 0 : receivableReminderDays : null
       } }
     }
-    const pending = (store) => store.receivables.filter((row) => !row.receipt && !row.inactive)
+    const pending = (store) => peek(store, 'receivables').filter((row) => !row.receipt && !row.inactive)
     const missing = (store) => { const { known, noticeDay } = checks(store); return pending(store).some((row) => { const days = noticeDay(row); return days !== null && !known.has(`${row.id}:${row.dueDate}:${days}`) }) }
-    const statusChanged = (store) => store.receivables.some((row) => row.lastStatus !== receivableStatus(row, today))
+    const statusChanged = (store) => peek(store, 'receivables').some((row) => row.lastStatus !== receivableStatus(row, today))
     if (!missing(snapshot) && !statusChanged(snapshot)) return snapshot
     return mutateStore((store) => {
       init(store)
@@ -571,7 +572,7 @@ export default function createReceivablesRouter(accounts, requireAdmin, pool = n
     const store = await sweep(req.actor.id); init(store)
     let clients = []
     try { clients = await accounts.clients() } catch { /* The list still works when the client registry is unavailable. */ }
-    res.json({ items: views(store.receivables, store), clients: clients.map((row) => ({ id: String(row.id), name: row.name, document: row.document, city: row.city || '' })), classifications: classificationList(store) })
+    res.json({ items: views(peek(store, 'receivables'), store), clients: clients.map((row) => ({ id: String(row.id), name: row.name, document: row.document, city: row.city || '' })), classifications: classificationList(store) })
   }))
   router.get('/receivables/history', handle(async (_req, res) => { const store = await readStore(); init(store); res.json({ items: [...store.receivableEvents].reverse() }) }))
   router.get('/receivables/order/:code', handle(async (req, res) => {

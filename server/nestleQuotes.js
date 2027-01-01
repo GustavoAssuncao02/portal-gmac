@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import ExcelJS from 'exceljs'
 import { changeOffer, changePurchaseInfo, readStore } from './offers.js'
 import { contractModelFor } from './contractTables.js'
 import { offerRequesterNames } from './offerRequesters.js'
@@ -56,6 +55,7 @@ export const nestleQuoteRows = (store) => store.offers.map((offer) => nestleQuot
 const columns = [['DATA', 12], ['SOLICITANTE', 19], ['COTAÇÃO', 13], ['DESCRIÇÃO', 46], ['SERVIÇO', 30], ['MATERIAL', 26], ['R$', 11], ['PDC', 16], ['STATUS', 18]]
 const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } })
 export async function nestleWorkbook(rows) {
+  const { default: ExcelJS } = await import('exceljs')
   const workbook = new ExcelJS.Workbook()
   workbook.creator = 'GMAC Metalúrgica'
   workbook.title = 'Pedidos de orçamento - Nestlé'

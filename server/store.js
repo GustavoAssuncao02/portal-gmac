@@ -129,6 +129,13 @@ const settle = (data, name, value) => Object.defineProperty(data, name, { value,
 // Never used by who received the data, so it is still exactly as in the source.
 const unused = (data, name) => Boolean(Object.getOwnPropertyDescriptor(data, name)?.get)
 
+// One part of the data only to be read, without the copy: for the answers that go through thousands of records and only build
+// new ones from them. What it gives may be the source itself, so it must never be changed; whoever changes uses store[name].
+export function peek(store, name) {
+  const source = sources.get(store)
+  return source && unused(store, name) ? source[name] : store[name]
+}
+
 // The lists a module works with, created when missing. One that exists is not touched: `store.x ||= []` would copy it,
 // even for a screen that does not use it (the history of the accounts, for instance, has thousands of events).
 export function ensureLists(store, names) {

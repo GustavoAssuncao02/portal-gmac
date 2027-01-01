@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import PDFDocument from 'pdfkit'
-import ExcelJS from 'exceljs'
 import { dreLines } from './accountPlanRules.js'
 import { dreColumns, dreCell, visibleDreRows, variation, changeTone, periodLabel, viewLabels, viewHints, entrySourceLabels, entryKindLabels, percentText } from './dreRules.js'
 
@@ -129,6 +128,7 @@ export function drePdf(report) {
 }
 
 export async function dreWorkbook(report, classifications) {
+  const { default: ExcelJS } = await import('exceljs')
   const workbook = new ExcelJS.Workbook()
   workbook.creator = 'GMAC Metalúrgica'
   workbook.created = new Date(report.generatedAt)

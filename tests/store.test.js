@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { configureStore, copyData, derive, ensureLists, importJsonStore, mutateStore, readStore } from '../server/store.js'
+import { configureStore, copyData, derive, ensureLists, importJsonStore, mutateStore, peek, readStore } from '../server/store.js'
 import { employeesWithActivity } from '../server/employeeAccess.js'
 import { createTestDatabase } from './workflowFixture.js'
 
@@ -109,6 +109,22 @@ test('lists are created when missing without copying the others; what is worked 
   const own = await readStore()
   own.machines.length = 0
   assert.deepEqual([derive(own, 'machines', count), await machines()], [0, 2])
+})
+
+// 2026-12-31: the bell and the lists of accounts only read thousands of records; reading them does not make a copy.
+test('peek reads a part without copying it, and gives whoever changed it their own copy', async () => {
+  await mutateStore((store) => { store.payables = [{ id: 'PAG-1', valueCents: 100 }] })
+  const store = await readStore(), copied = () => !Object.getOwnPropertyDescriptor(store, 'payables').get
+  assert.deepEqual([peek(store, 'payables'), copied()], [[{ id: 'PAG-1', valueCents: 100 }], false])
+  // Another reader gets the same records, and store[name] is still a copy of its own.
+  assert.equal(peek(await readStore(), 'payables'), peek(store, 'payables'))
+  store.payables[0].valueCents = 1
+  assert.deepEqual([peek(store, 'payables')[0].valueCents, peek(await readStore(), 'payables')[0].valueCents], [1, 100])
+  // Inside a change, it is what the change has at the moment.
+  await mutateStore((draft) => { assert.equal(peek(draft, 'payables').length, 1); draft.payables.push({ id: 'PAG-2', valueCents: 5 }); assert.equal(peek(draft, 'payables').length, 2) })
+  assert.equal(peek(await readStore(), 'payables').length, 2)
+  // A part that does not exist, and data that did not come from the database.
+  assert.deepEqual([peek(store, 'naoExiste'), peek({ payables: [1] }, 'payables')], [undefined, [1]])
 })
 
 test('employees that already left a mark are found in any part of the data, as soon as it is written', async () => {

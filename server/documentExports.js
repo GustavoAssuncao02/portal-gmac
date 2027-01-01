@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import PDFDocument from 'pdfkit'
-import ExcelJS from 'exceljs'
 
 const moment = (value) => new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })
 const date = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : value
@@ -23,6 +22,8 @@ export function documentValue(value, label = '') {
 }
 
 export async function exportWorkbook(report) {
+  // Loaded with the first spreadsheet: it is the heaviest library of the server and most of the day nobody asks for one.
+  const { default: ExcelJS } = await import('exceljs')
   const workbook = new ExcelJS.Workbook()
   workbook.creator = 'GMAC Metalúrgica'
   workbook.created = new Date(report.generatedAt)

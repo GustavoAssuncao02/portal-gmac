@@ -8,7 +8,7 @@ import { parseOfx, normalizeText, operationLabels, INTERNAL_OPERATIONS } from '.
 import { DAY, accountList, settlementMethods, settlementMethodFor, payableStatus, todayBahia } from './payableRules.js'
 import { settlementBank } from './banks.js'
 import { byId, once } from './byId.js'
-import { ensureLists } from './store.js'
+import { derive, ensureLists } from './store.js'
 import { lotRecords } from './settlementLots.js'
 import { openInvoices } from './cardAccounts.js'
 import { cardLabel } from './cardRules.js'
@@ -31,7 +31,10 @@ export function reconciledTransaction(store, kind, recordId) {
   return (store.bankTransactions || []).find((row) => linksTo(row.reconciliation, kind, recordId)) || null
 }
 // The ids of the accounts (payable or receivable) tied to a bank movement, for a list that asks it of each account.
-export const reconciledRecords = (store, kind) => new Set((store.bankTransactions || []).flatMap((row) => linkedRecords(row.reconciliation)).filter((item) => item.kind === kind).map((item) => item.id))
+// Kept until the movements change (derive in store.js).
+const recordsOf = (kind) => (rows) => new Set((rows || []).flatMap((row) => linkedRecords(row.reconciliation)).filter((item) => item.kind === kind).map((item) => item.id))
+const reconciledOf = { payable: recordsOf('payable'), receivable: recordsOf('receivable') }
+export const reconciledRecords = (store, kind) => derive(store, 'bankTransactions', reconciledOf[kind])
 // Everything already tied to a movement ("payable:PAG-000012", "lot:LOT-000003"), except to the one given.
 const takenRecords = (store, except = null) => new Set(store.bankTransactions.filter((row) => row.reconciliation && row.id !== except).flatMap((row) => linkedRecords(row.reconciliation)).map((item) => `${item.kind}:${item.id}`))
 // A lot is free when neither it nor any of its accounts is tied; a lot with a single account is offered as that account.
